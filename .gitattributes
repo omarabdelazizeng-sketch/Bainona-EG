@@ -1,2 +1,23 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# PyRevit compiled cache
+*.pyrevitdb
+
+# Editor folders
+.vscode/
+.idea/
+
+# OS junk
+Thumbs.db
+desktop.ini
+```
+
+4. Save the file
+
+---
+
+### 🚀 1.5 — Make Your First Commit and Publish
+
+At this point GitHub Desktop will show all your files as new/changed in the left panel.
+
+1. **Bottom left** — you'll see a "Summary" box. Type:
+```
+   Initial commit: add MyPlugin PyRevit extension structure
