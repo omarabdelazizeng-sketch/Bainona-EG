@@ -89,6 +89,6 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## 👤 Author
 
-**Nagy** — [@YOUR_GITHUB_USERNAME](https://github.com/YOUR_GITHUB_USERNAME)
+**Omar** — [@omarabdelazizeng-sketch](https://github.com/omarabdelazizeng-sketch)
 
 If this tool saves you time on a project, consider giving the repo a ⭐ — it helps others find it.
