@@ -1,0 +1,10 @@
+title: "Views From\nLevels"
+tooltip: >+
+  Generates Floor Plan, RCP, or Structural Plan views for selected levels.
+  Supports per-level view templates, scale, scope box, crop, and
+  prefix/suffix naming with live preview.
+
+  Author: Omar Abdelaziz
+
+min_revit_ver: 2022
+highlight: new

@@ -1,0 +1,235 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OA-Tools — Views From Levels"
+        Width="500"
+        SizeToContent="Height"
+        MaxHeight="730"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen">
+
+    <!--
+        LAYOUT ONLY — no style definitions here.
+        All colors, fonts, and control styles come from:
+            OA-Tools.extension/lib/OAStyles.xaml
+        merged at runtime by apply_oa_styles(self) in script.py.
+
+        Rule: always use DynamicResource, never StaticResource.
+    -->
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- OUTER CHROME — rounded border, accent ring             -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <Border CornerRadius="20"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource accent}"
+            Background="{DynamicResource bg1}">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>   <!-- Header  -->
+                <RowDefinition Height="*"/>    <!-- Content -->
+                <RowDefinition Height="50"/>   <!-- Footer  -->
+            </Grid.RowDefinitions>
+
+            <!-- ═════════════════ HEADER ═════════════════ -->
+            <Grid Grid.Row="0"
+                  MouseDown="UIe_header_drag"
+                  Background="{DynamicResource bg_header}">
+
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="50"/>  <!-- Logo placeholder -->
+                    <ColumnDefinition/>             <!-- Title            -->
+                    <ColumnDefinition Width="50"/>  <!-- Close button     -->
+                </Grid.ColumnDefinitions>
+
+                <!-- TBD: replace with oa_logo.png Image when available -->
+                <TextBlock Text="OA"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource accent}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="14"
+                           Grid.Column="0"/>
+
+                <TextBlock Style="{DynamicResource HeaderTitle}"
+                           Text="Views From Levels"
+                           Grid.Column="1"/>
+
+                <Button Style="{DynamicResource CloseButton}"
+                        Content="✕"
+                        Width="40" Height="40"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Grid.Column="2"
+                        Click="UIe_header_btn_close"/>
+            </Grid>
+
+            <!-- ═════════════════ CONTENT ════════════════ -->
+            <StackPanel Grid.Row="1" Margin="16,14,16,12">
+
+                <!-- ── VIEW TYPE ──────────────────────────── -->
+                <TextBlock Style="{DynamicResource SectionLabel}"
+                           Text="VIEW TYPE"/>
+                <Border Style="{DynamicResource Card}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="UI_radio_fp"
+                                     Content="Floor Plan"
+                                     IsChecked="True"
+                                     Margin="0,0,18,0"
+                                     Checked="UIe_radio_changed"/>
+                        <RadioButton x:Name="UI_radio_rcp"
+                                     Content="Reflected Ceiling Plan"
+                                     Margin="0,0,18,0"
+                                     Checked="UIe_radio_changed"/>
+                        <RadioButton x:Name="UI_radio_str"
+                                     Content="Structural Plan"
+                                     Checked="UIe_radio_changed"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── VIEW FAMILY TYPE ───────────────────── -->
+                <TextBlock Style="{DynamicResource SectionLabel}"
+                           Text="VIEW FAMILY TYPE"
+                           Margin="0,12,0,6"/>
+                <ComboBox x:Name="UI_vft_combo"/>
+
+                <!-- ── SETTINGS ───────────────────────────── -->
+                <TextBlock Style="{DynamicResource SectionLabel}"
+                           Text="SETTINGS"
+                           Margin="0,12,0,6"/>
+                <Border Style="{DynamicResource Card}">
+                    <StackPanel>
+
+                        <!-- Row 1: Template  |  Scale -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="165"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Style="{DynamicResource FieldLabel}"
+                                           Text="View Template"/>
+                                <ComboBox x:Name="UI_template_combo"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{DynamicResource FieldLabel}"
+                                           Text="Scale"/>
+                                <ComboBox x:Name="UI_scale_combo"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 2: Scope Box -->
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Style="{DynamicResource FieldLabel}"
+                                       Text="Scope Box"/>
+                            <ComboBox x:Name="UI_scope_combo"/>
+                        </StackPanel>
+
+                        <!-- Row 3: Crop -->
+                        <CheckBox x:Name="UI_crop_check"
+                                  Content="Activate crop region"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── NAMING ─────────────────────────────── -->
+                <TextBlock Style="{DynamicResource SectionLabel}"
+                           Text="NAMING"
+                           Margin="0,12,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Style="{DynamicResource FieldLabel}"
+                                   Text="Prefix"/>
+                        <TextBox x:Name="UI_prefix"
+                                 Height="30"
+                                 TextChanged="UIe_naming_changed"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Style="{DynamicResource FieldLabel}"
+                                   Text="Suffix"/>
+                        <TextBox x:Name="UI_suffix"
+                                 Height="30"
+                                 TextChanged="UIe_naming_changed"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="UI_name_preview"
+                           Style="{DynamicResource MutedLabel}"
+                           Margin="2,6,0,0"/>
+
+                <!-- ── LEVELS ─────────────────────────────── -->
+                <Grid Margin="0,12,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Style="{DynamicResource SectionLabel}"
+                               Text="LEVELS"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,0"
+                               Grid.Column="0"/>
+
+                    <StackPanel Orientation="Horizontal"
+                                Grid.Column="1">
+                        <Button Style="{DynamicResource SmallButton}"
+                                Content="All"
+                                Margin="0,0,6,0"
+                                Click="UIe_btn_select_all"/>
+                        <Button Style="{DynamicResource SmallButton}"
+                                Content="None"
+                                Click="UIe_btn_deselect_all"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Search box -->
+                <TextBox x:Name="UI_search"
+                         Height="30"
+                         Margin="0,0,0,8"
+                         TextChanged="UIe_search_changed"/>
+
+                <!-- Override toggle -->
+                <CheckBox x:Name="UI_override_check"
+                          Content="Override view template per level"
+                          Margin="0,0,0,8"
+                          Checked="UIe_override_changed"
+                          Unchecked="UIe_override_changed"/>
+
+                <!-- Levels scrollable list -->
+                <Border Style="{DynamicResource Card}"
+                        Padding="8,6"
+                        MaxHeight="175">
+                    <ScrollViewer>
+                        <StackPanel x:Name="UI_levels_panel"/>
+                    </ScrollViewer>
+                </Border>
+
+            </StackPanel>
+            <!-- end content StackPanel -->
+
+            <!-- ═════════════════ FOOTER ═════════════════ -->
+            <Border Grid.Row="2"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource accent}"
+                    Background="{DynamicResource bg_header}">
+                <Button Style="{DynamicResource RunButton}"
+                        Content="Generate Views"
+                        MinWidth="180"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Click="UIe_btn_run"/>
+            </Border>
+
+        </Grid>
+    </Border>
+</Window>
