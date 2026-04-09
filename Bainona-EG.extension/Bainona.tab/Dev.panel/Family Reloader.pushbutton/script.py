@@ -211,9 +211,11 @@ def reload_families(doc, rfa_paths):
                 output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Reloaded')
                 results.append({'name': name, 'status': 'ok', 'detail': ''})
             else:
-                # LoadFamily returns False when the family is not in the project
-                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] Not found in project')
-                results.append({'name': name, 'status': 'skip', 'detail': 'not in project'})
+                # LoadFamily returns False when the family exists in the project
+                # but is already at the same version (nothing changed on disk).
+                # It does NOT mean the family is absent.
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] Already up-to-date (no changes detected)')
+                results.append({'name': name, 'status': 'skip', 'detail': 'already up-to-date'})
         except Exception as ex:
             try:
                 t.RollBack()
@@ -278,6 +280,17 @@ def process_project(rvt_path, rfa_paths):
         doc = app.OpenDocumentFile(model_path, open_opts)
     except Exception as ex:
         return [], save_method, '[8a] Open failed: ' + str(ex).split('\n')[0]
+
+    # -- 8a-check: Revit returns the in-memory object when the file is already
+    # loaded as a Revit Link in another open project. Transactions are illegal
+    # on linked documents, so we must detect and skip it immediately.
+    if doc.IsLinked:
+        output.print_md(
+            '&nbsp;&nbsp;[8a] [SKIP] This file is currently loaded as a Revit Link '
+            'in another open project. Close the host project first, then re-run.'
+        )
+        # Do NOT call doc.Close() -- we did not open it; the host project owns it.
+        return [], 'linked', '[8a] Skipped: file is a Revit Link in another open document'
 
     try:
         # -- 8b: Detect save method ------------------------------------------
@@ -360,7 +373,7 @@ def main():
         return
 
     # -- Process each project -------------------------------------------------
-    total = {'ok': 0, 'skip': 0, 'locked': 0, 'error': 0}
+    total = {'ok': 0, 'skip': 0, 'locked': 0, 'error': 0, 'linked': 0}
 
     for idx, rvt in enumerate(rvt_paths, 1):
         prj_name = os.path.basename(rvt)
@@ -370,8 +383,12 @@ def main():
         results, save_method, prj_error = process_project(rvt, rfa_paths)
 
         if prj_error:
-            output.print_md('**[ERROR]** {0}'.format(prj_error))
-            total['error'] += 1
+            if save_method == 'linked':
+                output.print_md('**[SKIP]** {0}'.format(prj_error))
+                total['linked'] += 1
+            else:
+                output.print_md('**[ERROR]** {0}'.format(prj_error))
+                total['error'] += 1
             continue
 
         sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
@@ -386,14 +403,16 @@ def main():
         '## Summary\n'
         '| Status | Count |\n'
         '|---|---|\n'
-        '| [OK] Reloaded   | {0} |\n'
-        '| [SKIP] Skipped  | {1} |\n'
-        '| [LOCKED] Locked | {2} |\n'
-        '| [ERROR] Errors  | {3} |\n'
-        '| Projects total  | {4} |'.format(
+        '| [OK] Reloaded       | {0} |\n'
+        '| [SKIP] Skipped      | {1} |\n'
+        '| [LOCKED] Locked     | {2} |\n'
+        '| [SKIP] Linked files | {3} |\n'
+        '| [ERROR] Errors      | {4} |\n'
+        '| Projects total      | {5} |'.format(
             total['ok'],
             total['skip'],
             total['locked'],
+            total['linked'],
             total['error'],
             len(rvt_paths),
         )
@@ -402,15 +421,17 @@ def main():
     TaskDialog.Show(
         'Reload Families -- Done',
         'Projects : {0}\n'
-        '[OK]     Reloaded : {1}\n'
-        '[SKIP]   Skipped  : {2}\n'
-        '[LOCKED] Locked   : {3}\n'
-        '[ERROR]  Errors   : {4}\n\n'
+        '[OK]     Reloaded     : {1}\n'
+        '[SKIP]   Skipped      : {2}\n'
+        '[LOCKED] Locked       : {3}\n'
+        '[SKIP]   Linked files : {4}\n'
+        '[ERROR]  Errors       : {5}\n\n'
         'Check the pyRevit output panel for details.'.format(
             len(rvt_paths),
             total['ok'],
             total['skip'],
             total['locked'],
+            total['linked'],
             total['error'],
         )
     )
