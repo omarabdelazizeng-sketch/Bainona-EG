@@ -56,6 +56,7 @@ from Autodesk.Revit.DB import (
     DisplayStyle,
     ElementId,
     BuiltInParameter,
+    BuiltInCategory,
     WorksetId,
     WorksetKind,
 )
@@ -92,8 +93,12 @@ PATH_SCRIPT  = os.path.dirname(__file__)
 PATH_XAML    = os.path.join(PATH_SCRIPT, 'ViewManagerUI.xaml')
 
 # --- Display labels ---
-NO_TEMPLATE_LABEL = u'\u00abNone\u00bb'   # «None»
+NO_TEMPLATE_LABEL = '<None>'              # matches DiRoots reference exactly
+NO_SCOPE_BOX_LABEL = '<None>'
 NO_WORKSET_LABEL  = u'\u2014'             # —
+
+# --- Yes / No list for boolean columns (reference uses dropdowns, not checkboxes) ---
+YES_NO = ['Yes', 'No']
 
 # --- Static combo lists ---
 VIEW_SCALES = [
@@ -131,14 +136,24 @@ DISCIPLINE_MAP = {
     ViewDiscipline.Electrical:    'Electrical',
     ViewDiscipline.Coordination:  'Coordination',
 }
-VISUAL_STYLE_MAP = {
-    DisplayStyle.Wireframe:        'Wireframe',
-    DisplayStyle.HiddenLine:       'Hidden Line',
-    DisplayStyle.Shading:          'Shaded',
-    DisplayStyle.ShadingWithEdges: 'Shaded with Edges',
-    DisplayStyle.FlatColors:       'Consistent Colors',
-    DisplayStyle.Realistic:        'Realistic',
-}
+# DisplayStyle enum attribute names vary between Revit versions and IronPython builds.
+# Build the map safely — silently skip any value that doesn't exist at runtime.
+# If 'HiddenLine' is missing, 'Hidden Line' simply won't appear in the combo (fallback below).
+_VS_ENTRIES = [
+    ('Wireframe',        'Wireframe'),
+    ('HiddenLine',       'Hidden Line'),
+    ('Shading',          'Shaded'),
+    ('ShadingWithEdges', 'Shaded with Edges'),
+    ('FlatColors',       'Consistent Colors'),
+    ('Realistic',        'Realistic'),
+    ('RayTrace',         'Ray Trace'),
+]
+VISUAL_STYLE_MAP = {}
+for _vs_attr, _vs_label in _VS_ENTRIES:
+    try:
+        VISUAL_STYLE_MAP[getattr(DisplayStyle, _vs_attr)] = _vs_label
+    except AttributeError:
+        pass   # This enum value is not available in the current Revit/IronPython build
 
 # Inverse maps (display string → enum) used by the setters
 DETAIL_LEVEL_MAP_INV  = {v: k for k, v in DETAIL_LEVEL_MAP.items()}
@@ -173,7 +188,18 @@ def get_view_templates(doc):
     return {v.Name: v.Id for v in collector if v.IsTemplate}
 
 
-def get_user_worksets(doc):
+def get_scope_boxes(doc):
+    """Returns dict {name: ElementId} for every Scope Box in the model."""
+    try:
+        collector = FilteredElementCollector(doc).OfCategory(
+            BuiltInCategory.OST_VolumeOfInterest)
+        return {sb.Name: sb.Id for sb in collector if sb.Name}
+    except Exception as ex:
+        output.print_md('**[WARN] Could not read scope boxes: {0}**'.format(str(ex)))
+        return {}
+
+
+
     """
     Returns dict {workset_name: WorksetId} for every user workset.
     Returns empty dict when the model is not workshared.
@@ -245,11 +271,21 @@ def read_view_template_name(view):
 
 
 def read_visual_style(view):
-    """Returns the display string for the view's DisplayStyle enum."""
+    """
+    Returns the display string for the view's DisplayStyle enum.
+    Falls back to the first available style in VISUAL_STYLE_MAP
+    (map is built at startup and skips enum values missing in this Revit build).
+    """
     try:
-        return VISUAL_STYLE_MAP.get(view.DisplayStyle, 'Hidden Line')
+        label = VISUAL_STYLE_MAP.get(view.DisplayStyle)
+        if label:
+            return label
+        # DisplayStyle value not in map — pick first available as safe fallback
+        if VISUAL_STYLE_MAP:
+            return list(VISUAL_STYLE_MAP.values())[0]
     except Exception:
-        return 'Hidden Line'
+        pass
+    return 'Wireframe'
 
 
 def read_workset_name(view):
@@ -291,29 +327,55 @@ def read_associated_level(view):
 
 
 def read_crop_view(view):
-    """Returns True if Crop View is active."""
+    """Returns 'Yes' if Crop View is active, else 'No'."""
     try:
-        return bool(view.CropBoxActive)
+        return 'Yes' if view.CropBoxActive else 'No'
     except Exception:
-        return False
+        return 'No'
 
 
 def read_crop_visible(view):
-    """Returns True if Crop Region is visible."""
+    """Returns 'Yes' if Crop Region is visible, else 'No'."""
     try:
-        return bool(view.CropBoxVisible)
+        return 'Yes' if view.CropBoxVisible else 'No'
     except Exception:
-        return False
+        return 'No'
 
 
 def read_section_box(view):
-    """Returns True if Section Box is active (3D views only; False for all others)."""
+    """Returns 'Yes' if Section Box is active on 3D views, else 'No'."""
     try:
         if view.ViewType == ViewType.ThreeD:
-            return bool(view.IsSectionBoxActive)
+            return 'Yes' if view.IsSectionBoxActive else 'No'
     except Exception:
         pass
-    return False
+    return 'No'
+
+
+def read_annotation_crop(view):
+    """Returns 'Yes' if Annotation Crop is enabled, else 'No'."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)
+        if param:
+            return 'Yes' if param.AsInteger() == 1 else 'No'
+    except Exception:
+        pass
+    return 'No'
+
+
+def read_scope_box_name(view):
+    """Returns the name of the applied Scope Box, or NO_SCOPE_BOX_LABEL if none."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_VOLUME_OF_INTEREST_CROP)
+        if param:
+            sb_id = param.AsElementId()
+            if sb_id and sb_id != ElementId.InvalidElementId:
+                sb_elem = view.Document.GetElement(sb_id)
+                if sb_elem:
+                    return sb_elem.Name
+    except Exception:
+        pass
+    return NO_SCOPE_BOX_LABEL
 
 
 # =============================================================================
@@ -396,48 +458,78 @@ def write_title_on_sheet(view, title):
         pass
 
 
-def write_crop_view(view, enabled):
-    """Sets CropBoxActive. Silently skips if the view doesn't support it."""
+def write_crop_view(view, yn_str):
+    """Sets CropBoxActive from a 'Yes'/'No' string. Silently skips unsupported views."""
     try:
-        view.CropBoxActive = bool(enabled)
+        view.CropBoxActive = (yn_str == 'Yes')
     except Exception:
         pass
 
 
-def write_crop_visible(view, enabled):
-    """Sets CropBoxVisible. Silently skips if the view doesn't support it."""
+def write_crop_visible(view, yn_str):
+    """Sets CropBoxVisible from a 'Yes'/'No' string. Silently skips unsupported views."""
     try:
-        view.CropBoxVisible = bool(enabled)
+        view.CropBoxVisible = (yn_str == 'Yes')
     except Exception:
         pass
 
 
-def write_section_box(view, enabled):
-    """Sets IsSectionBoxActive on 3D views only. Silent for all other types."""
+def write_section_box(view, yn_str):
+    """Sets IsSectionBoxActive on 3D views only from a 'Yes'/'No' string."""
     try:
         if view.ViewType == ViewType.ThreeD:
-            view.IsSectionBoxActive = bool(enabled)
+            view.IsSectionBoxActive = (yn_str == 'Yes')
     except Exception:
         pass
 
 
-def apply_row_to_view(view, data_row, template_dict, workset_dict):
+def write_annotation_crop(view, yn_str):
+    """Sets Annotation Crop from a 'Yes'/'No' string. Silently skips if read-only."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)
+        if param and not param.IsReadOnly:
+            param.Set(1 if yn_str == 'Yes' else 0)
+    except Exception:
+        pass
+
+
+def write_scope_box(view, scope_box_name, scope_box_dict):
+    """
+    Assigns the named Scope Box to the view via VIEWER_VOLUME_OF_INTEREST_CROP.
+    Passing NO_SCOPE_BOX_LABEL removes the scope box (sets InvalidElementId).
+    Silently skips if parameter is read-only or scope box not found.
+    """
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_VOLUME_OF_INTEREST_CROP)
+        if param is None or param.IsReadOnly:
+            return
+        if scope_box_name == NO_SCOPE_BOX_LABEL:
+            param.Set(ElementId.InvalidElementId)
+        elif scope_box_name in scope_box_dict:
+            param.Set(scope_box_dict[scope_box_name])
+    except Exception:
+        pass
+
+
+def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dict):
     """
     Master writer — applies every editable DataTable column value to the view.
     Must be called inside an open Transaction.
     Each individual write_* function handles its own errors silently.
     This function raises only on catastrophic failures (e.g., null view).
     """
-    write_detail_level(view,   str(data_row['DetailLevelStr']))
-    write_discipline(view,     str(data_row['DisciplineStr']))
-    write_scale(view,          str(data_row['ScaleStr']))
-    write_view_template(view,  str(data_row['ViewTemplateName']), template_dict)
-    write_visual_style(view,   str(data_row['VisualStyleStr']))
-    write_workset(view,        str(data_row['WorksetName']), workset_dict)
-    write_title_on_sheet(view, str(data_row['TitleOnSheet']))
-    write_crop_view(view,      data_row['CropViewEnabled'])
-    write_crop_visible(view,   data_row['CropVisible'])
-    write_section_box(view,    data_row['SectionBoxEnabled'])
+    write_detail_level(view,    str(data_row['DetailLevelStr']))
+    write_discipline(view,      str(data_row['DisciplineStr']))
+    write_scale(view,           str(data_row['ScaleStr']))
+    write_view_template(view,   str(data_row['ViewTemplateName']), template_dict)
+    write_visual_style(view,    str(data_row['VisualStyleStr']))
+    write_workset(view,         str(data_row['WorksetName']), workset_dict)
+    write_title_on_sheet(view,  str(data_row['TitleOnSheet']))
+    write_annotation_crop(view, str(data_row['AnnotationCrop']))
+    write_crop_view(view,       str(data_row['CropView']))
+    write_crop_visible(view,    str(data_row['CropVisible']))
+    write_section_box(view,     str(data_row['SectionBox']))
+    write_scope_box(view,       str(data_row['ScopeBoxName']), scope_box_dict)
 
 
 # =============================================================================
@@ -448,15 +540,30 @@ def build_views_datatable(views):
     """
     Constructs the DataTable that backs the Views DataGrid.
     One row per View element. Returns the populated DataTable.
+
+    Column name → XAML Binding path (must match exactly):
+      ViewName, ViewTypeName         — frozen read-only
+      DetailLevelStr, DisciplineStr  — combo (static list)
+      ScaleStr                       — combo (dynamic)
+      ViewTemplateName               — combo (dynamic)
+      VisualStyleStr                 — combo (static list)
+      WorksetName                    — combo (dynamic)
+      TitleOnSheet                   — text editable
+      AssociatedLevel                — read-only
+      AnnotationCrop                 — combo Yes/No
+      CropView                       — combo Yes/No
+      CropVisible                    — combo Yes/No
+      SectionBox                     — combo Yes/No
+      ScopeBoxName                   — combo (dynamic)
     """
     dt = DataTable('Views')
 
     # Identity / read-only display columns
-    dt.Columns.Add(DataColumn('ElementId',        int))   # hidden key
+    dt.Columns.Add(DataColumn('ElementId',        int))   # hidden key — not shown in grid
     dt.Columns.Add(DataColumn('ViewName',         str))
     dt.Columns.Add(DataColumn('ViewTypeName',     str))
 
-    # Editable columns (must match XAML binding paths exactly)
+    # Editable combo / text columns
     dt.Columns.Add(DataColumn('DetailLevelStr',   str))
     dt.Columns.Add(DataColumn('DisciplineStr',    str))
     dt.Columns.Add(DataColumn('ScaleStr',         str))
@@ -465,19 +572,33 @@ def build_views_datatable(views):
     dt.Columns.Add(DataColumn('WorksetName',      str))
     dt.Columns.Add(DataColumn('TitleOnSheet',     str))
 
-    # Project-info read-only columns
+    # Project-info read-only
     dt.Columns.Add(DataColumn('AssociatedLevel',  str))
 
-    # Boolean flag columns
-    dt.Columns.Add(DataColumn('CropViewEnabled',  bool))
-    dt.Columns.Add(DataColumn('CropVisible',      bool))
-    dt.Columns.Add(DataColumn('SectionBoxEnabled',bool))
+    # Yes/No combo columns (NOT bool — DataGridComboBoxColumn needs string)
+    dt.Columns.Add(DataColumn('AnnotationCrop',   str))
+    dt.Columns.Add(DataColumn('CropView',         str))
+    dt.Columns.Add(DataColumn('CropVisible',      str))
+    dt.Columns.Add(DataColumn('SectionBox',       str))
+
+    # Scope box dynamic combo
+    dt.Columns.Add(DataColumn('ScopeBoxName',     str))
 
     # --- Phase 2 stubs (add DataColumn here when implementing) ---
-    # dt.Columns.Add(DataColumn('SunPath',   bool))
-    # dt.Columns.Add(DataColumn('Author',    str))
-    # dt.Columns.Add(DataColumn('EditedBy',  str))
-    # dt.Columns.Add(DataColumn('ProjectName', str))
+    # dt.Columns.Add(DataColumn('SunPath',          str))   # Yes/No
+    # dt.Columns.Add(DataColumn('FarClipping',      str))   # numeric text
+    # dt.Columns.Add(DataColumn('LockedOrientation',str))   # Yes/No
+    # dt.Columns.Add(DataColumn('Author',           str))   # read-only
+    # dt.Columns.Add(DataColumn('EditedBy',         str))   # read-only
+    # dt.Columns.Add(DataColumn('ProjectName',      str))   # read-only
+    # dt.Columns.Add(DataColumn('ProjectNumber',    str))   # read-only
+    # dt.Columns.Add(DataColumn('ProjectStatus',    str))   # read-only
+    # dt.Columns.Add(DataColumn('ProjectAddress',   str))   # read-only
+    # dt.Columns.Add(DataColumn('OrgName',          str))   # read-only
+    # dt.Columns.Add(DataColumn('OrgDesc',          str))   # read-only
+    # dt.Columns.Add(DataColumn('IfcBuildingGUID',  str))   # read-only
+    # dt.Columns.Add(DataColumn('IfcProjectGUID',   str))   # read-only
+    # dt.Columns.Add(DataColumn('IfcSiteGUID',      str))   # read-only
 
     for view in views:
         try:
@@ -493,9 +614,11 @@ def build_views_datatable(views):
             row['WorksetName']       = read_workset_name(view)
             row['TitleOnSheet']      = read_title_on_sheet(view)
             row['AssociatedLevel']   = read_associated_level(view)
-            row['CropViewEnabled']   = read_crop_view(view)
+            row['AnnotationCrop']    = read_annotation_crop(view)
+            row['CropView']          = read_crop_view(view)
             row['CropVisible']       = read_crop_visible(view)
-            row['SectionBoxEnabled'] = read_section_box(view)
+            row['SectionBox']        = read_section_box(view)
+            row['ScopeBoxName']      = read_scope_box_name(view)
             dt.Rows.Add(row)
         except Exception as ex:
             view_name = getattr(view, 'Name', '?')
@@ -556,12 +679,13 @@ class OA_ViewManagerWindow(Window):
         wpf.LoadComponent(self, PATH_XAML)
 
         # Internal state
-        self._dirty_ids     = set()   # int ElementIds with pending changes
-        self._is_loading    = False   # True while populating DataTable (suppresses RowChanged)
-        self._template_dict = {}      # {name: ElementId}  — loaded once
-        self._workset_dict  = {}      # {name: WorksetId}  — loaded once
-        self._dt_views      = None    # DataTable for Views tab
-        self._dt_templates  = None    # DataTable for Templates tab
+        self._dirty_ids      = set()   # int ElementIds with pending changes
+        self._is_loading     = False   # True while populating DataTable (suppresses RowChanged)
+        self._template_dict  = {}      # {name: ElementId}  — loaded once
+        self._workset_dict   = {}      # {name: WorksetId}  — loaded once
+        self._scope_box_dict = {}      # {name: ElementId}  — loaded once
+        self._dt_views       = None    # DataTable for Views tab
+        self._dt_templates   = None    # DataTable for Templates tab
 
         self._initial_load()
 
@@ -594,25 +718,40 @@ class OA_ViewManagerWindow(Window):
         output.print_md('**[6-A] View Manager — ready.**')
 
     def _load_supporting_data(self):
-        """Reads templates and worksets; sets ItemsSource on the dynamic combo columns."""
-        self._template_dict = get_view_templates(doc)
-        self._workset_dict  = get_user_worksets(doc)
+        """
+        Reads templates, worksets, scope boxes.
+        Sets ItemsSource on all dynamic combo columns in the views grid.
+        """
+        self._template_dict  = get_view_templates(doc)
+        self._workset_dict   = get_user_worksets(doc)
+        self._scope_box_dict = get_scope_boxes(doc)
 
-        template_names = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
-        workset_names  = sorted(self._workset_dict.keys()) if self._workset_dict else [NO_WORKSET_LABEL]
+        template_names  = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
+        workset_names   = sorted(self._workset_dict.keys()) if self._workset_dict else [NO_WORKSET_LABEL]
+        scope_box_names = [NO_SCOPE_BOX_LABEL] + sorted(self._scope_box_dict.keys())
 
-        # Dynamic combo columns — accessed by Header string (x:Name on DataGridColumn
-        # is unreliable in IronPython; use the _get_column helper instead)
-        col_scale    = self._get_column(self.UI_views_grid, 'Scale')
-        col_template = self._get_column(self.UI_views_grid, 'View Template')
-        col_workset  = self._get_column(self.UI_views_grid, 'Workset')
+        # Dynamic combo columns — accessed by Header string.
+        # (x:Name on DataGridColumn is unreliable in IronPython; use _get_column instead)
+        col_scale         = self._get_column(self.UI_views_grid, 'View Scale')
+        col_template      = self._get_column(self.UI_views_grid, 'View Template')
+        col_workset       = self._get_column(self.UI_views_grid, 'Workset')
+        col_scope_box     = self._get_column(self.UI_views_grid, 'Scope Box')
+        col_annot_crop    = self._get_column(self.UI_views_grid, 'Annotation Crop')
+        col_crop_view     = self._get_column(self.UI_views_grid, 'Crop View')
+        col_crop_visible  = self._get_column(self.UI_views_grid, 'Crop Region Visible')
+        col_section_box   = self._get_column(self.UI_views_grid, 'Section Box')
 
-        if col_scale:    col_scale.ItemsSource    = VIEW_SCALES
-        if col_template: col_template.ItemsSource = template_names
-        if col_workset:  col_workset.ItemsSource  = workset_names
+        if col_scale:        col_scale.ItemsSource        = VIEW_SCALES
+        if col_template:     col_template.ItemsSource     = template_names
+        if col_workset:      col_workset.ItemsSource      = workset_names
+        if col_scope_box:    col_scope_box.ItemsSource    = scope_box_names
+        if col_annot_crop:   col_annot_crop.ItemsSource   = YES_NO
+        if col_crop_view:    col_crop_view.ItemsSource    = YES_NO
+        if col_crop_visible: col_crop_visible.ItemsSource = YES_NO
+        if col_section_box:  col_section_box.ItemsSource  = YES_NO
 
-        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Worksets: {1}'.format(
-            len(self._template_dict), len(self._workset_dict)))
+        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Worksets: {1} | Scope Boxes: {2}'.format(
+            len(self._template_dict), len(self._workset_dict), len(self._scope_box_dict)))
 
     def _load_views_grid(self):
         """Builds and binds the views DataTable. Subscribes to RowChanged."""
@@ -889,7 +1028,7 @@ class OA_ViewManagerWindow(Window):
                     error_count += 1
                     continue
                 try:
-                    apply_row_to_view(view_elem, dr, self._template_dict, self._workset_dict)
+                    apply_row_to_view(view_elem, dr, self._template_dict, self._workset_dict, self._scope_box_dict)
                     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
                     success_count += 1
                 except Exception as row_ex:
