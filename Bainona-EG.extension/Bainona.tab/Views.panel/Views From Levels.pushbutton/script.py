@@ -59,6 +59,7 @@ from Autodesk.Revit.DB import (
     BuiltInCategory,
     WorksetId,
     WorksetKind,
+    ViewDuplicateOption,
 )
 from Autodesk.Revit.UI import (
     TaskDialog,
@@ -91,7 +92,32 @@ uidoc        = __revit__.ActiveUIDocument   # noqa: F821
 doc          = uidoc.Document
 app          = __revit__.Application        # noqa: F821
 PATH_SCRIPT  = os.path.dirname(__file__)
-PATH_XAML    = os.path.join(PATH_SCRIPT, 'ViewManagerUI.xaml')
+PATH_XAML         = os.path.join(PATH_SCRIPT, 'ViewManagerUI.xaml')
+PATH_XAML_DUP     = os.path.join(PATH_SCRIPT, 'DuplicateUI.xaml')
+PATH_XAML_RENAME  = os.path.join(PATH_SCRIPT, 'RenameUI.xaml')
+
+# View types available in the type-filter bar (label → ViewTypeName column value)
+# "All" means no filter. Order controls button order in the UI.
+VIEW_TYPE_FILTER_OPTIONS = [
+    ('All',           ''),
+    ('3D',            '3D'),
+    ('Floor Plan',    'Floor Plan'),
+    ('Ceiling Plan',  'Ceiling Plan'),
+    ('Section',       'Section'),
+    ('Elevation',     'Elevation'),
+    ('Detail',        'Detail'),
+    ('Drafting',      'Drafting'),
+    ('Legend',        'Legend'),
+    ('Schedule',      'Schedule'),
+    ('Sheet',         'Sheet'),
+]
+
+# Duplicate options displayed in the Duplicate dialog
+DUPLICATE_OPTIONS = [
+    ('Duplicate',          ViewDuplicateOption.Duplicate),
+    ('With Detailing',     ViewDuplicateOption.WithDetailing),
+    ('As Dependent',       ViewDuplicateOption.AsDependent),
+]
 
 # --- Display labels ---
 NO_TEMPLATE_LABEL = '<None>'              # matches DiRoots reference exactly
@@ -534,6 +560,83 @@ def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dic
 
 
 # =============================================================================
+# STEP 4-B -- DUPLICATE & RENAME OPERATIONS
+# =============================================================================
+
+def make_unique_view_name(doc, desired_name):
+    """
+    Returns desired_name if no view already uses it.
+    Otherwise appends (2), (3), … until an available name is found.
+    """
+    existing = set()
+    collector = FilteredElementCollector(doc).OfClass(View)
+    for v in collector:
+        try:
+            existing.add(v.Name)
+        except Exception:
+            pass
+    if desired_name not in existing:
+        return desired_name
+    counter = 2
+    while True:
+        candidate = '{0} ({1})'.format(desired_name, counter)
+        if candidate not in existing:
+            return candidate
+        counter += 1
+
+
+def duplicate_views(doc, source_views, suffix_list, dup_option):
+    """
+    Duplicates each view in source_views once per entry in suffix_list.
+    New view name = original_name + suffix  (suffix may be empty).
+    Returns (created_count, error_count, error_messages).
+    Must be called inside an open Transaction.
+    """
+    created  = 0
+    errors   = 0
+    messages = []
+
+    for view in source_views:
+        for suffix in suffix_list:
+            try:
+                new_id   = view.Duplicate(dup_option)
+                new_view = doc.GetElement(new_id)
+                base     = view.Name + suffix
+                new_view.Name = make_unique_view_name(doc, base)
+                created += 1
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(new_view.Name))
+            except Exception as ex:
+                msg = '{0} + "{1}": {2}'.format(view.Name, suffix, str(ex))
+                output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}'.format(msg))
+                messages.append(msg)
+                errors += 1
+
+    return created, errors, messages
+
+
+def rename_views(doc, views, prefix, suffix):
+    """
+    Renames each view to: prefix + current_name + suffix.
+    Empty prefix/suffix is allowed.
+    Must be called inside an open Transaction.
+    Returns (renamed_count, error_count).
+    """
+    renamed = 0
+    errors  = 0
+    for view in views:
+        try:
+            original = view.Name
+            desired  = '{0}{1}{2}'.format(prefix, original, suffix)
+            view.Name = make_unique_view_name(doc, desired)
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  →  {1}'.format(original, view.Name))
+            renamed += 1
+        except Exception as ex:
+            output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}: {1}'.format(view.Name, str(ex)))
+            errors += 1
+    return renamed, errors
+
+
+# =============================================================================
 # STEP 5 -- DATATABLE BUILDERS
 # =============================================================================
 
@@ -692,6 +795,8 @@ class OA_ViewManagerWindow(Window):
         self._scope_box_dict = {}      # {name: ElementId}  — loaded once
         self._dt_views       = None    # DataTable for Views tab
         self._dt_templates   = None    # DataTable for Templates tab
+        self._active_type_filter = ''  # '' = All; otherwise a ViewTypeName string
+        self._search_text    = ''      # current search box text
 
         self._initial_load()
 
@@ -903,15 +1008,44 @@ class OA_ViewManagerWindow(Window):
         self._update_status()
 
     def UIe_views_search_changed(self, sender, e):
-        """Filters the views grid by view name using DataView.RowFilter (SQL LIKE)."""
+        """Filters the views grid by view name."""
         try:
-            text = self.UI_views_search.Text.strip().replace("'", "''")
-            if text:
-                self._dt_views.DefaultView.RowFilter = "ViewName LIKE '%{0}%'".format(text)
-            else:
-                self._dt_views.DefaultView.RowFilter = ''
+            self._search_text = self.UI_views_search.Text.strip()
+            self._apply_grid_filter()
         except Exception as ex:
             output.print_md('**[WARN] Search filter error: {0}**'.format(str(ex)))
+
+    def UIe_type_filter_click(self, sender, e):
+        """
+        Handles clicks on the type-filter toggle buttons.
+        Each button carries its filter value in the Tag property.
+        Highlight the active button, clear the rest, apply the filter.
+        """
+        try:
+            tag = str(sender.Tag) if sender.Tag is not None else ''
+            self._active_type_filter = tag
+            # Update button highlight via IsChecked-like background swap
+            for child in self.UI_type_filter_bar.Children:
+                is_active = (str(child.Tag) if child.Tag is not None else '') == tag
+                child.Background = self.Resources['accent'] if is_active else self.Resources['bg2']
+            self._apply_grid_filter()
+        except Exception as ex:
+            output.print_md('**[WARN] Type filter error: {0}**'.format(str(ex)))
+
+    def _apply_grid_filter(self):
+        """
+        Combines _active_type_filter and _search_text into a single DataView.RowFilter.
+        Uses AND when both are active.
+        """
+        if self._dt_views is None:
+            return
+        parts = []
+        if self._active_type_filter:
+            parts.append("ViewTypeName = '{0}'".format(self._active_type_filter))
+        if self._search_text:
+            safe = self._search_text.replace("'", "''")
+            parts.append("ViewName LIKE '%{0}%'".format(safe))
+        self._dt_views.DefaultView.RowFilter = ' AND '.join(parts)
 
     # =========================================================================
     # [6-G] TOOLBAR — View Templates tab
@@ -966,8 +1100,135 @@ class OA_ViewManagerWindow(Window):
         self._apply_template_to_selected(NO_TEMPLATE_LABEL, selected_view_rows)
 
     # =========================================================================
-    # [6-H] FOOTER BUTTONS
+    # [6-F2] DUPLICATE VIEWS
     # =========================================================================
+
+    def UIe_btn_duplicate_click(self, sender, e):
+        """Opens the Duplicate dialog, then runs the duplicate transaction."""
+        selected_rows = list(self.UI_views_grid.SelectedItems)
+        if not selected_rows:
+            self._alert('Select one or more views to duplicate first.')
+            return
+
+        # Check: Sheets and Schedules cannot be duplicated
+        bad = [str(r['ViewTypeName']) for r in selected_rows
+               if str(r['ViewTypeName']) in ('Sheet', 'Schedule', 'Legend')]
+        if bad:
+            self._alert(
+                'The following view types cannot be duplicated:\n{0}\n\n'
+                'Deselect them and try again.'.format(', '.join(set(bad))))
+            return
+
+        try:
+            dlg = OA_DuplicateDialog()
+        except Exception:
+            output.print_md('**[ERROR] [6-F2] Could not open Duplicate dialog:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            return
+
+        if not dlg.ShowDialog():
+            return  # user cancelled
+
+        suffix_list = dlg.get_suffixes()
+        dup_option  = dlg.get_dup_option()
+
+        if not suffix_list:
+            self._alert('Enter at least one suffix (or leave blank for a plain copy).')
+            return
+
+        source_views = []
+        for dr in selected_rows:
+            eid = int(dr['ElementId'])
+            v   = doc.GetElement(ElementId(eid))
+            if v:
+                source_views.append(v)
+
+        output.print_md('**[6-F2] Duplicating {0} view(s) × {1} suffix(es)...**'.format(
+            len(source_views), len(suffix_list)))
+
+        t = Transaction(doc, 'OA-Tools: View Manager -- Duplicate Views')
+        try:
+            t.Start()
+            created, errors, msgs = duplicate_views(doc, source_views, suffix_list, dup_option)
+            t.Commit()
+            output.print_md('**[6-F2] Transaction committed -- OK**')
+        except Exception as ex:
+            try:
+                t.RollBack()
+                output.print_md('**[6-F2] Transaction rolled back.**')
+            except Exception as rb_ex:
+                output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
+            output.print_md('**[ERROR] [6-F2]:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('OA-Tools Error [Duplicate]', str(ex))
+            return
+
+        self._rebuild_views_grid()
+        output.print_md('---')
+        output.print_md(
+            '## Duplicate Summary\n| | |\n|---|---|\n'
+            '| Created | {0} |\n| Errors  | {1} |'.format(created, errors))
+
+    # =========================================================================
+    # [6-F3] RENAME VIEWS
+    # =========================================================================
+
+    def UIe_btn_rename_click(self, sender, e):
+        """Opens the Rename dialog for prefix/suffix on selected views."""
+        selected_rows = list(self.UI_views_grid.SelectedItems)
+        if not selected_rows:
+            self._alert('Select one or more views to rename first.')
+            return
+
+        try:
+            dlg = OA_RenameDialog()
+        except Exception:
+            output.print_md('**[ERROR] [6-F3] Could not open Rename dialog:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            return
+
+        if not dlg.ShowDialog():
+            return  # user cancelled
+
+        prefix = dlg.get_prefix()
+        suffix = dlg.get_suffix()
+
+        if not prefix and not suffix:
+            self._alert('Enter at least a prefix or a suffix.')
+            return
+
+        source_views = []
+        for dr in selected_rows:
+            eid = int(dr['ElementId'])
+            v   = doc.GetElement(ElementId(eid))
+            if v:
+                source_views.append(v)
+
+        output.print_md('**[6-F3] Renaming {0} view(s) — prefix="{1}" suffix="{2}"...**'.format(
+            len(source_views), prefix, suffix))
+
+        t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
+        try:
+            t.Start()
+            renamed, errors = rename_views(doc, source_views, prefix, suffix)
+            t.Commit()
+            output.print_md('**[6-F3] Transaction committed -- OK**')
+        except Exception as ex:
+            try:
+                t.RollBack()
+                output.print_md('**[6-F3] Transaction rolled back.**')
+            except Exception as rb_ex:
+                output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
+            output.print_md('**[ERROR] [6-F3]:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('OA-Tools Error [Rename]', str(ex))
+            return
+
+        self._rebuild_views_grid()
+        output.print_md('---')
+        output.print_md(
+            '## Rename Summary\n| | |\n|---|---|\n'
+            '| Renamed | {0} |\n| Errors  | {1} |'.format(renamed, errors))
 
     def UIe_btn_apply_click(self, sender, e):
         """Commits all pending changes to the model in a single bulk Transaction."""
@@ -1127,6 +1388,121 @@ class OA_ViewManagerWindow(Window):
             '| Applied OK | {0} |\n'
             '| Errors / skipped | {1} |'.format(success_count, error_count)
         )
+
+
+
+
+# =============================================================================
+# STEP 6-B -- DUPLICATE DIALOG
+# =============================================================================
+
+class OA_DuplicateDialog(Window):
+    """
+    Small modal dialog for the Duplicate Views operation.
+
+    Fields:
+      - Suffixes  : comma-separated list of suffixes (e.g. "-LC, -HC, -FIRE")
+                    Leave blank for a single plain copy.
+      - Mode      : Duplicate / With Detailing / As Dependent
+
+    Returns:
+      ShowDialog() → True if user clicked Duplicate, False/None if cancelled.
+      get_suffixes() → list of stripped suffix strings (at least [''] for plain copy)
+      get_dup_option() → ViewDuplicateOption enum value
+    """
+
+    def __init__(self):
+        wpf.LoadComponent(self, PATH_XAML_DUP)
+        self._confirmed = False
+
+    def get_suffixes(self):
+        """Returns list of suffix strings from the comma-separated input."""
+        try:
+            raw = self.UI_dup_suffixes.Text.strip()
+            if not raw:
+                return ['']   # plain copy, no suffix
+            parts = [s.strip() for s in raw.split(',') if s.strip() or s == '']
+            return parts if parts else ['']
+        except Exception:
+            return ['']
+
+    def get_dup_option(self):
+        """Returns the selected ViewDuplicateOption."""
+        try:
+            tag = str(self.UI_dup_mode.SelectedItem.Tag)
+            for label, option in DUPLICATE_OPTIONS:
+                if label == tag:
+                    return option
+        except Exception:
+            pass
+        return ViewDuplicateOption.Duplicate
+
+    def ShowDialog(self):
+        """Blocks until the user clicks Duplicate or Cancel."""
+        import clr as _clr
+        _clr.AddReference('System.Windows.Forms')
+        super(OA_DuplicateDialog, self).ShowDialog()
+        return self._confirmed
+
+    def UIe_btn_ok_click(self, sender, e):
+        self._confirmed = True
+        self.Close()
+
+    def UIe_btn_cancel_click(self, sender, e):
+        self._confirmed = False
+        self.Close()
+
+    def UIe_header_drag(self, sender, e):
+        if e.LeftButton == MouseButtonState.Pressed:
+            self.DragMove()
+
+
+# =============================================================================
+# STEP 6-C -- RENAME DIALOG
+# =============================================================================
+
+class OA_RenameDialog(Window):
+    """
+    Small modal dialog for the Rename Views operation.
+
+    Fields:
+      - Prefix  : text prepended to every selected view name
+      - Suffix  : text appended to every selected view name
+
+    Both can be used together. At least one must be non-empty.
+    """
+
+    def __init__(self):
+        wpf.LoadComponent(self, PATH_XAML_RENAME)
+        self._confirmed = False
+
+    def get_prefix(self):
+        try:
+            return self.UI_rename_prefix.Text.strip()
+        except Exception:
+            return ''
+
+    def get_suffix(self):
+        try:
+            return self.UI_rename_suffix.Text.strip()
+        except Exception:
+            return ''
+
+    def ShowDialog(self):
+        super(OA_RenameDialog, self).ShowDialog()
+        return self._confirmed
+
+    def UIe_btn_ok_click(self, sender, e):
+        self._confirmed = True
+        self.Close()
+
+    def UIe_btn_cancel_click(self, sender, e):
+        self._confirmed = False
+        self.Close()
+
+    def UIe_header_drag(self, sender, e):
+        if e.LeftButton == MouseButtonState.Pressed:
+            self.DragMove()
 
 
 # =============================================================================

@@ -6,35 +6,32 @@
     AllowsTransparency="True"
     Background="Transparent"
     WindowStartupLocation="CenterScreen"
-    Width="1200" Height="680"
+    Width="1200" Height="700"
     FontFamily="Poppins"
     FontSize="12"
     ResizeMode="NoResize">
 
-    <!-- TODO Phase 2: ResizeMode="CanResize" with custom resize grip -->
-
     <Window.Resources>
 
         <!-- ═══════════════════════════════════════════════════════ -->
-        <!--  OA-TOOLS COLOR TOKENS                                  -->
+        <!--  COLOR TOKENS                                           -->
         <!-- ═══════════════════════════════════════════════════════ -->
-        <SolidColorBrush x:Key="accent"        Color="#FF9A2E"/>
-        <SolidColorBrush x:Key="hover"         Color="#FF7A2E"/>
-        <SolidColorBrush x:Key="white"         Color="#F2F2F2"/>
-        <SolidColorBrush x:Key="gray"          Color="#999999"/>
-        <SolidColorBrush x:Key="bg1"           Color="#1C1C1C"/>
-        <SolidColorBrush x:Key="bg2"           Color="#2B2B2B"/>
-        <SolidColorBrush x:Key="bg_header"     Color="#2C2C2C"/>
+        <SolidColorBrush x:Key="accent"     Color="#FF9A2E"/>
+        <SolidColorBrush x:Key="hover"      Color="#FF7A2E"/>
+        <SolidColorBrush x:Key="white"      Color="#F2F2F2"/>
+        <SolidColorBrush x:Key="gray"       Color="#999999"/>
+        <SolidColorBrush x:Key="bg1"        Color="#1C1C1C"/>
+        <SolidColorBrush x:Key="bg2"        Color="#2B2B2B"/>
+        <SolidColorBrush x:Key="bg_header"  Color="#2C2C2C"/>
 
         <!-- ═══════════════════════════════════════════════════════ -->
-        <!--  STATIC COMBO ARRAYS  (Phase 1 fixed lists)             -->
+        <!--  STATIC COMBO ARRAYS                                    -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <x:Array x:Key="DetailLevels" Type="{x:Type sys:String}">
             <sys:String>Coarse</sys:String>
             <sys:String>Medium</sys:String>
             <sys:String>Fine</sys:String>
         </x:Array>
-
         <x:Array x:Key="Disciplines" Type="{x:Type sys:String}">
             <sys:String>Architectural</sys:String>
             <sys:String>Structural</sys:String>
@@ -42,7 +39,6 @@
             <sys:String>Electrical</sys:String>
             <sys:String>Coordination</sys:String>
         </x:Array>
-
         <x:Array x:Key="VisualStyles" Type="{x:Type sys:String}">
             <sys:String>Wireframe</sys:String>
             <sys:String>Hidden Line</sys:String>
@@ -70,8 +66,7 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -80,11 +75,11 @@
                                 <Setter Property="BorderBrush" Value="#FF9A2E"/>
                                 <Setter Property="Foreground"  Value="#FF9A2E"/>
                             </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#FF9A2E22"/>
+                            <Trigger Property="IsPressed"   Value="True">
+                                <Setter Property="Background"  Value="#FF9A2E22"/>
                             </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.38"/>
+                            <Trigger Property="IsEnabled"   Value="False">
+                                <Setter Property="Opacity"     Value="0.38"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -119,6 +114,39 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Type-filter pill buttons -->
+        <Style x:Key="FilterBtn" TargetType="Button">
+            <Setter Property="Background"      Value="#2B2B2B"/>
+            <Setter Property="BorderBrush"     Value="#444444"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground"      Value="#999999"/>
+            <Setter Property="FontFamily"      Value="Poppins"/>
+            <Setter Property="FontSize"        Value="10"/>
+            <Setter Property="Padding"         Value="9,3"/>
+            <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="Margin"          Value="0,0,4,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextBlock.Foreground="{TemplateBinding Foreground}"
+                                              TextBlock.FontSize="{TemplateBinding FontSize}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="#FF9A2E"/>
+                                <Setter Property="Foreground"  Value="#FF9A2E"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- ═══════════════════════════════════════════════════════ -->
         <!--  SEARCH BOX                                             -->
         <!-- ═══════════════════════════════════════════════════════ -->
@@ -136,6 +164,149 @@
                     <Setter Property="BorderBrush" Value="#FF9A2E"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- ═══════════════════════════════════════════════════════ -->
+        <!--  DARK COMBOBOX — full ControlTemplate                   -->
+        <!--  Applies globally to ALL ComboBoxes in this window      -->
+        <!-- ═══════════════════════════════════════════════════════ -->
+        <ControlTemplate x:Key="DarkComboToggle" TargetType="ToggleButton">
+            <Border Background="Transparent" BorderThickness="0">
+                <Path HorizontalAlignment="Right" VerticalAlignment="Center"
+                      Margin="0,0,6,0" Width="10" Height="6"
+                      Data="M 0 0 L 5 6 L 10 0 Z"
+                      Fill="#888888"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background"  Value="#2B2B2B"/>
+            <Setter Property="Foreground"  Value="#D0D0D0"/>
+            <Setter Property="FontFamily"  Value="Poppins"/>
+            <Setter Property="FontSize"    Value="11"/>
+            <Setter Property="Padding"     Value="8,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF9A2E33"/>
+                                <Setter Property="Foreground"                  Value="#F2F2F2"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF9A2E55"/>
+                                <Setter Property="Foreground"                  Value="#F2F2F2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Background"               Value="#2B2B2B"/>
+            <Setter Property="BorderBrush"              Value="#444444"/>
+            <Setter Property="BorderThickness"          Value="1"/>
+            <Setter Property="Foreground"               Value="#D0D0D0"/>
+            <Setter Property="FontFamily"               Value="Poppins"/>
+            <Setter Property="FontSize"                 Value="11"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding"                  Value="6,2"/>
+            <Setter Property="Cursor"                   Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="20"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Selected item display -->
+                            <Border Grid.ColumnSpan="2"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="3"/>
+
+                            <ContentPresenter Grid.Column="0"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center"
+                                              IsHitTestVisible="False"/>
+
+                            <!-- Drop arrow -->
+                            <Path Grid.Column="1"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Width="8" Height="5"
+                                  Data="M 0 0 L 4 5 L 8 0 Z"
+                                  Fill="#888888" IsHitTestVisible="False"/>
+
+                            <!-- Invisible toggle that captures clicks -->
+                            <ToggleButton Grid.ColumnSpan="2"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Background="Transparent" BorderThickness="0"
+                                          Focusable="False" ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <!-- Dropdown popup -->
+                            <Popup Grid.ColumnSpan="2"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   PopupAnimation="Slide"
+                                   MinWidth="{TemplateBinding ActualWidth}">
+                                <Border Background="#2B2B2B"
+                                        BorderBrush="#FF9A2E88"
+                                        BorderThickness="1"
+                                        CornerRadius="0,0,4,4"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="#FF9A2E"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter Property="BorderBrush" Value="#FF9A2E"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity"     Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Named overrides for DataGrid cells (keep the clean look inside columns) -->
+        <Style x:Key="ComboDisplay" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style x:Key="ComboEditing" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Background"  Value="#2B2B2B"/>
+            <Setter Property="BorderBrush" Value="#FF9A2E88"/>
         </Style>
 
         <!-- ═══════════════════════════════════════════════════════ -->
@@ -182,8 +353,7 @@
                                 BorderThickness="0,0,0,2"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter ContentSource="Header"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextBlock.Foreground="{TemplateBinding Foreground}"
                                               TextBlock.FontFamily="{TemplateBinding FontFamily}"
                                               TextBlock.FontSize="{TemplateBinding FontSize}"/>
@@ -280,21 +450,18 @@
         </Style>
 
         <!-- ═══════════════════════════════════════════════════════ -->
-        <!--  CELL ELEMENT STYLES                                    -->
+        <!--  CELL TEXT STYLES                                       -->
         <!-- ═══════════════════════════════════════════════════════ -->
-
         <Style x:Key="ReadOnlyCell" TargetType="TextBlock">
             <Setter Property="Foreground"        Value="#888888"/>
             <Setter Property="Padding"           Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-
         <Style x:Key="EditableCell" TargetType="TextBlock">
             <Setter Property="Foreground"        Value="#D0D0D0"/>
             <Setter Property="Padding"           Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-
         <Style x:Key="EditingCell" TargetType="TextBox">
             <Setter Property="Background"               Value="#2B2B2B"/>
             <Setter Property="Foreground"               Value="#F2F2F2"/>
@@ -303,28 +470,6 @@
             <Setter Property="FontFamily"               Value="Poppins"/>
             <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="Padding"                  Value="6,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-
-        <!-- ComboBox display mode (non-editing) -->
-        <Style x:Key="ComboDisplay" TargetType="ComboBox">
-            <Setter Property="Background"               Value="Transparent"/>
-            <Setter Property="BorderThickness"          Value="0"/>
-            <Setter Property="Foreground"               Value="#D0D0D0"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
-            <Setter Property="FontSize"                 Value="11"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Padding"                  Value="6,0"/>
-        </Style>
-
-        <!-- ComboBox editing mode -->
-        <Style x:Key="ComboEditing" TargetType="ComboBox">
-            <Setter Property="Background"               Value="#2B2B2B"/>
-            <Setter Property="BorderBrush"              Value="#FF9A2E66"/>
-            <Setter Property="BorderThickness"          Value="1"/>
-            <Setter Property="Foreground"               Value="#F2F2F2"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
-            <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
@@ -356,19 +501,14 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="80"/>
                 </Grid.ColumnDefinitions>
-
                 <Border Grid.Column="0" Width="30" Height="22" CornerRadius="5"
-                        Background="#FF9A2E"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="OA" FontWeight="Bold" FontSize="11"
-                               Foreground="#1C1C1C"
+                        Background="#FF9A2E" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="OA" FontWeight="Bold" FontSize="11" Foreground="#1C1C1C"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-
                 <TextBlock Grid.Column="1" Text="View Manager"
                            FontWeight="Bold" FontSize="13" Foreground="#F2F2F2"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-
                 <Button Grid.Column="2" Content="✕ Close"
                         Style="{StaticResource CloseButton}"
                         Width="62" Height="22"
@@ -388,11 +528,12 @@
                 <TabItem Header="Views">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="42"/>
-                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="42"/>   <!-- Toolbar row 1: actions -->
+                            <RowDefinition Height="34"/>   <!-- Toolbar row 2: type filter -->
+                            <RowDefinition Height="*"/>    <!-- Grid -->
                         </Grid.RowDefinitions>
 
-                        <!-- Toolbar -->
+                        <!-- TOOLBAR ROW 1: action buttons -->
                         <Border Grid.Row="0" Background="#252525"
                                 BorderBrush="#333333" BorderThickness="0,0,0,1">
                             <Grid Margin="8,0">
@@ -409,23 +550,28 @@
                                     <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
                                     <Button Content="✓ All"
                                             Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
-                                            ToolTip="Select all rows"
+                                            ToolTip="Select all visible rows"
                                             Click="UIe_btn_select_all_click"/>
                                     <Button Content="✗ None"
                                             Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
                                             ToolTip="Deselect all rows"
                                             Click="UIe_btn_deselect_click"/>
                                     <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
-                                    <!-- Phase 3 stubs -->
-                                    <Button Content="Export CSV" Style="{StaticResource ToolbarBtn}"
-                                            Margin="4,0,4,0" IsEnabled="False"
-                                            ToolTip="Phase 3 — Export grid to CSV"/>
-                                    <Button Content="Import CSV" Style="{StaticResource ToolbarBtn}"
-                                            Margin="0,0,4,0" IsEnabled="False"
-                                            ToolTip="Phase 3 — Import edits from CSV"/>
-                                    <Button Content="Rename…" Style="{StaticResource ToolbarBtn}"
-                                            Margin="0,0,4,0" IsEnabled="False"
-                                            ToolTip="Phase 3 — Batch rename views"/>
+                                    <Button Content="⧉ Duplicate"
+                                            Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
+                                            ToolTip="Duplicate selected views with custom suffixes"
+                                            Click="UIe_btn_duplicate_click"/>
+                                    <Button Content="✎ Rename…"
+                                            Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
+                                            ToolTip="Add prefix / suffix to selected view names"
+                                            Click="UIe_btn_rename_click"/>
+                                    <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
+                                    <Button Content="Export CSV"
+                                            Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
+                                            IsEnabled="False" ToolTip="Phase 3 — Export grid to CSV"/>
+                                    <Button Content="Import CSV"
+                                            Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
+                                            IsEnabled="False" ToolTip="Phase 3 — Import edits from CSV"/>
                                 </StackPanel>
 
                                 <TextBox Grid.Column="1"
@@ -437,62 +583,78 @@
                             </Grid>
                         </Border>
 
-                        <!-- ──────────────────────────────────────
-                             VIEWS DATAGRID
-                             FrozenColumnCount=2 → View Name + Type stay pinned.
-                             Column Headers must match _get_column() lookups in script.py exactly.
+                        <!-- TOOLBAR ROW 2: view type filter pills -->
+                        <!--
+                            x:Name="UI_type_filter_bar" — referenced in UIe_type_filter_click
+                            to update button backgrounds when the active filter changes.
+                            Each button Tag matches a ViewTypeName column value ('' = All).
+                        -->
+                        <Border Grid.Row="1" Background="#202020"
+                                BorderBrush="#333333" BorderThickness="0,0,0,1">
+                            <StackPanel x:Name="UI_type_filter_bar"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="8,0">
+                                <Button Content="All"         Tag=""             Style="{StaticResource FilterBtn}" Background="#FF9A2E" Foreground="#1C1C1C" Click="UIe_type_filter_click"/>
+                                <Button Content="3D"          Tag="3D"           Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Floor Plan"  Tag="Floor Plan"   Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Ceiling Plan" Tag="Ceiling Plan" Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Section"     Tag="Section"      Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Elevation"   Tag="Elevation"    Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Detail"      Tag="Detail"       Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Drafting"    Tag="Drafting"     Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Legend"      Tag="Legend"       Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Schedule"    Tag="Schedule"     Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                                <Button Content="Sheet"       Tag="Sheet"        Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- VIEWS DATAGRID
+                             FrozenColumnCount=2 keeps View Name + Type pinned.
+                             Header strings must match _get_column() lookups in script.py.
                              Binding paths must match DataTable column names exactly.
-                             Yes/No ItemsSource → set in _load_supporting_data().
-                             Dynamic ItemsSource (Scale, Template, Workset, Scope Box) → same.
-                             ────────────────────────────────────── -->
-                        <DataGrid Grid.Row="1"
+                        -->
+                        <DataGrid Grid.Row="2"
                                   x:Name="UI_views_grid"
                                   FrozenColumnCount="2"
                                   SelectionChanged="UIe_views_selection_changed"
                                   CellEditEnding="UIe_views_cell_edit_ending">
                             <DataGrid.Columns>
 
-                                <!-- ── FROZEN ── -->
+                                <!-- FROZEN -->
                                 <DataGridTextColumn Header="View Name"
                                     Binding="{Binding ViewName, Mode=OneWay}"
                                     Width="185" IsReadOnly="True"
                                     ElementStyle="{StaticResource ReadOnlyCell}"/>
-
                                 <DataGridTextColumn Header="Type"
                                     Binding="{Binding ViewTypeName, Mode=OneWay}"
                                     Width="85" IsReadOnly="True"
                                     ElementStyle="{StaticResource ReadOnlyCell}"/>
 
-                                <!-- ── PHASE 1 EDITABLE (alphabetical order matching reference) ── -->
-
-                                <!-- Annotation Crop — Yes/No, ItemsSource set in code -->
+                                <!-- EDITABLE — alphabetical per reference -->
                                 <DataGridComboBoxColumn Header="Annotation Crop"
                                     SelectedItemBinding="{Binding AnnotationCrop, Mode=TwoWay}"
                                     Width="110"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Associated Level — read-only -->
                                 <DataGridTextColumn Header="Associated Level"
                                     Binding="{Binding AssociatedLevel, Mode=OneWay}"
                                     Width="120" IsReadOnly="True"
                                     ElementStyle="{StaticResource ReadOnlyCell}"/>
 
-                                <!-- Crop Region Visible — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Crop Region Visible"
                                     SelectedItemBinding="{Binding CropVisible, Mode=TwoWay}"
                                     Width="128"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Crop View — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Crop View"
                                     SelectedItemBinding="{Binding CropView, Mode=TwoWay}"
                                     Width="80"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Detail Level — static combo -->
                                 <DataGridComboBoxColumn Header="Detail Level"
                                     SelectedItemBinding="{Binding DetailLevelStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource DetailLevels}"
@@ -500,7 +662,6 @@
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Discipline — static combo -->
                                 <DataGridComboBoxColumn Header="Discipline"
                                     SelectedItemBinding="{Binding DisciplineStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource Disciplines}"
@@ -508,42 +669,36 @@
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Scope Box — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Scope Box"
                                     SelectedItemBinding="{Binding ScopeBoxName, Mode=TwoWay}"
                                     Width="120"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Section Box — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Section Box"
                                     SelectedItemBinding="{Binding SectionBox, Mode=TwoWay}"
                                     Width="90"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Title on Sheet — editable text -->
                                 <DataGridTextColumn Header="Title on Sheet"
                                     Binding="{Binding TitleOnSheet, Mode=TwoWay}"
                                     Width="130"
                                     ElementStyle="{StaticResource EditableCell}"
                                     EditingElementStyle="{StaticResource EditingCell}"/>
 
-                                <!-- View Scale — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="View Scale"
                                     SelectedItemBinding="{Binding ScaleStr, Mode=TwoWay}"
                                     Width="80"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- View Template — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="View Template"
                                     SelectedItemBinding="{Binding ViewTemplateName, Mode=TwoWay}"
                                     Width="150"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Visual Style — static combo -->
                                 <DataGridComboBoxColumn Header="Visual Style"
                                     SelectedItemBinding="{Binding VisualStyleStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource VisualStyles}"
@@ -551,7 +706,6 @@
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <!-- Workset — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Workset"
                                     SelectedItemBinding="{Binding WorksetName, Mode=TwoWay}"
                                     Width="100"
@@ -559,45 +713,17 @@
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!--
-                                PHASE 2 COLUMNS - uncomment each block when implementing.
-                                All project-info columns must be IsReadOnly="True".
-                                Yes/No columns need ItemsSource wired in _load_supporting_data.
-
-                                [STUB] Sun Path (3D only) - Yes/No combo
-                                <DataGridComboBoxColumn Header="Sun Path" Width="80"
-                                    SelectedItemBinding="{Binding SunPath, Mode=TwoWay}"
-                                    ElementStyle="{StaticResource ComboDisplay}"
-                                    EditingElementStyle="{StaticResource ComboEditing}"/>
-
-                                [STUB] Far Clipping - editable text
-                                <DataGridTextColumn Header="Far Clipping" Width="90"
-                                    Binding="{Binding FarClipping, Mode=TwoWay}"
-                                    ElementStyle="{StaticResource EditableCell}"
-                                    EditingElementStyle="{StaticResource EditingCell}"/>
-
-                                [STUB] Locked Orientation (3D only) - Yes/No combo
-                                <DataGridComboBoxColumn Header="Locked Orientation" Width="130"
-                                    SelectedItemBinding="{Binding LockedOrientation, Mode=TwoWay}"
-                                    ElementStyle="{StaticResource ComboDisplay}"
-                                    EditingElementStyle="{StaticResource ComboEditing}"/>
-
-                                [STUB] ALL REMAINING COLUMNS ARE READ-ONLY PROJECT INFO
-                                <DataGridTextColumn Header="Author"                   Width="110" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding Author,            Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Edited by"                Width="110" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding EditedBy,          Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Building Name"            Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding BuildingName,      Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Client Name"              Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ClientName,        Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Organization Name"        Width="150" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding OrgName,           Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Organization Description" Width="180" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding OrgDesc,           Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Project Address"          Width="180" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ProjectAddress,    Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Project Issue Date"       Width="140" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ProjectIssueDate, Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Project Name"             Width="150" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ProjectName,       Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Project Number"           Width="120" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ProjectNumber,     Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Project Status"           Width="120" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ProjectStatus,     Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Referencing Detail"       Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ReferencingDetail, Mode=OneWay}"/>
-                                <DataGridTextColumn Header="Referencing Sheet"        Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding ReferencingSheet,  Mode=OneWay}"/>
-                                <DataGridTextColumn Header="IfcBuilding GUID"         Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding IfcBuildingGUID,   Mode=OneWay}"/>
-                                <DataGridTextColumn Header="IfcProject GUID"          Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding IfcProjectGUID,    Mode=OneWay}"/>
-                                <DataGridTextColumn Header="IfcSite GUID"             Width="130" IsReadOnly="True" ElementStyle="{StaticResource ReadOnlyCell}" Binding="{Binding IfcSiteGUID,       Mode=OneWay}"/>
+                                PHASE 2 STUBS — uncomment when implementing.
+                                [STUB] Sun Path (3D only, Yes/No)
+                                [STUB] Far Clipping (numeric text)
+                                [STUB] Locked Orientation (3D only, Yes/No)
+                                [STUB] Author, Edited by, Building Name, Client Name,
+                                       Organization Name, Organization Description,
+                                       Project Address, Project Issue Date, Project Name,
+                                       Project Number, Project Status, Referencing Detail,
+                                       Referencing Sheet, IfcBuilding GUID,
+                                       IfcProject GUID, IfcSite GUID
+                                       — all IsReadOnly="True" ReadOnlyCell style
                                 -->
 
                             </DataGrid.Columns>
@@ -623,18 +749,16 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="▶ Apply to Selected Views"
                                             Style="{StaticResource AccentBtn}" Margin="0,0,8,0"
-                                            ToolTip="Apply the highlighted template to all selected rows in the Views tab"
+                                            ToolTip="Apply highlighted template to all selected rows in the Views tab"
                                             Click="UIe_btn_apply_template_click"/>
                                     <Button Content="✗ Clear Template from Selected"
                                             Style="{StaticResource ToolbarBtn}" Margin="0,0,8,0"
                                             ToolTip="Remove view template from all selected views"
                                             Click="UIe_btn_clear_template_click"/>
                                 </StackPanel>
-
                                 <TextBox Grid.Column="1"
                                          x:Name="UI_template_search"
                                          Width="180" Height="26" Margin="0,0,4,0"
@@ -651,16 +775,13 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Template Name"
                                     Binding="{Binding TemplateName, Mode=OneWay}"
-                                    Width="*"
-                                    ElementStyle="{StaticResource EditableCell}"/>
+                                    Width="*" ElementStyle="{StaticResource EditableCell}"/>
                                 <DataGridTextColumn Header="Discipline"
                                     Binding="{Binding Discipline, Mode=OneWay}"
-                                    Width="120"
-                                    ElementStyle="{StaticResource ReadOnlyCell}"/>
+                                    Width="120" ElementStyle="{StaticResource ReadOnlyCell}"/>
                                 <DataGridTextColumn Header="Used By (views)"
                                     Binding="{Binding UsedByCount, Mode=OneWay}"
-                                    Width="115"
-                                    ElementStyle="{StaticResource ReadOnlyCell}"/>
+                                    Width="115" ElementStyle="{StaticResource ReadOnlyCell}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -679,7 +800,6 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Foreground="#777777" FontSize="10" Margin="0,0,20,0">
                             <Run Text="Selected: "/>
@@ -696,7 +816,6 @@
                             <Run x:Name="UI_lbl_pending_count" Text="0" Foreground="#FF9A2E"/>
                         </TextBlock>
                     </StackPanel>
-
                     <Border Grid.Column="1"
                             Background="#FF9A2E18" BorderBrush="#FF9A2E44"
                             BorderThickness="1" CornerRadius="3"
@@ -717,14 +836,12 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="#FF9A2E"
                                  VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="pending row changes tracked in status bar"
                                    Foreground="#555555" FontSize="10" VerticalAlignment="Center"/>
                     </StackPanel>
-
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="Cancel"
                                 Style="{StaticResource ToolbarBtn}"
