@@ -74,9 +74,10 @@ clr.AddReference('PresentationCore')
 clr.AddReference('System.Data')
 
 import wpf
+from System import Action
 from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult
 from System.Windows.Input import MouseButtonState
-from System.Data import DataTable, DataColumn, DataRowAction
+from System.Data import DataTable, DataColumn
 
 
 # =============================================================================
@@ -668,9 +669,14 @@ class OA_ViewManagerWindow(Window):
 
     Architecture:
       - ItemsSource for both grids is a DataTable.DefaultView (DataView).
-        WPF binds DataRowView properties natively — no INotifyPropertyChanged needed.
-      - Dirty tracking: DataTable.RowChanged fires on every cell edit.
-        The handler adds the ElementId to _dirty_ids (a Python set).
+        WPF binds DataRowView properties natively.
+      - Dirty tracking: UIe_views_cell_edit_ending captures the ElementId from
+        e.Row.Item on every Commit action and adds it to _dirty_ids.
+        DataTable.RowChanged is NOT subscribed — it fires synchronously during
+        WPF edit operations and touching the visual tree from inside it causes
+        re-entrancy that crashes Revit.
+      - Status updates are always deferred via Dispatcher.BeginInvoke so they
+        never run mid-event.
       - Apply: one bulk Transaction over all dirty rows, then grid rebuild.
       - Template apply: a separate Transaction (does not go through the dirty set).
     """
@@ -680,7 +686,7 @@ class OA_ViewManagerWindow(Window):
 
         # Internal state
         self._dirty_ids      = set()   # int ElementIds with pending changes
-        self._is_loading     = False   # True while populating DataTable (suppresses RowChanged)
+        self._is_loading     = False   # True while populating DataTable (suppresses CellEditEnding)
         self._template_dict  = {}      # {name: ElementId}  — loaded once
         self._workset_dict   = {}      # {name: WorksetId}  — loaded once
         self._scope_box_dict = {}      # {name: ElementId}  — loaded once
@@ -754,13 +760,15 @@ class OA_ViewManagerWindow(Window):
             len(self._template_dict), len(self._workset_dict), len(self._scope_box_dict)))
 
     def _load_views_grid(self):
-        """Builds and binds the views DataTable. Subscribes to RowChanged."""
+        """
+        Builds and binds the views DataTable.
+        Does NOT subscribe to DataTable.RowChanged — dirty tracking is handled
+        entirely by UIe_views_cell_edit_ending to avoid WPF re-entrancy crashes.
+        """
         self._is_loading = True
         try:
             all_views = get_all_views(doc)
             self._dt_views = build_views_datatable(all_views)
-            # Subscribe AFTER population to avoid false dirty triggers
-            self._dt_views.RowChanged += self._on_views_row_changed
             self.UI_views_grid.ItemsSource = self._dt_views.DefaultView
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded {0} views'.format(len(all_views)))
         finally:
@@ -781,12 +789,6 @@ class OA_ViewManagerWindow(Window):
         Resets dirty tracking.
         """
         self._dirty_ids.clear()
-        # Unsubscribe old event before discarding the DataTable
-        if self._dt_views is not None:
-            try:
-                self._dt_views.RowChanged -= self._on_views_row_changed
-            except Exception:
-                pass
         self._load_views_grid()
         self._load_templates_grid()
         self._update_status()
@@ -811,22 +813,10 @@ class OA_ViewManagerWindow(Window):
     # =========================================================================
     # [6-C] DIRTY TRACKING
     # =========================================================================
-
-    def _on_views_row_changed(self, sender, e):
-        """
-        Fires on every DataTable cell change.
-        Adds the ElementId to _dirty_ids and refreshes the status bar.
-        Skipped while _is_loading is True to prevent false positives during populate.
-        """
-        if self._is_loading:
-            return
-        if e.Action == DataRowAction.Change:
-            try:
-                eid = int(e.Row['ElementId'])
-                self._dirty_ids.add(eid)
-                self._update_status()
-            except Exception:
-                pass
+    # Dirty tracking is done in UIe_views_cell_edit_ending (see [6-E]).
+    # DataTable.RowChanged is NOT subscribed — it fires synchronously during
+    # WPF edit operations and modifying WPF elements from inside it causes
+    # re-entrancy that crashes Revit.
 
     # =========================================================================
     # [6-D] UTILITY
@@ -861,12 +851,28 @@ class OA_ViewManagerWindow(Window):
 
     def UIe_views_cell_edit_ending(self, sender, e):
         """
-        Forces an immediate commit so rapid navigation doesn't lose edits.
-        Standard pyRevit WPF DataGrid workaround.
+        Tracks dirty rows and defers the status bar update.
+
+        CRITICAL RULES — both prevent Revit crashes:
+        1. Never call CommitEdit() here. CellEditEnding is itself called BY
+           CommitEdit internally; calling it again creates infinite recursion
+           that overflows the stack and crashes Revit.
+        2. Never modify WPF elements synchronously here. The DataGrid is in the
+           middle of an edit operation; touching the visual tree re-entrantly
+           can corrupt WPF state and crash Revit. Use Dispatcher.BeginInvoke
+           to defer any UI update until after the current event chain finishes.
         """
+        if self._is_loading:
+            return
         if str(e.EditAction) == 'Commit':
             try:
-                self.UI_views_grid.CommitEdit()
+                # e.Row.Item is the DataRowView — read ElementId before the
+                # row commits so we always capture the correct identity.
+                row_view = e.Row.Item
+                eid = int(row_view['ElementId'])
+                self._dirty_ids.add(eid)
+                # Defer status bar update to after this event chain finishes.
+                self.Dispatcher.BeginInvoke(Action(self._update_status))
             except Exception:
                 pass
 

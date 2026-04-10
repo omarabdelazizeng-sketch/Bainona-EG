@@ -467,7 +467,7 @@
 
                                 <!-- Annotation Crop — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Annotation Crop"
-                                    SelectedItemBinding="{Binding AnnotationCrop, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding AnnotationCrop, Mode=TwoWay}"
                                     Width="110"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
@@ -480,21 +480,21 @@
 
                                 <!-- Crop Region Visible — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Crop Region Visible"
-                                    SelectedItemBinding="{Binding CropVisible, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding CropVisible, Mode=TwoWay}"
                                     Width="128"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- Crop View — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Crop View"
-                                    SelectedItemBinding="{Binding CropView, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding CropView, Mode=TwoWay}"
                                     Width="80"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- Detail Level — static combo -->
                                 <DataGridComboBoxColumn Header="Detail Level"
-                                    SelectedItemBinding="{Binding DetailLevelStr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding DetailLevelStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource DetailLevels}"
                                     Width="90"
                                     ElementStyle="{StaticResource ComboDisplay}"
@@ -502,7 +502,7 @@
 
                                 <!-- Discipline — static combo -->
                                 <DataGridComboBoxColumn Header="Discipline"
-                                    SelectedItemBinding="{Binding DisciplineStr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding DisciplineStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource Disciplines}"
                                     Width="110"
                                     ElementStyle="{StaticResource ComboDisplay}"
@@ -510,42 +510,42 @@
 
                                 <!-- Scope Box — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Scope Box"
-                                    SelectedItemBinding="{Binding ScopeBoxName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding ScopeBoxName, Mode=TwoWay}"
                                     Width="120"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- Section Box — Yes/No, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Section Box"
-                                    SelectedItemBinding="{Binding SectionBox, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding SectionBox, Mode=TwoWay}"
                                     Width="90"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- Title on Sheet — editable text -->
                                 <DataGridTextColumn Header="Title on Sheet"
-                                    Binding="{Binding TitleOnSheet, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    Binding="{Binding TitleOnSheet, Mode=TwoWay}"
                                     Width="130"
                                     ElementStyle="{StaticResource EditableCell}"
                                     EditingElementStyle="{StaticResource EditingCell}"/>
 
                                 <!-- View Scale — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="View Scale"
-                                    SelectedItemBinding="{Binding ScaleStr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding ScaleStr, Mode=TwoWay}"
                                     Width="80"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- View Template — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="View Template"
-                                    SelectedItemBinding="{Binding ViewTemplateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding ViewTemplateName, Mode=TwoWay}"
                                     Width="150"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <!-- Visual Style — static combo -->
                                 <DataGridComboBoxColumn Header="Visual Style"
-                                    SelectedItemBinding="{Binding VisualStyleStr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding VisualStyleStr, Mode=TwoWay}"
                                     ItemsSource="{StaticResource VisualStyles}"
                                     Width="125"
                                     ElementStyle="{StaticResource ComboDisplay}"
@@ -553,7 +553,7 @@
 
                                 <!-- Workset — dynamic, ItemsSource set in code -->
                                 <DataGridComboBoxColumn Header="Workset"
-                                    SelectedItemBinding="{Binding WorksetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding WorksetName, Mode=TwoWay}"
                                     Width="100"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
@@ -565,19 +565,19 @@
 
                                 [STUB] Sun Path (3D only) - Yes/No combo
                                 <DataGridComboBoxColumn Header="Sun Path" Width="80"
-                                    SelectedItemBinding="{Binding SunPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding SunPath, Mode=TwoWay}"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 [STUB] Far Clipping - editable text
                                 <DataGridTextColumn Header="Far Clipping" Width="90"
-                                    Binding="{Binding FarClipping, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    Binding="{Binding FarClipping, Mode=TwoWay}"
                                     ElementStyle="{StaticResource EditableCell}"
                                     EditingElementStyle="{StaticResource EditingCell}"/>
 
                                 [STUB] Locked Orientation (3D only) - Yes/No combo
                                 <DataGridComboBoxColumn Header="Locked Orientation" Width="130"
-                                    SelectedItemBinding="{Binding LockedOrientation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    SelectedItemBinding="{Binding LockedOrientation, Mode=TwoWay}"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
