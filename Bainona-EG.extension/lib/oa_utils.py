@@ -7,15 +7,20 @@ clr.AddReference('System.Windows.Forms')
 from System.Windows.Forms import OpenFileDialog, DialogResult
 
 from Autodesk.Revit.DB import (
+    BuiltInCategory,
     BuiltInParameter,
     CheckoutStatus,
     Family,
     FilteredElementCollector,
+    FilteredWorksetCollector,
     RevitLinkInstance,
     RevitLinkType,
     SaveOptions,
     SynchronizeWithCentralOptions,
     TransactWithCentralOptions,
+    View,
+    ViewType,
+    WorksetKind,
     WorksharingUtils,
 )
 
@@ -135,10 +140,6 @@ def get_link_instances_by_name(doc, name_map, target_name, output):
 
 
 # =============================================================================
-# GEOMETRY UTILITIES
-# =============================================================================
-
-# =============================================================================
 # FILE UTILITIES
 # =============================================================================
 
@@ -239,6 +240,90 @@ def get_family_owner(doc, family_name, output):
             '&nbsp;&nbsp;&nbsp;[WARN] Ownership check failed for {0}: {1}'.format(family_name, str(ex))
         )
         return None  # if check fails, let the transaction attempt it
+
+
+# =============================================================================
+# VIEW UTILITIES
+# =============================================================================
+# Generic collectors for tools that work with views, templates, scope boxes,
+# and worksets. All warn-logging goes through the caller's output object.
+
+
+def get_all_views(doc):
+    """
+    Returns a list of all non-template, displayable View elements in the model.
+    Excludes ViewType.Undefined (internal Revit views not shown in the UI).
+    """
+    collector = FilteredElementCollector(doc).OfClass(View)
+    result = []
+    for v in collector:
+        if v.IsTemplate:
+            continue
+        if v.ViewType == ViewType.Undefined:
+            continue
+        result.append(v)
+    return result
+
+
+def get_view_templates(doc):
+    """
+    Returns a dict { template_name: ElementId } for every view template
+    in the model.
+    """
+    collector = FilteredElementCollector(doc).OfClass(View)
+    return {v.Name: v.Id for v in collector if v.IsTemplate}
+
+
+def get_scope_boxes(doc, output):
+    """
+    Returns a dict { name: ElementId } for every Scope Box in the model.
+    Returns an empty dict if none exist or the collector fails.
+    """
+    try:
+        collector = FilteredElementCollector(doc).OfCategory(
+            BuiltInCategory.OST_VolumeOfInterest)
+        return {sb.Name: sb.Id for sb in collector if sb.Name}
+    except Exception as ex:
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not read scope boxes: {0}'.format(str(ex)))
+        return {}
+
+
+def get_user_worksets(doc, output):
+    """
+    Returns a dict { workset_name: WorksetId } for every user workset.
+    Returns an empty dict when the model is not workshared or the collector fails.
+    """
+    if not doc.IsWorkshared:
+        return {}
+    try:
+        collector = FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset)
+        return {ws.Name: ws.Id for ws in collector.ToWorksets()}
+    except Exception as ex:
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not read worksets: {0}'.format(str(ex)))
+        return {}
+
+
+def make_unique_view_name(doc, desired_name):
+    """
+    Returns desired_name if no view already uses it.
+    Otherwise appends (2), (3), ... until a free name is found.
+    Works for both views and view templates.
+    """
+    existing = set()
+    collector = FilteredElementCollector(doc).OfClass(View)
+    for v in collector:
+        try:
+            existing.add(v.Name)
+        except Exception:
+            pass
+    if desired_name not in existing:
+        return desired_name
+    counter = 2
+    while True:
+        candidate = '{0} ({1})'.format(desired_name, counter)
+        if candidate not in existing:
+            return candidate
+        counter += 1
 
 
 # =============================================================================

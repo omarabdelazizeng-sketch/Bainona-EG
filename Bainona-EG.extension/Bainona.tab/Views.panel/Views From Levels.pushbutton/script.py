@@ -1,8 +1,12 @@
-# -*- coding: utf-8 -*-
+# -*- coding: ascii -*-
+# View Manager -- Batch-edit view properties across the entire model
+# Author: Omar Abdelaziz
+
 __title__   = 'View\nManager'
 __author__  = 'Omar Abdelaziz'
-__doc__     = """Version = 1.0
+__doc__     = """Version = 1.1
 Date    = 10.04.2026
+
 _____________________________________________________________________
 Description:
 
@@ -11,17 +15,16 @@ spreadsheet-style DataGrid. Every editable property (Detail Level,
 Discipline, Scale, View Template, Visual Style, Workset, Title on
 Sheet, Crop View, Crop Region Visible, Section Box) is exposed as a
 column. All changes are committed in one bulk undo-able Transaction.
+
 _____________________________________________________________________
 How-To:
 
-1. Click the button — the View Manager window opens.
+1. Click the button -- the View Manager window opens.
 2. Edit any cell (ComboBox, TextBox, or CheckBox).
 3. The status bar tracks how many rows have pending changes.
 4. Click Apply Changes to commit everything in a single transaction.
 5. Use the View Templates tab to batch-assign or clear templates.
-_____________________________________________________________________
-Last Updates:
-- [10.04.2026] v1.0 -- Initial release (Phase 1)
+
 _____________________________________________________________________
 TODO:
 - [FEATURE] Phase 2: Sun Path, Far Clipping, Orientation columns
@@ -32,7 +35,14 @@ TODO:
 - [FEATURE] Phase 3: Export / Import CSV
 - [FEATURE] Phase 3: Save / Load V/S Sets
 - [FEATURE] Phase 3: Batch Rename tool
-- [REFACTOR] Move shared helpers to lib/oa_utils.py once a 2nd button needs them
+
+_____________________________________________________________________
+Last Updates:
+- [10.04.2026] v1.1 -- Extracted shared collectors to lib/oa_utils.py,
+                       fixed missing get_user_worksets def (SyntaxError bug),
+                       structural cleanup to match project standard
+- [10.04.2026] v1.0 -- Initial release (Phase 1)
+
 _____________________________________________________________________
 """
 
@@ -45,16 +55,20 @@ import os
 import sys
 import traceback
 
+import clr
+clr.AddReference('PresentationFramework')
+clr.AddReference('PresentationCore')
+clr.AddReference('System.Data')
+
 from Autodesk.Revit.DB import (
+    ElementId,
     FilteredElementCollector,
-    FilteredWorksetCollector,
     Transaction,
     View,
     ViewType,
     ViewDetailLevel,
     ViewDiscipline,
     DisplayStyle,
-    ElementId,
     BuiltInParameter,
     BuiltInCategory,
     WorksetId,
@@ -66,13 +80,7 @@ from Autodesk.Revit.UI import (
     TaskDialogCommonButtons,
     TaskDialogResult,
 )
-
 from pyrevit import script as pyscript
-
-import clr
-clr.AddReference('PresentationFramework')
-clr.AddReference('PresentationCore')
-clr.AddReference('System.Data')
 
 import wpf
 from System import Action
@@ -80,13 +88,16 @@ from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResul
 from System.Windows.Input import MouseButtonState
 from System.Data import DataTable, DataColumn
 
+from oa_utils import (
+    get_all_views,
+    get_view_templates,
+    get_scope_boxes,
+    get_user_worksets,
+    make_unique_view_name,
+)
 
-# =============================================================================
-# STEP 2 -- VARIABLES
-# =============================================================================
-
-output  = pyscript.get_output()
-logger  = pyscript.get_logger()
+output       = pyscript.get_output()
+logger       = pyscript.get_logger()
 
 uidoc        = __revit__.ActiveUIDocument   # noqa: F821
 doc          = uidoc.Document
@@ -96,7 +107,14 @@ PATH_XAML         = os.path.join(PATH_SCRIPT, 'ViewManagerUI.xaml')
 PATH_XAML_DUP     = os.path.join(PATH_SCRIPT, 'DuplicateUI.xaml')
 PATH_XAML_RENAME  = os.path.join(PATH_SCRIPT, 'RenameUI.xaml')
 
-# View types available in the type-filter bar (label → ViewTypeName column value)
+output.print_md('**[STEP 1] Imports -- OK**')
+
+
+# =============================================================================
+# STEP 2 -- CONSTANTS
+# =============================================================================
+
+# View types available in the type-filter bar (label --> ViewTypeName column value)
 # "All" means no filter. Order controls button order in the UI.
 VIEW_TYPE_FILTER_OPTIONS = [
     ('All',           ''),
@@ -114,17 +132,17 @@ VIEW_TYPE_FILTER_OPTIONS = [
 
 # Duplicate options displayed in the Duplicate dialog
 DUPLICATE_OPTIONS = [
-    ('Duplicate',          ViewDuplicateOption.Duplicate),
-    ('With Detailing',     ViewDuplicateOption.WithDetailing),
-    ('As Dependent',       ViewDuplicateOption.AsDependent),
+    ('Duplicate',      ViewDuplicateOption.Duplicate),
+    ('With Detailing', ViewDuplicateOption.WithDetailing),
+    ('As Dependent',   ViewDuplicateOption.AsDependent),
 ]
 
 # --- Display labels ---
-NO_TEMPLATE_LABEL = '<None>'              # matches DiRoots reference exactly
-NO_SCOPE_BOX_LABEL = '<None>'
-NO_WORKSET_LABEL  = u'\u2014'             # —
+NO_TEMPLATE_LABEL   = '<None>'        # matches DiRoots reference exactly
+NO_SCOPE_BOX_LABEL  = '<None>'
+NO_WORKSET_LABEL    = u'\u2014'       # em dash
 
-# --- Yes / No list for boolean columns (reference uses dropdowns, not checkboxes) ---
+# --- Yes / No list for boolean columns ---
 YES_NO = ['Yes', 'No']
 
 # --- Static combo lists ---
@@ -150,7 +168,7 @@ VIEW_TYPE_LABELS = {
     'Report':       'Report',
 }
 
-# Enum → display string (must match XAML x:Array exactly)
+# Enum --> display string (must match XAML x:Array exactly)
 DETAIL_LEVEL_MAP = {
     ViewDetailLevel.Coarse: 'Coarse',
     ViewDetailLevel.Medium: 'Medium',
@@ -163,9 +181,9 @@ DISCIPLINE_MAP = {
     ViewDiscipline.Electrical:    'Electrical',
     ViewDiscipline.Coordination:  'Coordination',
 }
+
 # DisplayStyle enum attribute names vary between Revit versions and IronPython builds.
-# Build the map safely — silently skip any value that doesn't exist at runtime.
-# If 'HiddenLine' is missing, 'Hidden Line' simply won't appear in the combo (fallback below).
+# Build the map safely -- silently skip any value that doesn't exist at runtime.
 _VS_ENTRIES = [
     ('Wireframe',        'Wireframe'),
     ('HiddenLine',       'Hidden Line'),
@@ -180,12 +198,14 @@ for _vs_attr, _vs_label in _VS_ENTRIES:
     try:
         VISUAL_STYLE_MAP[getattr(DisplayStyle, _vs_attr)] = _vs_label
     except AttributeError:
-        pass   # This enum value is not available in the current Revit/IronPython build
+        pass  # enum value not available in this Revit/IronPython build
 
-# Inverse maps (display string → enum) used by the setters
-DETAIL_LEVEL_MAP_INV  = {v: k for k, v in DETAIL_LEVEL_MAP.items()}
-DISCIPLINE_MAP_INV    = {v: k for k, v in DISCIPLINE_MAP.items()}
-VISUAL_STYLE_MAP_INV  = {v: k for k, v in VISUAL_STYLE_MAP.items()}
+# Inverse maps (display string --> enum) used by the setters
+DETAIL_LEVEL_MAP_INV = {v: k for k, v in DETAIL_LEVEL_MAP.items()}
+DISCIPLINE_MAP_INV   = {v: k for k, v in DISCIPLINE_MAP.items()}
+VISUAL_STYLE_MAP_INV = {v: k for k, v in VISUAL_STYLE_MAP.items()}
+
+output.print_md('**[STEP 2] Constants ready -- OK**')
 
 
 # =============================================================================
@@ -193,61 +213,7 @@ VISUAL_STYLE_MAP_INV  = {v: k for k, v in VISUAL_STYLE_MAP.items()}
 # =============================================================================
 
 # ─────────────────────────────────────────────
-# 3-A  Entity collectors
-# ─────────────────────────────────────────────
-
-def get_all_views(doc):
-    """Returns a list of all non-template, displayable View elements."""
-    collector = FilteredElementCollector(doc).OfClass(View)
-    result = []
-    for v in collector:
-        if v.IsTemplate:
-            continue
-        if v.ViewType == ViewType.Undefined:
-            continue
-        result.append(v)
-    return result
-
-
-def get_view_templates(doc):
-    """Returns dict {template_name: ElementId} for every view template in the model."""
-    collector = FilteredElementCollector(doc).OfClass(View)
-    return {v.Name: v.Id for v in collector if v.IsTemplate}
-
-
-def get_scope_boxes(doc):
-    """Returns dict {name: ElementId} for every Scope Box in the model."""
-    try:
-        collector = FilteredElementCollector(doc).OfCategory(
-            BuiltInCategory.OST_VolumeOfInterest)
-        return {sb.Name: sb.Id for sb in collector if sb.Name}
-    except Exception as ex:
-        output.print_md('**[WARN] Could not read scope boxes: {0}**'.format(str(ex)))
-        return {}
-
-
-
-    """
-    Returns dict {workset_name: WorksetId} for every user workset.
-    Returns empty dict when the model is not workshared.
-    """
-    if not doc.IsWorkshared:
-        return {}
-    try:
-        collector = FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset)
-        return {ws.Name: ws.Id for ws in collector.ToWorksets()}
-    except Exception as ex:
-        output.print_md('**[WARN] Could not read worksets: {0}**'.format(str(ex)))
-        return {}
-
-
-def count_views_using_template(all_views, template_id):
-    """Returns the number of views whose ViewTemplateId matches template_id."""
-    return sum(1 for v in all_views if v.ViewTemplateId == template_id)
-
-
-# ─────────────────────────────────────────────
-# 3-B  Single-property readers  (one function per property)
+# 3-A  Single-property readers  (one function per property)
 # ─────────────────────────────────────────────
 
 def read_view_type_label(view):
@@ -300,14 +266,12 @@ def read_view_template_name(view):
 def read_visual_style(view):
     """
     Returns the display string for the view's DisplayStyle enum.
-    Falls back to the first available style in VISUAL_STYLE_MAP
-    (map is built at startup and skips enum values missing in this Revit build).
+    Falls back to the first available style if the value is not in the map.
     """
     try:
         label = VISUAL_STYLE_MAP.get(view.DisplayStyle)
         if label:
             return label
-        # DisplayStyle value not in map — pick first available as safe fallback
         if VISUAL_STYLE_MAP:
             return list(VISUAL_STYLE_MAP.values())[0]
     except Exception:
@@ -320,9 +284,9 @@ def read_workset_name(view):
     try:
         param = view.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
         if param:
-            wid_int = param.AsInteger()
+            wid_int  = param.AsInteger()
             ws_table = view.Document.GetWorksetTable()
-            ws = ws_table.GetWorkset(WorksetId(wid_int))
+            ws       = ws_table.GetWorkset(WorksetId(wid_int))
             return ws.Name
     except Exception:
         pass
@@ -404,6 +368,8 @@ def read_scope_box_name(view):
         pass
     return NO_SCOPE_BOX_LABEL
 
+output.print_md('**[STEP 3] Data readers ready -- OK**')
+
 
 # =============================================================================
 # STEP 4 -- DATA WRITERS  (called INSIDE an open Transaction, one per property)
@@ -454,7 +420,7 @@ def write_visual_style(view, style_str):
         try:
             view.DisplayStyle = VISUAL_STYLE_MAP_INV[style_str]
         except Exception:
-            pass  # Some view types do not support DisplayStyle changes
+            pass  # some view types do not support DisplayStyle changes
 
 
 def write_workset(view, workset_name, workset_dict):
@@ -540,10 +506,9 @@ def write_scope_box(view, scope_box_name, scope_box_dict):
 
 def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dict):
     """
-    Master writer — applies every editable DataTable column value to the view.
+    Master writer -- applies every editable DataTable column value to the view.
     Must be called inside an open Transaction.
     Each individual write_* function handles its own errors silently.
-    This function raises only on catastrophic failures (e.g., null view).
     """
     write_detail_level(view,    str(data_row['DetailLevelStr']))
     write_discipline(view,      str(data_row['DisciplineStr']))
@@ -558,37 +523,17 @@ def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dic
     write_section_box(view,     str(data_row['SectionBox']))
     write_scope_box(view,       str(data_row['ScopeBoxName']), scope_box_dict)
 
+output.print_md('**[STEP 4] Data writers ready -- OK**')
+
 
 # =============================================================================
 # STEP 4-B -- DUPLICATE & RENAME OPERATIONS
 # =============================================================================
 
-def make_unique_view_name(doc, desired_name):
-    """
-    Returns desired_name if no view already uses it.
-    Otherwise appends (2), (3), … until an available name is found.
-    """
-    existing = set()
-    collector = FilteredElementCollector(doc).OfClass(View)
-    for v in collector:
-        try:
-            existing.add(v.Name)
-        except Exception:
-            pass
-    if desired_name not in existing:
-        return desired_name
-    counter = 2
-    while True:
-        candidate = '{0} ({1})'.format(desired_name, counter)
-        if candidate not in existing:
-            return candidate
-        counter += 1
-
-
 def duplicate_views(doc, source_views, suffix_list, dup_option):
     """
     Duplicates each view in source_views once per entry in suffix_list.
-    New view name = original_name + suffix  (suffix may be empty).
+    New view name = original_name + suffix (suffix may be empty).
     Returns (created_count, error_count, error_messages).
     Must be called inside an open Transaction.
     """
@@ -618,8 +563,8 @@ def rename_views(doc, views, prefix, suffix):
     """
     Renames each view to: prefix + current_name + suffix.
     Empty prefix/suffix is allowed.
-    Must be called inside an open Transaction.
     Returns (renamed_count, error_count).
+    Must be called inside an open Transaction.
     """
     renamed = 0
     errors  = 0
@@ -628,12 +573,14 @@ def rename_views(doc, views, prefix, suffix):
             original = view.Name
             desired  = '{0}{1}{2}'.format(prefix, original, suffix)
             view.Name = make_unique_view_name(doc, desired)
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  →  {1}'.format(original, view.Name))
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  ->  {1}'.format(original, view.Name))
             renamed += 1
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}: {1}'.format(view.Name, str(ex)))
             errors += 1
     return renamed, errors
+
+output.print_md('**[STEP 4-B] Duplicate & Rename operations ready -- OK**')
 
 
 # =============================================================================
@@ -645,25 +592,25 @@ def build_views_datatable(views):
     Constructs the DataTable that backs the Views DataGrid.
     One row per View element. Returns the populated DataTable.
 
-    Column name → XAML Binding path (must match exactly):
-      ViewName, ViewTypeName         — frozen read-only
-      DetailLevelStr, DisciplineStr  — combo (static list)
-      ScaleStr                       — combo (dynamic)
-      ViewTemplateName               — combo (dynamic)
-      VisualStyleStr                 — combo (static list)
-      WorksetName                    — combo (dynamic)
-      TitleOnSheet                   — text editable
-      AssociatedLevel                — read-only
-      AnnotationCrop                 — combo Yes/No
-      CropView                       — combo Yes/No
-      CropVisible                    — combo Yes/No
-      SectionBox                     — combo Yes/No
-      ScopeBoxName                   — combo (dynamic)
+    Column name --> XAML Binding path (must match exactly):
+      ViewName, ViewTypeName         -- frozen read-only
+      DetailLevelStr, DisciplineStr  -- combo (static list)
+      ScaleStr                       -- combo (dynamic)
+      ViewTemplateName               -- combo (dynamic)
+      VisualStyleStr                 -- combo (static list)
+      WorksetName                    -- combo (dynamic)
+      TitleOnSheet                   -- text editable
+      AssociatedLevel                -- read-only
+      AnnotationCrop                 -- combo Yes/No
+      CropView                       -- combo Yes/No
+      CropVisible                    -- combo Yes/No
+      SectionBox                     -- combo Yes/No
+      ScopeBoxName                   -- combo (dynamic)
     """
     dt = DataTable('Views')
 
     # Identity / read-only display columns
-    dt.Columns.Add(DataColumn('ElementId',        int))   # hidden key — not shown in grid
+    dt.Columns.Add(DataColumn('ElementId',        int))   # hidden key
     dt.Columns.Add(DataColumn('ViewName',         str))
     dt.Columns.Add(DataColumn('ViewTypeName',     str))
 
@@ -679,7 +626,7 @@ def build_views_datatable(views):
     # Project-info read-only
     dt.Columns.Add(DataColumn('AssociatedLevel',  str))
 
-    # Yes/No combo columns (NOT bool — DataGridComboBoxColumn needs string)
+    # Yes/No combo columns (NOT bool -- DataGridComboBoxColumn needs string)
     dt.Columns.Add(DataColumn('AnnotationCrop',   str))
     dt.Columns.Add(DataColumn('CropView',         str))
     dt.Columns.Add(DataColumn('CropVisible',      str))
@@ -689,20 +636,11 @@ def build_views_datatable(views):
     dt.Columns.Add(DataColumn('ScopeBoxName',     str))
 
     # --- Phase 2 stubs (add DataColumn here when implementing) ---
-    # dt.Columns.Add(DataColumn('SunPath',          str))   # Yes/No
-    # dt.Columns.Add(DataColumn('FarClipping',      str))   # numeric text
-    # dt.Columns.Add(DataColumn('LockedOrientation',str))   # Yes/No
-    # dt.Columns.Add(DataColumn('Author',           str))   # read-only
-    # dt.Columns.Add(DataColumn('EditedBy',         str))   # read-only
-    # dt.Columns.Add(DataColumn('ProjectName',      str))   # read-only
-    # dt.Columns.Add(DataColumn('ProjectNumber',    str))   # read-only
-    # dt.Columns.Add(DataColumn('ProjectStatus',    str))   # read-only
-    # dt.Columns.Add(DataColumn('ProjectAddress',   str))   # read-only
-    # dt.Columns.Add(DataColumn('OrgName',          str))   # read-only
-    # dt.Columns.Add(DataColumn('OrgDesc',          str))   # read-only
-    # dt.Columns.Add(DataColumn('IfcBuildingGUID',  str))   # read-only
-    # dt.Columns.Add(DataColumn('IfcProjectGUID',   str))   # read-only
-    # dt.Columns.Add(DataColumn('IfcSiteGUID',      str))   # read-only
+    # dt.Columns.Add(DataColumn('SunPath',           str))   # Yes/No
+    # dt.Columns.Add(DataColumn('FarClipping',       str))   # numeric text
+    # dt.Columns.Add(DataColumn('LockedOrientation', str))   # Yes/No
+    # dt.Columns.Add(DataColumn('Author',            str))   # read-only
+    # dt.Columns.Add(DataColumn('EditedBy',          str))   # read-only
 
     for view in views:
         try:
@@ -744,12 +682,12 @@ def build_templates_datatable(doc, template_dict, all_views):
 
     for name in sorted(template_dict.keys()):
         try:
-            eid   = template_dict[name]
-            tmpl  = doc.GetElement(eid)
+            eid  = template_dict[name]
+            tmpl = doc.GetElement(eid)
             if tmpl is None:
                 continue
             disc_str = read_discipline(tmpl)
-            used     = count_views_using_template(all_views, eid)
+            used     = sum(1 for v in all_views if v.ViewTemplateId == eid)
             row = dt.NewRow()
             row['TemplateId']   = eid.IntegerValue
             row['TemplateName'] = name
@@ -761,9 +699,11 @@ def build_templates_datatable(doc, template_dict, all_views):
 
     return dt
 
+output.print_md('**[STEP 5] DataTable builders ready -- OK**')
+
 
 # =============================================================================
-# STEP 6 -- WINDOW CLASS
+# STEP 6 -- WINDOW CLASSES
 # =============================================================================
 
 class OA_ViewManagerWindow(Window):
@@ -775,7 +715,7 @@ class OA_ViewManagerWindow(Window):
         WPF binds DataRowView properties natively.
       - Dirty tracking: UIe_views_cell_edit_ending captures the ElementId from
         e.Row.Item on every Commit action and adds it to _dirty_ids.
-        DataTable.RowChanged is NOT subscribed — it fires synchronously during
+        DataTable.RowChanged is NOT subscribed -- it fires synchronously during
         WPF edit operations and touching the visual tree from inside it causes
         re-entrancy that crashes Revit.
       - Status updates are always deferred via Dispatcher.BeginInvoke so they
@@ -788,25 +728,25 @@ class OA_ViewManagerWindow(Window):
         wpf.LoadComponent(self, PATH_XAML)
 
         # Internal state
-        self._dirty_ids      = set()   # int ElementIds with pending changes
-        self._is_loading     = False   # True while populating DataTable (suppresses CellEditEnding)
-        self._template_dict  = {}      # {name: ElementId}  — loaded once
-        self._workset_dict   = {}      # {name: WorksetId}  — loaded once
-        self._scope_box_dict = {}      # {name: ElementId}  — loaded once
-        self._dt_views       = None    # DataTable for Views tab
-        self._dt_templates   = None    # DataTable for Templates tab
-        self._active_type_filter = ''  # '' = All; otherwise a ViewTypeName string
-        self._search_text    = ''      # current search box text
+        self._dirty_ids          = set()   # int ElementIds with pending changes
+        self._is_loading         = False   # True while populating DataTable (suppresses CellEditEnding)
+        self._template_dict      = {}      # {name: ElementId}  -- loaded once
+        self._workset_dict       = {}      # {name: WorksetId}  -- loaded once
+        self._scope_box_dict     = {}      # {name: ElementId}  -- loaded once
+        self._dt_views           = None    # DataTable for Views tab
+        self._dt_templates       = None    # DataTable for Templates tab
+        self._active_type_filter = ''      # '' = All; otherwise a ViewTypeName string
+        self._search_text        = ''      # current search box text
 
         self._initial_load()
 
     # =========================================================================
-    # [6-A] SETUP — initial data load
+    # [6-A] SETUP -- initial data load
     # =========================================================================
 
     def _initial_load(self):
         """Entry point: loads all model data and populates both grids."""
-        output.print_md('**[6-A] View Manager — loading...**')
+        output.print_md('**[6-A] View Manager -- loading...**')
         try:
             self._load_supporting_data()
         except Exception:
@@ -826,7 +766,7 @@ class OA_ViewManagerWindow(Window):
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
 
         self._update_status()
-        output.print_md('**[6-A] View Manager — ready.**')
+        output.print_md('**[6-A] View Manager -- ready.**')
 
     def _load_supporting_data(self):
         """
@@ -834,23 +774,23 @@ class OA_ViewManagerWindow(Window):
         Sets ItemsSource on all dynamic combo columns in the views grid.
         """
         self._template_dict  = get_view_templates(doc)
-        self._workset_dict   = get_user_worksets(doc)
-        self._scope_box_dict = get_scope_boxes(doc)
+        self._workset_dict   = get_user_worksets(doc, output)
+        self._scope_box_dict = get_scope_boxes(doc, output)
 
         template_names  = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
         workset_names   = sorted(self._workset_dict.keys()) if self._workset_dict else [NO_WORKSET_LABEL]
         scope_box_names = [NO_SCOPE_BOX_LABEL] + sorted(self._scope_box_dict.keys())
 
-        # Dynamic combo columns — accessed by Header string.
+        # Dynamic combo columns -- accessed by Header string.
         # (x:Name on DataGridColumn is unreliable in IronPython; use _get_column instead)
-        col_scale         = self._get_column(self.UI_views_grid, 'View Scale')
-        col_template      = self._get_column(self.UI_views_grid, 'View Template')
-        col_workset       = self._get_column(self.UI_views_grid, 'Workset')
-        col_scope_box     = self._get_column(self.UI_views_grid, 'Scope Box')
-        col_annot_crop    = self._get_column(self.UI_views_grid, 'Annotation Crop')
-        col_crop_view     = self._get_column(self.UI_views_grid, 'Crop View')
-        col_crop_visible  = self._get_column(self.UI_views_grid, 'Crop Region Visible')
-        col_section_box   = self._get_column(self.UI_views_grid, 'Section Box')
+        col_scale        = self._get_column(self.UI_views_grid, 'View Scale')
+        col_template     = self._get_column(self.UI_views_grid, 'View Template')
+        col_workset      = self._get_column(self.UI_views_grid, 'Workset')
+        col_scope_box    = self._get_column(self.UI_views_grid, 'Scope Box')
+        col_annot_crop   = self._get_column(self.UI_views_grid, 'Annotation Crop')
+        col_crop_view    = self._get_column(self.UI_views_grid, 'Crop View')
+        col_crop_visible = self._get_column(self.UI_views_grid, 'Crop Region Visible')
+        col_section_box  = self._get_column(self.UI_views_grid, 'Section Box')
 
         if col_scale:        col_scale.ItemsSource        = VIEW_SCALES
         if col_template:     col_template.ItemsSource     = template_names
@@ -867,7 +807,7 @@ class OA_ViewManagerWindow(Window):
     def _load_views_grid(self):
         """
         Builds and binds the views DataTable.
-        Does NOT subscribe to DataTable.RowChanged — dirty tracking is handled
+        Does NOT subscribe to DataTable.RowChanged -- dirty tracking is handled
         entirely by UIe_views_cell_edit_ending to avoid WPF re-entrancy crashes.
         """
         self._is_loading = True
@@ -913,13 +853,13 @@ class OA_ViewManagerWindow(Window):
             self.UI_lbl_mod_count.Text     = str(dirty)
             self.UI_lbl_pending_count.Text = str(dirty)
         except Exception:
-            pass  # Never interrupt the UI for a status update failure
+            pass  # never interrupt the UI for a status update failure
 
     # =========================================================================
     # [6-C] DIRTY TRACKING
     # =========================================================================
     # Dirty tracking is done in UIe_views_cell_edit_ending (see [6-E]).
-    # DataTable.RowChanged is NOT subscribed — it fires synchronously during
+    # DataTable.RowChanged is NOT subscribed -- it fires synchronously during
     # WPF edit operations and modifying WPF elements from inside it causes
     # re-entrancy that crashes Revit.
 
@@ -958,7 +898,7 @@ class OA_ViewManagerWindow(Window):
         """
         Tracks dirty rows and defers the status bar update.
 
-        CRITICAL RULES — both prevent Revit crashes:
+        CRITICAL RULES -- both prevent Revit crashes:
         1. Never call CommitEdit() here. CellEditEnding is itself called BY
            CommitEdit internally; calling it again creates infinite recursion
            that overflows the stack and crashes Revit.
@@ -971,12 +911,9 @@ class OA_ViewManagerWindow(Window):
             return
         if str(e.EditAction) == 'Commit':
             try:
-                # e.Row.Item is the DataRowView — read ElementId before the
-                # row commits so we always capture the correct identity.
                 row_view = e.Row.Item
                 eid = int(row_view['ElementId'])
                 self._dirty_ids.add(eid)
-                # Defer status bar update to after this event chain finishes.
                 self.Dispatcher.BeginInvoke(Action(self._update_status))
             except Exception:
                 pass
@@ -985,7 +922,7 @@ class OA_ViewManagerWindow(Window):
         self._update_status()
 
     # =========================================================================
-    # [6-F] TOOLBAR — Views tab
+    # [6-F] TOOLBAR -- Views tab
     # =========================================================================
 
     def UIe_btn_reload_click(self, sender, e):
@@ -1019,12 +956,11 @@ class OA_ViewManagerWindow(Window):
         """
         Handles clicks on the type-filter toggle buttons.
         Each button carries its filter value in the Tag property.
-        Highlight the active button, clear the rest, apply the filter.
+        Highlights the active button, clears the rest, applies the filter.
         """
         try:
             tag = str(sender.Tag) if sender.Tag is not None else ''
             self._active_type_filter = tag
-            # Update button highlight via IsChecked-like background swap
             for child in self.UI_type_filter_bar.Children:
                 is_active = (str(child.Tag) if child.Tag is not None else '') == tag
                 child.Background = self.Resources['accent'] if is_active else self.Resources['bg2']
@@ -1048,7 +984,7 @@ class OA_ViewManagerWindow(Window):
         self._dt_views.DefaultView.RowFilter = ' AND '.join(parts)
 
     # =========================================================================
-    # [6-G] TOOLBAR — View Templates tab
+    # [6-G] TOOLBAR -- View Templates tab
     # =========================================================================
 
     def UIe_template_search_changed(self, sender, e):
@@ -1110,7 +1046,6 @@ class OA_ViewManagerWindow(Window):
             self._alert('Select one or more views to duplicate first.')
             return
 
-        # Check: Sheets and Schedules cannot be duplicated
         bad = [str(r['ViewTypeName']) for r in selected_rows
                if str(r['ViewTypeName']) in ('Sheet', 'Schedule', 'Legend')]
         if bad:
@@ -1127,7 +1062,7 @@ class OA_ViewManagerWindow(Window):
             return
 
         if not dlg.ShowDialog():
-            return  # user cancelled
+            return
 
         suffix_list = dlg.get_suffixes()
         dup_option  = dlg.get_dup_option()
@@ -1143,7 +1078,7 @@ class OA_ViewManagerWindow(Window):
             if v:
                 source_views.append(v)
 
-        output.print_md('**[6-F2] Duplicating {0} view(s) × {1} suffix(es)...**'.format(
+        output.print_md('**[6-F2] Duplicating {0} view(s) x {1} suffix(es)...**'.format(
             len(source_views), len(suffix_list)))
 
         t = Transaction(doc, 'OA-Tools: View Manager -- Duplicate Views')
@@ -1174,7 +1109,7 @@ class OA_ViewManagerWindow(Window):
     # =========================================================================
 
     def UIe_btn_rename_click(self, sender, e):
-        """Opens the Rename dialog for prefix/suffix on selected views."""
+        """Opens the Rename dialog for prefix/suffix batch rename on selected views."""
         selected_rows = list(self.UI_views_grid.SelectedItems)
         if not selected_rows:
             self._alert('Select one or more views to rename first.')
@@ -1188,7 +1123,7 @@ class OA_ViewManagerWindow(Window):
             return
 
         if not dlg.ShowDialog():
-            return  # user cancelled
+            return
 
         prefix = dlg.get_prefix()
         suffix = dlg.get_suffix()
@@ -1204,7 +1139,7 @@ class OA_ViewManagerWindow(Window):
             if v:
                 source_views.append(v)
 
-        output.print_md('**[6-F3] Renaming {0} view(s) — prefix="{1}" suffix="{2}"...**'.format(
+        output.print_md('**[6-F3] Renaming {0} view(s) -- prefix="{1}" suffix="{2}"...**'.format(
             len(source_views), prefix, suffix))
 
         t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
@@ -1252,26 +1187,19 @@ class OA_ViewManagerWindow(Window):
         sys.exit()
 
     # =========================================================================
-    # [6-J] TRANSACTION — bulk apply all dirty rows
+    # [6-J] TRANSACTION -- bulk apply all dirty rows
     # =========================================================================
 
     def _apply_all_changes(self):
         """
         One bulk Transaction over every dirty row.
         Returns True on success (or nothing to apply), False on transaction failure.
-
-        Pattern:
-          t.Start()
-          for each dirty row → apply_row_to_view()
-          t.Commit()
-          on exception → t.RollBack()
         """
         if not self._dirty_ids:
             self._alert('No pending changes to apply.')
             output.print_md('**[6-J] No pending changes.**')
             return False
 
-        # Build (ElementId_int, DataRow) pairs for every dirty row
         rows_to_apply = []
         for dr in self._dt_views.Rows:
             eid = int(dr['ElementId'])
@@ -1291,15 +1219,20 @@ class OA_ViewManagerWindow(Window):
             for eid, dr in rows_to_apply:
                 view_elem = doc.GetElement(ElementId(eid))
                 if view_elem is None:
-                    output.print_md('**[WARN] View ID {0} not found — skipped.**'.format(eid))
+                    output.print_md('**[WARN] View ID {0} not found -- skipped.**'.format(eid))
                     error_count += 1
                     continue
                 try:
-                    apply_row_to_view(view_elem, dr, self._template_dict, self._workset_dict, self._scope_box_dict)
+                    apply_row_to_view(
+                        view_elem, dr,
+                        self._template_dict,
+                        self._workset_dict,
+                        self._scope_box_dict
+                    )
                     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
                     success_count += 1
                 except Exception as row_ex:
-                    output.print_md('**[WARN] {0} — {1}**'.format(
+                    output.print_md('**[WARN] {0} -- {1}**'.format(
                         str(dr['ViewName']), str(row_ex)))
                     error_count += 1
 
@@ -1322,20 +1255,19 @@ class OA_ViewManagerWindow(Window):
         output.print_md(
             '## Apply Summary\n'
             '| | |\n|---|---|\n'
-            '| Applied OK | {0} |\n'
+            '| Applied OK       | {0} |\n'
             '| Errors / skipped | {1} |'.format(success_count, error_count)
         )
         return True
 
     # =========================================================================
-    # [6-K] TRANSACTION — template apply (separate from bulk apply)
+    # [6-K] TRANSACTION -- template apply (separate from bulk apply)
     # =========================================================================
 
     def _apply_template_to_selected(self, template_name, selected_data_rows):
         """
         Dedicated Transaction to assign (or clear) a view template on selected views.
-        Kept separate from the bulk apply so the user can mix both workflows
-        without confusion about what ended up in the undo stack.
+        Kept separate from bulk apply so both workflows coexist cleanly on the undo stack.
         """
         count = len(selected_data_rows)
         output.print_md('**[6-K] Applying template "{0}" to {1} view(s)...**'.format(
@@ -1351,7 +1283,7 @@ class OA_ViewManagerWindow(Window):
 
             for dr in selected_data_rows:
                 try:
-                    eid = int(dr['ElementId'])
+                    eid       = int(dr['ElementId'])
                     view_elem = doc.GetElement(ElementId(eid))
                     if view_elem is None:
                         error_count += 1
@@ -1360,7 +1292,7 @@ class OA_ViewManagerWindow(Window):
                     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
                     success_count += 1
                 except Exception as row_ex:
-                    output.print_md('**[WARN] {0} — {1}**'.format(
+                    output.print_md('**[WARN] {0} -- {1}**'.format(
                         str(dr.get('ViewName', '?')), str(row_ex)))
                     error_count += 1
 
@@ -1378,18 +1310,14 @@ class OA_ViewManagerWindow(Window):
             TaskDialog.Show('OA-Tools Error [View Manager]', str(ex))
             return
 
-        # Refresh grid to reflect the applied template values
         self._rebuild_views_grid()
-
         output.print_md('---')
         output.print_md(
             '## Template Summary\n'
             '| | |\n|---|---|\n'
-            '| Applied OK | {0} |\n'
+            '| Applied OK       | {0} |\n'
             '| Errors / skipped | {1} |'.format(success_count, error_count)
         )
-
-
 
 
 # =============================================================================
@@ -1401,14 +1329,14 @@ class OA_DuplicateDialog(Window):
     Small modal dialog for the Duplicate Views operation.
 
     Fields:
-      - Suffixes  : comma-separated list of suffixes (e.g. "-LC, -HC, -FIRE")
-                    Leave blank for a single plain copy.
-      - Mode      : Duplicate / With Detailing / As Dependent
+      - Suffixes : comma-separated list of suffixes (e.g. "-LC, -HC, -FIRE")
+                   Leave blank for a single plain copy.
+      - Mode     : Duplicate / With Detailing / As Dependent
 
     Returns:
-      ShowDialog() → True if user clicked Duplicate, False/None if cancelled.
-      get_suffixes() → list of stripped suffix strings (at least [''] for plain copy)
-      get_dup_option() → ViewDuplicateOption enum value
+      ShowDialog() --> True if user clicked Duplicate, False/None if cancelled.
+      get_suffixes() --> list of stripped suffix strings (at least [''] for plain copy)
+      get_dup_option() --> ViewDuplicateOption enum value
     """
 
     def __init__(self):
@@ -1420,7 +1348,7 @@ class OA_DuplicateDialog(Window):
         try:
             raw = self.UI_dup_suffixes.Text.strip()
             if not raw:
-                return ['']   # plain copy, no suffix
+                return ['']
             parts = [s.strip() for s in raw.split(',') if s.strip() or s == '']
             return parts if parts else ['']
         except Exception:
@@ -1466,8 +1394,8 @@ class OA_RenameDialog(Window):
     Small modal dialog for the Rename Views operation.
 
     Fields:
-      - Prefix  : text prepended to every selected view name
-      - Suffix  : text appended to every selected view name
+      - Prefix : text prepended to every selected view name
+      - Suffix : text appended to every selected view name
 
     Both can be used together. At least one must be non-empty.
     """
@@ -1504,6 +1432,8 @@ class OA_RenameDialog(Window):
         if e.LeftButton == MouseButtonState.Pressed:
             self.DragMove()
 
+output.print_md('**[STEP 6] Window classes ready -- OK**')
+
 
 # =============================================================================
 # STEP 7 -- MAIN
@@ -1511,9 +1441,7 @@ class OA_RenameDialog(Window):
 
 def main():
 
-    # =========================================================================
     # [7-A] Launch window
-    # =========================================================================
     output.print_md('**[7-A] Launching View Manager...**')
     try:
         window = OA_ViewManagerWindow()
