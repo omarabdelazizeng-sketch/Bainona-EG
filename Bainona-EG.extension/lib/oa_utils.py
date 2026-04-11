@@ -326,6 +326,34 @@ def make_unique_view_name(doc, desired_name):
         counter += 1
 
 
+def get_all_levels(doc):
+    """
+    Returns a list of all Level elements in the model sorted by elevation
+    (lowest first). Used by Views From Levels to populate the level picker.
+    """
+    from Autodesk.Revit.DB import Level
+    levels = FilteredElementCollector(doc).OfClass(Level).ToElements()
+    return sorted(levels, key=lambda l: l.Elevation)
+
+
+def get_plan_view_types(doc):
+    """
+    Returns a dict { ViewFamily: ViewFamilyType } with the first available
+    ViewFamilyType for each of the three plan families:
+      ViewFamily.FloorPlan, ViewFamily.CeilingPlan, ViewFamily.StructuralPlan.
+    Only includes families present in the model.
+    """
+    from Autodesk.Revit.DB import ViewFamilyType, ViewFamily
+    targets = [ViewFamily.FloorPlan, ViewFamily.CeilingPlan, ViewFamily.StructuralPlan]
+    result  = {}
+    for vft in FilteredElementCollector(doc).OfClass(ViewFamilyType):
+        if vft.ViewFamily in targets and vft.ViewFamily not in result:
+            result[vft.ViewFamily] = vft
+        if len(result) == len(targets):
+            break
+    return result
+
+
 # =============================================================================
 # GEOMETRY UTILITIES
 # =============================================================================
