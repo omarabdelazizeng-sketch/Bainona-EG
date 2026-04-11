@@ -2,6 +2,9 @@
 # View Manager -- DataTable builders for Views and Templates grids
 # Author: Omar Abdelaziz
 
+import clr
+clr.AddReference('System.Data')
+
 from pyrevit import script as pyscript
 from System.Data import DataTable, DataColumn
 
