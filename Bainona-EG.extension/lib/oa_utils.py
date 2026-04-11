@@ -2,11 +2,21 @@
 # Shared utilities for Bainona-EG tools.
 # Author: Omar Abdelaziz
 
+import clr
+clr.AddReference('System.Windows.Forms')
+from System.Windows.Forms import OpenFileDialog, DialogResult
+
 from Autodesk.Revit.DB import (
     BuiltInParameter,
+    CheckoutStatus,
+    Family,
     FilteredElementCollector,
     RevitLinkInstance,
     RevitLinkType,
+    SaveOptions,
+    SynchronizeWithCentralOptions,
+    TransactWithCentralOptions,
+    WorksharingUtils,
 )
 
 
@@ -122,6 +132,113 @@ def get_link_instances_by_name(doc, name_map, target_name, output):
         if name.replace('.rvt', '').lower() == clean_target:
             result.append(inst)
     return result
+
+
+# =============================================================================
+# GEOMETRY UTILITIES
+# =============================================================================
+
+# =============================================================================
+# FILE UTILITIES
+# =============================================================================
+
+def pick_files(title, file_filter):
+    """
+    Opens a standard Windows multi-select file picker.
+    Returns a list of selected file paths, or an empty list if cancelled.
+
+    Example:
+        paths = pick_files('Select Families', 'Revit Family Files (*.rfa)|*.rfa')
+    """
+    dlg             = OpenFileDialog()
+    dlg.Title       = title
+    dlg.Filter      = file_filter
+    dlg.Multiselect = True
+    if dlg.ShowDialog() == DialogResult.OK:
+        return list(dlg.FileNames)
+    return []
+
+
+# =============================================================================
+# WORKSHARED DOCUMENT UTILITIES
+# =============================================================================
+# Helpers for tools that batch-open, modify, and save/sync RVT files.
+#
+# Save method detection is done AFTER opening because BasicFileInfo is
+# unreliable -- a copied file still has the old CentralPath baked in.
+#
+# Rules:
+#   doc.IsWorkshared == False             -->  plain Save
+#   doc.IsWorkshared == True
+#     doc.IsDetached == True              -->  plain Save (central link broken)
+#     doc.IsDetached == False             -->  Sync to Central
+
+def get_save_method(doc):
+    """
+    Returns 'sync' or 'save' based on the state of an already-open document.
+    """
+    if not doc.IsWorkshared:
+        return 'save'
+    if hasattr(doc, 'IsDetached') and doc.IsDetached:
+        return 'save'
+    return 'sync'
+
+
+def do_save(doc):
+    """
+    Plain local save. Use when get_save_method() returns 'save'.
+    """
+    opts         = SaveOptions()
+    opts.Compact = False
+    doc.Save(opts)
+
+
+def do_sync(doc, output):
+    """
+    Syncs the local copy back to central. Use when get_save_method() returns 'sync'.
+    RelinquishOwnership is intentionally skipped -- SynchronizeWithCentral
+    handles relinquishing internally and calling it explicitly throws a
+    managed exception when no elements are explicitly borrowed.
+    """
+    output.print_md('&nbsp;&nbsp;&nbsp;[sync-1] Building sync options...')
+    transact_opts     = TransactWithCentralOptions()
+    sync_opts         = SynchronizeWithCentralOptions()
+    sync_opts.Comment = 'Reload families -- Bainona-EG'
+    sync_opts.Compact = False
+
+    output.print_md('&nbsp;&nbsp;&nbsp;[sync-2] Calling SynchronizeWithCentral...')
+    doc.SynchronizeWithCentral(transact_opts, sync_opts)
+    output.print_md('&nbsp;&nbsp;&nbsp;[sync-3] Sync complete.')
+
+
+def get_family_owner(doc, family_name, output):
+    """
+    Returns the owner username if the named family is checked out by another user.
+    Returns None if the family is free, not yet loaded, or the check fails.
+    Only meaningful on workshared documents.
+    """
+    try:
+        collector = FilteredElementCollector(doc).OfClass(Family).ToElements()
+        match = None
+        for f in collector:
+            if f.Name.lower() == family_name.lower():
+                match = f
+                break
+
+        if match is None:
+            return None  # not in project yet -- no lock possible
+
+        status = WorksharingUtils.GetCheckoutStatus(doc, match.Id)
+        if status == CheckoutStatus.OwnedByOtherUser:
+            info = WorksharingUtils.GetWorksharingTooltipInfo(doc, match.Id)
+            return info.Owner if info.Owner else 'another user'
+        return None
+
+    except Exception as ex:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] Ownership check failed for {0}: {1}'.format(family_name, str(ex))
+        )
+        return None  # if check fails, let the transaction attempt it
 
 
 # =============================================================================
