@@ -34,8 +34,7 @@ How-To:
 _____________________________________________________________________
 TODO:
 - [FEATURE] Discipline column to set view discipline per row
-- [FEATURE] Phase 2: Support Area Plans
-- [FEATURE] Phase 3: Place generated views on sheets automatically
+- [FEATURE] Phase 2: Support Area Plans & Structural Plans
 
 _____________________________________________________________________
 Last Updates:
