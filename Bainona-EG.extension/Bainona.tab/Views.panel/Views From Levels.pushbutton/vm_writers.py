@@ -128,6 +128,16 @@ def write_annotation_crop(view, yn_str):
         pass
 
 
+def write_far_clipping(view, yn_str):
+    """Sets the Far Clipping Active state from a 'Yes'/'No' string. Silently skips if read-only."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_ACTIVE_FAR)
+        if param and not param.IsReadOnly:
+            param.Set(1 if yn_str == 'Yes' else 0)
+    except Exception:
+        pass
+
+
 def write_scope_box(view, scope_box_name, scope_box_dict):
     """
     Assigns the named Scope Box to the view via VIEWER_VOLUME_OF_INTEREST_CROP.
@@ -164,3 +174,4 @@ def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dic
     write_crop_visible(view,    str(data_row['CropVisible']))
     write_section_box(view,     str(data_row['SectionBox']))
     write_scope_box(view,       str(data_row['ScopeBoxName']), scope_box_dict)
+    write_far_clipping(view,    str(data_row['FarClipping']))

@@ -6,7 +6,6 @@ from Autodesk.Revit.DB import (
     DisplayStyle,
     ViewDetailLevel,
     ViewDiscipline,
-    ViewDuplicateOption,
 )
 
 
@@ -26,17 +25,11 @@ VIEW_TYPE_FILTER_OPTIONS = [
     ('Sheet',         'Sheet'),
 ]
 
-# Duplicate options displayed in the Duplicate dialog
-DUPLICATE_OPTIONS = [
-    ('Duplicate',      ViewDuplicateOption.Duplicate),
-    ('With Detailing', ViewDuplicateOption.WithDetailing),
-    ('As Dependent',   ViewDuplicateOption.AsDependent),
-]
-
 # --- Display labels ---
 NO_TEMPLATE_LABEL  = '<None>'
 NO_SCOPE_BOX_LABEL = '<None>'
 NO_WORKSET_LABEL   = u'\u2014'   # em dash
+NO_LEVEL_LABEL     = u'\u2014'   # em dash  (used for views with no associated level)
 
 # --- Yes / No list for boolean columns ---
 YES_NO = ['Yes', 'No']
