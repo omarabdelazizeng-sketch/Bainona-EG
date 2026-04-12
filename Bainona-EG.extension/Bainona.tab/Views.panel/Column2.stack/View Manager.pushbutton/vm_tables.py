@@ -23,6 +23,9 @@ from vm_readers import (
     read_crop_visible,
     read_section_box,
     read_scope_box_name,
+    read_far_clipping,
+    read_author,
+    read_edited_by,
 )
 
 output = pyscript.get_output()
@@ -76,12 +79,15 @@ def build_views_datatable(views):
     # Scope box dynamic combo
     dt.Columns.Add(DataColumn('ScopeBoxName',     str))
 
-    # --- Phase 2 stubs (add DataColumn here when implementing) ---
-    # dt.Columns.Add(DataColumn('SunPath',           str))   # Yes/No
-    # dt.Columns.Add(DataColumn('FarClipping',       str))   # numeric text
-    # dt.Columns.Add(DataColumn('LockedOrientation', str))   # Yes/No
-    # dt.Columns.Add(DataColumn('Author',            str))   # read-only
-    # dt.Columns.Add(DataColumn('EditedBy',          str))   # read-only
+    # Far Clipping Yes/No combo
+    dt.Columns.Add(DataColumn('FarClipping',      str))
+
+    # Read-only info columns
+    dt.Columns.Add(DataColumn('Author',           str))
+    dt.Columns.Add(DataColumn('EditedBy',         str))
+
+    # Dirty tracking (True = row has uncommitted changes)
+    dt.Columns.Add(DataColumn('_IsDirty',         bool))
 
     for view in views:
         try:
@@ -102,6 +108,10 @@ def build_views_datatable(views):
             row['CropVisible']       = read_crop_visible(view)
             row['SectionBox']        = read_section_box(view)
             row['ScopeBoxName']      = read_scope_box_name(view)
+            row['FarClipping']       = read_far_clipping(view)
+            row['Author']            = read_author(view)
+            row['EditedBy']          = read_edited_by(view)
+            row['_IsDirty']          = False
             dt.Rows.Add(row)
         except Exception as ex:
             view_name = getattr(view, 'Name', '?')

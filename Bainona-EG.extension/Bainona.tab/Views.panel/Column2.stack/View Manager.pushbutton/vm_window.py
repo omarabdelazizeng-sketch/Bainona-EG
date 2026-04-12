@@ -2,18 +2,24 @@
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
+import codecs
 import os
-import sys
 import traceback
 
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
+clr.AddReference('System.Windows.Forms')
 
 import wpf
 from System import Action
-from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult
+from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult, WindowState
 from System.Windows.Input import MouseButtonState
+from System.Windows.Forms import (
+    SaveFileDialog,
+    OpenFileDialog,
+    DialogResult as WinDialogResult,
+)
 
 from Autodesk.Revit.DB import ElementId, Transaction
 from Autodesk.Revit.UI import TaskDialog
@@ -33,14 +39,30 @@ from vm_constants import (
     YES_NO,
 )
 from vm_writers import apply_row_to_view, write_view_template
-from vm_operations import duplicate_views, rename_views
+from vm_operations import rename_views
 from vm_tables import build_views_datatable, build_templates_datatable
-from vm_dialogs import OA_DuplicateDialog, OA_RenameDialog
+from vm_dialogs import OA_RenameDialog
 
 output    = pyscript.get_output()
 uidoc     = __revit__.ActiveUIDocument   # noqa: F821
 doc       = uidoc.Document
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ViewManagerUI.xaml')
+
+# Columns exported to / imported from CSV (ordered)
+_EXPORT_COLS = [
+    'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
+    'ScaleStr', 'ViewTemplateName', 'VisualStyleStr', 'WorksetName',
+    'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
+    'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
+    'Author', 'EditedBy',
+]
+
+# Columns that can be updated by CSV import (read-only columns excluded)
+_IMPORT_EDITABLE = {
+    'DetailLevelStr', 'DisciplineStr', 'ScaleStr', 'ViewTemplateName',
+    'VisualStyleStr', 'WorksetName', 'TitleOnSheet', 'AnnotationCrop',
+    'CropView', 'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
+}
 
 
 class OA_ViewManagerWindow(Window):
@@ -125,6 +147,7 @@ class OA_ViewManagerWindow(Window):
         col_crop_view    = self._get_column(self.UI_views_grid, 'Crop View')
         col_crop_visible = self._get_column(self.UI_views_grid, 'Crop Region Visible')
         col_section_box  = self._get_column(self.UI_views_grid, 'Section Box')
+        col_far_clip     = self._get_column(self.UI_views_grid, 'Far Clipping')
 
         if col_scale:        col_scale.ItemsSource        = VIEW_SCALES
         if col_template:     col_template.ItemsSource     = template_names
@@ -134,6 +157,7 @@ class OA_ViewManagerWindow(Window):
         if col_crop_view:    col_crop_view.ItemsSource    = YES_NO
         if col_crop_visible: col_crop_visible.ItemsSource = YES_NO
         if col_section_box:  col_section_box.ItemsSource  = YES_NO
+        if col_far_clip:     col_far_clip.ItemsSource     = YES_NO
 
         output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Worksets: {1} | Scope Boxes: {2}'.format(
             len(self._template_dict), len(self._workset_dict), len(self._scope_box_dict)))
@@ -238,6 +262,7 @@ class OA_ViewManagerWindow(Window):
                 row_view = e.Row.Item
                 eid = int(row_view['ElementId'])
                 self._dirty_ids.add(eid)
+                row_view['_IsDirty'] = True
                 self.Dispatcher.BeginInvoke(Action(self._update_status))
             except Exception:
                 pass
@@ -354,39 +379,34 @@ class OA_ViewManagerWindow(Window):
         self._apply_template_to_selected(NO_TEMPLATE_LABEL, selected_view_rows)
 
     # =========================================================================
-    # [G] DUPLICATE VIEWS
+    # [G] RENAME VIEWS
     # =========================================================================
 
-    def UIe_btn_duplicate_click(self, sender, e):
-        """Opens the Duplicate dialog, then runs the duplicate transaction."""
+    def UIe_btn_rename_click(self, sender, e):
+        """Opens the Rename dialog for selected views."""
         selected_rows = list(self.UI_views_grid.SelectedItems)
         if not selected_rows:
-            self._alert('Select one or more views to duplicate first.')
+            self._alert('Select one or more views to rename first.')
             return
 
-        bad = [str(r['ViewTypeName']) for r in selected_rows
-               if str(r['ViewTypeName']) in ('Sheet', 'Schedule', 'Legend')]
-        if bad:
-            self._alert(
-                'The following view types cannot be duplicated:\n{0}\n\n'
-                'Deselect them and try again.'.format(', '.join(set(bad))))
-            return
+        view_names = [str(dr['ViewName']) for dr in selected_rows]
 
         try:
-            dlg = OA_DuplicateDialog()
+            dlg = OA_RenameDialog(view_names)
         except Exception:
-            output.print_md('**[ERROR] [6-G] Could not open Duplicate dialog:**')
+            output.print_md('**[ERROR] [6-G] Could not open Rename dialog:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
             return
 
         if not dlg.ShowDialog():
             return
 
-        suffix_list = dlg.get_suffixes()
-        dup_option  = dlg.get_dup_option()
+        prefix   = dlg.get_prefix()
+        new_name = dlg.get_new_name()   # None when multi-select
+        suffix   = dlg.get_suffix()
 
-        if not suffix_list:
-            self._alert('Enter at least one suffix (or leave blank for a plain copy).')
+        if not prefix and not suffix and (new_name is None or new_name == view_names[0]):
+            self._alert('Change the name, prefix, or suffix.')
             return
 
         source_views = []
@@ -396,13 +416,12 @@ class OA_ViewManagerWindow(Window):
             if v:
                 source_views.append(v)
 
-        output.print_md('**[6-G] Duplicating {0} view(s) x {1} suffix(es)...**'.format(
-            len(source_views), len(suffix_list)))
+        output.print_md('**[6-G] Renaming {0} view(s)...**'.format(len(source_views)))
 
-        t = Transaction(doc, 'OA-Tools: View Manager -- Duplicate Views')
+        t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
         try:
             t.Start()
-            created, errors, msgs = duplicate_views(doc, source_views, suffix_list, dup_option)
+            renamed, errors = rename_views(doc, source_views, prefix, suffix, new_name)
             t.Commit()
             output.print_md('**[6-G] Transaction committed -- OK**')
         except Exception as ex:
@@ -413,67 +432,6 @@ class OA_ViewManagerWindow(Window):
                 output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
             output.print_md('**[ERROR] [6-G]:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('OA-Tools Error [Duplicate]', str(ex))
-            return
-
-        self._rebuild_views_grid()
-        output.print_md('---')
-        output.print_md(
-            '## Duplicate Summary\n| | |\n|---|---|\n'
-            '| Created | {0} |\n| Errors  | {1} |'.format(created, errors))
-
-    # =========================================================================
-    # [H] RENAME VIEWS
-    # =========================================================================
-
-    def UIe_btn_rename_click(self, sender, e):
-        """Opens the Rename dialog for prefix/suffix batch rename on selected views."""
-        selected_rows = list(self.UI_views_grid.SelectedItems)
-        if not selected_rows:
-            self._alert('Select one or more views to rename first.')
-            return
-
-        try:
-            dlg = OA_RenameDialog()
-        except Exception:
-            output.print_md('**[ERROR] [6-H] Could not open Rename dialog:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            return
-
-        if not dlg.ShowDialog():
-            return
-
-        prefix = dlg.get_prefix()
-        suffix = dlg.get_suffix()
-
-        if not prefix and not suffix:
-            self._alert('Enter at least a prefix or a suffix.')
-            return
-
-        source_views = []
-        for dr in selected_rows:
-            eid = int(dr['ElementId'])
-            v   = doc.GetElement(ElementId(eid))
-            if v:
-                source_views.append(v)
-
-        output.print_md('**[6-H] Renaming {0} view(s) -- prefix="{1}" suffix="{2}"...**'.format(
-            len(source_views), prefix, suffix))
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
-        try:
-            t.Start()
-            renamed, errors = rename_views(doc, source_views, prefix, suffix)
-            t.Commit()
-            output.print_md('**[6-H] Transaction committed -- OK**')
-        except Exception as ex:
-            try:
-                t.RollBack()
-                output.print_md('**[6-H] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-H]:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
             TaskDialog.Show('OA-Tools Error [Rename]', str(ex))
             return
 
@@ -482,6 +440,128 @@ class OA_ViewManagerWindow(Window):
         output.print_md(
             '## Rename Summary\n| | |\n|---|---|\n'
             '| Renamed | {0} |\n| Errors  | {1} |'.format(renamed, errors))
+
+    # =========================================================================
+    # [H] CSV EXPORT / IMPORT
+    # =========================================================================
+
+    def UIe_btn_export_csv_click(self, sender, e):
+        """Exports all rows from the views DataTable to a UTF-8 BOM CSV file."""
+        if self._dt_views is None or self._dt_views.Rows.Count == 0:
+            self._alert('No views loaded.')
+            return
+        dlg        = SaveFileDialog()
+        dlg.Filter = 'CSV (*.csv)|*.csv'
+        dlg.Title  = 'Export View Manager -- CSV'
+        if dlg.ShowDialog() != WinDialogResult.OK:
+            return
+        try:
+            with codecs.open(dlg.FileName, 'w', encoding='utf-8-sig') as f:
+                f.write(','.join(_EXPORT_COLS) + '\n')
+                for dr in self._dt_views.Rows:
+                    row = []
+                    for col in _EXPORT_COLS:
+                        val = str(dr[col]).replace('"', '""')
+                        row.append('"{0}"'.format(val))
+                    f.write(','.join(row) + '\n')
+            output.print_md('**[CSV] Exported {0} rows to: {1}**'.format(
+                self._dt_views.Rows.Count, dlg.FileName))
+        except Exception as ex:
+            output.print_md('**[ERROR] CSV export: {0}**'.format(str(ex)))
+            self._alert('Export failed:\n{0}'.format(str(ex)))
+
+    def UIe_btn_import_csv_click(self, sender, e):
+        """Imports editable columns from a CSV file, matching rows by ViewName."""
+        if self._dt_views is None:
+            self._alert('No views loaded.')
+            return
+        dlg        = OpenFileDialog()
+        dlg.Filter = 'CSV (*.csv)|*.csv'
+        dlg.Title  = 'Import View Manager -- CSV'
+        if dlg.ShowDialog() != WinDialogResult.OK:
+            return
+        try:
+            with codecs.open(dlg.FileName, 'r', encoding='utf-8-sig') as f:
+                lines = f.read().splitlines()
+        except Exception as ex:
+            output.print_md('**[ERROR] CSV read: {0}**'.format(str(ex)))
+            self._alert('Could not read file:\n{0}'.format(str(ex)))
+            return
+
+        if not lines:
+            self._alert('File is empty.')
+            return
+
+        headers = [c.strip().strip('"') for c in self._parse_csv_line(lines[0])]
+
+        # Build lookup: ViewName -> DataRow
+        view_name_to_row = {}
+        for dr in self._dt_views.Rows:
+            view_name_to_row[str(dr['ViewName'])] = dr
+
+        updated  = 0
+        skipped  = 0
+        for line in lines[1:]:
+            if not line.strip():
+                continue
+            fields = self._parse_csv_line(line)
+            csv_row = {}
+            for i, h in enumerate(headers):
+                csv_row[h] = fields[i].strip().strip('"') if i < len(fields) else ''
+
+            view_name = csv_row.get('ViewName', '')
+            if view_name not in view_name_to_row:
+                output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] No match for: {0}'.format(view_name))
+                skipped += 1
+                continue
+
+            dr = view_name_to_row[view_name]
+            for col in _IMPORT_EDITABLE:
+                if col in csv_row and csv_row[col]:
+                    try:
+                        dr[col] = csv_row[col]
+                    except Exception:
+                        pass
+
+            eid = int(dr['ElementId'])
+            self._dirty_ids.add(eid)
+            dr['_IsDirty'] = True
+            updated += 1
+
+        self._update_status()
+        output.print_md('**[CSV] Import complete -- {0} updated, {1} skipped.**'.format(
+            updated, skipped))
+
+    @staticmethod
+    def _parse_csv_line(line):
+        """RFC-4180 CSV parser: handles quoted fields with embedded commas and quotes."""
+        fields = []
+        field  = []
+        in_quotes = False
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if in_quotes:
+                if ch == '"':
+                    if i + 1 < len(line) and line[i + 1] == '"':
+                        field.append('"')
+                        i += 2
+                        continue
+                    else:
+                        in_quotes = False
+                else:
+                    field.append(ch)
+            else:
+                if ch == '"':
+                    in_quotes = True
+                elif ch == ',':
+                    fields.append(''.join(field))
+                    field = []
+                else:
+                    field.append(ch)
+            i += 1
+        fields.append(''.join(field))
+        return fields
 
     # =========================================================================
     # [I] APPLY / CANCEL BUTTONS
@@ -497,7 +577,7 @@ class OA_ViewManagerWindow(Window):
         self.Close()
 
     # =========================================================================
-    # [J] HEADER (drag + close)
+    # [J] HEADER (drag + close + minimize + maximize)
     # =========================================================================
 
     def UIe_header_drag(self, sender, e):
@@ -506,7 +586,17 @@ class OA_ViewManagerWindow(Window):
 
     def UIe_header_btn_close(self, sender, e):
         self.Close()
-        sys.exit()
+
+    def UIe_header_btn_minimize(self, sender, e):
+        self.WindowState = WindowState.Minimized
+
+    def UIe_header_btn_maximize(self, sender, e):
+        if self.WindowState == WindowState.Maximized:
+            self.WindowState = WindowState.Normal
+            self.UI_btn_maximize.Content = u'\u25A1'   # □
+        else:
+            self.WindowState = WindowState.Maximized
+            self.UI_btn_maximize.Content = u'\u2750'   # ❐
 
     # =========================================================================
     # [K] TRANSACTION -- bulk apply all dirty rows
@@ -615,7 +705,7 @@ class OA_ViewManagerWindow(Window):
                     success_count += 1
                 except Exception as row_ex:
                     output.print_md('**[WARN] {0} -- {1}**'.format(
-                        str(dr.get('ViewName', '?')), str(row_ex)))
+                        str(dr['ViewName']), str(row_ex)))
                     error_count += 1
 
             t.Commit()

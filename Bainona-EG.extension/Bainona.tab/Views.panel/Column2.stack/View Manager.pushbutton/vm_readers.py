@@ -16,6 +16,7 @@ from vm_constants import (
     NO_TEMPLATE_LABEL,
     NO_WORKSET_LABEL,
     NO_SCOPE_BOX_LABEL,
+    NO_LEVEL_LABEL,
 )
 
 
@@ -109,15 +110,15 @@ def read_title_on_sheet(view):
 
 
 def read_associated_level(view):
-    """Returns the associated level name for plan/section views, or NO_WORKSET_LABEL."""
+    """Returns the associated level name for plan/section views, or NO_LEVEL_LABEL."""
     try:
         param = view.get_Parameter(BuiltInParameter.PLAN_VIEW_LEVEL)
         if param:
             val = param.AsString()
-            return val if val else NO_WORKSET_LABEL
+            return val if val else NO_LEVEL_LABEL
     except Exception:
         pass
-    return NO_WORKSET_LABEL
+    return NO_LEVEL_LABEL
 
 
 def read_crop_view(view):
@@ -170,3 +171,38 @@ def read_scope_box_name(view):
     except Exception:
         pass
     return NO_SCOPE_BOX_LABEL
+
+
+def read_far_clipping(view):
+    """Returns 'Yes' if Far Clipping is active, else 'No'."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_ACTIVE_FAR)
+        if param:
+            return 'Yes' if param.AsInteger() == 1 else 'No'
+    except Exception:
+        pass
+    return 'No'
+
+
+def read_author(view):
+    """Returns the Author parameter value, or empty string."""
+    try:
+        param = view.LookupParameter('Author')
+        if param:
+            val = param.AsString()
+            return val if val is not None else ''
+    except Exception:
+        pass
+    return ''
+
+
+def read_edited_by(view):
+    """Returns the EDITED_BY built-in parameter value, or empty string."""
+    try:
+        param = view.get_Parameter(BuiltInParameter.EDITED_BY)
+        if param:
+            val = param.AsString()
+            return val if val is not None else ''
+    except Exception:
+        pass
+    return ''
