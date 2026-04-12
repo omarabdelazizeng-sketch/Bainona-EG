@@ -3,10 +3,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     WindowStyle="None"
-    AllowsTransparency="False"
     Background="#1C1C1C"
     WindowStartupLocation="CenterOwner"
-    Width="420" Height="310"
+    Width="440" Height="310"
     FontFamily="Poppins"
     FontSize="12"
     ResizeMode="NoResize">
@@ -69,7 +68,7 @@
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground"   Value="#555555"/>
                     <Setter Property="BorderBrush"  Value="#333333"/>
-                    <Setter Property="Background"   Value="#1A1A1A"/>
+                    <Setter Property="Background"   Value="#181818"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -98,19 +97,21 @@
             <!-- Body -->
             <Grid Grid.Row="1" Margin="20,14,20,10">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>  <!-- Prefix -->
                     <RowDefinition Height="8"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>  <!-- Name -->
                     <RowDefinition Height="8"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>  <!-- Suffix -->
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>  <!-- separator label -->
+                    <RowDefinition Height="6"/>
+                    <RowDefinition Height="Auto"/>  <!-- preview -->
                 </Grid.RowDefinitions>
 
                 <!-- Prefix -->
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="60"/>
+                        <ColumnDefinition Width="56"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Prefix"
@@ -118,14 +119,14 @@
                                VerticalAlignment="Center"/>
                     <TextBox Grid.Column="1" x:Name="UI_rename_prefix"
                              Style="{StaticResource InputBox}" Height="28"
-                             TextChanged="UIe_update_preview"
-                             ToolTip="Text added BEFORE the view name"/>
+                             ToolTip="Text added BEFORE the view name"
+                             TextChanged="UIe_update_preview"/>
                 </Grid>
 
                 <!-- Name -->
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="60"/>
+                        <ColumnDefinition Width="56"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Name"
@@ -133,14 +134,14 @@
                                VerticalAlignment="Center"/>
                     <TextBox Grid.Column="1" x:Name="UI_rename_name"
                              Style="{StaticResource InputBox}" Height="28"
-                             TextChanged="UIe_update_preview"
-                             ToolTip="The view name (editable for single view; locked for multi-select)"/>
+                             ToolTip="Edit the view name directly (single view only)"
+                             TextChanged="UIe_update_preview"/>
                 </Grid>
 
                 <!-- Suffix -->
                 <Grid Grid.Row="4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="60"/>
+                        <ColumnDefinition Width="56"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Suffix"
@@ -148,28 +149,22 @@
                                VerticalAlignment="Center"/>
                     <TextBox Grid.Column="1" x:Name="UI_rename_suffix"
                              Style="{StaticResource InputBox}" Height="28"
-                             TextChanged="UIe_update_preview"
-                             ToolTip="Text added AFTER the view name"/>
+                             ToolTip="Text added AFTER the view name"
+                             TextChanged="UIe_update_preview"/>
                 </Grid>
 
-                <!-- Preview -->
-                <Border Grid.Row="6"
-                        Background="#141414"
-                        BorderBrush="#333333"
-                        BorderThickness="1"
-                        CornerRadius="4"
-                        Padding="10,8">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Preview: "
-                                   Foreground="#555555" FontSize="10"
-                                   VerticalAlignment="Center"/>
-                        <TextBlock x:Name="UI_rename_preview"
-                                   Text=""
-                                   Foreground="#FF9A2E" FontSize="11"
-                                   VerticalAlignment="Center"
-                                   TextWrapping="NoWrap"
-                                   TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                <!-- Preview separator -->
+                <TextBlock Grid.Row="6" Text="PREVIEW"
+                           Foreground="#444444" FontSize="9" FontWeight="SemiBold"/>
+
+                <!-- Preview value -->
+                <Border Grid.Row="8" Background="#252525"
+                        BorderBrush="#FF9A2E44" BorderThickness="1"
+                        CornerRadius="4" Padding="8,6">
+                    <TextBlock x:Name="UI_rename_preview"
+                               Foreground="#FF9A2E"
+                               FontSize="11"
+                               TextWrapping="Wrap"/>
                 </Border>
             </Grid>
 

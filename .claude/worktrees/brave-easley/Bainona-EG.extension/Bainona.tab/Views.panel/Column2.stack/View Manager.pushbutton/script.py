@@ -4,8 +4,8 @@
 
 __title__   = 'View\nManager'
 __author__  = 'Omar Abdelaziz'
-__doc__     = """Version = 1.2
-Date    = 11.04.2026
+__doc__     = """Version = 2.0
+Date    = 12.04.2026
 
 _____________________________________________________________________
 Description:
@@ -13,38 +13,35 @@ Description:
 Batch-edit view properties across the entire model in a
 spreadsheet-style DataGrid. Every editable property (Detail Level,
 Discipline, Scale, View Template, Visual Style, Workset, Title on
-Sheet, Crop View, Crop Region Visible, Section Box) is exposed as a
-column. All changes are committed in one bulk undo-able Transaction.
+Sheet, Crop View, Crop Region Visible, Section Box, Far Clipping) is
+exposed as a column. Author and Edited By are shown read-only.
+Modified rows are highlighted in amber. All changes are committed in
+one bulk undo-able Transaction.
 
 _____________________________________________________________________
 How-To:
 
-1. Click the button -- the View Manager window opens.
-2. Edit any cell (ComboBox, TextBox, or CheckBox).
+1. Click the button -- the View Manager window opens (resizable).
+2. Edit any cell (ComboBox or TextBox). Modified rows turn amber.
 3. The status bar tracks how many rows have pending changes.
 4. Click Apply Changes to commit everything in a single transaction.
 5. Use the View Templates tab to batch-assign or clear templates.
 
 _____________________________________________________________________
 TODO:
-- [FEATURE] Phase 2: Sun Path, Far Clipping, Orientation columns
-- [FEATURE] Phase 2: Project info read-only columns (Author, Edited By, etc.)
-- [FEATURE] Phase 2: Per-row modified indicator (dot) via INotifyPropertyChanged
-- [FEATURE] Phase 2: Full dark ComboBox ControlTemplate
-- [FEATURE] Phase 2: ResizeMode=CanResize with custom grip
 - [FEATURE] Phase 3: Export / Import CSV
 - [FEATURE] Phase 3: Save / Load V/S Sets
+- [FEATURE] Phase 3: Sun Path column (3D only)
 
 _____________________________________________________________________
 Last Updates:
+- [12.04.2026] v2.0 -- Phase 2: resizable window, minimize/maximize,
+                       per-row dirty amber highlight (_IsDirty column),
+                       Far Clipping column, Author + Edited By read-only
+                       columns. Bug fixes: sys.exit() crash, dr.get()
+                       AttributeError, NO_LEVEL_LABEL for associated level.
 - [11.04.2026] v1.2 -- Split into focused modules (vm_constants, vm_readers,
                        vm_writers, vm_operations, vm_tables, vm_window, vm_dialogs).
-                       Fixed double collector call in _load_templates_grid.
-                       Fixed _confirm() to use MessageBoxResult enum (not string).
-                       Removed dead clr import from OA_DuplicateDialog.ShowDialog().
-- [10.04.2026] v1.1 -- Extracted shared collectors to lib/oa_utils.py,
-                       fixed missing get_user_worksets def (SyntaxError bug),
-                       structural cleanup to match project standard
 - [10.04.2026] v1.0 -- Initial release (Phase 1)
 
 _____________________________________________________________________

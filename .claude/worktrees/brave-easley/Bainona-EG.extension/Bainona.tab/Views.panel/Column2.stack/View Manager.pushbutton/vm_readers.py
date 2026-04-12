@@ -174,7 +174,7 @@ def read_scope_box_name(view):
 
 
 def read_far_clipping(view):
-    """Returns 'Yes' if Far Clipping is active, else 'No'."""
+    """Returns 'Yes' if Far Clipping is active on the view, else 'No'."""
     try:
         param = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_ACTIVE_FAR)
         if param:
@@ -185,24 +185,30 @@ def read_far_clipping(view):
 
 
 def read_author(view):
-    """Returns the Author parameter value, or empty string."""
+    """
+    Returns the Author parameter value, or em-dash if unavailable.
+    Uses LookupParameter('Author') -- present on most view types.
+    """
     try:
         param = view.LookupParameter('Author')
         if param:
             val = param.AsString()
-            return val if val is not None else ''
+            return val if val else u'\u2014'
     except Exception:
         pass
-    return ''
+    return u'\u2014'
 
 
 def read_edited_by(view):
-    """Returns the EDITED_BY built-in parameter value, or empty string."""
+    """
+    Returns the Edited By parameter value (worksharing only), or em-dash.
+    Uses BuiltInParameter.EDITED_BY -- blank in non-workshared models.
+    """
     try:
         param = view.get_Parameter(BuiltInParameter.EDITED_BY)
         if param:
             val = param.AsString()
-            return val if val is not None else ''
+            return val if val else u'\u2014'
     except Exception:
         pass
-    return ''
+    return u'\u2014'

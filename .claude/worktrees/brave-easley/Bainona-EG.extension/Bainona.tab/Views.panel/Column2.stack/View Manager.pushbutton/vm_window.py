@@ -2,7 +2,6 @@
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
-import codecs
 import os
 import traceback
 
@@ -15,11 +14,6 @@ import wpf
 from System import Action
 from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult, WindowState
 from System.Windows.Input import MouseButtonState
-from System.Windows.Forms import (
-    SaveFileDialog,
-    OpenFileDialog,
-    DialogResult as WinDialogResult,
-)
 
 from Autodesk.Revit.DB import ElementId, Transaction
 from Autodesk.Revit.UI import TaskDialog
@@ -47,22 +41,6 @@ output    = pyscript.get_output()
 uidoc     = __revit__.ActiveUIDocument   # noqa: F821
 doc       = uidoc.Document
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ViewManagerUI.xaml')
-
-# Columns exported to / imported from CSV (ordered)
-_EXPORT_COLS = [
-    'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
-    'ScaleStr', 'ViewTemplateName', 'VisualStyleStr', 'WorksetName',
-    'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
-    'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
-    'Author', 'EditedBy',
-]
-
-# Columns that can be updated by CSV import (read-only columns excluded)
-_IMPORT_EDITABLE = {
-    'DetailLevelStr', 'DisciplineStr', 'ScaleStr', 'ViewTemplateName',
-    'VisualStyleStr', 'WorksetName', 'TitleOnSheet', 'AnnotationCrop',
-    'CropView', 'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
-}
 
 
 class OA_ViewManagerWindow(Window):
@@ -147,7 +125,7 @@ class OA_ViewManagerWindow(Window):
         col_crop_view    = self._get_column(self.UI_views_grid, 'Crop View')
         col_crop_visible = self._get_column(self.UI_views_grid, 'Crop Region Visible')
         col_section_box  = self._get_column(self.UI_views_grid, 'Section Box')
-        col_far_clip     = self._get_column(self.UI_views_grid, 'Far Clipping')
+        col_far_clipping = self._get_column(self.UI_views_grid, 'Far Clipping')
 
         if col_scale:        col_scale.ItemsSource        = VIEW_SCALES
         if col_template:     col_template.ItemsSource     = template_names
@@ -157,7 +135,7 @@ class OA_ViewManagerWindow(Window):
         if col_crop_view:    col_crop_view.ItemsSource    = YES_NO
         if col_crop_visible: col_crop_visible.ItemsSource = YES_NO
         if col_section_box:  col_section_box.ItemsSource  = YES_NO
-        if col_far_clip:     col_far_clip.ItemsSource     = YES_NO
+        if col_far_clipping: col_far_clipping.ItemsSource = YES_NO
 
         output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Worksets: {1} | Scope Boxes: {2}'.format(
             len(self._template_dict), len(self._workset_dict), len(self._scope_box_dict)))
@@ -262,7 +240,10 @@ class OA_ViewManagerWindow(Window):
                 row_view = e.Row.Item
                 eid = int(row_view['ElementId'])
                 self._dirty_ids.add(eid)
-                row_view['_IsDirty'] = True
+                try:
+                    row_view['_IsDirty'] = True
+                except Exception:
+                    pass
                 self.Dispatcher.BeginInvoke(Action(self._update_status))
             except Exception:
                 pass
@@ -383,7 +364,7 @@ class OA_ViewManagerWindow(Window):
     # =========================================================================
 
     def UIe_btn_rename_click(self, sender, e):
-        """Opens the Rename dialog for selected views."""
+        """Opens the Rename dialog; supports name edit + prefix/suffix + live preview."""
         selected_rows = list(self.UI_views_grid.SelectedItems)
         if not selected_rows:
             self._alert('Select one or more views to rename first.')
@@ -405,7 +386,10 @@ class OA_ViewManagerWindow(Window):
         new_name = dlg.get_new_name()   # None when multi-select
         suffix   = dlg.get_suffix()
 
-        if not prefix and not suffix and (new_name is None or new_name == view_names[0]):
+        # Nothing changed guard
+        unchanged_single = (new_name is not None and new_name == view_names[0]
+                            and not prefix and not suffix)
+        if unchanged_single or (new_name is None and not prefix and not suffix):
             self._alert('Change the name, prefix, or suffix.')
             return
 
@@ -442,128 +426,6 @@ class OA_ViewManagerWindow(Window):
             '| Renamed | {0} |\n| Errors  | {1} |'.format(renamed, errors))
 
     # =========================================================================
-    # [H] CSV EXPORT / IMPORT
-    # =========================================================================
-
-    def UIe_btn_export_csv_click(self, sender, e):
-        """Exports all rows from the views DataTable to a UTF-8 BOM CSV file."""
-        if self._dt_views is None or self._dt_views.Rows.Count == 0:
-            self._alert('No views loaded.')
-            return
-        dlg        = SaveFileDialog()
-        dlg.Filter = 'CSV (*.csv)|*.csv'
-        dlg.Title  = 'Export View Manager -- CSV'
-        if dlg.ShowDialog() != WinDialogResult.OK:
-            return
-        try:
-            with codecs.open(dlg.FileName, 'w', encoding='utf-8-sig') as f:
-                f.write(','.join(_EXPORT_COLS) + '\n')
-                for dr in self._dt_views.Rows:
-                    row = []
-                    for col in _EXPORT_COLS:
-                        val = str(dr[col]).replace('"', '""')
-                        row.append('"{0}"'.format(val))
-                    f.write(','.join(row) + '\n')
-            output.print_md('**[CSV] Exported {0} rows to: {1}**'.format(
-                self._dt_views.Rows.Count, dlg.FileName))
-        except Exception as ex:
-            output.print_md('**[ERROR] CSV export: {0}**'.format(str(ex)))
-            self._alert('Export failed:\n{0}'.format(str(ex)))
-
-    def UIe_btn_import_csv_click(self, sender, e):
-        """Imports editable columns from a CSV file, matching rows by ViewName."""
-        if self._dt_views is None:
-            self._alert('No views loaded.')
-            return
-        dlg        = OpenFileDialog()
-        dlg.Filter = 'CSV (*.csv)|*.csv'
-        dlg.Title  = 'Import View Manager -- CSV'
-        if dlg.ShowDialog() != WinDialogResult.OK:
-            return
-        try:
-            with codecs.open(dlg.FileName, 'r', encoding='utf-8-sig') as f:
-                lines = f.read().splitlines()
-        except Exception as ex:
-            output.print_md('**[ERROR] CSV read: {0}**'.format(str(ex)))
-            self._alert('Could not read file:\n{0}'.format(str(ex)))
-            return
-
-        if not lines:
-            self._alert('File is empty.')
-            return
-
-        headers = [c.strip().strip('"') for c in self._parse_csv_line(lines[0])]
-
-        # Build lookup: ViewName -> DataRow
-        view_name_to_row = {}
-        for dr in self._dt_views.Rows:
-            view_name_to_row[str(dr['ViewName'])] = dr
-
-        updated  = 0
-        skipped  = 0
-        for line in lines[1:]:
-            if not line.strip():
-                continue
-            fields = self._parse_csv_line(line)
-            csv_row = {}
-            for i, h in enumerate(headers):
-                csv_row[h] = fields[i].strip().strip('"') if i < len(fields) else ''
-
-            view_name = csv_row.get('ViewName', '')
-            if view_name not in view_name_to_row:
-                output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] No match for: {0}'.format(view_name))
-                skipped += 1
-                continue
-
-            dr = view_name_to_row[view_name]
-            for col in _IMPORT_EDITABLE:
-                if col in csv_row and csv_row[col]:
-                    try:
-                        dr[col] = csv_row[col]
-                    except Exception:
-                        pass
-
-            eid = int(dr['ElementId'])
-            self._dirty_ids.add(eid)
-            dr['_IsDirty'] = True
-            updated += 1
-
-        self._update_status()
-        output.print_md('**[CSV] Import complete -- {0} updated, {1} skipped.**'.format(
-            updated, skipped))
-
-    @staticmethod
-    def _parse_csv_line(line):
-        """RFC-4180 CSV parser: handles quoted fields with embedded commas and quotes."""
-        fields = []
-        field  = []
-        in_quotes = False
-        i = 0
-        while i < len(line):
-            ch = line[i]
-            if in_quotes:
-                if ch == '"':
-                    if i + 1 < len(line) and line[i + 1] == '"':
-                        field.append('"')
-                        i += 2
-                        continue
-                    else:
-                        in_quotes = False
-                else:
-                    field.append(ch)
-            else:
-                if ch == '"':
-                    in_quotes = True
-                elif ch == ',':
-                    fields.append(''.join(field))
-                    field = []
-                else:
-                    field.append(ch)
-            i += 1
-        fields.append(''.join(field))
-        return fields
-
-    # =========================================================================
     # [I] APPLY / CANCEL BUTTONS
     # =========================================================================
 
@@ -577,15 +439,175 @@ class OA_ViewManagerWindow(Window):
         self.Close()
 
     # =========================================================================
-    # [J] HEADER (drag + close + minimize + maximize)
+    # [H] CSV EXPORT / IMPORT
+    # =========================================================================
+
+    # Columns included in export (in order). Read-only columns are exported
+    # for reference but skipped during import.
+    _CSV_EXPORT_COLS = [
+        'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
+        'ScaleStr', 'ViewTemplateName', 'VisualStyleStr', 'WorksetName',
+        'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
+        'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
+        'Author', 'EditedBy',
+    ]
+    # Subset that can be imported (skip identity + read-only columns)
+    _CSV_IMPORT_COLS = {
+        'DetailLevelStr', 'DisciplineStr', 'ScaleStr', 'ViewTemplateName',
+        'VisualStyleStr', 'WorksetName', 'TitleOnSheet', 'AnnotationCrop',
+        'CropView', 'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
+    }
+
+    def UIe_btn_export_csv_click(self, sender, e):
+        """Exports the full views DataTable to a UTF-8 CSV (BOM for Excel)."""
+        if self._dt_views is None:
+            self._alert('No data loaded.')
+            return
+        try:
+            from System.Windows.Forms import SaveFileDialog
+            from System.Windows.Forms import DialogResult as WinDialogResult
+            import codecs
+            dlg        = SaveFileDialog()
+            dlg.Filter = 'CSV (*.csv)|*.csv'
+            dlg.Title  = 'Export Views -- CSV'
+            if dlg.ShowDialog() != WinDialogResult.OK:
+                return
+            with codecs.open(dlg.FileName, 'w', encoding='utf-8-sig') as f:
+                f.write(','.join(self._CSV_EXPORT_COLS) + '\n')
+                for dr in self._dt_views.Rows:
+                    row = []
+                    for col in self._CSV_EXPORT_COLS:
+                        val = str(dr[col]).replace('"', '""')
+                        row.append('"{0}"'.format(val))
+                    f.write(','.join(row) + '\n')
+            count = self._dt_views.Rows.Count
+            output.print_md('**[6-H] Exported {0} rows to: {1}**'.format(count, dlg.FileName))
+        except Exception as ex:
+            output.print_md('**[ERROR] [6-H] Export failed:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('OA-Tools Error [Export CSV]', str(ex))
+
+    def UIe_btn_import_csv_click(self, sender, e):
+        """
+        Imports editable columns from a previously exported CSV.
+        Matches rows by ViewName; updates editable columns and marks rows dirty.
+        """
+        if self._dt_views is None:
+            self._alert('No data loaded.')
+            return
+        try:
+            from System.Windows.Forms import OpenFileDialog
+            from System.Windows.Forms import DialogResult as WinDialogResult
+            import codecs
+            dlg        = OpenFileDialog()
+            dlg.Filter = 'CSV (*.csv)|*.csv'
+            dlg.Title  = 'Import Views -- CSV'
+            if dlg.ShowDialog() != WinDialogResult.OK:
+                return
+
+            with codecs.open(dlg.FileName, 'r', encoding='utf-8-sig') as f:
+                lines = f.readlines()
+
+            if not lines:
+                self._alert('The file is empty.')
+                return
+
+            # Parse header
+            headers = [h.strip().strip('"') for h in lines[0].rstrip('\n').split(',')]
+
+            # Build index of import-eligible header columns
+            import_col_indices = {
+                h: i for i, h in enumerate(headers)
+                if h in self._CSV_IMPORT_COLS
+            }
+            if 'ViewName' not in headers:
+                self._alert('CSV missing ViewName column -- cannot match rows.')
+                return
+            name_idx = headers.index('ViewName')
+
+            # Build lookup: ViewName -> DataRow for the current DataTable
+            row_by_name = {}
+            for dr in self._dt_views.Rows:
+                row_by_name[str(dr['ViewName'])] = dr
+
+            updated = 0
+            skipped = 0
+            for line in lines[1:]:
+                line = line.rstrip('\n')
+                if not line.strip():
+                    continue
+                # Simple CSV parse (handles quoted fields with internal commas)
+                fields = self._parse_csv_line(line)
+                if len(fields) <= name_idx:
+                    skipped += 1
+                    continue
+                view_name = fields[name_idx]
+                if view_name not in row_by_name:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Not found: {0}'.format(view_name))
+                    skipped += 1
+                    continue
+                dr = row_by_name[view_name]
+                for col, idx in import_col_indices.items():
+                    if idx < len(fields):
+                        try:
+                            dr[col] = fields[idx]
+                        except Exception:
+                            pass
+                try:
+                    dr['_IsDirty'] = True
+                    self._dirty_ids.add(int(dr['ElementId']))
+                except Exception:
+                    pass
+                updated += 1
+
+            self._update_status()
+            output.print_md('**[6-H] Import done -- updated: {0} | skipped: {1}**'.format(
+                updated, skipped))
+        except Exception as ex:
+            output.print_md('**[ERROR] [6-H] Import failed:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('OA-Tools Error [Import CSV]', str(ex))
+
+    @staticmethod
+    def _parse_csv_line(line):
+        """Minimal RFC-4180-compatible CSV field parser (handles double-quoted fields)."""
+        fields = []
+        i      = 0
+        while i < len(line):
+            if line[i] == '"':
+                i += 1   # skip opening quote
+                buf = []
+                while i < len(line):
+                    if line[i] == '"':
+                        if i + 1 < len(line) and line[i + 1] == '"':
+                            buf.append('"')
+                            i += 2
+                        else:
+                            i += 1   # skip closing quote
+                            break
+                    else:
+                        buf.append(line[i])
+                        i += 1
+                fields.append(''.join(buf))
+                if i < len(line) and line[i] == ',':
+                    i += 1
+            else:
+                end = line.find(',', i)
+                if end == -1:
+                    fields.append(line[i:])
+                    break
+                else:
+                    fields.append(line[i:end])
+                    i = end + 1
+        return fields
+
+    # =========================================================================
+    # [J] HEADER (drag + close)
     # =========================================================================
 
     def UIe_header_drag(self, sender, e):
         if e.LeftButton == MouseButtonState.Pressed:
             self.DragMove()
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
 
     def UIe_header_btn_minimize(self, sender, e):
         self.WindowState = WindowState.Minimized
@@ -597,6 +619,9 @@ class OA_ViewManagerWindow(Window):
         else:
             self.WindowState = WindowState.Maximized
             self.UI_btn_maximize.Content = u'\u2750'   # ❐
+
+    def UIe_header_btn_close(self, sender, e):
+        self.Close()
 
     # =========================================================================
     # [K] TRANSACTION -- bulk apply all dirty rows

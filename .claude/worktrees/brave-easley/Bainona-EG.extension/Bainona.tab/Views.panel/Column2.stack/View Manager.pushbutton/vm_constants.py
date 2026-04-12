@@ -29,7 +29,7 @@ VIEW_TYPE_FILTER_OPTIONS = [
 NO_TEMPLATE_LABEL  = '<None>'
 NO_SCOPE_BOX_LABEL = '<None>'
 NO_WORKSET_LABEL   = u'\u2014'   # em dash
-NO_LEVEL_LABEL     = u'\u2014'   # em dash (for views with no associated level)
+NO_LEVEL_LABEL     = u'\u2014'   # em dash  (used for views with no associated level)
 
 # --- Yes / No list for boolean columns ---
 YES_NO = ['Yes', 'No']

@@ -2,9 +2,6 @@
 # View Manager -- DataTable builders for Views and Templates grids
 # Author: Omar Abdelaziz
 
-import clr
-clr.AddReference('System.Data')
-
 from pyrevit import script as pyscript
 from System.Data import DataTable, DataColumn
 
@@ -79,14 +76,12 @@ def build_views_datatable(views):
     # Scope box dynamic combo
     dt.Columns.Add(DataColumn('ScopeBoxName',     str))
 
-    # Far Clipping Yes/No combo
-    dt.Columns.Add(DataColumn('FarClipping',      str))
+    # Phase 2 columns
+    dt.Columns.Add(DataColumn('FarClipping',      str))   # Yes/No combo
+    dt.Columns.Add(DataColumn('Author',           str))   # read-only
+    dt.Columns.Add(DataColumn('EditedBy',         str))   # read-only
 
-    # Read-only info columns
-    dt.Columns.Add(DataColumn('Author',           str))
-    dt.Columns.Add(DataColumn('EditedBy',         str))
-
-    # Dirty tracking (True = row has uncommitted changes)
+    # Hidden dirty-tracking column (not shown in grid; bound via DataTrigger in RowStyle)
     dt.Columns.Add(DataColumn('_IsDirty',         bool))
 
     for view in views:

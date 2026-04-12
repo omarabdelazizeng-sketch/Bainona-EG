@@ -4,13 +4,13 @@
     xmlns:sys="clr-namespace:System;assembly=mscorlib"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     WindowStyle="None"
-    AllowsTransparency="False"
     Background="#1C1C1C"
     WindowStartupLocation="CenterScreen"
     Width="1200" Height="700"
+    MinWidth="900" MinHeight="500"
     FontFamily="Poppins"
     FontSize="12"
-    ResizeMode="CanResize">
+    ResizeMode="NoResize">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"
@@ -521,7 +521,7 @@
                            FontWeight="Bold" FontSize="13" Foreground="#F2F2F2"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal"
-                            VerticalAlignment="Center" Margin="0,0,6,0">
+                            VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Click="UIe_header_btn_minimize"
                             Background="Transparent" Foreground="#999999"
                             BorderThickness="0" Cursor="Hand" FontSize="15"
@@ -531,9 +531,8 @@
                             BorderThickness="0" Cursor="Hand" FontSize="13"
                             Width="28" ToolTip="Maximize"/>
                     <Button Content="&#x2715;" Click="UIe_header_btn_close"
-                            Background="Transparent" Foreground="#999999"
-                            BorderThickness="0" Cursor="Hand" FontSize="14"
-                            Width="28" ToolTip="Close"/>
+                            Style="{StaticResource CloseButton}"
+                            Width="28" Height="22" ToolTip="Close"/>
                 </StackPanel>
             </Grid>
 
@@ -579,17 +578,17 @@
                                             Click="UIe_btn_deselect_click"/>
                                     <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
                                     <Button Content="✎ Rename…"
-                                            Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
-                                            ToolTip="Rename selected views (edit name, prefix, suffix)"
+                                            Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
+                                            ToolTip="Add prefix / suffix to selected view names"
                                             Click="UIe_btn_rename_click"/>
                                     <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
                                     <Button Content="Export CSV"
                                             Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
-                                            ToolTip="Export all views to a CSV file"
+                                            ToolTip="Export all view rows to CSV"
                                             Click="UIe_btn_export_csv_click"/>
                                     <Button Content="Import CSV"
                                             Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
-                                            ToolTip="Import edits from a CSV file"
+                                            ToolTip="Import edits from a previously exported CSV"
                                             Click="UIe_btn_import_csv_click"/>
                                 </StackPanel>
 
@@ -731,20 +730,21 @@
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
+                                <!-- PHASE 2 -->
                                 <DataGridComboBoxColumn Header="Far Clipping"
                                     SelectedItemBinding="{Binding FarClipping, Mode=TwoWay}"
-                                    Width="90"
+                                    Width="95"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
                                 <DataGridTextColumn Header="Author"
                                     Binding="{Binding Author, Mode=OneWay}"
-                                    Width="100" IsReadOnly="True"
+                                    Width="110" IsReadOnly="True"
                                     ElementStyle="{StaticResource ReadOnlyCell}"/>
 
                                 <DataGridTextColumn Header="Edited By"
                                     Binding="{Binding EditedBy, Mode=OneWay}"
-                                    Width="100" IsReadOnly="True"
+                                    Width="110" IsReadOnly="True"
                                     ElementStyle="{StaticResource ReadOnlyCell}"/>
 
                             </DataGrid.Columns>
@@ -841,7 +841,7 @@
                             Background="#FF9A2E18" BorderBrush="#FF9A2E44"
                             BorderThickness="1" CornerRadius="3"
                             Padding="8,2" VerticalAlignment="Center">
-                        <TextBlock Text="Phase 3" Foreground="#FF9A2E99" FontSize="9"/>
+                        <TextBlock Text="Phase 2" Foreground="#FF9A2E99" FontSize="9"/>
                     </Border>
                 </Grid>
             </Border>

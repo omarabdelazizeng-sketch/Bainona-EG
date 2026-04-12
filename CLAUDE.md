@@ -33,6 +33,8 @@ Bainona-EG.extension/
 
 ## Before Writing Any New Tool
 
+**Read `docs/new-tool-checklist.md` and follow it exactly.**
+
 **Read `Bainona.tab/Links.panel/Sync Link Coords.pushbutton/script.py` from top to bottom first.**
 Match its structure exactly. It is the standard.
 
@@ -191,3 +193,135 @@ anywhere in the codebase (same file or across tools). If you find one:
 
 The goal: one place to fix means one place to change. If a bug exists in copy-pasted
 code, it exists in every copy. Functions fix it everywhere at once.
+
+## Patterns from EF-Tools (Erik Frits)
+
+Reference extension: `C:/Users/omara/AppData/Roaming/MyRevitExtension/EF-Tools.extension/`
+Key lib files: `lib/Snippets/_context_manager.py`, `_selection.py`, `_convert.py`, `_filters.py`, `lib/GUI/WPF_Base.py`, `lib/GUI/SelectFromDict.py`
+
+### Transaction context manager
+```python
+import contextlib
+@contextlib.contextmanager
+def oa_transaction(doc, title):
+    t = Transaction(doc, title)
+    t.Start()
+    try:
+        yield
+        t.Commit()
+    except Exception:
+        t.RollBack()
+        raise
+# Usage: with oa_transaction(doc, 'Create Views'): ViewPlan.Create(...)
+```
+Add to `lib/oa_utils.py` when used by more than one tool.
+
+### WPF — never run Revit writes inside ShowDialog event handlers
+
+Transactions inside WPF button-click handlers appear to commit (valid `ElementId`s, no errors) but **all changes are silently discarded**. `TransactionGroup.Assimilate()` also silently fails.
+
+**Rule:** WPF window = data collection only. All Revit writes run in `main()` after `ShowDialog()` returns.
+```python
+def main():
+    window = MyWindow(data)
+    window.ShowDialog()
+    if window.result_params is None:
+        return                       # cancelled
+    _run_generation(window.result_params)  # ← Revit writes here
+```
+
+### DataGrid checkboxes — use DataGridCheckBoxColumn, not DataGridTemplateColumn
+
+`DataGridTemplateColumn` renders a CheckBox with default `False` and writes it back via `UpdateSourceTrigger=PropertyChanged`, overwriting any initial `True` values in the DataTable. Use `DataGridCheckBoxColumn` instead.
+
+### Version branching
+```python
+rvt_year = int(app.VersionNumber)
+
+# FilterStringRule: caseSensitive arg removed in 2022
+if rvt_year >= 2022:
+    fRule = FilterStringRule(pvp, condition, value)
+else:
+    fRule = FilterStringRule(pvp, condition, value, True)
+
+# Units: UnitTypeId replaces DisplayUnitType in 2021
+if rvt_year >= 2021:
+    from Autodesk.Revit.DB import UnitTypeId
+else:
+    from Autodesk.Revit.DB import DisplayUnitType
+```
+
+### .NET generic list trick (IronPython)
+```python
+from System.Collections.Generic import List
+list_of_items = List[type(ListItem())]()   # works when List[ListItem]() fails
+list_of_items.Add(ListItem('name', element))
+```
+
+### ISelectionFilter — reusable classes
+```python
+class ISelectionFilter_Classes(ISelectionFilter):
+    def __init__(self, allowed_types): self.allowed_types = allowed_types
+    def AllowElement(self, element):   return type(element) in self.allowed_types
+    def AllowReference(self, ref, pt): return False
+```
+
+### PickObjects with preselection
+Pass currently selected references as the 4th argument so they stay checked:
+```python
+pre_refs = List[Reference]([Reference(e) for e in pre_selected])
+refs = selection.PickObjects(ObjectType.Element, ISF, 'Select', pre_refs)
+```
+
+### get_selected_X with fallback picker
+Check current selection first; if empty, open a GUI picker:
+```python
+selected = [doc.GetElement(e) for e in uidoc.Selection.GetElementIds()
+            if type(doc.GetElement(e)) in ALLOWED_TYPES]
+if not selected:
+    all_elems = {e.Name: e for e in FilteredElementCollector(doc)...}
+    selected = select_from_dict(all_elems)
+```
+
+### Failsafe rename loop
+```python
+name = desired_name
+for _ in range(50):
+    try: elem.Name = name; break
+    except Exception: name += '*'
+```
+
+### DragMove re-import (non-blocking windows)
+Module-level imports may be unavailable in event handlers of non-blocking (`.Show()`) windows. Re-import at point of use:
+```python
+def header_drag(self, sender, e):
+    from System.Windows.Window import DragMove
+    from System.Windows.Input import MouseButtonState
+    if e.LeftButton == MouseButtonState.Pressed:
+        DragMove(self)
+```
+
+### Set selection after creating elements
+```python
+uidoc.Selection.SetElementIds(List[ElementId](new_element_ids))
+```
+
+### codecs.open for UTF-8 JSON
+```python
+import codecs, json
+with codecs.open(path, 'r', encoding='utf-8') as f:
+    data = json.load(f)
+```
+
+## Self-Review Rule — enforced on every change
+
+After writing or editing any code, re-read the full affected file before reporting done.
+Check for:
+- Unused or missing imports introduced by the change
+- Names referenced that no longer exist (deleted helpers, renamed vars)
+- Transaction / TransactionGroup left open if an unexpected exception escapes
+- Edge cases in the logic just changed (off-by-one, wrong condition, etc.)
+- Any duplication created by the change (see Duplication rule above)
+
+Fix every issue found before handing back to the user. The goal: the user should never
+have to re-run the tool just to hit a second bug caused by the same edit.

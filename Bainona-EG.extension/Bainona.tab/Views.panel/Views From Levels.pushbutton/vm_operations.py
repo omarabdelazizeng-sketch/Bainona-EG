@@ -1,0 +1,32 @@
+# -*- coding: ascii -*-
+# View Manager -- rename operation
+# Author: Omar Abdelaziz
+
+from pyrevit import script as pyscript
+from oa_utils import make_unique_view_name
+
+output = pyscript.get_output()
+
+
+def rename_views(doc, views, prefix, suffix, new_name=None):
+    """
+    Renames each view to: prefix + base + suffix.
+    If new_name is provided (single-view rename), base = new_name for all views.
+    Otherwise base = each view's current name.
+    Returns (renamed_count, error_count).
+    Must be called inside an open Transaction.
+    """
+    renamed = 0
+    errors  = 0
+    for view in views:
+        try:
+            original = view.Name
+            base     = new_name if new_name is not None else original
+            desired  = '{0}{1}{2}'.format(prefix, base, suffix)
+            view.Name = make_unique_view_name(doc, desired)
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  ->  {1}'.format(original, view.Name))
+            renamed += 1
+        except Exception as ex:
+            output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}: {1}'.format(view.Name, str(ex)))
+            errors += 1
+    return renamed, errors
