@@ -1,6 +1,9 @@
 # PyRevit compiled cache
 *.pyrevitdb
 
+# Claude AI temporary files
+.claude/
+
 # Editor folders
 .vscode/
 .idea/
@@ -8,6 +11,7 @@
 # OS junk
 Thumbs.db
 desktop.ini
+
 ```
 
 4. Save the file
