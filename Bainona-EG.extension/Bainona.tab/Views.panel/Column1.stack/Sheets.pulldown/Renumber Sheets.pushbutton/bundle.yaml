@@ -1,0 +1,4 @@
+title: "Renumber\nSheets"
+tooltip: "Renumber multiple selected sheets with prefixes, suffixes, and sequential numbering."
+author: "Omar Abdelaziz"
+context: doc-project
