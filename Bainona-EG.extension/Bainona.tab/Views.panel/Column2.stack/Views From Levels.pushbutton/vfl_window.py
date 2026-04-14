@@ -57,6 +57,15 @@ class OA_ViewsFromLevelsWindow(Window):
     def __init__(self, plan_types, template_dict):
         wpf.LoadComponent(self, PATH_XAML)
 
+        from System import Uri, UriKind
+        from System.Windows import ResourceDictionary
+        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
+        if os.path.exists(style_path):
+            res_dict = ResourceDictionary()
+            res_dict.Source = Uri(style_path, UriKind.Absolute)
+            self.Resources.MergedDictionaries.Add(res_dict)
+
+
         self._template_dict  = template_dict   # { name: ElementId }
         self._plan_types     = plan_types       # { ViewFamily: ViewFamilyType }
         self._dt_disciplines = None

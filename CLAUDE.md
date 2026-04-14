@@ -164,11 +164,13 @@ if not ok:
 
 ## UI Patterns
 
-### Complex tools — WPF/XAML (follow Views From Levels)
+### Complex tools — WPF/XAML (follow Cyber-Industrial Guidelines)
 
 - `WindowStyle="None"`, `AllowsTransparency="True"`, `WindowStartupLocation="CenterScreen"`
-- Font: `Poppins`, size 12
-- Dark theme color tokens: `accent=#FF9A2E`, `bg1=#1C1C1C`, `bg2=#2B2B2B`, `white=#F2F2F2`, `gray=#999999`
+- Font (Data/Code): `JetBrains Mono, Roboto Mono, Consolas, Courier New`
+- Font (Body text): `Inter, Noto Sans, Segoe UI`
+- Dark theme color tokens: `Emerald Primary=#10B981`, `Cyber Black=#020617`, `Deep Slate=#0F172A`, `Warning Red=#EF4444`
+- UI Aesthetics: Hard edges (`CornerRadius="0"`), high contrast typography, glowing pulses on actions.
 - Use `DataGrid` with column templates (ComboBox, TextBox, CheckBox per column type)
 - **CRITICAL PyRevit WPF Rules:**
   1. **No `x:Class`:** Never include `x:Class` in the root `<Window>` tag. It causes binding crashes (`Specified class name... doesn't match...`).

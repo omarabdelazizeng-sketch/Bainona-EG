@@ -86,6 +86,15 @@ class OA_ViewManagerWindow(Window):
     def __init__(self):
         wpf.LoadComponent(self, PATH_XAML)
 
+        from System import Uri, UriKind
+        from System.Windows import ResourceDictionary
+        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
+        if os.path.exists(style_path):
+            res_dict = ResourceDictionary()
+            res_dict.Source = Uri(style_path, UriKind.Absolute)
+            self.Resources.MergedDictionaries.Add(res_dict)
+
+
         self._dirty_ids          = set()   # int ElementIds with pending changes
         self._is_loading         = False   # True while populating DataTable (suppresses events)
         self._template_dict      = {}      # { name: ElementId }  -- loaded once
