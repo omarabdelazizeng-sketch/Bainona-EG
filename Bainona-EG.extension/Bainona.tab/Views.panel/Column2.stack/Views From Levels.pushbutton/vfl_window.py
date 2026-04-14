@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Views From Levels -- main window class (UI only, no Revit writes)
 # Author: Omar Abdelaziz
 

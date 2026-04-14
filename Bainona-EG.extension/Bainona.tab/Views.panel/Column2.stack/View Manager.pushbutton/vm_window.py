@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 

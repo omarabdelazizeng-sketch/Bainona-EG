@@ -3,6 +3,11 @@
 
 # Claude AI temporary files
 .claude/
+CLAUDE.md
+
+# Gemini AI temporary files
+.giminiignore
+Gemini.md
 
 # Editor folders
 .vscode/
