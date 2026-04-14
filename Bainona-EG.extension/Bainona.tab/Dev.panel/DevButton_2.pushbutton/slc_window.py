@@ -11,7 +11,7 @@ from System.Collections.ObjectModel import ObservableCollection
 
 from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance
 
-PATH_XAML = os.path.join(os.path.dirname(__file__), 'SyncLinkCoordsUI.xaml')
+PATH_XAML = os.path.join(os.path.dirname(__file__), 'ui.xaml')
 
 class LinkInstanceData(object):
     """Wrapper class for the DataGrid to track selection state."""
