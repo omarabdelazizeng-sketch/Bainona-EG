@@ -170,7 +170,21 @@ if not ok:
 - Font: `Poppins`, size 12
 - Dark theme color tokens: `accent=#FF9A2E`, `bg1=#1C1C1C`, `bg2=#2B2B2B`, `white=#F2F2F2`, `gray=#999999`
 - Use `DataGrid` with column templates (ComboBox, TextBox, CheckBox per column type)
-- Load styles from `lib/OAStyles.xaml`
+- **CRITICAL PyRevit WPF Rules:**
+  1. **No `x:Class`:** Never include `x:Class` in the root `<Window>` tag. It causes binding crashes (`Specified class name... doesn't match...`).
+  2. **Inject styles via Python:** Do not load shared resources using `<ResourceDictionary Source="..."/>` in your XAML. WPF fails to resolve relative URIs at runtime. Instead, inject them in the python class `__init__` *after* `wpf.LoadComponent`:
+     ```python
+     from System import Uri, UriKind
+     from System.Windows import ResourceDictionary
+     import os
+     
+     style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+     if os.path.exists(style_path):
+         res_dict = ResourceDictionary()
+         res_dict.Source = Uri(style_path, UriKind.Absolute)
+         self.Resources.MergedDictionaries.Add(res_dict)
+     ```
+  3. **Use `{DynamicResource}`:** Because the shared styles are injected by IronPython immediately after parsing, always use `{DynamicResource StyleName}` instead of `{StaticResource}` on your elements to prevent strict-lookup parse crashes.
 
 ### Simple tools — rpw FlexForm
 

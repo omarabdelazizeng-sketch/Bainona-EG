@@ -5,7 +5,6 @@
         WindowStartupLocation="CenterScreen">
     
     <Window.Resources>
-        <ResourceDictionary Source="../../../lib/OAStyles.xaml"/>
     </Window.Resources>
 
     <Border Background="#1C1C1C" BorderBrush="#FF9A2E" BorderThickness="1.5" CornerRadius="8">
@@ -26,9 +25,9 @@
                            VerticalAlignment="Center" FontSize="14" Margin="10,0,0,0"/>
                 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <Button Content="—" Width="40" Style="{StaticResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
-                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="40" Style="{StaticResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
-                    <Button Content="&#x2715;" Width="40" Style="{StaticResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+                    <Button Content="—" Width="40" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="40" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                    <Button Content="&#x2715;" Width="40" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
                 </StackPanel>
             </Grid>
 
