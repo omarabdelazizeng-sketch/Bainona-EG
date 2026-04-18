@@ -1,39 +1,93 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    
-    <!-- BRAND COLORS -->
-    <SolidColorBrush x:Key="BrandEmerald" Color="#10B981" />
-    <SolidColorBrush x:Key="BrandEmeraldHover" Color="#34D399" />
-    <SolidColorBrush x:Key="CyberBlack" Color="#020617" />
-    <SolidColorBrush x:Key="DeepSlate" Color="#0F172A" />
-    <SolidColorBrush x:Key="DeepSlateHover" Color="#1E293B" />
-    <SolidColorBrush x:Key="BrandWarning" Color="#EF4444" />
-    <SolidColorBrush x:Key="TextLight" Color="#E0E0E0" />
-    <SolidColorBrush x:Key="TextMuted" Color="#A0A0A0" />
 
-    <!-- FONTS -->
+    <!-- ================================================================ -->
+    <!-- BAINONA ENGINEERING CONSULTANCY - UI Brand System v1.0           -->
+    <!-- Theme  : Corporate Light                                          -->
+    <!-- Accent : Navy Blue #1A3A6B  |  Gold #C9A227                     -->
+    <!-- Radius : 4-6px (professional)                                    -->
+    <!-- ================================================================ -->
+
+
+    <!-- â”€â”€ LEGACY KEYS (preserved for existing tool compatibility) â”€â”€â”€â”€â”€â”€ -->
+    <!-- These keys keep their original names so no XAML files break.     -->
+    <!-- Their values are remapped to the Bainona light theme.            -->
+
+    <!-- Primary accent (was Emerald, now Navy) -->
+    <SolidColorBrush x:Key="BrandEmerald"       Color="#1A3A6B" />
+    <SolidColorBrush x:Key="BrandEmeraldHover"  Color="#2A5298" />
+
+    <!-- Backgrounds (dark-to-light inversion) -->
+    <SolidColorBrush x:Key="CyberBlack"         Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DeepSlate"          Color="#F0F4FA" />
+    <SolidColorBrush x:Key="DeepSlateHover"     Color="#E2EAF6" />
+
+    <!-- Status -->
+    <SolidColorBrush x:Key="BrandWarning"       Color="#DC2626" />
+
+    <!-- Text (light-to-dark inversion) -->
+    <SolidColorBrush x:Key="TextLight"          Color="#1A2433" />
+    <SolidColorBrush x:Key="TextMuted"          Color="#6B7A90" />
+
+
+    <!-- â”€â”€ BAINONA BRAND KEYS (new semantic system) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+
+    <!-- Navy (primary brand from logo wordmark) -->
+    <SolidColorBrush x:Key="BrandNavy"          Color="#1A3A6B" />
+    <SolidColorBrush x:Key="BrandNavyHover"     Color="#152E58" />
+    <SolidColorBrush x:Key="BrandNavyLight"     Color="#2A5298" />
+
+    <!-- Gold (secondary brand from logo mark geometry) -->
+    <SolidColorBrush x:Key="BrandGold"          Color="#C9A227" />
+    <SolidColorBrush x:Key="BrandGoldHover"     Color="#B8911A" />
+
+    <!-- Backgrounds -->
+    <SolidColorBrush x:Key="BgPage"             Color="#F5F7FA" />
+    <SolidColorBrush x:Key="BgCard"             Color="#FFFFFF" />
+    <SolidColorBrush x:Key="BgHeader"           Color="#1A3A6B" />
+    <SolidColorBrush x:Key="BgAlt"              Color="#EEF1F6" />
+    <SolidColorBrush x:Key="BgHover"            Color="#E2EAF6" />
+    <SolidColorBrush x:Key="BgSelected"         Color="#D3E0F5" />
+
+    <!-- Borders -->
+    <SolidColorBrush x:Key="BorderLight"        Color="#D1D9E6" />
+    <SolidColorBrush x:Key="BorderMedium"       Color="#B0BECF" />
+
+    <!-- Text -->
+    <SolidColorBrush x:Key="TextPrimary"        Color="#1A2433" />
+    <SolidColorBrush x:Key="TextSecondary"      Color="#4A5568" />
+    <SolidColorBrush x:Key="TextOnNavy"         Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextOnGold"         Color="#1A2433" />
+
+    <!-- Status -->
+    <SolidColorBrush x:Key="BrandSuccess"       Color="#16A34A" />
+
+
+    <!-- â”€â”€ TYPOGRAPHY â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
     <FontFamily x:Key="FontMono">JetBrains Mono, Roboto Mono, Consolas, Courier New</FontFamily>
     <FontFamily x:Key="FontBody">Inter, Noto Sans, Segoe UI</FontFamily>
 
-    <!-- HEADER BUTTONS -->
+
+    <!-- â”€â”€ WINDOW HEADER BUTTONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- Used on navy header bars: white text, transparent bg             -->
+
     <Style x:Key="HeaderButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextLight}"/>
+        <Setter Property="Background"     Value="Transparent"/>
+        <Setter Property="Foreground"     Value="{DynamicResource TextOnNavy}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="FontSize" Value="16"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
-        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontSize"       Value="15"/>
+        <Setter Property="FontWeight"     Value="Bold"/>
+        <Setter Property="FontFamily"     Value="{DynamicResource FontMono}"/>
+        <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource DeepSlateHover}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource BrandEmerald}"/>
+                            <Setter Property="Background" Value="{DynamicResource BrandNavyLight}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -41,17 +95,18 @@
         </Setter>
     </Style>
 
-    <Style x:Key="HeaderCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource HeaderButtonStyle}">
+    <Style x:Key="HeaderCloseButtonStyle" TargetType="Button"
+           BasedOn="{StaticResource HeaderButtonStyle}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Background" Value="{DynamicResource BrandWarning}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource CyberBlack}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -59,28 +114,32 @@
         </Setter>
     </Style>
 
-    <!-- ACTION BUTTONS -->
+
+    <!-- â”€â”€ ACTION BUTTONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+
+    <!-- Primary: Navy fill, white text -->
     <Style x:Key="BrandPrimaryButton" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource BrandEmerald}"/>
-        <Setter Property="Foreground" Value="{DynamicResource CyberBlack}"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="FontFamily" Value="{DynamicResource FontBody}"/>
+        <Setter Property="Background"     Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="Foreground"     Value="{DynamicResource TextOnNavy}"/>
+        <Setter Property="FontWeight"     Value="SemiBold"/>
+        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect Color="#10B981" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Padding"        Value="16,8"/>
+        <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" BorderThickness="0">
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandEmeraldHover}"/>
+                            <Setter Property="Background" Value="{DynamicResource BrandNavyHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -88,24 +147,61 @@
         </Setter>
     </Style>
 
+    <!-- Secondary: Outlined navy, white bg -->
     <Style x:Key="BrandSecondaryButton" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource DeepSlate}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextLight}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource BrandEmerald}"/>
+        <Setter Property="Background"     Value="{DynamicResource BgCard}"/>
+        <Setter Property="Foreground"     Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="BorderBrush"    Value="{DynamicResource BrandNavy}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FontFamily" Value="{DynamicResource FontBody}"/>
-        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
+        <Setter Property="Padding"        Value="14,6"/>
+        <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" 
-                            BorderBrush="{TemplateBinding BorderBrush}" 
-                            BorderThickness="{TemplateBinding BorderThickness}">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource DeepSlateHover}"/>
+                            <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Gold accent: for confirmations, highlights -->
+    <Style x:Key="BrandGoldButton" TargetType="Button">
+        <Setter Property="Background"     Value="{DynamicResource BrandGold}"/>
+        <Setter Property="Foreground"     Value="{DynamicResource TextOnGold}"/>
+        <Setter Property="FontWeight"     Value="SemiBold"/>
+        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding"        Value="16,8"/>
+        <Setter Property="Cursor"         Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource BrandGoldHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
