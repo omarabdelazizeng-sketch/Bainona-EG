@@ -1,4 +1,4 @@
-﻿# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Sync Link Coordinates
 # Author: Omar Abdelaziz
 
