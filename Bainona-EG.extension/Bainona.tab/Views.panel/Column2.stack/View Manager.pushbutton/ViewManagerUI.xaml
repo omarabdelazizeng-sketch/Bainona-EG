@@ -60,7 +60,7 @@
         <!--  BUTTON STYLES                                          -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style x:Key="ToolbarBtn" TargetType="Button">
-            <Setter Property="Background"      Value="#3A3A3A"/>
+            <Setter Property="Background"      Value="#FFFFFF"/>
             <Setter Property="BorderBrush"     Value="#B0BECF"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Foreground"      Value="#1A2433"/>
@@ -388,7 +388,7 @@
             <Setter Property="Background"               Value="#FFFFFF"/>
             <Setter Property="Foreground"               Value="#1A2433"/>
             <Setter Property="RowBackground"            Value="#FFFFFF"/>
-            <Setter Property="AlternatingRowBackground" Value="#1F1F1F"/>
+            <Setter Property="AlternatingRowBackground" Value="#FAFBFD"/>
             <Setter Property="GridLinesVisibility"      Value="Horizontal"/>
             <Setter Property="HorizontalGridLinesBrush" Value="#EEF1F6"/>
             <Setter Property="VerticalGridLinesBrush"   Value="#EEF1F6"/>
@@ -409,7 +409,7 @@
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background"                 Value="#252525"/>
+            <Setter Property="Background"                 Value="#F0F4FA"/>
             <Setter Property="Foreground"                 Value="#6B7A90"/>
             <Setter Property="FontFamily"                 Value="Poppins"/>
             <Setter Property="FontSize"                   Value="10"/>
@@ -428,7 +428,7 @@
                     <Setter Property="Background" Value="#2A1A0A"/>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#232323"/>
+                    <Setter Property="Background" Value="#F5F7FA"/>
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="#2A1E10"/>
