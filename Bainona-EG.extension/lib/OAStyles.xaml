@@ -73,7 +73,7 @@
 
     <Style x:Key="HeaderButtonStyle" TargetType="Button">
         <Setter Property="Background"     Value="Transparent"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextOnNavy}"/>
+        <Setter Property="Foreground"     Value="{DynamicResource TextLight}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontSize"       Value="15"/>
         <Setter Property="FontWeight"     Value="Bold"/>
@@ -87,7 +87,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandNavyLight}"/>
+                            <Setter Property="Background" Value="{DynamicResource BgHover}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -120,7 +120,7 @@
     <!-- Primary: Navy fill, white text -->
     <Style x:Key="BrandPrimaryButton" TargetType="Button">
         <Setter Property="Background"     Value="{DynamicResource BrandNavy}"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextOnNavy}"/>
+        <Setter Property="Foreground"     Value="{DynamicResource TextLight}"/>
         <Setter Property="FontWeight"     Value="SemiBold"/>
         <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
