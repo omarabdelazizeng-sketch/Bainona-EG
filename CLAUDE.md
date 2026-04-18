@@ -14,18 +14,18 @@ A **PyRevit extension** for Autodesk Revit (2021–2026), written in **IronPytho
 Bainona-EG.extension/
 ├── Bainona.tab/
 │   ├── Dev.panel/
-│   │   └── Family Reloader.pushbutton/script.py
+│   │   └── Place Wall Types.pushbutton/
+│   ├── Families.panel/
+│   │   └── Family Reloader.pushbutton/
 │   ├── Links.panel/
-│   │   └── Sync Link Coords.pushbutton/script.py
+│   │   └── Sync Link Coords.pushbutton/   ← WPF/XAML tool (UI brand standard)
 │   └── Views.panel/
-│       ├── Views From Levels.pushbutton/   ← WPF/XAML tool (UI reference)
-│       └── Column1.stack/
-│           ├── Legends.pulldown/           ← 4 legend tools
-│           ├── Sheets.pulldown/            ← RDS, RDS Plus, Renumber
-│           └── Views.pulldown/             ← Room Elevations, Plan, Workset3D
+│       └── Column2.stack/
+│           ├── View Manager.pushbutton/
+│           └── Views From Levels.pushbutton/
 ├── hooks/
 └── lib/
-    ├── OAStyles.xaml                       ← shared WPF styles
+    ├── OAStyles.xaml                       ← shared WPF styles (Bainona Corporate Light theme)
     ├── oa_utils.py                         ← our shared helpers (currently empty — fill this)
     └── pychilizer/                         ← third-party shared module
         └── database.py, geo.py, units.py, colorize.py, select.py
@@ -43,7 +43,7 @@ Match its structure exactly. It is the standard.
 ### File header — required on every script.py
 
 ```python
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Tool Description (one line)
 # Author: Omar Abdelaziz
 
@@ -164,14 +164,54 @@ if not ok:
 
 ## UI Patterns
 
-### Complex tools — WPF/XAML (follow Cyber-Industrial Guidelines)
+### Complex tools — WPF/XAML (follow Bainona Corporate Light guidelines)
 
 - `WindowStyle="None"`, `AllowsTransparency="True"`, `WindowStartupLocation="CenterScreen"`
 - Font (Data/Code): `JetBrains Mono, Roboto Mono, Consolas, Courier New`
 - Font (Body text): `Inter, Noto Sans, Segoe UI`
-- Dark theme color tokens: `Emerald Primary=#10B981`, `Cyber Black=#020617`, `Deep Slate=#0F172A`, `Warning Red=#EF4444`
-- UI Aesthetics: Hard edges (`CornerRadius="0"`), high contrast typography, glowing pulses on actions.
+- Font (Brand/Header): `Century Gothic, Trebuchet MS, Segoe UI`
+- Theme: **Corporate Light** — white content areas (`#FFFFFF`), `#F0F4FA` panel/header backgrounds
+- Color tokens (always use `{DynamicResource}` keys from `lib/OAStyles.xaml`):
+  - `BrandNavy / BrandEmerald = #1A3A6B` — primary accent, borders, buttons
+  - `BrandGold = #C9A227` — secondary accent (tool name in header)
+  - `CyberBlack = #FFFFFF` — main content background
+  - `DeepSlate = #F0F4FA` — panel and header background
+  - `TextLight = #1A2433` — primary text
+  - `TextMuted = #6B7A90` — labels and secondary text
+  - `BorderLight = #D1D9E6` — borders and dividers
+- UI Aesthetics: `CornerRadius="4"` on buttons and badges, professional clean look
+- Button styles: `BrandPrimaryButton` (navy fill), `BrandSecondaryButton` (outlined navy), `BrandGoldButton` (gold fill)
 - Use `DataGrid` with column templates (ComboBox, TextBox, CheckBox per column type)
+- **`CanUserSortColumns="False"`** on every DataGrid backed by a DataTable (prevents crash)
+
+#### Standard window header pattern
+
+Every WPF tool must use this exact header structure:
+
+```xml
+<Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+    </Grid.ColumnDefinitions>
+    <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}"
+            CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
+        <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14"
+                   FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+    </Border>
+    <TextBlock Grid.Column="1" Text="Tool Name Here"
+               Foreground="{DynamicResource BrandEmerald}"
+               FontWeight="Bold" FontSize="15"
+               FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
+               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+        <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+        <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+        <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+    </StackPanel>
+</Grid>
+```
 - **CRITICAL PyRevit WPF Rules:**
   1. **No `x:Class`:** Never include `x:Class` in the root `<Window>` tag. It causes binding crashes (`Specified class name... doesn't match...`).
   2. **Inject styles via Python:** Do not load shared resources using `<ResourceDictionary Source="..."/>` in your XAML. WPF fails to resolve relative URIs at runtime. Instead, inject them in the python class `__init__` *after* `wpf.LoadComponent`:
