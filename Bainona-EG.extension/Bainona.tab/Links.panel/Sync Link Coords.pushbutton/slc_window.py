@@ -10,7 +10,7 @@ from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, Me
 from System.Windows.Input import MouseButtonState
 from System.Collections.ObjectModel import ObservableCollection
 
-from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance
+from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance, Element
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SyncLinkCoordsUI.xaml')
 
@@ -47,7 +47,7 @@ class OA_SyncLinkCoordsWindow(Window):
         valid_types = [lt for lt in link_types if not lt.IsNestedLink]
         
         # Sort alphabetically by name
-        valid_types.sort(key=lambda x: x.Name)
+        valid_types.sort(key=lambda x: Element.Name.GetValue(x) or '')
 
         self.UI_combo_mep.ItemsSource = valid_types
         self.UI_combo_arch.ItemsSource = valid_types
@@ -67,7 +67,7 @@ class OA_SyncLinkCoordsWindow(Window):
 
         for inst in arch_instances:
             # inst.Name usually contains the Shared Site name in Revit
-            self._instance_collection.Add(LinkInstanceData(inst.Id.IntegerValue, inst.Name))
+            self._instance_collection.Add(LinkInstanceData(inst.Id.IntegerValue, Element.Name.GetValue(inst) or ''))
 
         self.UI_status_label.Text = "Found {} instance(s) with shared coordinates.".format(len(arch_instances))
 
