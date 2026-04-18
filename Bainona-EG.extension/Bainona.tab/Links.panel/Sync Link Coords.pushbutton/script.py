@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+﻿# -*- coding: ascii -*-
 # Sync Link Coordinates
 # Author: Omar Abdelaziz
 
@@ -63,23 +63,15 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     Line,
     XYZ,
+    ElementId
 )
-from Autodesk.Revit.UI import (
-    TaskDialog,
-    TaskDialogCommonButtons,
-    TaskDialogResult,
-)
-from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
+from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
-from oa_utils import (
-    get_link_type_name_map,
-    get_link_type_name,
-    get_link_instances_by_name,
-    transforms_are_distinct,
-)
+from oa_utils import transforms_are_distinct
+
+from slc_window import OA_SyncLinkCoordsWindow
 
 output = pyscript.get_output()
-logger = pyscript.get_logger()
 
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
@@ -88,124 +80,9 @@ app   = __revit__.Application       # noqa: F821
 output.print_md('**[STEP 1] Imports -- OK**')
 
 
-# =============================================================================
-# STEP 2 -- SELECTION FILTER
-# =============================================================================
-# IronPython implements .NET interfaces natively -- no __namespace__ needed.
-
-class LinkInstanceFilter(ISelectionFilter):
-
-    def AllowElement(self, element):
-        return isinstance(element, RevitLinkInstance)
-
-    def AllowReference(self, reference, point):
-        return True
-
-output.print_md('**[STEP 2] Selection filter ready -- OK**')
-
 
 # =============================================================================
-# STEP 3 -- DISCIPLINE CODES + AR NAME DERIVATION
-# =============================================================================
-
-DISCIPLINE_CODES = ['EL', 'ME', 'PL', 'ST', 'FP', 'IT', 'MEC', 'ELEC', 'PLMB', 'HVAC']
-
-
-def derive_ar_name(link_name):
-    """
-    Replaces the discipline suffix with -AR.
-    e.g.  2BT3-EL  -->  2BT3-AR
-    Returns the derived name, or None if no known suffix matched.
-    """
-    base = link_name.replace('.rvt', '')
-    for code in DISCIPLINE_CODES:
-        suffix = '-{0}'.format(code)
-        if base.upper().endswith(suffix):
-            root = base[:len(base) - len(suffix)]
-            return root + '-AR'
-    return None
-
-output.print_md('**[STEP 3] Discipline codes + AR name deriver ready -- OK**')
-
-
-# =============================================================================
-# STEP 4 -- DIALOG HELPERS
-# =============================================================================
-# Each helper owns its own try/except and output logging.
-# Returns True to continue, False to abort.
-
-def _dlg_step1():
-    """Instructs the user to select the MEP link. Returns True if OK."""
-    try:
-        dlg = TaskDialog('Step 1 of 2 -- Select MEP Link')
-        dlg.MainInstruction = 'Step 1 of 2'
-        dlg.MainContent = (
-            'Select the MEP / discipline link instance in the viewport.\n\n'
-            'Example: "xxxxxxxxxx"\n\n'
-            'This is the link you want to place at multiple positions.'
-        )
-        dlg.CommonButtons = TaskDialogCommonButtons.Ok | TaskDialogCommonButtons.Cancel
-        if dlg.Show() != TaskDialogResult.Ok:
-            output.print_md('**[SKIP] [9-B] User cancelled at Step 1 dialog.**')
-            return False
-        return True
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-B] Step 1 dialog failed: {0}**'.format(str(ex)))
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return False
-
-
-def _dlg_step2(ar_hint, mep_name):
-    """Instructs the user to select the AR link. Returns True if OK."""
-    try:
-        dlg = TaskDialog('Step 2 of 2 -- Select AR Link')
-        dlg.MainInstruction = 'Step 2 of 2'
-        dlg.MainContent = (
-            'Select ANY instance of the Architectural (AR) reference link.\n\n'
-            'Expected link: "{0}"\n\n'
-            'This is the link whose positions will be copied to "{1}".'
-        ).format(ar_hint, mep_name)
-        dlg.CommonButtons = TaskDialogCommonButtons.Ok | TaskDialogCommonButtons.Cancel
-        if dlg.Show() != TaskDialogResult.Ok:
-            output.print_md('**[SKIP] [9-D] User cancelled at Step 2 dialog.**')
-            return False
-        return True
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-D] Step 2 dialog failed: {0}**'.format(str(ex)))
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return False
-
-
-def _dlg_confirm(mep_name, ar_name, existing_count, ar_count, to_create, to_move, to_delete):
-    """Shows the pre-flight summary and asks the user to confirm. Returns True if Yes."""
-    try:
-        dlg = TaskDialog('Confirm Sync Operation')
-        dlg.MainInstruction = 'Review before applying changes'
-        dlg.MainContent = (
-            'MEP link    :  {0}\n'
-            'AR reference:  {1}\n\n'
-            'Current MEP instances :  {2}\n'
-            'Target AR placements  :  {3}\n\n'
-            'Instances to CREATE   :  {4}\n'
-            'Instances to MOVE     :  {5}\n'
-            'Instances to DELETE   :  {6}\n\n'
-            'Save your file before continuing.'
-        ).format(mep_name, ar_name, existing_count, ar_count, to_create, to_move, to_delete)
-        dlg.CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
-        if dlg.Show() != TaskDialogResult.Yes:
-            output.print_md('**[SKIP] [9-I] User chose not to proceed.**')
-            return False
-        return True
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-I] Confirmation dialog failed:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return False
-
-output.print_md('**[STEP 4] Dialog helpers ready -- OK**')
-
-
-# =============================================================================
-# STEP 5 -- APPLY TRANSFORM
+# STEP 2 -- APPLY TRANSFORM
 # =============================================================================
 
 def apply_transform(link_inst, target_transform, position_index):
@@ -214,24 +91,24 @@ def apply_transform(link_inst, target_transform, position_index):
     link_inst must already be unpinned before calling.
     position_index is used only for logging.
     """
-    # [5-A] Read current transform
+    # [2-A] Read current transform
     try:
         current = link_inst.GetTotalTransform()
     except Exception as ex:
-        raise Exception('[5-A] GetTotalTransform failed at position {0}: {1}'.format(
+        raise Exception('[2-A] GetTotalTransform failed at position {0}: {1}'.format(
             position_index, str(ex)))
 
-    # [5-B] Translation
+    # [2-B] Translation
     try:
         translation = target_transform.Origin - current.Origin
         if translation.GetLength() > 1e-6:
             ElementTransformUtils.MoveElement(doc, link_inst.Id, translation)
             current = link_inst.GetTotalTransform()
     except Exception as ex:
-        raise Exception('[5-B] MoveElement failed at position {0}: {1}'.format(
+        raise Exception('[2-B] MoveElement failed at position {0}: {1}'.format(
             position_index, str(ex)))
 
-    # [5-C] Rotation
+    # [2-C] Rotation
     try:
         if not current.BasisX.IsAlmostEqualTo(target_transform.BasisX, 1e-6):
             angle = current.BasisX.AngleTo(target_transform.BasisX)
@@ -245,14 +122,14 @@ def apply_transform(link_inst, target_transform, position_index):
                     doc, link_inst.Id, rot_line, angle
                 )
     except Exception as ex:
-        raise Exception('[5-C] RotateElement failed at position {0}: {1}'.format(
+        raise Exception('[2-C] RotateElement failed at position {0}: {1}'.format(
             position_index, str(ex)))
 
-output.print_md('**[STEP 5] Transform applicator ready -- OK**')
+output.print_md('**[STEP 2] Transform applicator ready -- OK**')
 
 
 # =============================================================================
-# STEP 6 -- SYNC INSTANCES
+# STEP 3 -- SYNC INSTANCES
 # =============================================================================
 
 def sync_instances(mep_type_id, ar_transforms, existing_mep):
@@ -271,7 +148,7 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
     for i, target_transform in enumerate(ar_transforms):
 
         if i < len(existing_mep):
-            # [6-A] Move existing instance
+            # [3-A] Move existing instance
             inst = existing_mep[i]
             try:
                 was_pinned = inst.Pinned
@@ -282,31 +159,31 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
                 used_ids.add(inst.Id)
                 moved += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [6-A] Moved existing instance to position {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to position {0}'.format(i + 1)
                 )
             except Exception as ex:
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [6-A] Move failed at position {0}: {1}'.format(i + 1, str(ex))
+                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-A] Move failed at position {0}: {1}'.format(i + 1, str(ex))
                 )
                 raise
 
         else:
-            # [6-B] Create new instance
+            # [3-B] Create new instance
             try:
                 new_inst = RevitLinkInstance.Create(doc, mep_type_id)
                 apply_transform(new_inst, target_transform, i + 1)
                 new_inst.Pinned = True
                 created += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [6-B] Created new instance at position {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at position {0}'.format(i + 1)
                 )
             except Exception as ex:
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [6-B] Create failed at position {0}: {1}'.format(i + 1, str(ex))
+                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-B] Create failed at position {0}: {1}'.format(i + 1, str(ex))
                 )
                 raise
 
-    # [6-C] Delete surplus MEP instances
+    # [3-C] Delete surplus MEP instances
     for inst in existing_mep:
         if inst.Id not in used_ids:
             try:
@@ -315,237 +192,115 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
                 doc.Delete(inst.Id)
                 deleted += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [6-C] Deleted surplus instance {0}'.format(str(inst.Id))
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-C] Deleted surplus instance {0}'.format(str(inst.Id))
                 )
             except Exception as ex:
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [6-C] Delete failed for {0}: {1}'.format(str(inst.Id), str(ex))
+                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-C] Delete failed for {0}: {1}'.format(str(inst.Id), str(ex))
                 )
                 raise
 
     return created, moved, deleted
 
-output.print_md('**[STEP 6] Instance syncer ready -- OK**')
+output.print_md('**[STEP 3] Instance syncer ready -- OK**')
 
 
 # =============================================================================
-# STEP 7 -- MAIN
+# STEP 4 -- MAIN
 # =============================================================================
 
 def main():
-
     output.print_md('## Sync Link Coordinates')
 
-    # [9-A] Build type-name map
-    output.print_md('**[9-A] Building type name map...**')
+    # [1] Launch the UI Dashboard
+    output.print_md('**[1] Launching UI Dashboard...**')
     try:
-        name_map = get_link_type_name_map(doc, output)
+        ui_window = OA_SyncLinkCoordsWindow(doc)
+        ui_window.ShowDialog()
     except Exception as ex:
-        output.print_md('**[ERROR] [9-A] Failed to build type name map:**')
+        output.print_md('**[ERROR] UI Failed to load:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-A]', 'Failed to read link types.\n\n{0}'.format(str(ex)))
-        return
-    output.print_md(
-        '**[9-A] Type name map built -- {0} link type(s) found -- OK**'.format(len(name_map))
-    )
-
-    # [9-B] Step 1 dialog -- instruct user to select MEP link
-    output.print_md('**[9-B] Showing Step 1 dialog...**')
-    if not _dlg_step1():
         return
 
-    # [9-C] Pick first link (MEP)
-    output.print_md('**[9-C] Waiting for MEP link selection in viewport...**')
+    # [2] Check if user cancelled
+    if not ui_window.result_params:
+        output.print_md('**[SKIP] User cancelled the operation.**')
+        return
+
+    # [3] Extract data from the UI
+    mep_type_id = ui_window.result_params['mep_type_id']
+    arch_instance_ids = ui_window.result_params['arch_instance_ids']
+
+    mep_type = doc.GetElement(mep_type_id)
+    mep_type_name = mep_type.Name
+    output.print_md('**[3] Target MEP Link:** {0}'.format(mep_type_name))
+
+    # [4] Extract Transforms from selected Arch Instances
+    output.print_md('**[4] Extracting target coordinates from selected Arch links...**')
+    ar_transforms = []
     try:
-        mep_ref = uidoc.Selection.PickObject(
-            ObjectType.Element,
-            LinkInstanceFilter(),
-            'Step 1 of 2 -- Select the MEP / discipline link instance'
-        )
-    except Exception:
-        output.print_md('**[SKIP] [9-C] User cancelled MEP selection.**')
-        return
-
-    try:
-        mep_inst      = doc.GetElement(mep_ref.ElementId)
-        mep_type_name = get_link_type_name(name_map, mep_inst, output)
-        mep_type_id   = mep_inst.GetTypeId()
-        if mep_type_name is None:
-            output.print_md('**[ERROR] [9-C] Could not resolve name for selected MEP link.**')
-            TaskDialog.Show('Error [9-C]', 'Could not read the name of the selected link.\nCheck the output panel for details.')
-            return
-        output.print_md('**[9-C] MEP link selected:** {0}'.format(mep_type_name))
+        for val in arch_instance_ids:
+            inst_id = ElementId(val)
+            inst = doc.GetElement(inst_id)
+            if inst:
+                t = inst.GetTotalTransform()
+                ar_transforms.append(t)
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[+] X={0:.3f}  Y={1:.3f}  Z={2:.3f}'.format(
+                        t.Origin.X, t.Origin.Y, t.Origin.Z)
+                )
     except Exception as ex:
-        output.print_md('**[ERROR] [9-C] Failed to read MEP link data:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-C]', str(ex))
+        output.print_md('**[ERROR] Failed to extract transforms:** {0}'.format(str(ex)))
         return
 
-    # [9-D] Step 2 dialog -- instruct user to select AR link
-    output.print_md('**[9-D] Showing Step 2 dialog...**')
-    ar_hint = derive_ar_name(mep_type_name) or 'xxxxxxxxxx'
-    if not _dlg_step2(ar_hint, mep_type_name):
-        return
-
-    # [9-E] Pick second link (AR)
-    output.print_md('**[9-E] Waiting for AR link selection in viewport...**')
-    try:
-        ar_ref = uidoc.Selection.PickObject(
-            ObjectType.Element,
-            LinkInstanceFilter(),
-            'Step 2 of 2 -- Select ANY instance of the AR reference link'
-        )
-    except Exception:
-        output.print_md('**[SKIP] [9-E] User cancelled AR selection.**')
-        return
-
-    try:
-        ar_sample_inst = doc.GetElement(ar_ref.ElementId)
-        ar_type_name   = get_link_type_name(name_map, ar_sample_inst, output)
-        if ar_type_name is None:
-            output.print_md('**[ERROR] [9-E] Could not resolve name for selected AR link.**')
-            TaskDialog.Show('Error [9-E]', 'Could not read the name of the selected AR link.\nCheck the output panel for details.')
-            return
-        output.print_md('**[9-E] AR link selected:** {0}'.format(ar_type_name))
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-E] Failed to read AR link data:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-E]', str(ex))
-        return
-
-    # [9-F] Collect all AR instances of that type
-    output.print_md('**[9-F] Collecting all AR instances...**')
-    try:
-        ar_instances = get_link_instances_by_name(doc, name_map, ar_type_name, output)
-        output.print_md(
-            '**[9-F]** {0} AR instance(s) found for type: {1}'.format(len(ar_instances), ar_type_name)
-        )
-        if not ar_instances:
-            TaskDialog.Show('Error [9-F]', 'No instances of "{0}" found.\nCannot proceed.'.format(ar_type_name))
-            return
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-F] Failed to collect AR instances:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-F]', str(ex))
-        return
-
-    # [9-G] Extract transforms + run diagnostic
-    output.print_md('**[9-G] Extracting transforms from AR instances...**')
-    try:
-        ar_transforms = []
-        for i, inst in enumerate(ar_instances):
-            t = inst.GetTotalTransform()
-            ar_transforms.append(t)
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;AR [{0}] X={1:.3f}  Y={2:.3f}  Z={3:.3f}'.format(
-                    i + 1, t.Origin.X, t.Origin.Y, t.Origin.Z)
-            )
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-G] Failed to extract transforms:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-G]', str(ex))
-        return
-
-    if not transforms_are_distinct(ar_transforms):
-        output.print_md('**[ERROR] [9-G] Diagnostic failed -- all AR origins are identical.**')
+    # Diagnostic Check (from your original logic)
+    if not transforms_are_distinct(ar_transforms) and len(ar_transforms) > 1:
         TaskDialog.Show(
-            'Transform Warning [9-G]',
-            'All AR instances share the same origin.\n\n'
-            'This happens when links use TRUE Shared Coordinates (identity transform).\n'
-            'The API cannot distinguish their positions.\n\n'
-            'Verify AR links have real XY offsets, then try again.'
+            'Transform Warning',
+            'Multiple Arch instances share the exact same origin.\n\n'
+            'The API cannot distinguish their positions. Verify the Arch links have real XY offsets.'
         )
         return
-    output.print_md(
-        '**[9-G] {0} distinct transforms extracted -- OK**'.format(len(ar_transforms))
-    )
 
-    # [9-H] Collect existing MEP instances
-    output.print_md('**[9-H] Collecting existing MEP instances...**')
-    try:
-        existing_mep = get_link_instances_by_name(doc, name_map, mep_type_name, output)
-        output.print_md(
-            '**[9-H]** {0} existing MEP instance(s) found'.format(len(existing_mep))
-        )
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-H] Failed to collect MEP instances:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-H]', str(ex))
-        return
+    # [5] Collect existing MEP instances to move/delete
+    output.print_md('**[5] Collecting existing MEP instances...**')
+    all_instances = FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
+    existing_mep = [inst for inst in all_instances if inst.GetTypeId() == mep_type_id]
+    output.print_md('**[5]** {0} existing MEP instance(s) found'.format(len(existing_mep)))
 
-    # [9-I] Confirmation dialog
-    to_create = max(0, len(ar_transforms) - len(existing_mep))
-    to_move   = min(len(existing_mep), len(ar_transforms))
-    to_delete = max(0, len(existing_mep) - len(ar_transforms))
-
-    output.print_md('**[9-I] Showing confirmation dialog...**')
-    if not _dlg_confirm(
-        mep_type_name, ar_type_name,
-        len(existing_mep), len(ar_transforms),
-        to_create, to_move, to_delete
-    ):
-        return
-
-    # [9-J] Transaction
-    output.print_md('**[9-J] Starting transaction...**')
+    # [6] Transaction
+    output.print_md('**[6] Starting transaction...**')
     t = Transaction(doc, 'Sync Link Coordinates: {0}'.format(mep_type_name))
     try:
         t.Start()
-        output.print_md('**[9-J] Transaction started -- OK**')
-    except Exception as ex:
-        output.print_md('**[ERROR] [9-J] Transaction.Start() failed:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Error [9-J]', 'Could not start transaction.\n\n{0}'.format(str(ex)))
-        return
-
-    try:
         created, moved, deleted = sync_instances(mep_type_id, ar_transforms, existing_mep)
         t.Commit()
-        output.print_md('**[9-J] Transaction committed -- OK**')
+        output.print_md('**[6] Transaction committed -- OK**')
     except Exception as ex:
-        try:
+        if t.HasStarted():
             t.RollBack()
-            output.print_md('**[9-J] Transaction rolled back.**')
-        except Exception as rb_ex:
-            output.print_md('**[WARN] [9-J] RollBack also failed: {0}**'.format(str(rb_ex)))
-        output.print_md('**[ERROR] [9-J] Transaction failed:**')
+        output.print_md('**[ERROR] Transaction failed and rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show(
-            'Sync Failed [9-J]',
-            'Transaction failed and was rolled back.\n\n'
-            'Last known error:\n{0}\n\n'
-            'Check the pyRevit output panel for the full trace.'.format(str(ex))
-        )
+        TaskDialog.Show('Sync Failed', 'Transaction failed. Check output panel.')
         return
 
-    # [9-K] Summary
+    # [7] Summary Output
     output.print_md('---')
     output.print_md(
         '## Summary\n'
-        '| | |\n'
+        '| Action | Count |\n'
         '|---|---|\n'
-        '| MEP link       | {0} |\n'
-        '| AR reference   | {1} |\n'
-        '| [OK] Created   | {2} |\n'
-        '| [OK] Moved     | {3} |\n'
-        '| [OK] Deleted   | {4} |'.format(
-            mep_type_name, ar_type_name,
-            created, moved, deleted,
-        )
+        '| [OK] Created   | {0} |\n'
+        '| [OK] Moved     | {1} |\n'
+        '| [OK] Deleted   | {2} |'.format(created, moved, deleted)
     )
     TaskDialog.Show(
         'Sync Link Coordinates -- Done',
-        'MEP link    : {0}\n'
-        'AR reference: {1}\n\n'
-        '[OK] Created  : {2}\n'
-        '[OK] Moved    : {3}\n'
-        '[OK] Deleted  : {4}\n\n'
-        'Check the pyRevit output panel for details.'.format(
-            mep_type_name, ar_type_name,
-            created, moved, deleted,
-        )
+        'MEP link: {0}\n\n'
+        '[OK] Created  : {1}\n'
+        '[OK] Moved    : {2}\n'
+        '[OK] Deleted  : {3}'.format(mep_type_name, created, moved, deleted)
     )
-
 
 if __name__ == '__main__':
     main()
