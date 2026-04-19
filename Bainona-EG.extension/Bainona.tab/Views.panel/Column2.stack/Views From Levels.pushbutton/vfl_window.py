@@ -88,7 +88,7 @@ class OA_ViewsFromLevelsWindow(Window):
             cb.Content    = level.Name
             cb.Tag        = level.Id.IntegerValue
             cb.IsChecked  = True
-            cb.Foreground = self.Resources['white']
+            cb.Foreground = self.Resources['TextLight']
             cb.Margin     = Thickness(0, 3, 0, 3)
             cb.Checked   += self._on_level_toggled
             cb.Unchecked += self._on_level_toggled

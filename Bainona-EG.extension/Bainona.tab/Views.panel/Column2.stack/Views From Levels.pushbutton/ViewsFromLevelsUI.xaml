@@ -108,14 +108,14 @@
             <!-- ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ TOOLBAR ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ -->
             <Border Grid.Row="1" Background="{DynamicResource DeepSlate}" Margin="0,1,0,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
-                    <Button x:Name="UI_btn_load_preset" Content="≡ƒôé  Load Preset"
+                    <Button x:Name="UI_btn_load_preset" Content="Load Preset         "
                             Click="UIe_btn_load_preset" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="UI_btn_save_preset" Content="≡ƒÆ╛  Save Preset"
+                    <Button x:Name="UI_btn_save_preset" Content="Save Preset         "
                             Click="UIe_btn_save_preset" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,18,0"/>
                     <Border Width="1" Height="20" Background="{DynamicResource BorderLight}" Margin="0,0,18,0"/>
                     <Button x:Name="UI_btn_add_discipline" Content="+ Add Row"
                             Click="UIe_btn_add_discipline" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="UI_btn_remove_discipline" Content="ΓêÆ Remove Row"
+                    <Button x:Name="UI_btn_remove_discipline" Content="- Remove Row       "
                             Click="UIe_btn_remove_discipline" Style="{DynamicResource BrandSecondaryButton}"/>
                 </StackPanel>
             </Border>
@@ -184,7 +184,7 @@
                             <DataGrid.Columns>
 
                                 <!-- Enabled -->
-                                <DataGridCheckBoxColumn Header="Γ£ô" Width="38" CanUserResize="False"
+                                <DataGridCheckBoxColumn Header="Enabled"    Width="38" CanUserResize="False"
                                                         Binding="{Binding [Enabled], Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
                                 <!-- Discipline Name -->
