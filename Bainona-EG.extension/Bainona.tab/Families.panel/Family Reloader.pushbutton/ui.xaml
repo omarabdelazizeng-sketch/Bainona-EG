@@ -51,8 +51,8 @@
                     <Grid Grid.Row="0" Margin="0,0,0,10">
                         <TextBlock Text="1. Family Files (.rfa)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Clear" Width="60" Height="26" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rfa"/>
-                            <Button Content="Add Families" Width="100" Height="26" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rfa"/>
+                            <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rfa"/>
+                            <Button Content="Add Families" Width="100" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rfa"/>
                         </StackPanel>
                     </Grid>
                     
@@ -71,8 +71,8 @@
                     <Grid Grid.Row="0" Margin="0,0,0,10">
                         <TextBlock Text="2. Project Files (.rvt)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Clear" Width="60" Height="26" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rvt"/>
-                            <Button Content="Add Projects" Width="100" Height="26" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
+                            <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rvt"/>
+                            <Button Content="Add Projects" Width="100" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
                         </StackPanel>
                     </Grid>
                     
@@ -93,7 +93,7 @@
                         <TextBlock x:Name="UI_status_label" Text="Waiting for files..." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" FontFamily="{DynamicResource FontMono}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Content="Cancel" Width="100" Height="28" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                            <Button Content="Reload Families" Width="150" Height="28" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
+                            <Button Content="Reload Families" Width="150" Height="28" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
                         </StackPanel>
                     </Grid>
                     
