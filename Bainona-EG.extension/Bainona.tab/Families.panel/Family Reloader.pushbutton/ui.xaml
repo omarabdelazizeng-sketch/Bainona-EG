@@ -92,8 +92,8 @@
                     <Grid Grid.Row="0">
                         <TextBlock x:Name="UI_status_label" Text="Waiting for files..." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" FontFamily="{DynamicResource FontMono}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button Content="Cancel" Width="100" Height="28" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                            <Button Content="Reload Families" Width="150" Height="28" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
+                            <Button Content="Cancel" Width="100" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
+                            <Button Content="Reload Families" Width="150" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
                         </StackPanel>
                     </Grid>
                     
