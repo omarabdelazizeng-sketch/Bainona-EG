@@ -18,11 +18,11 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding"      Value="12,6"/>
             <Setter Property="Cursor"       Value="Hand"/>
-            <Setter Property="FontFamily"   Value="Poppins"/>
+            <Setter Property="FontFamily"   Value="Inter, Noto Sans, Segoe UI"/>
             <Setter Property="FontSize"     Value="12"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#4A4A4A"/>
+                    <Setter Property="Background" Value="#E2EAF6"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.4"/>
@@ -42,8 +42,8 @@
 
         <!-- DataGrid row style -->
         <Style TargetType="DataGridRow">
-            <Setter Property="Background" Value="#1C1C1C"/>
-            <Setter Property="Foreground" Value="#F2F2F2"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1A2433"/>
             <Style.Triggers>
                 <Trigger Property="AlternationIndex" Value="1">
                     <Setter Property="Background" Value="#222222"/>
@@ -57,11 +57,11 @@
         <!-- DataGrid cell style -->
         <Style TargetType="DataGridCell">
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground"      Value="#F2F2F2"/>
+            <Setter Property="Foreground"      Value="#1A2433"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#FF9A2E"/>
-                    <Setter Property="Foreground" Value="#1C1C1C"/>
+                    <Setter Property="Background" Value="#1A3A6B"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -77,7 +77,7 @@
             BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>   <!-- Header          -->
+                <RowDefinition Height="44"/>   <!-- Header          -->
                 <RowDefinition Height="46"/>   <!-- Toolbar         -->
                 <RowDefinition Height="*"/>    <!-- Content         -->
                 <RowDefinition Height="28"/>   <!-- Progress bar    -->
@@ -86,28 +86,21 @@
             </Grid.RowDefinitions>
 
             <!-- ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ HEADER ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ -->
-            <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
-                    CornerRadius="0" MouseLeftButtonDown="UIe_header_drag">
+            <Border Grid.Row="0" Background="{DynamicResource DeepSlate}" CornerRadius="0" MouseLeftButtonDown="UIe_header_drag">
                 <Grid>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <TextBlock Text="ΓÜí" Foreground="{DynamicResource BrandEmerald}" FontSize="14" Margin="0,0,8,0"/>
-                        <TextBlock Text="Views From Levels" Foreground="{DynamicResource TextLight}"
-                                   FontWeight="SemiBold" FontSize="13"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                VerticalAlignment="Center" Margin="0,0,8,0">
-                        <Button Content="&#x2212;" Click="UIe_header_btn_minimize"
-                                Background="Transparent" Foreground="{DynamicResource TextMuted}"
-                                BorderThickness="0" Cursor="Hand" FontSize="15"
-                                Width="36" ToolTip="Minimize"/>
-                        <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize"
-                                Background="Transparent" Foreground="{DynamicResource TextMuted}"
-                                BorderThickness="0" Cursor="Hand" FontSize="16"
-                                Width="36" ToolTip="Maximize"/>
-                        <Button Content="&#x2715;" Click="UIe_header_btn_close"
-                                Background="Transparent" Foreground="{DynamicResource TextMuted}"
-                                BorderThickness="0" Cursor="Hand" FontSize="14"
-                                Width="36" ToolTip="Close"/>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
+                        <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="Views From Levels" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                        <Button Content="&#x2212;" Click="UIe_header_btn_minimize" Style="{DynamicResource HeaderButtonStyle}" Width="44" ToolTip="Minimize"/>
+                        <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize" Style="{DynamicResource HeaderButtonStyle}" FontSize="20" Width="44" ToolTip="Maximize"/>
+                        <Button Content="&#x2715;" Click="UIe_header_btn_close" Style="{DynamicResource HeaderCloseButtonStyle}" Width="44" ToolTip="Close"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -119,7 +112,7 @@
                             Click="UIe_btn_load_preset" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,6,0"/>
                     <Button x:Name="UI_btn_save_preset" Content="≡ƒÆ╛  Save Preset"
                             Click="UIe_btn_save_preset" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,18,0"/>
-                    <Border Width="1" Height="20" Background="{DynamicResource DeepSlate}" Margin="0,0,18,0"/>
+                    <Border Width="1" Height="20" Background="{DynamicResource BorderLight}" Margin="0,0,18,0"/>
                     <Button x:Name="UI_btn_add_discipline" Content="+ Add Row"
                             Click="UIe_btn_add_discipline" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,6,0"/>
                     <Button x:Name="UI_btn_remove_discipline" Content="ΓêÆ Remove Row"
@@ -160,7 +153,7 @@
                 </Border>
 
                 <!-- Divider -->
-                <Border Grid.Column="1" Background="{DynamicResource DeepSlate}"/>
+                <Border Grid.Column="1" Background="{DynamicResource BorderLight}"/>
 
                 <!-- DISCIPLINES PANEL -->
                 <Border Grid.Column="2" Background="{DynamicResource CyberBlack}">
@@ -182,7 +175,7 @@
                                   Background="{DynamicResource CyberBlack}"
                                   BorderThickness="0"
                                   GridLinesVisibility="Horizontal"
-                                  HorizontalGridLinesBrush="{DynamicResource DeepSlate}"
+                                  HorizontalGridLinesBrush="{DynamicResource BorderLight}"
                                   HeadersVisibility="Column"
                                   RowHeaderWidth="0"
                                   CellEditEnding="UIe_disciplines_cell_edit_ending">
@@ -304,7 +297,7 @@
                                 Content="&#x26A1;  Generate"
                                 Click="UIe_btn_generate"
                                 Background="{DynamicResource BrandEmerald}"
-                                Foreground="{DynamicResource CyberBlack}"
+                                Foreground="{DynamicResource TextOnNavy}"
                                 BorderThickness="0"
                                 Padding="18,8"
                                 FontWeight="SemiBold"
@@ -321,7 +314,7 @@
                         <primitives:Thumb.Template>
                             <ControlTemplate TargetType="primitives:Thumb">
                                 <Path Data="M 2,14 L 14,2 M 7,14 L 14,7 M 12,14 L 14,12"
-                                      Stroke="#666666" StrokeThickness="1.5"
+                                      Stroke="{DynamicResource BorderMedium}" StrokeThickness="1.5"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </ControlTemplate>
                         </primitives:Thumb.Template>
