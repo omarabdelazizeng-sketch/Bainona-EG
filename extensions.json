@@ -1,0 +1,17 @@
+{
+  "extensions": [
+    {
+      "builtin": false,
+      "default_enabled": true,
+      "type": "extension",
+      "rocket_mode_compatible": false,
+      "name": "Bainona-EG",
+      "description": "Bainona Engineering Group PyRevit extension — coordination and family management tools for Revit.",
+      "author": "Omar Abdelaziz",
+      "author_profile": "https://github.com/omarabdelazizeng-sketch",
+      "url": "https://github.com/omarabdelazizeng-sketch/Bainona-EG.git",
+      "website": "https://github.com/omarabdelazizeng-sketch/Bainona-EG",
+      "image": ""
+    }
+  ]
+}
