@@ -1,0 +1,97 @@
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Tuesday, April 21, 2026 1:57:38 PM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+	    New File  		     567	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\.geminiignore
+	    New File  		      58	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\bundle.yaml
+	    New File  		     381	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Dev.panel\Place Wall Types.pushbutton\icon.png
+	    New File  		    2054	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Dev.panel\Place Wall Types.pushbutton\script.py
+	    New File  		     983	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\bundle.yaml
+	    New File  		    5056	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\fr_window.py
+	    New File  		    1348	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\icon.dark.png
+	    New File  		    1114	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\icon.png
+	    New File  		    2400	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\README.md
+	    New File  		   11452	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\script.py
+	    New File  		    7112	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Families.panel\Family Reloader.pushbutton\ui.xaml
+	    New File  		    1129	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\bundle.yaml
+	    New File  		    2354	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\icon.dark.png
+	    New File  		    1875	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\icon.png
+	    New File  		     711	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\Note.txt
+	    New File  		   11223	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\script.py
+	    New File  		    5239	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\slc_window.py
+	    New File  		    5979	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Links.panel\Sync Link Coords.pushbutton\SyncLinkCoordsUI.xaml
+	    New File  		     370	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\bundle.yaml
+	    New File  		       0	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\GenerateViewsUI.xaml
+	    New File  		     438	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\icon.dark.png
+	    New File  		     416	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\icon.png
+	    New File  		   10515	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\RenameUI.xaml
+	    New File  		    3748	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\script.py
+	    New File  		   55883	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\ViewManagerUI.xaml
+	    New File  		    3208	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_constants.py
+	    New File  		    3103	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_dialogs.py
+	    New File  		    1238	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_operations.py
+	    New File  		    5906	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_readers.py
+	    New File  		    5946	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_tables.py
+	    New File  		   31660	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_window.py
+	    New File  		    6249	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_writers.py
+	    New File  		     438	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\icon.dark.png
+	    New File  		     416	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\icon.png
+	    New File  		    7235	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\script.py
+	    New File  		   17331	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\vfl_window.py
+	    New File  		   20607	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\ViewsFromLevelsUI.xaml
+	    New File  		    1036	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\hooks\command-before-exec[ID_FILE_IMPORT].py
+	    New File  		   12097	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\OAStyles.xaml
+	    New File  		   12690	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\oa_utils.py
+	    New File  		       0	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\__init__.py
+	    New File  		    8064	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\colorize.py
+	    New File  		   23289	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\database.py
+	    New File  		   20752	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\geo.py
+	    New File  		    2113	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\select.py
+	    New File  		    2701	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\units.py
+	    New File  		      50	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\pychilizer\__init__.py
+	    New File  		    9606	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\CreateElements.py
+	    New File  		   21681	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\FilteredElementCollector.py
+	    New File  		    6256	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\Parameters.py
+	    New File  		    4680	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\Selection.py
+	    New File  		    1391	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\TemplateDynamo.py
+	    New File  		    5752	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\TemplatePyRevit.py
+	    New File  		    2062	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\TemplatePyRevitMin.py
+	    New File  		    3762	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\Transactions.py
+	    New File  		    9442	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\TranslateCSharp.py
+	    New File  		   12140	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\ViewsSheets.py
+	    New File  		     550	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Samples\__init__.py
+	    New File  		     506	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Snippets\_customprint.py
+	    New File  		       0	C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\lib\Snippets\__init__.py
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17        17         0         0         0         0
+   Files :        60        60         0         0         0         0
+   Bytes :   387.0 k   387.0 k         0         0         0         0
+   Times :   0:00:01   0:00:00                       0:00:00   0:00:00
+
+
+   Speed :              454543 Bytes/sec.
+   Speed :              26.009 MegaBytes/min.
+   Ended : Tuesday, April 21, 2026 1:57:39 PM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
