@@ -2,20 +2,21 @@
 *.pyrevitdb
 
 # Claude AI temporary files
-.claude/
-CLAUDE.md
+*.claude/
+*CLAUDE.md
 
 # Gemini AI temporary files
-.giminiignore
-Gemini.md
+*.giminiignore
+*Gemini.md
 
 # Editor folders
-.vscode/
-.idea/
+*.vscode/
+*.idea/
 
 # OS junk
-Thumbs.db
-desktop.ini
+*Thumbs.db
+*desktop.ini
+*.txt
 
 ```
 

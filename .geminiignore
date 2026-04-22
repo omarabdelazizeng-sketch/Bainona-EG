@@ -36,6 +36,7 @@ Thumbs.db
 *.gif
 *.ico
 *.svg
+*.txt
 
 # --- Environment & Builds ---
 .venv/

@@ -95,3 +95,168 @@ Exc Files : *.pyc
 
 
   Monitor : Waiting for 1 minutes and 1 changes...
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Wednesday, April 22, 2026 10:17:43 AM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17         0        17         0         0         0
+   Files :        60         0        60         0         0         0
+   Bytes :   387.0 k         0   387.0 k         0         0         0
+   Times :   0:00:00   0:00:00                       0:00:00   0:00:00
+   Ended : Wednesday, April 22, 2026 10:17:43 AM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Wednesday, April 22, 2026 10:17:47 AM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17         0        17         0         0         0
+   Files :        60         0        60         0         0         0
+   Bytes :   387.0 k         0   387.0 k         0         0         0
+   Times :   0:00:00   0:00:00                       0:00:00   0:00:00
+   Ended : Wednesday, April 22, 2026 10:17:47 AM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Wednesday, April 22, 2026 10:18:08 AM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17         0        17         0         0         0
+   Files :        60         0        60         0         0         0
+   Bytes :   387.0 k         0   387.0 k         0         0         0
+   Times :   0:00:00   0:00:00                       0:00:00   0:00:00
+   Ended : Wednesday, April 22, 2026 10:18:08 AM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Wednesday, April 22, 2026 10:20:02 AM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17         0        17         0         0         0
+   Files :        60         0        60         0         0         0
+   Bytes :   387.0 k         0   387.0 k         0         0         0
+   Times :   0:00:00   0:00:00                       0:00:00   0:00:00
+   Ended : Wednesday, April 22, 2026 10:20:02 AM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
+
+-------------------------------------------------------------------------------
+   ROBOCOPY     ::     Robust File Copy for Windows                              
+-------------------------------------------------------------------------------
+
+  Started : Wednesday, April 22, 2026 10:20:37 AM
+   Source : C:\Users\Nagy\Dev\Bainona-EG\Bainona-EG.extension\
+     Dest : W:\0000-BIM\06-Extension\Bainona-EG.extension\
+
+    Files : *.*
+	    
+Exc Files : *.pyc
+	    
+ Exc Dirs : .git
+	    __pycache__
+	    .git
+	    
+  Options : *.* /NDL /S /E /DCOPY:DA /COPY:DAT /PURGE /MIR /NP /MON:1 /MOT:1 /R:1000000 /W:30 
+
+------------------------------------------------------------------------------
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :        17         0        17         0         0         0
+   Files :        60         0        60         0         0         0
+   Bytes :   387.0 k         0   387.0 k         0         0         0
+   Times :   0:00:00   0:00:00                       0:00:00   0:00:00
+   Ended : Wednesday, April 22, 2026 10:20:37 AM
+
+
+  Monitor : Waiting for 1 minutes and 1 changes...
