@@ -33,10 +33,11 @@ Claude Code/
 
 
 # =============================================================================
-# Dev / admin scripts  (server sync helpers — not part of the extension)
+# Dev / admin scripts  (logs only — the scripts themselves are tracked)
 # =============================================================================
 
 dev-scripts/sync-log.txt
+dev-scripts/*.log
 
 
 # =============================================================================
