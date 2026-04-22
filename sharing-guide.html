@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bainona-EG Extension — Sharing Guide</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --navy:   #1A3A6B;
+    --emerald:#1A6B4A;
+    --gold:   #C9A227;
+    --bg:     #F0F4FA;
+    --white:  #FFFFFF;
+    --text:   #1A2433;
+    --muted:  #6B7A90;
+    --border: #D1D9E6;
+    --green:  #1A7A4A;
+    --green-bg: #EAF7F0;
+  }
+
+  body {
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0 0 48px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--navy);
+    padding: 28px 40px 24px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .header-badge {
+    background: var(--gold);
+    color: #fff;
+    font-family: 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+    padding: 8px 16px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .header-titles { flex: 1; }
+  .header-title {
+    font-family: 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.2;
+  }
+  .header-sub {
+    font-size: 13px;
+    color: rgba(255,255,255,0.6);
+    margin-top: 4px;
+  }
+  .header-version {
+    background: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.7);
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+
+  /* ── LAYOUT ── */
+  .page { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  /* ── SECTION LABEL ── */
+  .section-label {
+    font-family: 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 36px 0 14px;
+  }
+
+  /* ── DEVELOPER FLOW ── */
+  .flow-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--navy);
+    border-radius: 6px;
+    padding: 24px 28px;
+  }
+  .flow-card-title {
+    font-family: 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .flow-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .flow-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 120px;
+  }
+  .flow-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+  }
+  .flow-icon.navy  { background: var(--navy);  border-color: var(--navy);  font-size: 20px; }
+  .flow-icon.gold  { background: var(--gold);  border-color: var(--gold);  }
+  .flow-icon.green { background: var(--green); border-color: var(--green); }
+  .flow-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    text-align: center;
+    line-height: 1.3;
+  }
+  .flow-sub {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.3;
+  }
+
+  .flow-arrow {
+    font-size: 20px;
+    color: var(--border);
+    padding: 0 4px;
+    flex-shrink: 0;
+    margin-top: -18px;
+  }
+
+  .flow-split {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex: 1.4;
+    min-width: 160px;
+  }
+  .flow-split-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    justify-content: center;
+  }
+  .flow-split-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .chip-local  { background: #E8F0FB; color: var(--navy); }
+  .chip-remote { background: #FEF6E0; color: #8A6A00; }
+  .flow-split-label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── TWO-COLUMN CARDS ── */
+  .cards-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 640px) { .cards-row { grid-template-columns: 1fr; } }
+
+  .install-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .install-card-head {
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .install-card-head.local  { background: #EBF0FA; }
+  .install-card-head.remote { background: #FDF6E3; }
+
+  .card-icon { font-size: 24px; }
+  .card-head-text { flex: 1; }
+  .card-head-title {
+    font-family: 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .card-head-title.local  { color: var(--navy); }
+  .card-head-title.remote { color: #7A5800; }
+  .card-head-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .install-card-body { padding: 20px; }
+
+  .step-list { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+  .step-item { display: flex; gap: 12px; align-items: flex-start; }
+  .step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .step-num.local  { background: var(--navy); color: #fff; }
+  .step-num.remote { background: var(--gold); color: #fff; }
+  .step-text { font-size: 14px; line-height: 1.5; color: var(--text); }
+  .step-text strong { color: var(--navy); }
+  .step-text .file-chip {
+    display: inline-block;
+    background: #F0F4FA;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+    font-size: 12px;
+    color: var(--navy);
+    font-weight: 600;
+  }
+
+  .auto-update-badge {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 5px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .auto-update-badge.local  { background: var(--green-bg); border: 1px solid #B2E0CA; color: #0F5232; }
+  .auto-update-badge.remote { background: #EAF3FB; border: 1px solid #B2CDE8; color: #0D3566; }
+  .badge-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .badge-title { font-weight: 700; margin-bottom: 2px; }
+
+  /* ── NOTES ── */
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+  }
+  .note-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 16px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .note-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+  .note-text { font-size: 13px; line-height: 1.5; color: var(--text); }
+  .note-text strong { color: var(--navy); display: block; margin-bottom: 2px; font-size: 13px; }
+
+  /* ── FOOTER ── */
+  .footer {
+    margin-top: 40px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .footer span { color: var(--gold); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-badge">BEC</div>
+  <div class="header-titles">
+    <div class="header-title">Extension Sharing Guide</div>
+    <div class="header-sub">Bainona-EG PyRevit Extension · Distribution &amp; Updates</div>
+  </div>
+  <div class="header-version">v1.0</div>
+</div>
+
+<div class="page">
+
+  <!-- ── YOUR WORKFLOW ── -->
+  <div class="section-label">👤 Your Workflow — Omar (Developer)</div>
+  <div class="flow-card">
+    <div class="flow-card-title">📋 How updates reach your team</div>
+    <div class="flow-row">
+
+      <div class="flow-group">
+        <div class="flow-icon navy">💾</div>
+        <div class="flow-label">Save your<br/>changes</div>
+        <div class="flow-sub">Edit scripts on<br/>W:\0000-BIM\…</div>
+      </div>
+
+      <div class="flow-arrow">›</div>
+
+      <div class="flow-group">
+        <div class="flow-icon gold">🚀</div>
+        <div class="flow-label">Push to<br/>GitHub</div>
+        <div class="flow-sub">git push<br/>(for remote users)</div>
+      </div>
+
+      <div class="flow-arrow">›</div>
+
+      <div class="flow-split">
+        <div class="flow-split-row">
+          <div class="flow-split-chip chip-local">🏢 Local</div>
+          <div class="flow-split-label">next Revit restart</div>
+        </div>
+        <div style="font-size:18px;color:var(--border);">↕</div>
+        <div class="flow-split-row">
+          <div class="flow-split-chip chip-remote">🌐 Remote</div>
+          <div class="flow-split-label">next Revit open</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow">›</div>
+
+      <div class="flow-group">
+        <div class="flow-icon green">✅</div>
+        <div class="flow-label">Teammate<br/>has update</div>
+        <div class="flow-sub">Automatically,<br/>silently</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── INSTALLATION CARDS ── -->
+  <div class="section-label">📦 One-Time Installation — Send the Right File</div>
+  <div class="cards-row">
+
+    <!-- LOCAL -->
+    <div class="install-card">
+      <div class="install-card-head local">
+        <div class="card-icon">🏢</div>
+        <div class="card-head-text">
+          <div class="card-head-title local">Local Teammates</div>
+          <div class="card-head-sub">In the office or connected via VPN</div>
+        </div>
+      </div>
+      <div class="install-card-body">
+        <ol class="step-list">
+          <li class="step-item">
+            <div class="step-num local">1</div>
+            <div class="step-text">Make sure the <strong>W: drive is mapped</strong> — they must be on the office network or VPN before running the installer.</div>
+          </li>
+          <li class="step-item">
+            <div class="step-num local">2</div>
+            <div class="step-text">Send them the file:<br/><span class="file-chip">install-extension-local.bat</span></div>
+          </li>
+          <li class="step-item">
+            <div class="step-num local">3</div>
+            <div class="step-text"><strong>Double-click</strong> the file → press <strong>Enter</strong> → <strong>restart Revit</strong>.<br/>The "Bainona" tab appears in the ribbon.</div>
+          </li>
+        </ol>
+        <div class="auto-update-badge local">
+          <div class="badge-icon">🔄</div>
+          <div>
+            <div class="badge-title">Instant updates — zero effort</div>
+            The extension lives on the server. The moment you save a file, they have it on the next Revit restart. No action needed from them ever again.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REMOTE -->
+    <div class="install-card">
+      <div class="install-card-head remote">
+        <div class="card-icon">🌐</div>
+        <div class="card-head-text">
+          <div class="card-head-title remote">Remote Teammates</div>
+          <div class="card-head-sub">Working from home, no server access</div>
+        </div>
+      </div>
+      <div class="install-card-body">
+        <ol class="step-list">
+          <li class="step-item">
+            <div class="step-num remote">1</div>
+            <div class="step-text">Make sure they have an <strong>internet connection</strong> — the installer downloads from GitHub.</div>
+          </li>
+          <li class="step-item">
+            <div class="step-num remote">2</div>
+            <div class="step-text">Send them the file:<br/><span class="file-chip">install-extension.bat</span></div>
+          </li>
+          <li class="step-item">
+            <div class="step-num remote">3</div>
+            <div class="step-text"><strong>Double-click</strong> the file → press <strong>Enter</strong> → <strong>restart Revit</strong>.<br/>The "Bainona" tab appears in the ribbon.</div>
+          </li>
+        </ol>
+        <div class="auto-update-badge remote">
+          <div class="badge-icon">🔄</div>
+          <div>
+            <div class="badge-title">Automatic updates on every Revit open</div>
+            After you push to GitHub, the extension updates silently in the background whenever they open Revit. No action needed from them ever again.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── NOTES ── -->
+  <div class="section-label">📌 Important Notes</div>
+  <div class="notes-grid">
+    <div class="note-card">
+      <div class="note-icon">🔍</div>
+      <div class="note-text">
+        <strong>Auto-detects PyRevit</strong>
+        Both installers find PyRevit automatically even if it's not in the system PATH.
+      </div>
+    </div>
+    <div class="note-card">
+      <div class="note-icon">⬇️</div>
+      <div class="note-text">
+        <strong>PyRevit not installed?</strong>
+        The installer detects this and shows a download link. Nothing breaks.
+      </div>
+    </div>
+    <div class="note-card">
+      <div class="note-icon">1️⃣</div>
+      <div class="note-text">
+        <strong>Run only once</strong>
+        Each installer is a one-time setup per computer. No need to re-run after updates.
+      </div>
+    </div>
+    <div class="note-card">
+      <div class="note-icon">🔒</div>
+      <div class="note-text">
+        <strong>Local users need network</strong>
+        They must be on the office network or VPN each time Revit opens for the extension to load.
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Bainona Engineering Group · <span>BEC Extension</span> · Internal Use Only
+  </div>
+
+</div>
+</body>
+</html>
