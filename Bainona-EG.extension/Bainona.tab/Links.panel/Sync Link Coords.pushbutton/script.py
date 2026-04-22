@@ -57,6 +57,7 @@ _____________________________________________________________________
 import traceback
 
 from Autodesk.Revit.DB import (
+    Element,
     FilteredElementCollector,
     RevitLinkInstance,
     Transaction,
@@ -232,7 +233,12 @@ def main():
     arch_instance_ids = ui_window.result_params['arch_instance_ids']
 
     mep_type = doc.GetElement(mep_type_id)
-    mep_type_name = mep_type.Name
+    if mep_type is None:
+        output.print_md('**[ERROR] [3] MEP link type not found in this document (id={0}).**'.format(mep_type_id))
+        output.print_md('&nbsp;&nbsp;&nbsp;The link may be unloaded. Go to Manage \u2192 Manage Links and reload it, then try again.')
+        TaskDialog.Show('Sync Link Coords', 'MEP link type not found.\nGo to Manage \u2192 Manage Links and reload the link, then try again.')
+        return
+    mep_type_name = Element.Name.GetValue(mep_type)
     output.print_md('**[3] Target MEP Link:** {0}'.format(mep_type_name))
 
     # [4] Extract Transforms from selected Arch Instances

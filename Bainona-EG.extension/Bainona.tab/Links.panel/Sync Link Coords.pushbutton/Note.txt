@@ -1,5 +1,0 @@
-A few things to keep in mind as you use it in production:
-Before each run — save the federated model first. The transaction rolls back on failure but Revit's undo stack doesn't survive a save.
-The diagnostic warning — if you ever see "all AR origins are identical", that's the True Shared Coordinates trap. It means the AR links were placed with identity transforms, and the fix has to happen at the linking stage, not in the script.
-The "xxxxxxxxxx" placeholders in steps [9-B] and [9-D] — replace those with real instructions for your team whenever you're ready, so they know exactly which link to pick.
-Whenever you're ready for the batch mode (run all disciplines in one click), just say the word.

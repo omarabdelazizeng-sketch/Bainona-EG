@@ -1,33 +1,56 @@
-# PyRevit compiled cache
+# =============================================================================
+# PyRevit
+# =============================================================================
+
+# PyRevit compiled cache databases
 *.pyrevitdb
 
-# Claude AI temporary files
-*.claude/
-*CLAUDE.md
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
 
-# Gemini AI temporary files
-*.giminiignore
-*Gemini.md
 
-# Editor folders
-*.vscode/
-*.idea/
+# =============================================================================
+# AI tool files  (Claude, Gemini — personal context, not project code)
+# =============================================================================
 
-# OS junk
-*Thumbs.db
-*desktop.ini
+CLAUDE.md
+.claude/
+GEMINI.md
+.geminiignore
+
+
+# =============================================================================
+# Personal workspace / notes
+# =============================================================================
+
+# Obsidian vault used during development
+Claude Code/
+
+# Plain-text scratch notes (Note.txt, sync-log.txt, README.md.txt, etc.)
 *.txt
 
-```
 
-4. Save the file
+# =============================================================================
+# Dev / admin scripts  (server sync helpers — not part of the extension)
+# =============================================================================
 
----
+dev-scripts/sync-log.txt
 
-### 🚀 1.5 — Make Your First Commit and Publish
 
-At this point GitHub Desktop will show all your files as new/changed in the left panel.
+# =============================================================================
+# Editor folders
+# =============================================================================
 
-1. **Bottom left** — you'll see a "Summary" box. Type:
-```
-   Initial commit: add MyPlugin PyRevit extension structure
+.vscode/
+.idea/
+
+
+# =============================================================================
+# OS junk
+# =============================================================================
+
+Thumbs.db
+desktop.ini
+.DS_Store
