@@ -63,7 +63,7 @@
                     <TextBlock x:Name="UI_status_label" Text="Ready" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Sync Coordinates" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_sync"/>
+                        <Button Content="Sync Coordinates" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_sync"/>
                     </StackPanel>
                 </Grid>
             </Border>
