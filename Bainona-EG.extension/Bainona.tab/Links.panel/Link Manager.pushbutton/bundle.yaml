@@ -1,0 +1,34 @@
+# Bainona-EG -- Link Manager.pushbutton
+# bundle.yaml
+
+title: Link Manager
+tooltip: >
+  Version = 1.0
+  Date    = 23.04.2026
+
+  One panel to manage all Revit links at once.
+
+  Features:
+    * List every RevitLinkType with its status and source path
+    * Flag links whose source file is missing (red row)
+    * Reload, Unload, or Remove multiple links in batch
+    * Search / filter by name or path
+    * Quick-select toolbar (All / None / Only Missing)
+
+  How-To:
+    1. Click the button to open Link Manager.
+    2. Tick the links you want to act on.
+    3. Click Reload, Unload, or Remove.
+    4. Check the output panel for a per-link report.
+
+  Notes:
+    * v1 handles RVT links only (CAD / IFC / PDF / Image on backlog).
+    * Reload and Unload run one transaction per link so a single
+      failure does not abort the rest.
+
+  Last Updates:
+    - [23.04.2026] v1.0 -- Initial release
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

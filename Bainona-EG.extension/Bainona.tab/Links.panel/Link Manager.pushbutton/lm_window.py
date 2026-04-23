@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+# Link Manager -- WPF window class (data collection only, no Revit writes).
+# Author: Omar Abdelaziz
+
+import os
+import clr
+clr.AddReference('PresentationFramework')
+clr.AddReference('PresentationCore')
+
+import wpf
+from System import Uri, UriKind
+from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
+from System.Windows.Input import MouseButtonState
+from System.Collections.ObjectModel import ObservableCollection
+
+PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
+
+
+# =============================================================================
+# DATA CLASS
+# =============================================================================
+# Plain object with public attributes. The DataGrid reads IsSelected TwoWay.
+# Toolbar buttons (Select All / None / Only Missing) change IsSelected from
+# Python, then _rebuild_collection() is called to force the DataGrid to
+# re-render with the new values. This mirrors the Sync Link Coords pattern
+# (LinkInstanceData) -- simpler and more robust than IronPython INPC.
+
+class LinkData(object):
+    def __init__(self, link_type_id, name, status, path_status, path, instance_count):
+        self.Id            = link_type_id
+        self.Name          = name
+        self.Status        = status
+        self.PathStatus    = path_status
+        self.Path          = path
+        self.InstanceCount = instance_count
+        self.IsSelected    = False
+
+
+# =============================================================================
+# WINDOW CLASS
+# =============================================================================
+
+class OA_LinkManagerWindow(Window):
+    """
+    Data-collection window. No Revit writes happen here -- the button handlers
+    only stash the user's choice into self.result_action / self.result_ids and
+    close the window. script.py does all actual Revit API calls after
+    ShowDialog() returns. (CLAUDE.md rule -- writes inside ShowDialog
+    handlers silently fail.)
+    """
+
+    def __init__(self, link_data_list):
+        wpf.LoadComponent(self, PATH_XAML)
+
+        # Inject shared styles (relative URIs fail at runtime in pyRevit)
+        style_path = os.path.abspath(os.path.join(
+            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+        if os.path.exists(style_path):
+            res_dict = ResourceDictionary()
+            res_dict.Source = Uri(style_path, UriKind.Absolute)
+            self.Resources.MergedDictionaries.Add(res_dict)
+
+        # result_action: 'reload' / 'unload' / 'remove' / None (cancelled)
+        # result_ids:    list of int (ElementId.IntegerValue of RevitLinkType)
+        self.result_action = None
+        self.result_ids    = []
+
+        # Keep the full, unfiltered list for search + select-all helpers
+        self._all_links = list(link_data_list)
+
+        # ObservableCollection is what the DataGrid binds to; we rebuild it
+        # whenever search or toolbar selection state changes.
+        self._collection = ObservableCollection[LinkData]()
+        self._rebuild_collection()
+        self.UI_links_grid.ItemsSource = self._collection
+
+        self._refresh_status_label()
+
+    # =========================================================================
+    # HELPERS
+    # =========================================================================
+    def _refresh_status_label(self):
+        total    = len(self._all_links)
+        selected = sum(1 for item in self._all_links if item.IsSelected)
+        self.UI_status_label.Text = '{0} link(s) - {1} selected'.format(total, selected)
+
+    def _rebuild_collection(self):
+        """
+        Refills the ObservableCollection from self._all_links, honoring the
+        current search filter. Call this after any change to IsSelected made
+        from code (toolbar buttons) so the DataGrid re-renders the checkboxes.
+        User-initiated checkbox clicks flow the other way via TwoWay binding
+        and don't need this call.
+        """
+        try:
+            needle = (self.UI_txt_search.Text or '').strip().lower()
+        except Exception:
+            needle = ''
+
+        self._collection.Clear()
+        for item in self._all_links:
+            if needle:
+                hay_name = (item.Name or '').lower()
+                hay_path = (item.Path or '').lower()
+                if needle not in hay_name and needle not in hay_path:
+                    continue
+            self._collection.Add(item)
+
+    def _selected_ids(self):
+        return [item.Id for item in self._all_links if item.IsSelected]
+
+    # =========================================================================
+    # TOOLBAR HANDLERS
+    # =========================================================================
+    def UIe_btn_select_all(self, sender, e):
+        for item in self._all_links:
+            item.IsSelected = True
+        self._rebuild_collection()
+        self._refresh_status_label()
+
+    def UIe_btn_select_none(self, sender, e):
+        for item in self._all_links:
+            item.IsSelected = False
+        self._rebuild_collection()
+        self._refresh_status_label()
+
+    def UIe_btn_select_missing(self, sender, e):
+        for item in self._all_links:
+            item.IsSelected = (item.PathStatus == 'Missing')
+        self._rebuild_collection()
+        self._refresh_status_label()
+
+    def UIe_search_changed(self, sender, e):
+        self._rebuild_collection()
+
+    # =========================================================================
+    # ACTION BUTTONS
+    # =========================================================================
+    def _commit_action(self, action):
+        ids = self._selected_ids()
+        if not ids:
+            MessageBox.Show(
+                'Tick at least one link first.', 'Link Manager', MessageBoxButton.OK
+            )
+            return
+        self.result_action = action
+        self.result_ids    = ids
+        self.Close()
+
+    def UIe_btn_reload(self, sender, e):
+        self._commit_action('reload')
+
+    def UIe_btn_unload(self, sender, e):
+        self._commit_action('unload')
+
+    def UIe_btn_remove(self, sender, e):
+        self._commit_action('remove')
+
+    def UIe_btn_cancel(self, sender, e):
+        self.result_action = None
+        self.result_ids    = []
+        self.Close()
+
+    # =========================================================================
+    # WINDOW CHROME
+    # =========================================================================
+    def UIe_header_drag(self, sender, e):
+        if e.LeftButton == MouseButtonState.Pressed:
+            self.DragMove()
+
+    def UIe_header_btn_minimize(self, sender, e):
+        self.WindowState = WindowState.Minimized
+
+    def UIe_header_btn_maximize(self, sender, e):
+        if self.WindowState == WindowState.Maximized:
+            self.WindowState = WindowState.Normal
+            self.UI_btn_maximize.Content = u'\u25A1'
+        else:
+            self.WindowState = WindowState.Maximized
+            self.UI_btn_maximize.Content = u'\u2750'
+
+    def UIe_header_btn_close(self, sender, e):
+        self.Close()
