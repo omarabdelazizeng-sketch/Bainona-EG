@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bainona-EG — Plugin Ideas Backlog</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --navy:   #1A3A6B;
+    --gold:   #C9A227;
+    --bg:     #F0F4FA;
+    --white:  #FFFFFF;
+    --text:   #1A2433;
+    --muted:  #6B7A90;
+    --border: #D1D9E6;
+    --green:  #1A6B4A;
+    --red:    #6B1A1A;
+  }
+  body { font-family: 'Inter','Segoe UI',sans-serif; background: var(--bg); color: var(--text); padding-bottom: 60px; }
+
+  /* HEADER */
+  .header { background: var(--navy); padding: 28px 40px; display: flex; align-items: center; gap: 16px; }
+  .badge { background: var(--gold); color: #fff; font-family: 'Century Gothic','Trebuchet MS',sans-serif; font-weight: 700; font-size: 17px; padding: 7px 14px; border-radius: 4px; }
+  .header-text h1 { font-family: 'Century Gothic','Trebuchet MS',sans-serif; font-size: 21px; font-weight: 700; color: #fff; }
+  .header-text p  { font-size: 13px; color: rgba(255,255,255,0.55); margin-top: 3px; }
+  .header-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .count-chip { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); font-size: 12px; padding: 5px 12px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.15); white-space: nowrap; }
+
+  /* TABS */
+  .tabs { background: var(--white); border-bottom: 1px solid var(--border); display: flex; padding: 0 32px; gap: 0; position: sticky; top: 0; z-index: 10; }
+  .tab { padding: 14px 22px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; transition: all .15s; user-select: none; white-space: nowrap; }
+  .tab:hover { color: var(--navy); }
+  .tab.active { color: var(--navy); border-bottom-color: var(--navy); }
+
+  /* SEARCH */
+  .toolbar { max-width: 1100px; margin: 24px auto 0; padding: 0 24px; display: flex; gap: 12px; align-items: center; }
+  .search-wrap { flex: 1; position: relative; }
+  .search-wrap input { width: 100%; padding: 9px 12px 9px 36px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; background: var(--white); color: var(--text); outline: none; }
+  .search-wrap input:focus { border-color: var(--navy); }
+  .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
+  .filter-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--white); color: var(--muted); transition: all .15s; user-select: none; }
+  .chip:hover { border-color: var(--navy); color: var(--navy); }
+  .chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+  /* GRID */
+  .grid { max-width: 1100px; margin: 20px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+
+  /* CARD */
+  .card { background: var(--white); border: 1px solid var(--border); border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; transition: box-shadow .15s; }
+  .card:hover { box-shadow: 0 4px 20px rgba(26,58,107,0.10); }
+  .card.hidden { display: none; }
+
+  .card-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
+  .rank { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+  .rank.standard { background: var(--navy); color: #fff; }
+  .rank.niche    { background: var(--gold); color: #fff; }
+  .card-title-wrap { flex: 1; }
+  .card-title { font-family: 'Century Gothic','Trebuchet MS',sans-serif; font-size: 14px; font-weight: 700; color: var(--navy); line-height: 1.3; }
+  .card-tagline { font-size: 11px; color: var(--muted); margin-top: 3px; font-style: italic; }
+  .orig-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; background: #FEF3CD; color: #7A5800; border: 1px solid #F0D080; white-space: nowrap; flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+
+  .card-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .desc { font-size: 13px; line-height: 1.6; color: var(--text); }
+
+  .scores { display: flex; gap: 8px; flex-wrap: wrap; }
+  .score { font-size: 11px; padding: 3px 9px; border-radius: 4px; font-weight: 600; }
+  .score.imp  { background: #EBF0FA; color: var(--navy); }
+  .score.use  { background: #EAF7F0; color: #0F5232; }
+  .score.build{ background: #FEF6E0; color: #7A5800; }
+
+  .reuse-row { font-size: 11px; color: var(--muted); display: flex; align-items: flex-start; gap: 6px; }
+  .reuse-row code { background: #F0F4FA; border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; font-size: 11px; color: var(--navy); }
+
+  .card-foot { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .category-tag { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 10px; }
+  .cat-views       { background: #E8F4FD; color: #0D3D6B; }
+  .cat-links       { background: #EAF7F0; color: #0F5232; }
+  .cat-families    { background: #F3EAF7; color: #4A0F6B; }
+  .cat-parameters  { background: #FEF6E0; color: #7A5800; }
+  .cat-sheets      { background: #FDE8E8; color: #6B0F0F; }
+  .cat-coordination{ background: #E8F0FA; color: #1A3A6B; }
+  .cat-model       { background: #F0F4FA; color: #3A3A6B; }
+  .cat-worksharing { background: #F7F0EA; color: #6B3A0F; }
+  .status-btn { font-size: 11px; font-weight: 600; padding: 4px 12px; border-radius: 4px; cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--muted); transition: all .15s; }
+  .status-btn:hover { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .status-btn.done { background: var(--green); color: #fff; border-color: var(--green); }
+  .status-btn.wip  { background: var(--gold);  color: #fff; border-color: var(--gold); }
+
+  /* SECTION DIVIDER */
+  .section-divider { max-width: 1100px; margin: 32px auto 0; padding: 0 24px; }
+  .divider-inner { display: flex; align-items: center; gap: 14px; }
+  .divider-label { font-family: 'Century Gothic','Trebuchet MS',sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .divider-line { flex: 1; height: 1px; background: var(--border); }
+
+  /* EMPTY */
+  .empty { max-width: 1100px; margin: 60px auto; text-align: center; color: var(--muted); font-size: 14px; display: none; }
+  .empty.visible { display: block; }
+
+  /* STATUS LEGEND */
+  .legend { max-width: 1100px; margin: 20px auto 0; padding: 0 24px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-todo { background: var(--border); }
+  .dot-wip  { background: var(--gold); }
+  .dot-done { background: var(--green); }
+
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .tabs { padding: 0 12px; overflow-x: auto; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="badge">BEC</div>
+  <div class="header-text">
+    <h1>Plugin Ideas Backlog</h1>
+    <p>Bainona-EG Extension · 20 ideas · click status buttons to track progress</p>
+  </div>
+  <div class="header-right">
+    <div class="count-chip">🛠️ 10 Everyday</div>
+    <div class="count-chip">🔬 10 Niche</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="filterTab('all', this)">All 20</div>
+  <div class="tab" onclick="filterTab('standard', this)">🛠️ Everyday Tools</div>
+  <div class="tab" onclick="filterTab('niche', this)">🔬 Niche / Original</div>
+  <div class="tab" onclick="filterTab('todo', this)">📋 To Do</div>
+  <div class="tab" onclick="filterTab('wip', this)">🔧 In Progress</div>
+  <div class="tab" onclick="filterTab('done', this)">✅ Done</div>
+</div>
+
+<div class="toolbar">
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="searchInput" placeholder="Search ideas…" oninput="applyFilters()"/>
+  </div>
+  <div class="filter-chips">
+    <div class="chip active" onclick="filterCategory('all', this)">All</div>
+    <div class="chip" onclick="filterCategory('views', this)">Views</div>
+    <div class="chip" onclick="filterCategory('sheets', this)">Sheets</div>
+    <div class="chip" onclick="filterCategory('links', this)">Links</div>
+    <div class="chip" onclick="filterCategory('families', this)">Families</div>
+    <div class="chip" onclick="filterCategory('parameters', this)">Parameters</div>
+    <div class="chip" onclick="filterCategory('coordination', this)">Coordination</div>
+    <div class="chip" onclick="filterCategory('model', this)">Model</div>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot dot-todo"></div> To Do</div>
+  <div class="legend-item"><div class="legend-dot dot-wip"></div> In Progress</div>
+  <div class="legend-item"><div class="legend-dot dot-done"></div> Done</div>
+</div>
+
+<!-- ═══════════════════════════════════════ EVERYDAY TOOLS ══ -->
+<div class="section-divider" id="div-standard">
+  <div class="divider-inner">
+    <div class="divider-label">🛠️ Everyday Tools</div>
+    <div class="divider-line"></div>
+  </div>
+</div>
+
+<div class="grid" id="cardGrid">
+
+  <div class="card" data-type="standard" data-cat="sheets" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">1</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Sheet Batch Creator</div>
+        <div class="card-tagline">"Create 50 sheets in 30 seconds from a list"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Paste or import sheet numbers + names into a DataGrid. Pick a title block. Click Generate — all sheets created instantly. Optional: auto-place a legend on each sheet.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 10/10</div>
+        <div class="score use">🔁 Usability 10/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_all_views()</code> for legend picker</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-sheets">Sheets</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="parameters" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">2</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Batch Parameter Editor</div>
+        <div class="card-tagline">"Excel for Revit parameters"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Pick a category, filter by condition, edit parameters across all elements in a DataGrid. Apply writes everything in one transaction.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 10/10</div>
+        <div class="score use">🔁 Usability 9/10</div>
+        <div class="score build">🔧 Build 8/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_user_worksets()</code> · View Manager DataGrid pattern</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-parameters">Parameters</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="links" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">3</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Link Manager Pro</div>
+        <div class="card-tagline">"One panel to rule all linked files"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">All RVT + CAD + IFC links in one WPF panel with status, path, batch reload/unload/remove. Highlights broken paths in red. One-click "Reload All."</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 9/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_link_type_name_map()</code> · <code>get_link_instances_by_name()</code></div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-links">Links</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="parameters" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">4</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Room / Space Data Manager</div>
+        <div class="card-tagline">"Fill room parameters the smart way"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">All rooms in an editable DataGrid — Number, Name, Department, Level, Area, Phase, Workset. Optional CSV import. Highlights rooms with no name or zero area.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_user_worksets()</code> · View Manager DataGrid pattern</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-parameters">Parameters</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="views" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">5</div>
+      <div class="card-title-wrap">
+        <div class="card-title">View Filter Manager</div>
+        <div class="card-tagline">"Batch-apply graphic filters across views"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">List all filters in the project. Apply or remove them on multiple views at once. Set override graphics per filter per view. Create new filters with a condition builder.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_all_views()</code> for batch-apply target</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-views">Views</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="sheets" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">6</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Revision &amp; Issue Manager</div>
+        <div class="card-tagline">"Batch-issue revision clouds in one click"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Dashboard of all revision sequences and which sheets carry them. Add/issue revisions to selected sheets in batch. Export transmittal list to CSV.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-sheets">Sheets</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="worksharing" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">7</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Workset Assigner</div>
+        <div class="card-tagline">"Rule-based batch workset assignment"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Define rules: "All Walls → Architecture workset." Runs rules against the model and moves elements in batch. Preview mode shows what will change before committing.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 8/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_user_worksets()</code> feeds rule builder directly</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-worksharing">Worksharing</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="parameters" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">8</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Element Renumber / Renamer</div>
+        <div class="card-tagline">"Renumber doors &amp; rooms in sequence"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Pick a category, select elements in order, set prefix/start/suffix pattern — all elements renumbered in sequence. Handles collisions automatically.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 8/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: Failsafe rename loop · <code>ISelectionFilter_Classes</code> pattern</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-parameters">Parameters</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="sheets" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">9</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Title Block Stamp Tool</div>
+        <div class="card-tagline">"Update all title blocks before every issue"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">All title block parameters (Drawn By, Checked By, Issue Date, Status) across all sheets in one DataGrid. Edit once, apply to all — 30-second job before every issue.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-sheets">Sheets</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="standard" data-cat="coordination" data-status="todo">
+    <div class="card-head">
+      <div class="rank standard">10</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Coordination Color Override</div>
+        <div class="card-tagline">"Color-code disciplines with one click"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Assign a color to each linked model by discipline (AR=grey, MEP=blue, EL=yellow, ST=green). Apply OverrideGraphicSettings to all selected views in batch. Reset button included.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 7/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+      <div class="reuse-row">♻️ Reuse: <code>get_all_views()</code> · <code>get_link_type_name_map()</code></div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-coordination">Coordination</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+<!-- ═══════════════════════════════════════ NICHE TOOLS ══ -->
+</div>
+
+<div class="section-divider" id="div-niche">
+  <div class="divider-inner">
+    <div class="divider-label">🔬 Niche / Original</div>
+    <div class="divider-line"></div>
+  </div>
+</div>
+
+<div class="grid" id="cardGrid2">
+
+  <div class="card" data-type="niche" data-cat="model" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">11</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Model Health Dashboard</div>
+        <div class="card-tagline">"A live traffic-light report card for your model"</div>
+      </div>
+      <div class="orig-badge">★★★★☆</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Scored metrics with Red/Yellow/Green thresholds: warning count, in-place families, CAD imports, unused views, workset distribution. One-glance model quality score for BEP deliverables.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 9/10</div>
+      </div>
+      <div class="reuse-row">♻️ Mostly read-only: <code>doc.GetWarnings()</code>, collectors — no transactions needed</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-model">Model</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="coordination" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">12</div>
+      <div class="card-title-wrap">
+        <div class="card-title">AR Room → MEP Space Bridge</div>
+        <div class="card-tagline">"Keep MEP Spaces in sync with Architecture Rooms"</div>
+      </div>
+      <div class="orig-badge">★★★★★</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Reads every Room from the AR link, finds the spatially matching Space in the MEP host model, writes Number/Name/Department across in batch. Eliminates the silent MEP data desync problem.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 10/10</div>
+        <div class="score use">🔁 Usability 9/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+      <div class="reuse-row">♻️ <code>SpatialElement</code>, <code>GetRoomAtPoint()</code>, cross-document param reads from link instances</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-coordination">Coordination</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="sheets" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">13</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Pre-Issue Drawing Validator</div>
+        <div class="card-tagline">"A checklist that checks itself"</div>
+      </div>
+      <div class="orig-badge">★★★★☆</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Auto-runs all pre-issue checks: sheets numbered, views cropped, title block fields filled, revision clouds issued. Generates a pass/fail report with clickable element IDs.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+      <div class="reuse-row">♻️ Read-only queries + <code>output.linkify()</code> for clickable element links</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-sheets">Sheets</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="model" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">14</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Model Diff Tool</div>
+        <div class="card-tagline">"Git diff — but for Revit"</div>
+      </div>
+      <div class="orig-badge">★★★★★</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Open two RVT versions, get a structured report: new elements, deleted elements, modified parameters, moved elements (beyond threshold). Color-override changed elements in a view.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 6/10</div>
+      </div>
+      <div class="reuse-row">♻️ <code>app.OpenDocumentFile()</code> + element ID set comparison + parameter diffing</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-model">Model</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="model" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">15</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Naming Convention Enforcer</div>
+        <div class="card-tagline">"Catch mis-named elements before they break tools"</div>
+      </div>
+      <div class="orig-badge">★★★★☆</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Define regex rules per category. Scans the entire model and flags every element that violates a rule — view names, sheet names, family names, link names. Fix inline in DataGrid.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 8/10</div>
+      </div>
+      <div class="reuse-row">♻️ Pure parameter reads + Python <code>re</code> module for regex matching</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-model">Model</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="parameters" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">16</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Shared Parameter Auditor</div>
+        <div class="card-tagline">"Find the landmines in your shared parameter file"</div>
+      </div>
+      <div class="orig-badge">★★★★★</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Cross-references your .txt SPF with loaded families and the project. Finds duplicate names with different GUIDs (silent data loss), unused parameters, wrong data types.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 6/10</div>
+        <div class="score build">🔧 Build 6/10</div>
+      </div>
+      <div class="reuse-row">♻️ Parses tab-delimited SPF format + <code>SharedParameterElement</code> API</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-parameters">Parameters</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="views" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">17</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Scope Box Intelligence</div>
+        <div class="card-tagline">"Auto-assign scope boxes to views by spatial overlap"</div>
+      </div>
+      <div class="orig-badge">★★★★☆</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Reads scope box extents + view crop extents, mathematically matches each view to its best-fit scope box (highest overlap %), assigns in batch. Preview DataGrid to override. Closes the loop on Views From Levels.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+      <div class="reuse-row">♻️ <code>BoundingBoxXYZ</code> intersection math + <code>SCOPE_BOX_PARAM</code></div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-views">Views</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="coordination" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">18</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Coordination Snapshot &amp; Delta</div>
+        <div class="card-tagline">"What did the AR team change since last week?"</div>
+      </div>
+      <div class="orig-badge">★★★★★</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Take Snapshot → stores element counts, transforms, key params to JSON. Compare to Snapshot → shows exactly what changed in linked models. Auto-generates a coordination meeting agenda.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 6/10</div>
+      </div>
+      <div class="reuse-row">♻️ JSON serialization of element data + set math for delta detection</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-coordination">Coordination</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="families" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">19</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Family DNA Comparator</div>
+        <div class="card-tagline">"Detect stale families nobody notices"</div>
+      </div>
+      <div class="orig-badge">★★★★☆</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Scans all loaded families, locates matching files in your server library, compares modification dates. Flags families older than the library version. One-click Reload from Library. Complements Family Reloader perfectly.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 8/10</div>
+        <div class="score use">🔁 Usability 7/10</div>
+        <div class="score build">🔧 Build 7/10</div>
+      </div>
+      <div class="reuse-row">♻️ <code>Family.Document</code> + <code>os.path.getmtime()</code> + existing reload infrastructure</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-families">Families</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+  <div class="card" data-type="niche" data-cat="links" data-status="todo">
+    <div class="card-head">
+      <div class="rank niche">20</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Grid Propagator from Link</div>
+        <div class="card-tagline">"Copy/Monitor replacement — clean, no strings attached"</div>
+      </div>
+      <div class="orig-badge">★★★★★</div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Reads all Grids from the AR link, applies the link transform to get world coords, recreates them as native grids in the host model at exact positions. Deletes old grids no longer in the AR link. No Copy/Monitor dependency.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 8/10</div>
+        <div class="score build">🔧 Build 6/10</div>
+      </div>
+      <div class="reuse-row">♻️ <code>Grid.Create()</code> + transform math from Sync Link Coords</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-links">Links</div>
+      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="empty" id="emptyMsg">No ideas match your search.</div>
+
+<script>
+  // ── State ──
+  var activeTab = 'all';
+  var activeCat = 'all';
+
+  // ── Status cycle ──
+  function cycleStatus(btn) {
+    var states = ['To Do', 'In Progress', 'Done'];
+    var classes = ['', 'wip', 'done'];
+    var idx = states.indexOf(btn.textContent.trim());
+    var next = (idx + 1) % states.length;
+    btn.textContent = states[next];
+    btn.className = 'status-btn' + (classes[next] ? ' ' + classes[next] : '');
+    var card = btn.closest('.card');
+    card.dataset.status = states[next] === 'To Do' ? 'todo' : states[next] === 'In Progress' ? 'wip' : 'done';
+    saveState();
+    applyFilters();
+  }
+
+  // ── Tab filter ──
+  function filterTab(tab, el) {
+    activeTab = tab;
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    el.classList.add('active');
+    applyFilters();
+  }
+
+  // ── Category filter ──
+  function filterCategory(cat, el) {
+    activeCat = cat;
+    document.querySelectorAll('.chip').forEach(function(c){ c.classList.remove('active'); });
+    el.classList.add('active');
+    applyFilters();
+  }
+
+  // ── Apply all filters ──
+  function applyFilters() {
+    var search = document.getElementById('searchInput').value.toLowerCase();
+    var allCards = document.querySelectorAll('.card');
+    var visible = 0;
+    var hasStandard = 0, hasNiche = 0;
+
+    allCards.forEach(function(card) {
+      var type   = card.dataset.type;
+      var cat    = card.dataset.cat;
+      var status = card.dataset.status;
+      var text   = card.textContent.toLowerCase();
+
+      var tabOk = activeTab === 'all' ||
+                  (activeTab === 'standard' && type === 'standard') ||
+                  (activeTab === 'niche'    && type === 'niche') ||
+                  (activeTab === 'todo' && status === 'todo') ||
+                  (activeTab === 'wip'  && status === 'wip') ||
+                  (activeTab === 'done' && status === 'done');
+      var catOk    = activeCat === 'all' || cat === activeCat;
+      var searchOk = !search || text.indexOf(search) !== -1;
+
+      if (tabOk && catOk && searchOk) {
+        card.classList.remove('hidden');
+        visible++;
+        if (type === 'standard') hasStandard++;
+        else hasNiche++;
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+
+    // Section dividers
+    document.getElementById('div-standard').style.display = hasStandard > 0 ? '' : 'none';
+    document.getElementById('div-niche').style.display    = hasNiche > 0    ? '' : 'none';
+    document.getElementById('emptyMsg').className = visible === 0 ? 'empty visible' : 'empty';
+  }
+
+  // ── Persist status to localStorage ──
+  function saveState() {
+    var state = {};
+    document.querySelectorAll('.card').forEach(function(card, i) {
+      state['card_' + i] = { status: card.dataset.status, btnText: card.querySelector('.status-btn').textContent, btnClass: card.querySelector('.status-btn').className };
+    });
+    try { localStorage.setItem('bec_plugin_ideas', JSON.stringify(state)); } catch(e){}
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem('bec_plugin_ideas');
+      if (!raw) return;
+      var state = JSON.parse(raw);
+      document.querySelectorAll('.card').forEach(function(card, i) {
+        var s = state['card_' + i];
+        if (!s) return;
+        card.dataset.status = s.status;
+        var btn = card.querySelector('.status-btn');
+        btn.textContent = s.btnText;
+        btn.className = s.btnClass;
+      });
+    } catch(e){}
+  }
+
+  loadState();
+</script>
+</body>
+</html>
