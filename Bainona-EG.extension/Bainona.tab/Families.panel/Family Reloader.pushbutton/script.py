@@ -2,7 +2,7 @@
 # Reload Families Across Projects
 # Author: Omar Abdelaziz
 
-__title__  = 'Family\nReloader TEST'
+__title__  = 'Family\nReloader'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 1.2
 Date    = 17.03.2026
