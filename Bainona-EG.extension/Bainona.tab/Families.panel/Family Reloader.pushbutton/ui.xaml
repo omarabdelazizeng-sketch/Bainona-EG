@@ -67,18 +67,17 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    
+
                     <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock Text="2. Project Files (.rvt)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="2. Projects (.rvt)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rvt"/>
-                            <Button Content="Add Projects" Width="100" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
+                            <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_prj"/>
+                            <Button Content="Add Open" Width="90" Margin="0,0,5,0" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_open_docs"/>
+                            <Button Content="Add Files" Width="90" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
                         </StackPanel>
                     </Grid>
-                    
-                    <ListBox x:Name="UI_list_rvt" Grid.Row="1" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name">
-                        <!-- Items bound dynamically in python (list of file names) -->
-                    </ListBox>
+
+                    <ListBox x:Name="UI_list_prj" Grid.Row="1" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name"/>
                 </Grid>
             </Grid>
 

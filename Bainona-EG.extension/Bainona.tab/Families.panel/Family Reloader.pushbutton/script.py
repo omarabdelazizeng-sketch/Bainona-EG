@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-# Reload Families Across Projects
+# Family Reloader
 # Author: Omar Abdelaziz
 
 __title__  = 'Family\nReloader'
@@ -10,23 +10,39 @@ Date    = 17.03.2026
 _____________________________________________________________________
 Description:
 
-Reload multiple families across multiple Revit projects at once.
-Opens each project, reloads the selected families, saves or syncs
-to central, then closes the file.
+Reload one or more RFA family files into multiple Revit projects at
+once. Works with both file-based (closed) and already-open projects.
+
+For each file-based project the tool will:
+  - Check the file is not read-only before opening.
+  - Open the RVT, detect whether to save locally or sync to central.
+  - Reload every selected family in its own transaction.
+  - Save / sync and close the project automatically.
+
+For each already-open project the tool will:
+  - Reload families in place (no open/close overhead).
+  - Save / sync the document (it stays open after processing).
+
+In both cases a per-family status distinguishes:
+  [OK]    -- family existed and was updated.
+  [ADDED] -- family was not in the project; it has been added.
+  [SKIP]  -- family existed but had no changes.
+  [LOCKED]-- family is checked out by another user (workshared only).
 
 _____________________________________________________________________
 How-To:
 
 1. Click the button.
 2. Select one or more RFA family files.
-3. Select one or more RVT project files.
-4. Review the confirmation and click Yes.
-5. Done -- check the output panel for the full report.
+3. Add project files (.rvt) and/or click "Add Open" to include
+   projects currently open in Revit.
+4. Click "Reload Families".
+5. Check the output panel for the detailed report and summary table.
 
 _____________________________________________________________________
 TODO:
-[FEATURE] - Improve the UI (progress bar per project)
-[FEATURE] - Dry-run mode (report without saving)
+[FEATURE] Progress bar or live status per project during processing
+[FEATURE] Dry-run mode -- report what would change without saving
 
 _____________________________________________________________________
 Last Updates:
@@ -64,6 +80,7 @@ from oa_utils import (
     do_save,
     do_sync,
     get_family_owner,
+    is_family_in_doc,
 )
 from fr_window import OA_FamilyReloaderWindow
 
@@ -107,7 +124,7 @@ def reload_families(doc, rfa_paths):
     """
     Attempts to reload each RFA into doc.
     Returns a list of result dicts:
-      { 'name': str, 'status': 'ok'|'skip'|'locked'|'error', 'detail': str }
+      { 'name': str, 'status': 'ok'|'added'|'skip'|'locked'|'error', 'detail': str }
     """
     results = []
 
@@ -124,6 +141,9 @@ def reload_families(doc, rfa_paths):
                 results.append({'name': name, 'status': 'locked', 'detail': msg})
                 continue
 
+        # -- snapshot: is the family already in the project? ------------------
+        already_in_doc = is_family_in_doc(doc, name)
+
         # -- reload in its own transaction ------------------------------------
         t = Transaction(doc, 'Reload {0}'.format(name))
         try:
@@ -131,11 +151,13 @@ def reload_families(doc, rfa_paths):
             loaded = doc.LoadFamily(rfa, LOAD_OPTS)
             t.Commit()
             if loaded:
-                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Reloaded')
-                results.append({'name': name, 'status': 'ok', 'detail': ''})
+                if already_in_doc:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Reloaded (updated)')
+                    results.append({'name': name, 'status': 'ok', 'detail': ''})
+                else:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ADDED] Added to project (was not previously loaded)')
+                    results.append({'name': name, 'status': 'added', 'detail': ''})
             else:
-                # LoadFamily returns False when the family is already up to date.
-                # It does NOT mean the family is absent from the project.
                 output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] Already up-to-date (no changes detected)')
                 results.append({'name': name, 'status': 'skip', 'detail': 'already up-to-date'})
         except Exception as ex:
@@ -166,6 +188,10 @@ def process_project(rvt_path, rfa_paths):
     open_opts.Audit   = False
     doc               = None
     save_method       = 'unknown'
+
+    # [pre] Read-only check -- bail early so we never open a file we can't save
+    if not os.access(rvt_path, os.W_OK):
+        return [], 'read-only', '[pre] File is read-only -- cannot save after reload.'
 
     # [5a] Open ----------------------------------------------------------------
     output.print_md('&nbsp;&nbsp;[5a] Opening...')
@@ -223,6 +249,38 @@ output.print_md('**[STEP 5] Project processor ready -- OK**')
 
 
 # =============================================================================
+# STEP 5b -- PROCESS AN ALREADY-OPEN DOCUMENT
+# =============================================================================
+# Skips the open/close lifecycle -- the caller must NOT close the document.
+
+def process_open_doc(doc, rfa_paths):
+    """
+    Reloads families into an already-open document, then saves/syncs in place.
+    The document is left open after processing.
+    Returns (results list, save_method string, error string or None).
+    """
+    save_method = get_save_method(doc)
+    output.print_md('&nbsp;&nbsp;[open-a] Save method: {0}'.format(save_method))
+
+    output.print_md('&nbsp;&nbsp;[open-b] Reloading families...')
+    results = reload_families(doc, rfa_paths)
+
+    output.print_md('&nbsp;&nbsp;[open-c] Saving ({0})...'.format(save_method))
+    try:
+        if save_method == 'sync':
+            do_sync(doc, output)
+        else:
+            do_save(doc)
+        output.print_md('&nbsp;&nbsp;[open-c] Save OK')
+    except Exception as ex:
+        return results, save_method, '[open-c] Save failed: ' + str(ex).split('\n')[0]
+
+    return results, save_method, None
+
+output.print_md('**[STEP 5b] Open-doc processor ready -- OK**')
+
+
+# =============================================================================
 # STEP 6 -- MAIN
 # =============================================================================
 
@@ -230,8 +288,17 @@ def main():
 
     output.print_md('## Reload Families')
 
+    # Collect currently-open project documents to offer in the UI
+    open_revit_docs = []
+    try:
+        for d in app.Documents:
+            if not d.IsFamilyDocument and not d.IsLinked:
+                open_revit_docs.append(d)
+    except Exception as ex:
+        output.print_md('[WARN] Could not enumerate open documents: {0}'.format(str(ex)))
+
     output.print_md('**Launching UI Dashboard...**')
-    ui_window = OA_FamilyReloaderWindow()
+    ui_window = OA_FamilyReloaderWindow(open_revit_docs=open_revit_docs)
     ui_window.ShowDialog()
 
     if not ui_window.result_params:
@@ -240,19 +307,45 @@ def main():
 
     rfa_paths = ui_window.result_params['rfa_paths']
     rvt_paths = ui_window.result_params['rvt_paths']
+    open_docs = ui_window.result_params.get('open_docs', [])
 
     output.print_md('**Families selected:** {0}'.format(
         ', '.join(os.path.basename(f) for f in rfa_paths)))
-    output.print_md('**Projects selected:** {0}'.format(
-        ', '.join(os.path.basename(f) for f in rvt_paths)))
+    if rvt_paths:
+        output.print_md('**Projects (file):** {0}'.format(
+            ', '.join(os.path.basename(f) for f in rvt_paths)))
+    if open_docs:
+        output.print_md('**Projects (open):** {0}'.format(
+            ', '.join(os.path.basename(d.PathName) if d.PathName else d.Title for d in open_docs)))
 
-    # [6-D] Process each project ----------------------------------------------
-    total = {'ok': 0, 'skip': 0, 'locked': 0, 'error': 0, 'linked': 0}
+    total         = {'ok': 0, 'added': 0, 'skip': 0, 'locked': 0, 'error': 0, 'linked': 0, 'read_only': 0}
+    project_count = 0
 
+    # [6-A] Process already-open documents ------------------------------------
+    for doc in open_docs:
+        prj_name = os.path.basename(doc.PathName) if doc.PathName else doc.Title
+        output.print_md('---')
+        output.print_md('### [Open] {0}'.format(prj_name))
+        project_count += 1
+
+        results, save_method, prj_error = process_open_doc(doc, rfa_paths)
+
+        if prj_error:
+            output.print_md('**[ERROR]** {0}'.format(prj_error))
+            total['error'] += 1
+            continue
+
+        sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
+        output.print_md('**Done{0}**'.format(sync_note))
+        for r in results:
+            total[r['status']] = total.get(r['status'], 0) + 1
+
+    # [6-B] Process file-based projects ---------------------------------------
     for idx, rvt in enumerate(rvt_paths, 1):
         prj_name = os.path.basename(rvt)
         output.print_md('---')
         output.print_md('### [{0}/{1}] {2}'.format(idx, len(rvt_paths), prj_name))
+        project_count += 1
 
         results, save_method, prj_error = process_project(rvt, rfa_paths)
 
@@ -260,6 +353,9 @@ def main():
             if save_method == 'linked':
                 output.print_md('**[SKIP]** {0}'.format(prj_error))
                 total['linked'] += 1
+            elif save_method == 'read-only':
+                output.print_md('**[SKIP]** {0}'.format(prj_error))
+                total['read_only'] += 1
             else:
                 output.print_md('**[ERROR]** {0}'.format(prj_error))
                 total['error'] += 1
@@ -267,45 +363,52 @@ def main():
 
         sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
         output.print_md('**Done{0}**'.format(sync_note))
-
         for r in results:
             total[r['status']] = total.get(r['status'], 0) + 1
 
-    # [6-E] Summary -----------------------------------------------------------
+    # [6-C] Summary -----------------------------------------------------------
     output.print_md('---')
     output.print_md(
         '## Summary\n'
         '| Status | Count |\n'
         '|---|---|\n'
-        '| [OK] Reloaded       | {0} |\n'
-        '| [SKIP] Skipped      | {1} |\n'
-        '| [LOCKED] Locked     | {2} |\n'
-        '| [SKIP] Linked files | {3} |\n'
-        '| [ERROR] Errors      | {4} |\n'
-        '| Projects total      | {5} |'.format(
+        '| [OK] Reloaded (updated)   | {0} |\n'
+        '| [ADDED] Added (new)       | {1} |\n'
+        '| [SKIP] Already up-to-date | {2} |\n'
+        '| [LOCKED] Locked           | {3} |\n'
+        '| [SKIP] Linked files       | {4} |\n'
+        '| [SKIP] Read-only files    | {5} |\n'
+        '| [ERROR] Errors            | {6} |\n'
+        '| Projects total            | {7} |'.format(
             total['ok'],
+            total['added'],
             total['skip'],
             total['locked'],
             total['linked'],
+            total['read_only'],
             total['error'],
-            len(rvt_paths),
+            project_count,
         )
     )
 
     TaskDialog.Show(
         'Reload Families -- Done',
-        'Projects : {0}\n'
-        '[OK]     Reloaded     : {1}\n'
-        '[SKIP]   Skipped      : {2}\n'
-        '[LOCKED] Locked       : {3}\n'
-        '[SKIP]   Linked files : {4}\n'
-        '[ERROR]  Errors       : {5}\n\n'
+        'Projects      : {0}\n'
+        '[OK]    Reloaded  : {1}\n'
+        '[ADDED] Added     : {2}\n'
+        '[SKIP]  Skipped   : {3}\n'
+        '[LOCKED] Locked   : {4}\n'
+        '[SKIP]  Linked    : {5}\n'
+        '[SKIP]  Read-only : {6}\n'
+        '[ERROR] Errors    : {7}\n\n'
         'Check the pyRevit output panel for details.'.format(
-            len(rvt_paths),
+            project_count,
             total['ok'],
+            total['added'],
             total['skip'],
             total['locked'],
             total['linked'],
+            total['read_only'],
             total['error'],
         )
     )
