@@ -56,6 +56,7 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     ElementId,
     FilteredElementCollector,
+    Level,
     ModelPathUtils,
     RevitLinkInstance,
     RevitLinkType,
@@ -135,23 +136,50 @@ def _instances_for_type(link_type_id):
 def _read_level(instances):
     """
     Returns the level name shared by all instances, 'Multiple' if they
-    differ, or u'—' (em-dash) if none have a level.
+    differ, or u'—' if none can be determined.
+
+    Strategy:
+    1. Try FAMILY_LEVEL_PARAM (set when the link was placed with level hosting).
+    2. Fall back to finding the nearest Level by Z elevation from the instance
+       transform origin — covers links placed without an explicit level constraint.
     """
+    # Lazy-load all levels once for the Z-fallback path
+    _all_levels = None
+
+    def _nearest_level_name(inst):
+        nonlocal _all_levels
+        try:
+            if _all_levels is None:
+                _all_levels = sorted(
+                    FilteredElementCollector(doc).OfClass(Level).ToElements(),
+                    key=lambda lv: lv.Elevation
+                )
+            if not _all_levels:
+                return None
+            z = inst.GetTotalTransform().Origin.Z
+            closest = min(_all_levels, key=lambda lv: abs(lv.Elevation - z))
+            return closest.Name
+        except Exception:
+            return None
+
     names = set()
     for inst in instances:
+        level_name = None
+        # Primary: parameter-based lookup
         try:
             param = inst.get_Parameter(BuiltInParameter.FAMILY_LEVEL_PARAM)
-            if param is None:
-                names.add(None)
-                continue
-            level_id = param.AsElementId()
-            if level_id is None or level_id == ElementId.InvalidElementId:
-                names.add(None)
-                continue
-            level = doc.GetElement(level_id)
-            names.add(level.Name if level is not None else None)
+            if param is not None:
+                level_id = param.AsElementId()
+                if level_id is not None and level_id != ElementId.InvalidElementId:
+                    lv = doc.GetElement(level_id)
+                    if lv is not None:
+                        level_name = lv.Name
         except Exception:
-            names.add(None)
+            pass
+        # Fallback: nearest level by Z elevation
+        if level_name is None:
+            level_name = _nearest_level_name(inst)
+        names.add(level_name)
 
     clean = set(n for n in names if n is not None)
     if not clean:

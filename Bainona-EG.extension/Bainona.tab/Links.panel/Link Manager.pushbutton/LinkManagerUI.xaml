@@ -41,10 +41,10 @@
 
                     <!-- Left: selection buttons -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal">
-                        <Button Content="Select All"    Width="90"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
-                        <Button Content="Select None"   Width="90"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
-                        <Button Content="Only Missing"  Width="100" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_missing"/>
-                        <Button Content="Reload All"    Width="90"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
+                        <Button Content="Select All"   Width="92"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
+                        <Button Content="Select None"  Width="100" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                        <Button Content="Only Missing" Width="102" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_missing"/>
+                        <Button Content="Reload All"   Width="92"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
                     </StackPanel>
 
                     <!-- Right: workset picker + search -->
@@ -80,13 +80,32 @@
                           BorderThickness="1"
                           Foreground="{DynamicResource TextLight}">
                     <DataGrid.Resources>
+                        <!-- Column header: centered text -->
                         <Style TargetType="DataGridColumnHeader">
-                            <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextLight}"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
-                            <Setter Property="Padding"    Value="8,6"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
-                            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                            <Setter Property="Background"                Value="{DynamicResource BgAlt}"/>
+                            <Setter Property="Foreground"                Value="{DynamicResource TextLight}"/>
+                            <Setter Property="FontWeight"                Value="SemiBold"/>
+                            <Setter Property="Padding"                   Value="8,6"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                            <Setter Property="BorderBrush"               Value="{DynamicResource BorderLight}"/>
+                            <Setter Property="BorderThickness"           Value="0,0,1,1"/>
+                        </Style>
+                        <!-- Reusable cell styles -->
+                        <Style x:Key="CellCenter" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Center"/>
+                            <Setter Property="VerticalAlignment"   Value="Center"/>
+                            <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                        </Style>
+                        <Style x:Key="CellLeft" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Left"/>
+                            <Setter Property="VerticalAlignment"   Value="Center"/>
+                            <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                        </Style>
+                        <Style x:Key="CellLeftTooltip" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Left"/>
+                            <Setter Property="VerticalAlignment"   Value="Center"/>
+                            <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                            <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
                         </Style>
                     </DataGrid.Resources>
                     <DataGrid.RowStyle>
@@ -100,14 +119,48 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridCheckBoxColumn Header="Select"      Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" Width="60"/>
-                        <DataGridTextColumn     Header="Link Name"   Binding="{Binding Name}"          Width="*"   IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Status"      Binding="{Binding Status}"         Width="110" IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Path Status" Binding="{Binding PathStatus}"     Width="95"  IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Instances"   Binding="{Binding InstanceCount}"  Width="75"  IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Level"       Binding="{Binding Level}"          Width="110" IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Workset"     Binding="{Binding Workset}"        Width="130" IsReadOnly="True"/>
-                        <DataGridTextColumn     Header="Path"        Binding="{Binding Path}"           Width="220" IsReadOnly="True"/>
+                        <!-- Checkbox — centered via column header style above; checkbox itself needs no extra style -->
+                        <DataGridCheckBoxColumn Header="Select"
+                                                Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                Width="60"/>
+                        <!-- Name + Path: left-aligned with tooltip for truncated text -->
+                        <DataGridTextColumn Header="Link Name"
+                                            Binding="{Binding Name}"
+                                            Width="*"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellLeftTooltip}"/>
+                        <!-- Status columns: centered -->
+                        <DataGridTextColumn Header="Status"
+                                            Binding="{Binding Status}"
+                                            Width="110"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Path Status"
+                                            Binding="{Binding PathStatus}"
+                                            Width="95"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Instances"
+                                            Binding="{Binding InstanceCount}"
+                                            Width="75"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Level"
+                                            Binding="{Binding Level}"
+                                            Width="110"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Workset"
+                                            Binding="{Binding Workset}"
+                                            Width="130"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <!-- Path: left-aligned with tooltip so the full path shows on hover -->
+                        <DataGridTextColumn Header="Path"
+                                            Binding="{Binding Path}"
+                                            Width="220"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellLeftTooltip}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

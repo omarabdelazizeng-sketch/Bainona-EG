@@ -12,10 +12,9 @@ __pycache__/
 
 
 # =============================================================================
-# AI tool files  (Claude, Gemini — personal context, not project code)
+# AI tool files  (personal config stays local, CLAUDE.md is shared project context)
 # =============================================================================
 
-CLAUDE.md
 .claude/
 GEMINI.md
 .geminiignore

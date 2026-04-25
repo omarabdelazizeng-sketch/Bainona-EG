@@ -1,0 +1,254 @@
+# Bainona-EG Extension — CLAUDE.md
+
+Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
+Last updated: 2026-04-26
+
+This file is read automatically by Claude Code at the start of every session.
+It captures architecture, patterns, rules, and project state so work can
+continue from any machine without re-explaining context.
+
+---
+
+## What This Project Is
+
+A **PyRevit extension** for Autodesk Revit, written in IronPython 2.7.
+Adds a custom "Bainona" ribbon tab to Revit with tools for BIM workflow automation.
+Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed from Python).
+
+---
+
+## Repo Layout
+
+```
+Bainona-EG.extension/
+├── Bainona.tab/                     ← one ribbon tab
+│   ├── Dev.panel/
+│   ├── Families.panel/
+│   │   └── Family Reloader.pushbutton/
+│   ├── Links.panel/
+│   │   ├── Link Manager.pushbutton/     ✅ DONE v1.1
+│   │   └── Sync Link Coords.pushbutton/ ✅ DONE
+│   └── Views.panel/
+│       └── Column2.stack/
+│           ├── View Manager.pushbutton/       ✅ DONE
+│           └── Views From Levels.pushbutton/  ✅ DONE
+├── hooks/
+│   └── command-before-exec[ID_FILE_IMPORT].py
+└── lib/
+    ├── oa_utils.py       ← shared utility library (read before writing new helpers)
+    └── OAStyles.xaml     ← shared WPF style/color tokens
+
+docs/
+├── plugin-ideas.html     ← interactive backlog (20 ideas, tracks Done/WIP/Todo)
+└── new-tool-checklist.md ← step-by-step guide for adding a new tool
+```
+
+PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`, `.pulldown`).
+`lib/` is auto-added to `sys.path` — `from oa_utils import ...` works anywhere in the extension.
+
+---
+
+## What's Built vs What's Next
+
+See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
+Status as of 2026-04-26:
+
+| # | Tool | Status | Notes |
+|---|---|---|---|
+| — | Views From Levels | ✅ Done | |
+| — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
+| — | Sync Link Coords | ✅ Done | |
+| — | Family Reloader | ✅ Done | |
+| 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
+| 1 | Sheet Batch Creator | 📋 Todo | High priority |
+| 2 | Batch Parameter Editor | 📋 Todo | High priority |
+| 4 | Room/Space Data Manager | 📋 Todo | |
+| 5 | View Filter Manager | 📋 Todo | |
+| 12 | AR Room → MEP Space Bridge | 📋 Todo | Niche, high value |
+| … | (14 more) | 📋 Todo | See plugin-ideas.html |
+
+---
+
+## Tool Architecture
+
+Every tool is one of two types:
+
+### Simple tool
+One file: `script.py` only. Linear flow — collect → validate → transact → report.
+
+### WPF tool (used for all table-editing / multi-step tools)
+Three files:
+- `script.py` — thin entry point, imports window, calls `ShowDialog()`, then dispatches actions
+- `_window.py` — `Window` subclass with all event handlers; NO Revit writes here
+- `UI.xaml` — XAML layout
+
+**Critical WPF rule — no Revit writes inside ShowDialog():**
+Transactions and TransactionGroups silently fail when called from inside a WPF
+`ShowDialog()` event handler. The pattern is:
+1. Window handlers stash choices into `self.result_action`, `self.result_ids`, etc.
+2. Window closes (`self.Close()`).
+3. `script.py` reads `window.result_*` after `ShowDialog()` returns and does all Revit work there.
+
+This is the single most important architectural rule. Do NOT break it.
+
+---
+
+## Naming Conventions (WPF tools)
+
+| Prefix | Meaning | Example |
+|---|---|---|
+| `UIe_` | Event handler (Click, TextChanged, etc.) | `UIe_btn_reload` |
+| `UI_` | Named XAML control (`x:Name="..."`) | `UI_links_grid` |
+| `_` | Private helper method | `_rebuild_collection` |
+
+---
+
+## DataGrid Pattern (ObservableCollection)
+
+Used in all WPF tools with a list view. Data class is a plain Python object
+(no `INotifyPropertyChanged`) because IronPython's INPC is unreliable.
+
+```python
+class MyData(object):
+    def __init__(self, ...):
+        self.IsSelected = False   # TwoWay binding in DataGrid
+
+# Window:
+self._all_items = list(data)
+self._collection = ObservableCollection[MyData]()
+self._rebuild_collection()
+self.UI_my_grid.ItemsSource = self._collection
+
+def _rebuild_collection(self):
+    # Called after any Python-side IsSelected change (toolbar buttons)
+    # NOT needed for user checkbox clicks — TwoWay binding handles those
+    self._collection.Clear()
+    for item in self._all_items:
+        self._collection.Add(item)
+```
+
+---
+
+## Shared Style System (OAStyles.xaml)
+
+All WPF windows inject the shared stylesheet at runtime:
+```python
+style_path = os.path.abspath(os.path.join(
+    os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+res_dict = ResourceDictionary()
+res_dict.Source = Uri(style_path, UriKind.Absolute)
+self.Resources.MergedDictionaries.Add(res_dict)
+```
+Relative URIs fail in PyRevit — always use the absolute path pattern above.
+
+Key style tokens (use `{DynamicResource ...}` in XAML):
+
+| Token | Color | Use |
+|---|---|---|
+| `BrandNavy` | #1A3A6B | Primary, headers |
+| `BrandEmerald` | green | Accent (header bar, borders) |
+| `BrandGold` | #C9A227 | Secondary accent |
+| `BrandWarning` | #DC2626 | Errors, destructive |
+| `CyberBlack` | dark | DataGrid background |
+| `DeepSlate` | mid-dark | Header/footer bars |
+| `BgAlt` | light | Toolbar background |
+| `BgCard` | white | Input backgrounds |
+| `TextLight` | near-white | Primary text on dark |
+| `TextMuted` | grey | Labels, hints |
+| `BorderLight` | #D1D9E6 | Grid borders, dividers |
+
+Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGoldButton`,
+`HeaderButtonStyle`, `HeaderCloseButtonStyle`.
+
+---
+
+## oa_utils.py — Functions Available (read before writing new helpers)
+
+| Function | Returns | Notes |
+|---|---|---|
+| `get_link_type_name_map(doc, output)` | `{int → str}` | ElementId.IntegerValue → name |
+| `get_link_type_name(name_map, inst, output)` | `str` | Single lookup |
+| `get_link_instances_by_name(doc, name_map, name, output)` | `[RevitLinkInstance]` | Case-insensitive |
+| `get_all_views(doc)` | `[View]` | Non-template, non-Undefined |
+| `get_view_templates(doc)` | `{name → ElementId}` | |
+| `get_scope_boxes(doc, output)` | `{name → ElementId}` | OST_VolumeOfInterest |
+| `get_user_worksets(doc, output)` | `{name → WorksetId}` | Workshared only |
+| `make_unique_view_name(doc, name)` | `str` | Appends (2), (3)… |
+| `get_all_levels(doc)` | `[Level]` | Sorted by elevation |
+| `get_plan_view_types(doc)` | `{ViewFamily → ViewFamilyType}` | Floor/Ceiling/Structural |
+| `transforms_are_distinct(transforms)` | `bool` | Origin diff > 0.01 ft |
+| `pick_files(title, file_filter)` | `[str]` | Windows multi-select dialog |
+| `get_save_method(doc)` | `'save'`/`'sync'` | Detects workshared vs local |
+| `do_save(doc)` | — | Plain local save |
+| `do_sync(doc, output)` | — | Sync to central |
+| `get_family_owner(doc, name, output)` | `str`/`None` | Workset checkout owner |
+| `is_family_in_doc(doc, name)` | `bool` | |
+
+Add new helpers to `oa_utils.py` when used by more than one tool.
+
+---
+
+## IronPython 2.7 Rules
+
+| Do NOT write | Write instead |
+|---|---|
+| `f'hello {x}'` | `'hello {0}'.format(x)` |
+| `print(x)` | `output.print_md(...)` |
+| `from X import *` | Explicit imports only |
+| `except: pass` (bare) | Always log: `output.print_md(traceback.format_exc())` |
+| `clr.AddReference` mid-file | All `clr.AddReference` at top of file |
+| `revit.doc` (rpw shortcut) | `__revit__.ActiveUIDocument.Document` |
+
+`__revit__` is injected by PyRevit at runtime — add `# noqa: F821` to silence IDE warnings.
+
+---
+
+## Transaction Rules
+
+- **One transaction per item** for Reload/Unload — one failure doesn't abort the rest.
+- **Single bulk transaction** for Remove — `doc.Delete()` is atomic.
+- **Single bulk transaction** for Set Workset — parameter writes are cheap.
+- Always wrap in try/except with a rollback path:
+  ```python
+  t = Transaction(doc, 'Description for undo stack')
+  try:
+      t.Start()
+      # work
+      t.Commit()
+  except Exception as ex:
+      if t.HasStarted():
+          try: t.RollBack()
+          except Exception: pass
+      # log and surface
+  ```
+- `TransactionGroup` must NEVER wrap WPF `ShowDialog()` — see Critical WPF rule above.
+
+---
+
+## Link Manager — Current State (v1.1)
+
+Files: `Bainona-EG.extension/Bainona.tab/Links.panel/Link Manager.pushbutton/`
+
+- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`)
+- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, Workset) + `OA_LinkManagerWindow`
+- `LinkManagerUI.xaml` — 1150×640 window
+
+DataGrid columns: Select · Link Name · Status · Path Status · Instances · Level · Workset · Path
+
+Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox)
+
+Level is read via `FAMILY_LEVEL_PARAM` first, then falls back to nearest level by Z elevation.
+Workset picker is hidden automatically on non-workshared documents.
+
+Backlog (in `script.py` TODO):
+- Add CAD / IFC / PDF / Image links
+- "Reload from…" with file picker (LoadFrom)
+- Bulk path find-and-replace for relocated servers
+
+---
+
+## How to Reload the Extension in Revit
+
+**pyRevit tab → Reload** (or Ctrl+F5 if the keyboard shortcut is configured).
+Changes to `.py` and `.xaml` files take effect immediately after reload.
+Changes to `OAStyles.xaml` also take effect after reload (no Revit restart needed).
