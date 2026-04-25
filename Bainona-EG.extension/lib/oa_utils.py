@@ -213,6 +213,17 @@ def do_sync(doc, output):
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-3] Sync complete.')
 
 
+def is_family_in_doc(doc, family_name):
+    """Returns True if a Family with the given name already exists in the document."""
+    try:
+        for f in FilteredElementCollector(doc).OfClass(Family).ToElements():
+            if f.Name.lower() == family_name.lower():
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def get_family_owner(doc, family_name, output):
     """
     Returns the owner username if the named family is checked out by another user.

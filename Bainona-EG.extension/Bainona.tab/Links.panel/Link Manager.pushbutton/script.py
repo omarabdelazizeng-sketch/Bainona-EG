@@ -1,36 +1,39 @@
 # -*- coding: utf-8 -*-
-# Link Manager -- batch reload / unload / remove of Revit links
+# Link Manager -- batch reload / unload / remove / workset-assign of Revit links
 # Author: Omar Abdelaziz
 
 __title__  = 'Link\nManager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 23.04.2026
+__doc__ = """Version = 1.1
+Date    = 26.04.2026
 _____________________________________________________________________
 Description:
 
 One panel to rule all Revit links. Lists every RevitLinkType in the
-project, flags any whose source file is missing, and lets you Reload /
-Unload / Remove them in batch -- no more click-per-link in Revit's
-modal Manage Links dialog.
+project with its load status, path, level, and workset. Lets you
+Reload / Unload / Remove them in batch and reassign their workset --
+no more click-per-link in Revit's modal Manage Links dialog.
 
 _____________________________________________________________________
 How-To:
 
 1. Click the button.
 2. Tick the links you want to act on (or use Select All / Only Missing).
-3. Click one of: Reload  |  Unload  |  Remove.
+3. Click one of: Reload | Reload All | Unload | Remove | Set Workset.
 4. Check the output panel for a per-link report.
 
 _____________________________________________________________________
 Notes:
 
+- v1.1 adds Level column, Workset column, Set Workset action, and
+  Reload All button.
 - v1 handles RVT links only. CAD / IFC / PDF / Image support is on
   the backlog (same API shape, different collector pass).
 - Reload and Unload run one transaction per link, so a single failing
   link does not abort the rest.
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
+- Set Workset runs one transaction across all selected links' instances.
 
 _____________________________________________________________________
 TODO:
@@ -50,8 +53,10 @@ import os
 import traceback
 
 from Autodesk.Revit.DB import (
+    BuiltInParameter,
     ElementId,
     FilteredElementCollector,
+    ModelPathUtils,
     RevitLinkInstance,
     RevitLinkType,
     Transaction,
@@ -59,7 +64,7 @@ from Autodesk.Revit.DB import (
 from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
 from pyrevit import script as pyscript
 
-from oa_utils import get_link_type_name_map
+from oa_utils import get_link_type_name_map, get_user_worksets
 from lm_window import LinkData, OA_LinkManagerWindow
 
 output = pyscript.get_output()
@@ -104,11 +109,7 @@ def _resolve_path(link_type):
         if ext_ref is None:
             return ('', 'Unknown')
         model_path = ext_ref.GetAbsolutePath()
-        # ModelPathUtils to turn ModelPath into a user path
-        from Autodesk.Revit.DB import ModelPathUtils
         path_str = ModelPathUtils.ConvertModelPathToUserVisiblePath(model_path)
-        # Workshared centrals live on the server -- os.path.exists only works
-        # for file-backed paths, so treat cloud / BIM360 paths as 'Unknown'.
         if not path_str:
             return ('', 'Unknown')
         if path_str.lower().startswith(('bim 360://', 'autodesk docs://', 'rsn://')):
@@ -120,21 +121,78 @@ def _resolve_path(link_type):
         return ('', 'Unknown')
 
 
-def _instance_count(link_type_id):
-    """Returns the number of RevitLinkInstances that reference this type."""
+def _instances_for_type(link_type_id):
+    """Returns all RevitLinkInstances whose type matches link_type_id (ElementId)."""
     try:
         all_inst = (FilteredElementCollector(doc)
                     .OfClass(RevitLinkInstance)
                     .ToElements())
-        return sum(1 for inst in all_inst if inst.GetTypeId() == link_type_id)
+        return [inst for inst in all_inst if inst.GetTypeId() == link_type_id]
     except Exception:
-        return 0
+        return []
+
+
+def _read_level(instances):
+    """
+    Returns the level name shared by all instances, 'Multiple' if they
+    differ, or u'—' (em-dash) if none have a level.
+    """
+    names = set()
+    for inst in instances:
+        try:
+            param = inst.get_Parameter(BuiltInParameter.FAMILY_LEVEL_PARAM)
+            if param is None:
+                names.add(None)
+                continue
+            level_id = param.AsElementId()
+            if level_id is None or level_id == ElementId.InvalidElementId:
+                names.add(None)
+                continue
+            level = doc.GetElement(level_id)
+            names.add(level.Name if level is not None else None)
+        except Exception:
+            names.add(None)
+
+    clean = set(n for n in names if n is not None)
+    if not clean:
+        return u'—'
+    if len(clean) == 1:
+        return next(iter(clean))
+    return 'Multiple'
+
+
+def _read_workset(instances):
+    """
+    Returns the workset name shared by all instances, 'Multiple' if they
+    differ, or u'—' if none have a workset (non-workshared doc).
+    """
+    if not doc.IsWorkshared:
+        return u'—'
+    try:
+        workset_table = doc.GetWorksetTable()
+    except Exception:
+        return u'—'
+
+    names = set()
+    for inst in instances:
+        try:
+            ws = workset_table.GetWorkset(inst.WorksetId)
+            names.add(ws.Name if ws is not None else None)
+        except Exception:
+            names.add(None)
+
+    clean = set(n for n in names if n is not None)
+    if not clean:
+        return u'—'
+    if len(clean) == 1:
+        return next(iter(clean))
+    return 'Multiple'
 
 
 def _build_link_data_list():
     """
     Collects every non-nested RevitLinkType and wraps each in a LinkData.
-    Uses oa_utils.get_link_type_name_map for the name lookup.
+    Reads Level and Workset from instances for display in the grid.
     """
     name_map = get_link_type_name_map(doc, output)
 
@@ -145,15 +203,19 @@ def _build_link_data_list():
     items = []
     for lt in link_types:
         if lt.IsNestedLink:
-            continue  # nested links are managed by their parent type
+            continue
 
-        id_val  = lt.Id.IntegerValue
-        name    = name_map.get(id_val, '<unknown id {0}>'.format(id_val))
-        status  = _status_label(lt)
+        id_val   = lt.Id.IntegerValue
+        name     = name_map.get(id_val, '<unknown id {0}>'.format(id_val))
+        status   = _status_label(lt)
         path, path_status = _resolve_path(lt)
-        count   = _instance_count(lt.Id)
+        instances = _instances_for_type(lt.Id)
+        count    = len(instances)
+        level    = _read_level(instances)
+        workset  = _read_workset(instances)
 
-        items.append(LinkData(id_val, name, status, path_status, path, count))
+        items.append(LinkData(id_val, name, status, path_status, path,
+                              count, level, workset))
 
     # Sort: missing first, then by name
     items.sort(key=lambda it: (it.PathStatus != 'Missing', it.Name.lower()))
@@ -169,13 +231,11 @@ def _do_reload(link_ids):
     Reloads each selected link in its own transaction.
     Returns (ok_count, fail_count, error_lines).
     """
-    ok       = 0
-    fail     = 0
-    errors   = []
+    ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid  = ElementId(raw_id)
-        lt   = doc.GetElement(eid)
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
             errors.append('id {0}: not found in document'.format(raw_id))
@@ -187,9 +247,6 @@ def _do_reload(link_ids):
         except Exception:
             name = 'id {0}'.format(raw_id)
 
-        # The transaction try owns ONLY the Start/Reload/Commit calls.
-        # Result-object parsing happens after -- otherwise a future API
-        # rename would make successful reloads look like failures.
         t      = Transaction(doc, 'Link Manager -- Reload {0}'.format(name))
         result = None
         try:
@@ -205,9 +262,6 @@ def _do_reload(link_ids):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Reload failed: {0} -- {1}'.format(name, str(ex)))
             continue
 
-        # Parse the LinkLoadResult defensively -- the property name has
-        # differed between API versions (.Result vs .LoadResult), so try
-        # both before giving up.
         load_state = 'Unknown'
         if result is not None:
             for attr in ('Result', 'LoadResult'):
@@ -233,13 +287,11 @@ def _do_unload(link_ids):
     Unloads each selected link in its own transaction.
     Returns (ok_count, fail_count, error_lines).
     """
-    ok     = 0
-    fail   = 0
-    errors = []
+    ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid  = ElementId(raw_id)
-        lt   = doc.GetElement(eid)
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
             errors.append('id {0}: not found in document'.format(raw_id))
@@ -274,7 +326,6 @@ def _do_remove(link_ids):
     Deletes selected link types (and their instances) in a single bulk
     transaction. Returns (ok_count, fail_count, error_lines).
     """
-    # Resolve names up-front for logging -- the element is gone after Delete
     id_name_pairs = []
     for raw_id in link_ids:
         eid = ElementId(raw_id)
@@ -291,9 +342,7 @@ def _do_remove(link_ids):
     t = Transaction(doc, 'Link Manager -- Remove links')
     try:
         t.Start()
-        ok       = 0
-        fail     = 0
-        errors   = []
+        ok, fail, errors = 0, 0, []
         for eid, name, pre_error in id_name_pairs:
             if pre_error is not None:
                 fail += 1
@@ -319,6 +368,63 @@ def _do_remove(link_ids):
         return 0, len(id_name_pairs), [str(ex)]
 
 
+def _do_change_workset(link_ids, target_workset_id):
+    """
+    Moves all instances of the selected link types to target_workset_id.
+    Runs in a single transaction.
+    Returns (ok_count, fail_count, error_lines).
+    """
+    ok, fail, errors = 0, 0, []
+
+    # Collect (instance, link_name) pairs up-front for logging
+    inst_pairs = []
+    for raw_id in link_ids:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail += 1
+            errors.append('id {0}: not found in document'.format(raw_id))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
+            continue
+        try:
+            name = lt.Name
+        except Exception:
+            name = 'id {0}'.format(raw_id)
+        for inst in _instances_for_type(eid):
+            inst_pairs.append((inst, name))
+
+    if not inst_pairs:
+        return ok, fail, errors
+
+    t = Transaction(doc, 'Link Manager -- Set Workset')
+    try:
+        t.Start()
+        for inst, name in inst_pairs:
+            try:
+                param = inst.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
+                if param is None or param.IsReadOnly:
+                    fail += 1
+                    errors.append('{0}: workset parameter is read-only or missing'.format(name))
+                    output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
+                    continue
+                param.Set(target_workset_id.IntegerValue)
+                ok += 1
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Workset set: {0}'.format(name))
+            except Exception as ex:
+                fail += 1
+                errors.append('{0}: {1}'.format(name, str(ex)))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Set workset failed: {0} -- {1}'.format(name, str(ex)))
+        t.Commit()
+        return ok, fail, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Set Workset transaction rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(inst_pairs), [str(ex)]
+
+
 # =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
@@ -342,10 +448,18 @@ def main():
         return
     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} link(s) found'.format(len(link_data)))
 
+    # [1b] Collect worksets (empty dict if not workshared)
+    workset_dict = {}
+    if doc.IsWorkshared:
+        try:
+            workset_dict = get_user_worksets(doc, output)
+        except Exception:
+            workset_dict = {}
+
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
     try:
-        window = OA_LinkManagerWindow(link_data)
+        window = OA_LinkManagerWindow(link_data, workset_dict)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -363,12 +477,11 @@ def main():
     output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
     # [4] Dispatch
-    if action == 'reload':
+    if action in ('reload', 'reload_all'):
         ok, fail, errors = _do_reload(ids)
     elif action == 'unload':
         ok, fail, errors = _do_unload(ids)
     elif action == 'remove':
-        # Confirm before deleting -- this one is destructive
         confirm = TaskDialog.Show(
             'Link Manager -- Confirm Remove',
             'Remove {0} link(s) from the document?\n\n'
@@ -380,6 +493,15 @@ def main():
             output.print_md('**[SKIP] Remove cancelled at confirm dialog.**')
             return
         ok, fail, errors = _do_remove(ids)
+    elif action == 'set_workset':
+        ws_name = window.result_workset_name
+        ws_id   = workset_dict.get(ws_name)
+        if ws_id is None:
+            output.print_md('**[ERROR] Workset "{0}" not found.**'.format(ws_name))
+            TaskDialog.Show('Link Manager', 'Workset not found: ' + str(ws_name))
+            return
+        output.print_md('**Target workset:** `{0}`'.format(ws_name))
+        ok, fail, errors = _do_change_workset(ids, ws_id)
     else:
         output.print_md('**[ERROR] Unknown action: {0}**'.format(action))
         return

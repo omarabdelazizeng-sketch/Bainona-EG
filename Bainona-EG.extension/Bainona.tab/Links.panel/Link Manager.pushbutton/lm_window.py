@@ -9,7 +9,7 @@ clr.AddReference('PresentationCore')
 
 import wpf
 from System import Uri, UriKind
-from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
+from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary, Visibility
 from System.Windows.Input import MouseButtonState
 from System.Collections.ObjectModel import ObservableCollection
 
@@ -22,17 +22,19 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 # Plain object with public attributes. The DataGrid reads IsSelected TwoWay.
 # Toolbar buttons (Select All / None / Only Missing) change IsSelected from
 # Python, then _rebuild_collection() is called to force the DataGrid to
-# re-render with the new values. This mirrors the Sync Link Coords pattern
-# (LinkInstanceData) -- simpler and more robust than IronPython INPC.
+# re-render with the new values.
 
 class LinkData(object):
-    def __init__(self, link_type_id, name, status, path_status, path, instance_count):
+    def __init__(self, link_type_id, name, status, path_status, path,
+                 instance_count, level, workset):
         self.Id            = link_type_id
         self.Name          = name
         self.Status        = status
         self.PathStatus    = path_status
         self.Path          = path
         self.InstanceCount = instance_count
+        self.Level         = level    # str: level name, "Multiple", or "—"
+        self.Workset       = workset  # str: workset name, "Multiple", or "—"
         self.IsSelected    = False
 
 
@@ -43,13 +45,16 @@ class LinkData(object):
 class OA_LinkManagerWindow(Window):
     """
     Data-collection window. No Revit writes happen here -- the button handlers
-    only stash the user's choice into self.result_action / self.result_ids and
-    close the window. script.py does all actual Revit API calls after
-    ShowDialog() returns. (CLAUDE.md rule -- writes inside ShowDialog
-    handlers silently fail.)
+    only stash the user's choice into self.result_* and close the window.
+    script.py does all actual Revit API calls after ShowDialog() returns.
     """
 
-    def __init__(self, link_data_list):
+    def __init__(self, link_data_list, workset_dict):
+        """
+        link_data_list : list of LinkData
+        workset_dict   : {name: WorksetId} from get_user_worksets(), or {} if
+                         the document is not workshared
+        """
         wpf.LoadComponent(self, PATH_XAML)
 
         # Inject shared styles (relative URIs fail at runtime in pyRevit)
@@ -60,21 +65,38 @@ class OA_LinkManagerWindow(Window):
             res_dict.Source = Uri(style_path, UriKind.Absolute)
             self.Resources.MergedDictionaries.Add(res_dict)
 
-        # result_action: 'reload' / 'unload' / 'remove' / None (cancelled)
-        # result_ids:    list of int (ElementId.IntegerValue of RevitLinkType)
-        self.result_action = None
-        self.result_ids    = []
+        # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
+        #                 'reload_all' / None (cancelled)
+        # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
+        # result_workset_name : str key into workset_dict (set_workset only)
+        self.result_action       = None
+        self.result_ids          = []
+        self.result_workset_name = None
 
         # Keep the full, unfiltered list for search + select-all helpers
-        self._all_links = list(link_data_list)
+        self._all_links    = list(link_data_list)
+        self._workset_dict = workset_dict  # {name: WorksetId}
 
-        # ObservableCollection is what the DataGrid binds to; we rebuild it
-        # whenever search or toolbar selection state changes.
+        # ObservableCollection is what the DataGrid binds to
         self._collection = ObservableCollection[LinkData]()
         self._rebuild_collection()
         self.UI_links_grid.ItemsSource = self._collection
 
         self._refresh_status_label()
+        self._setup_workset_combo()
+
+    # =========================================================================
+    # SETUP
+    # =========================================================================
+    def _setup_workset_combo(self):
+        if not self._workset_dict:
+            # Not workshared -- hide the whole workset panel
+            self.UI_workset_panel.Visibility = Visibility.Collapsed
+            return
+        for name in sorted(self._workset_dict.keys()):
+            self.UI_workset_combo.Items.Add(name)
+        if self.UI_workset_combo.Items.Count > 0:
+            self.UI_workset_combo.SelectedIndex = 0
 
     # =========================================================================
     # HELPERS
@@ -89,8 +111,6 @@ class OA_LinkManagerWindow(Window):
         Refills the ObservableCollection from self._all_links, honoring the
         current search filter. Call this after any change to IsSelected made
         from code (toolbar buttons) so the DataGrid re-renders the checkboxes.
-        User-initiated checkbox clicks flow the other way via TwoWay binding
-        and don't need this call.
         """
         try:
             needle = (self.UI_txt_search.Text or '').strip().lower()
@@ -108,6 +128,9 @@ class OA_LinkManagerWindow(Window):
 
     def _selected_ids(self):
         return [item.Id for item in self._all_links if item.IsSelected]
+
+    def _all_ids(self):
+        return [item.Id for item in self._all_links]
 
     # =========================================================================
     # TOOLBAR HANDLERS
@@ -130,8 +153,35 @@ class OA_LinkManagerWindow(Window):
         self._rebuild_collection()
         self._refresh_status_label()
 
+    def UIe_btn_reload_all(self, sender, e):
+        """Reload every link without requiring any selections."""
+        self.result_action = 'reload_all'
+        self.result_ids    = self._all_ids()
+        self.Close()
+
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()
+
+    # =========================================================================
+    # WORKSET HANDLER
+    # =========================================================================
+    def UIe_btn_set_workset(self, sender, e):
+        ids = self._selected_ids()
+        if not ids:
+            MessageBox.Show(
+                'Tick at least one link first.', 'Link Manager', MessageBoxButton.OK
+            )
+            return
+        selected_name = self.UI_workset_combo.SelectedItem
+        if selected_name is None:
+            MessageBox.Show(
+                'Pick a workset from the dropdown first.', 'Link Manager', MessageBoxButton.OK
+            )
+            return
+        self.result_action       = 'set_workset'
+        self.result_ids          = ids
+        self.result_workset_name = str(selected_name)
+        self.Close()
 
     # =========================================================================
     # ACTION BUTTONS
@@ -174,10 +224,10 @@ class OA_LinkManagerWindow(Window):
     def UIe_header_btn_maximize(self, sender, e):
         if self.WindowState == WindowState.Maximized:
             self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'\u25A1'
+            self.UI_btn_maximize.Content = u'□'
         else:
             self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'\u2750'
+            self.UI_btn_maximize.Content = u'❐'
 
     def UIe_header_btn_close(self, sender, e):
         self.Close()
