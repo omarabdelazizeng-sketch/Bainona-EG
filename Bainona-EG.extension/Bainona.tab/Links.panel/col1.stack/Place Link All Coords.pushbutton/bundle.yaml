@@ -1,0 +1,29 @@
+# ef-pyrevit -- PlaceLinkAllCoords.pushbutton
+# bundle.yaml
+
+title: Link\nAll Sites
+tooltip: >
+  Version = 1.0
+  Date    = 30.04.2026
+
+  Places a loaded Revit link at ALL of its shared coordinate sites
+  in one operation.
+
+  The linked .rvt file must have multiple ProjectLocations (shared
+  coordinate sites) already baked in via Acquire/Publish Coordinates.
+
+  How-To:
+  1. Click the button.
+  2. Select the link you want to place from the dropdown.
+  3. The tool detects all shared coordinate sites in that link.
+  4. Check/uncheck the sites you want (all selected by default).
+  5. Click "Place at All Sites" -- done.
+
+  Note:
+  - The link must be LOADED (not unloaded) for site detection to work.
+  - Existing instances of the link are reconciled (moved/created/deleted)
+    to match the selected sites exactly.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
