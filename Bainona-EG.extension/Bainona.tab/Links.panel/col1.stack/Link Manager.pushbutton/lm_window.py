@@ -59,7 +59,7 @@ class OA_LinkManagerWindow(Window):
 
         # Inject shared styles (relative URIs fail at runtime in pyRevit)
         style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+            os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
         if os.path.exists(style_path):
             res_dict = ResourceDictionary()
             res_dict.Source = Uri(style_path, UriKind.Absolute)
@@ -161,6 +161,12 @@ class OA_LinkManagerWindow(Window):
 
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()
+
+    def UIe_row_check_clicked(self, sender, e):
+        """Fired by the CheckBox Click event inside each DataGrid row.
+        Keeps the status-bar 'X selected' count in sync when the user manually
+        ticks/unticks individual rows instead of using the toolbar buttons."""
+        self._refresh_status_label()
 
     # =========================================================================
     # WORKSET HANDLER

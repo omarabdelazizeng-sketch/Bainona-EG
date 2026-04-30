@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 import os
 import clr
 clr.AddReference('PresentationFramework')
@@ -26,7 +26,7 @@ class OA_SyncLinkCoordsWindow(Window):
         wpf.LoadComponent(self, PATH_XAML)
         
         # Load shared styles programmatically to bypass pyRevit relative path parsing issues
-        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
         if os.path.exists(style_path):
             res_dict = ResourceDictionary()
             res_dict.Source = Uri(style_path, UriKind.Absolute)

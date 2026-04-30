@@ -41,7 +41,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
 
         # Load shared styles
         style_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml')
+            os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml')
         )
         if os.path.exists(style_path):
             res_dict = ResourceDictionary()

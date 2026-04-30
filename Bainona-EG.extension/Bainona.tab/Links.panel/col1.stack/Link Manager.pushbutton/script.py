@@ -57,6 +57,7 @@ from Autodesk.Revit.DB import (
     ElementId,
     FilteredElementCollector,
     Level,
+    LinkedFileStatus,
     ModelPathUtils,
     RevitLinkInstance,
     RevitLinkType,
@@ -82,20 +83,21 @@ output.print_md('**[STEP 1] Imports -- OK**')
 # =============================================================================
 
 # Friendly labels for the LinkedFileStatus enum
+# Use enum members directly so the mapping is version-independent.
 _STATUS_LABELS = {
-    'Loaded'           : 'Loaded',
-    'Unloaded'         : 'Unloaded',
-    'NotFound'         : 'Not Found',
-    'LocallyUnloaded'  : 'Locally Unloaded',
-    'InClosedWorkset'  : 'In Closed Workset',
-    'Invalid'          : 'Invalid',
+    LinkedFileStatus.Loaded           : 'Loaded',
+    LinkedFileStatus.Unloaded         : 'Unloaded',
+    LinkedFileStatus.NotFound         : 'Not Found',
+    LinkedFileStatus.LocallyUnloaded  : 'Locally Unloaded',
+    LinkedFileStatus.InClosedWorkset  : 'In Closed Workset',
+    LinkedFileStatus.Invalid          : 'Invalid',
 }
 
 def _status_label(link_type):
     """Returns a friendly status string for a RevitLinkType."""
     try:
         status = link_type.GetLinkedFileStatus()
-        return _STATUS_LABELS.get(str(status), str(status))
+        return _STATUS_LABELS.get(status, str(status))
     except Exception:
         return 'Unknown'
 
@@ -141,26 +143,18 @@ def _read_level(instances):
     Strategy:
     1. Try FAMILY_LEVEL_PARAM (set when the link was placed with level hosting).
     2. Fall back to finding the nearest Level by Z elevation from the instance
-       transform origin — covers links placed without an explicit level constraint.
+       transform origin -- covers links placed without an explicit level constraint.
     """
-    # Lazy-load all levels once for the Z-fallback path
-    _all_levels = None
-
-    def _nearest_level_name(inst):
-        nonlocal _all_levels
-        try:
-            if _all_levels is None:
-                _all_levels = sorted(
-                    FilteredElementCollector(doc).OfClass(Level).ToElements(),
-                    key=lambda lv: lv.Elevation
-                )
-            if not _all_levels:
-                return None
-            z = inst.GetTotalTransform().Origin.Z
-            closest = min(_all_levels, key=lambda lv: abs(lv.Elevation - z))
-            return closest.Name
-        except Exception:
-            return None
+    # Load all levels once up-front for the Z-fallback path.
+    # (nonlocal is Python 3 only -- IronPython 2 doesn't support it, so we
+    #  pre-load instead of using a lazy-loading closure.)
+    try:
+        _all_levels = sorted(
+            FilteredElementCollector(doc).OfClass(Level).ToElements(),
+            key=lambda lv: lv.Elevation
+        )
+    except Exception:
+        _all_levels = []
 
     names = set()
     for inst in instances:
@@ -177,13 +171,18 @@ def _read_level(instances):
         except Exception:
             pass
         # Fallback: nearest level by Z elevation
-        if level_name is None:
-            level_name = _nearest_level_name(inst)
+        if level_name is None and _all_levels:
+            try:
+                z = inst.GetTotalTransform().Origin.Z
+                closest = min(_all_levels, key=lambda lv: abs(lv.Elevation - z))
+                level_name = closest.Name
+            except Exception:
+                pass
         names.add(level_name)
 
     clean = set(n for n in names if n is not None)
     if not clean:
-        return u'—'
+        return u'\u2014'
     if len(clean) == 1:
         return next(iter(clean))
     return 'Multiple'
@@ -299,9 +298,12 @@ def _do_reload(link_ids):
                 except Exception:
                     continue
 
-        if load_state == 'LinkLoaded':
+        # 'LinkLoaded' = freshly reloaded; 'LinkAlreadyLoaded' = was already
+        # current -- both are success states from the user's perspective.
+        if load_state in ('LinkLoaded', 'LinkAlreadyLoaded'):
             ok += 1
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Reloaded: {0}'.format(name))
+            note = ' (already current)' if load_state == 'LinkAlreadyLoaded' else ''
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Reloaded{0}: {1}'.format(note, name))
         else:
             fail += 1
             errors.append('{0}: {1}'.format(name, load_state))

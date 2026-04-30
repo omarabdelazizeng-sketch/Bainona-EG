@@ -119,10 +119,17 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <!-- Checkbox — centered via column header style above; checkbox itself needs no extra style -->
-                        <DataGridCheckBoxColumn Header="Select"
-                                                Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
-                                                Width="60"/>
+                        <!-- Checkbox: DataGridTemplateColumn so IsSelected commits on first click,
+                             not on second click / focus-leave as DataGridCheckBoxColumn does. -->
+                        <DataGridTemplateColumn Header="Select" Width="60" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Click="UIe_row_check_clicked"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <!-- Name + Path: left-aligned with tooltip for truncated text -->
                         <DataGridTextColumn Header="Link Name"
                                             Binding="{Binding Name}"
