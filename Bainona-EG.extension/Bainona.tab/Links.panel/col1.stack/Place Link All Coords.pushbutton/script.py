@@ -60,6 +60,10 @@ from Autodesk.Revit.DB import (
     Line,
     XYZ,
     ElementId,
+    IFailuresPreprocessor,
+    FailureHandlingOptions,
+    FailureProcessingResult,
+    FailureSeverity,
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
@@ -74,6 +78,44 @@ doc   = uidoc.Document
 app   = __revit__.Application       # noqa: F821
 
 output.print_md('**[STEP 1] Imports -- OK**')
+
+
+# =============================================================================
+# STEP 1-B -- FAILURE PREPROCESSOR
+# =============================================================================
+
+class _LinkCoordFailuresPreprocessor(IFailuresPreprocessor):
+    """
+    Handles the 'Project Info workset not editable in the Linked File'
+    failure that Revit raises when it tries to update shared-coordinate
+    data in a workshared link whose Project Info workset is checked out
+    by another user (or is read-only).
+
+    Strategy:
+      - Warnings  → delete silently (they are informational).
+      - Errors    → attempt ResolveFailure with any available resolution.
+                    If no resolution exists, leave the failure in place but
+                    return Continue so the rest of the transaction survives.
+    """
+
+    def PreprocessFailures(self, fa):  # noqa: N802
+        for msg in list(fa.GetFailureMessages()):
+            try:
+                sev = msg.GetSeverity()
+                if sev == FailureSeverity.Warning:
+                    fa.DeleteWarning(msg)
+                elif sev == FailureSeverity.Error:
+                    res_types = list(msg.GetApplicableResolutionTypes())
+                    if res_types:
+                        fa.ResolveFailure(msg)
+                    # If no resolution is available Revit will still try to
+                    # honour the FailureProcessingResult we return below.
+            except Exception:
+                pass
+        return FailureProcessingResult.Continue
+
+
+output.print_md('**[STEP 1-B] Failure preprocessor ready -- OK**')
 
 
 # =============================================================================
@@ -124,10 +166,61 @@ output.print_md('**[STEP 2] Transform applicator ready -- OK**')
 
 
 # =============================================================================
+# STEP 2-B -- SHARED SITE ASSIGNMENT
+# =============================================================================
+
+def _assign_shared_site(inst, site_name):
+    """
+    Marks a link instance as placed 'By Shared Coordinates' and records
+    which ProjectLocation in the linked file it represents.
+
+    SharedCoordinates = True  tells Revit the instance uses shared coords.
+    The site name is then stored via the built-in 'Shared Location' string
+    parameter if available (Revit 2022+).
+
+    Both operations may silently fail on workshared linked files when the
+    Project Info workset is not editable -- that is caught here so the rest
+    of the placement is not aborted.
+    """
+    # Mark as "by shared coordinates"
+    try:
+        inst.SharedCoordinates = True
+    except Exception as ex:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC] SharedCoordinates=True failed for site "{0}": {1}'.format(
+                site_name, str(ex))
+        )
+
+    # Try to write the specific ProjectLocation name via the string parameter.
+    # Parameter name varies by Revit localisation; try the known English name.
+    try:
+        from Autodesk.Revit.DB import BuiltInParameter
+        param = inst.get_Parameter(BuiltInParameter.RVT_LINK_REFERENCE_CALLOUT)
+        if param is None:
+            # Fall back to iterating instance parameters looking for the site label
+            for p in inst.Parameters:
+                if p.Definition and 'shared' in (p.Definition.Name or '').lower():
+                    if not p.IsReadOnly:
+                        p.Set(site_name)
+                        break
+        elif not param.IsReadOnly:
+            param.Set(site_name)
+    except Exception:
+        pass  # Best-effort; position is already correct
+
+    output.print_md(
+        '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment attempted: "{0}"'.format(site_name)
+    )
+
+
+output.print_md('**[STEP 2-B] Shared site assigner ready -- OK**')
+
+
+# =============================================================================
 # STEP 3 -- SYNC INSTANCES  (identical to Sync Link Coords)
 # =============================================================================
 
-def sync_instances(link_type_id, site_transforms, existing_insts):
+def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     """
     Reconciles link instances with the list of target transforms.
     - Moves existing instances into position (reuses them).
@@ -141,6 +234,7 @@ def sync_instances(link_type_id, site_transforms, existing_insts):
     deleted  = 0
 
     for i, target_transform in enumerate(site_transforms):
+        site_name = site_names[i] if i < len(site_names) else '(site {0})'.format(i + 1)
 
         if i < len(existing_insts):
             # [3-A] Move existing instance
@@ -150,11 +244,13 @@ def sync_instances(link_type_id, site_transforms, existing_insts):
                 if was_pinned:
                     inst.Pinned = False
                 apply_transform(inst, target_transform, i + 1)
+                _assign_shared_site(inst, site_name)
                 inst.Pinned = True
                 used_ids.add(inst.Id)
                 moved += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to site {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to site {0} ({1})'.format(
+                        i + 1, site_name)
                 )
             except Exception as ex:
                 output.print_md(
@@ -167,10 +263,12 @@ def sync_instances(link_type_id, site_transforms, existing_insts):
             try:
                 new_inst = RevitLinkInstance.Create(doc, link_type_id)
                 apply_transform(new_inst, target_transform, i + 1)
+                _assign_shared_site(new_inst, site_name)
                 new_inst.Pinned = True
                 created += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at site {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at site {0} ({1})'.format(
+                        i + 1, site_name)
                 )
             except Exception as ex:
                 output.print_md(
@@ -265,9 +363,12 @@ def main():
     # [6] Transaction
     output.print_md('**[6] Starting transaction...**')
     t = Transaction(doc, 'Place Link at All Shared Coordinates: {0}'.format(link_name))
+    fho = t.GetFailureHandlingOptions()
+    fho.SetFailuresPreprocessor(_LinkCoordFailuresPreprocessor())
+    t.SetFailureHandlingOptions(fho)
     try:
         t.Start()
-        created, moved, deleted = sync_instances(link_type_id, site_transforms, existing)
+        created, moved, deleted = sync_instances(link_type_id, site_transforms, site_names, existing)
         t.Commit()
         output.print_md('**[6] Transaction committed -- OK**')
     except Exception:

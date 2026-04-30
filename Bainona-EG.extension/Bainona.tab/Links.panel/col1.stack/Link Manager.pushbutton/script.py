@@ -227,6 +227,14 @@ def _build_link_data_list():
                   .OfClass(RevitLinkType)
                   .ToElements())
 
+    # Get all levels for the dropdown
+    all_levels = (FilteredElementCollector(doc)
+                  .OfClass(Level)
+                  .ToElements())
+    level_names = sorted([lv.Name for lv in all_levels])
+    # Add placeholders if needed by the items
+    display_levels = [u'\u2014', 'Multiple'] + level_names
+
     items = []
     for lt in link_types:
         if lt.IsNestedLink:
@@ -242,7 +250,7 @@ def _build_link_data_list():
         workset  = _read_workset(instances)
 
         items.append(LinkData(id_val, name, status, path_status, path,
-                              count, level, workset))
+                              count, level, workset, display_levels))
 
     # Sort: missing first, then by name
     items.sort(key=lambda it: (it.PathStatus != 'Missing', it.Name.lower()))
@@ -252,6 +260,55 @@ def _build_link_data_list():
 # =============================================================================
 # STEP 3 -- ACTIONS (per-link transactions)
 # =============================================================================
+
+def _do_change_levels(level_changes):
+    """
+    Changes the level for all instances of selected link types.
+    level_changes: {link_type_id: new_level_name}
+    Returns (ok_count, fail_count, error_lines).
+    """
+    ok, fail, errors = 0, 0, []
+
+    # Map level names to IDs once
+    all_levels = (FilteredElementCollector(doc)
+                  .OfClass(Level)
+                  .ToElements())
+    level_map = {lv.Name: lv.Id for lv in all_levels}
+
+    t = Transaction(doc, 'Link Manager -- Apply Levels')
+    try:
+        t.Start()
+        for raw_id, new_lv_name in level_changes.items():
+            eid = ElementId(raw_id)
+            target_lv_id = level_map.get(new_lv_name)
+
+            if target_lv_id is None:
+                fail += 1
+                errors.append('id {0}: Level "{1}" not found'.format(raw_id, new_lv_name))
+                continue
+
+            instances = _instances_for_type(eid)
+            for inst in instances:
+                try:
+                    param = inst.get_Parameter(BuiltInParameter.FAMILY_LEVEL_PARAM)
+                    if param is None or param.IsReadOnly:
+                        fail += 1
+                        errors.append('id {0}: Level parameter is read-only or missing'.format(raw_id))
+                        continue
+                    param.Set(target_lv_id)
+                    ok += 1
+                except Exception as ex:
+                    fail += 1
+                    errors.append('id {0}: {1}'.format(raw_id, str(ex)))
+
+        t.Commit()
+        return ok, fail, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        return 0, len(level_changes), [str(ex)]
+
 
 def _do_reload(link_ids):
     """
@@ -498,13 +555,19 @@ def main():
         return
 
     # [3] Did the user pick anything?
-    if window.result_action is None or not window.result_ids:
+    if window.result_action is None:
         output.print_md('**[SKIP] User cancelled.**')
         return
 
     action = window.result_action
     ids    = list(window.result_ids)
-    output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
+
+    if action == 'apply_levels':
+        level_changes = window.result_level_changes
+        output.print_md('**[3] Action:** `apply_levels` on **{1}** link(s)'.format(action, len(level_changes)))
+        ok, fail, errors = _do_change_levels(level_changes)
+    else:
+        output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
     # [4] Dispatch
     if action in ('reload', 'reload_all'):
@@ -532,6 +595,8 @@ def main():
             return
         output.print_md('**Target workset:** `{0}`'.format(ws_name))
         ok, fail, errors = _do_change_workset(ids, ws_id)
+    elif action == 'apply_levels':
+        pass # already handled above for logging convenience
     else:
         output.print_md('**[ERROR] Unknown action: {0}**'.format(action))
         return

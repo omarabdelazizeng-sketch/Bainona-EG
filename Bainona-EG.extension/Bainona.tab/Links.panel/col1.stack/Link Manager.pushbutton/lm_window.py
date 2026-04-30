@@ -26,16 +26,18 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 
 class LinkData(object):
     def __init__(self, link_type_id, name, status, path_status, path,
-                 instance_count, level, workset):
-        self.Id            = link_type_id
-        self.Name          = name
-        self.Status        = status
-        self.PathStatus    = path_status
-        self.Path          = path
-        self.InstanceCount = instance_count
-        self.Level         = level    # str: level name, "Multiple", or "—"
-        self.Workset       = workset  # str: workset name, "Multiple", or "—"
-        self.IsSelected    = False
+                 instance_count, level, workset, available_levels):
+        self.Id              = link_type_id
+        self.Name            = name
+        self.Status          = status
+        self.PathStatus      = path_status
+        self.Path            = path
+        self.InstanceCount   = instance_count
+        self.Level           = level    # str: level name, "Multiple", or "—"
+        self.OriginalLevel   = level
+        self.Workset         = workset  # str: workset name, "Multiple", or "—"
+        self.IsSelected      = False
+        self.AvailableLevels = available_levels
 
 
 # =============================================================================
@@ -66,12 +68,14 @@ class OA_LinkManagerWindow(Window):
             self.Resources.MergedDictionaries.Add(res_dict)
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
-        #                 'reload_all' / None (cancelled)
+        #                 'reload_all' / 'apply_levels' / None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
+        # result_level_changes : {link_type_id: new_level_name}
         self.result_action       = None
         self.result_ids          = []
         self.result_workset_name = None
+        self.result_level_changes = {}
 
         # Keep the full, unfiltered list for search + select-all helpers
         self._all_links    = list(link_data_list)
@@ -211,6 +215,28 @@ class OA_LinkManagerWindow(Window):
 
     def UIe_btn_remove(self, sender, e):
         self._commit_action('remove')
+
+    def UIe_btn_apply_levels(self, sender, e):
+        """Identifies any rows where Level has been changed and packs them for script.py."""
+        changes = {}
+        for item in self._all_links:
+            if item.Level != item.OriginalLevel:
+                # Skip placeholder names
+                if item.Level in (u'\u2014', 'Multiple'):
+                    continue
+                changes[item.Id] = item.Level
+
+        if not changes:
+            MessageBox.Show(
+                'No level changes detected. Change at least one link level in the table first.',
+                'Link Manager',
+                MessageBoxButton.OK
+            )
+            return
+
+        self.result_action        = 'apply_levels'
+        self.result_level_changes = changes
+        self.Close()
 
     def UIe_btn_cancel(self, sender, e):
         self.result_action = None

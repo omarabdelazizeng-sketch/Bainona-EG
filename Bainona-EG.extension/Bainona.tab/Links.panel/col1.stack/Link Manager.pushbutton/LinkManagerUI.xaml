@@ -152,11 +152,17 @@
                                             Width="75"
                                             IsReadOnly="True"
                                             ElementStyle="{StaticResource CellCenter}"/>
-                        <DataGridTextColumn Header="Level"
-                                            Binding="{Binding Level}"
-                                            Width="110"
-                                            IsReadOnly="True"
-                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTemplateColumn Header="Level" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding AvailableLevels}"
+                                              SelectedItem="{Binding Level, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                              Background="Transparent" BorderThickness="0"
+                                              Foreground="{DynamicResource TextLight}"
+                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Workset"
                                             Binding="{Binding Workset}"
                                             Width="130"
@@ -180,6 +186,7 @@
                         <Button Content="Cancel" Width="80"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button Content="Unload" Width="90"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unload"/>
                         <Button Content="Remove" Width="90"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove"/>
+                        <Button Content="Apply Levels" Width="110" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_apply_levels"/>
                         <Button Content="Reload" Width="100" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_reload"/>
                     </StackPanel>
                 </Grid>
