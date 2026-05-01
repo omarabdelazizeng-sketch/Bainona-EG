@@ -4,12 +4,14 @@ import math
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
+clr.AddReference('System')
 
 import wpf
 from System import Uri, UriKind
 from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
 from System.Windows.Input import MouseButtonState
 from System.Collections.ObjectModel import ObservableCollection
+from System.ComponentModel import INotifyPropertyChanged, PropertyChangedEventArgs
 
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
@@ -23,15 +25,56 @@ from Autodesk.Revit.DB import (
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'PlaceLinkAllCoordsUI.xaml')
 
 
-class SiteLocationData(object):
+class SiteLocationData(INotifyPropertyChanged):
     """Wrapper for one shared coordinate site to display in the DataGrid."""
     def __init__(self, name, transform, x, y, z):
-        self.Name        = name
-        self.Transform   = transform
-        self.IsSelected  = True
-        self.X = '{:.3f}'.format(x)
-        self.Y = '{:.3f}'.format(y)
-        self.Z = '{:.3f}'.format(z)
+        self._name       = name
+        self._transform  = transform
+        self._is_selected = True
+        self._x = '{:.3f}'.format(x)
+        self._y = '{:.3f}'.format(y)
+        self._z = '{:.3f}'.format(z)
+        self.PropertyChanged = None
+
+    def add_PropertyChanged(self, handler):
+        self.PropertyChanged = self.PropertyChanged + handler
+
+    def remove_PropertyChanged(self, handler):
+        self.PropertyChanged = self.PropertyChanged - handler
+
+    def _notify_property_changed(self, property_name):
+        if self.PropertyChanged is not None:
+            self.PropertyChanged(self, PropertyChangedEventArgs(property_name))
+
+    @property
+    def Name(self):
+        return self._name
+
+    @property
+    def Transform(self):
+        return self._transform
+
+    @property
+    def X(self):
+        return self._x
+
+    @property
+    def Y(self):
+        return self._y
+
+    @property
+    def Z(self):
+        return self._z
+
+    @property
+    def IsSelected(self):
+        return self._is_selected
+
+    @IsSelected.setter
+    def IsSelected(self, value):
+        if self._is_selected != value:
+            self._is_selected = value
+            self._notify_property_changed('IsSelected')
 
 
 class OA_PlaceLinkAllCoordsWindow(Window):
@@ -221,6 +264,26 @@ class OA_PlaceLinkAllCoordsWindow(Window):
             'site_names'     : [item.Name      for item in selected_sites],
         }
         self.Close()
+
+    def UIe_btn_select_all(self, sender, e):
+        for item in self._site_collection:
+            item.IsSelected = True
+        self.UI_status_label.Text = 'Selected all {0} sites.'.format(len(self._site_collection))
+
+    def UIe_btn_clear_all(self, sender, e):
+        for item in self._site_collection:
+            item.IsSelected = False
+        self.UI_status_label.Text = 'Cleared all selections.'
+
+    def UIe_btn_check_selected(self, sender, e):
+        for item in list(self.UI_sites_grid.SelectedItems):
+            item.IsSelected = True
+        self.UI_status_label.Text = 'Checked {0} selected site(s).'.format(len(self.UI_sites_grid.SelectedItems))
+
+    def UIe_btn_uncheck_selected(self, sender, e):
+        for item in list(self.UI_sites_grid.SelectedItems):
+            item.IsSelected = False
+        self.UI_status_label.Text = 'Unchecked {0} selected site(s).'.format(len(self.UI_sites_grid.SelectedItems))
 
     # =========================================================================
     # WINDOW CONTROLS
