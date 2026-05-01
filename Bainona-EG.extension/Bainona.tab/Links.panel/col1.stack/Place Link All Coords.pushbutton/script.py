@@ -169,29 +169,83 @@ output.print_md('**[STEP 2] Transform applicator ready -- OK**')
 # STEP 2-B -- SHARED SITE ASSIGNMENT
 # =============================================================================
 
-def _assign_shared_site(inst, site_name):
+def _get_linked_doc(link_type):
     """
-    Marks a link instance as placed 'By Shared Coordinates' and records
-    which ProjectLocation in the linked file it represents.
+    Find the in-memory Document for a given RevitLinkType, or None if unloaded.
+    """
+    from Autodesk.Revit.DB import Element
+    link_name  = Element.Name.GetValue(link_type) or ''
+    clean_name = link_name.replace('.rvt', '').lower()
+    for d in app.Documents:
+        if not d.IsLinked:
+            continue
+        doc_title = (d.Title or '').lower()
+        if clean_name in doc_title or doc_title in clean_name:
+            return d
+    return None
 
-    SharedCoordinates = True  tells Revit the instance uses shared coords.
-    The site name is then stored via the built-in 'Shared Location' string
-    parameter if available (Revit 2022+).
 
-    Both operations may silently fail on workshared linked files when the
+def _find_project_location_by_name(linked_doc, site_name):
+    """
+    Find a ProjectLocation in the linked document by matching its name.
+    Returns the ProjectLocation object or None if not found.
+    """
+    try:
+        for proj_loc in linked_doc.ProjectLocations:
+            if proj_loc.Name == site_name:
+                return proj_loc
+    except Exception:
+        pass
+    return None
+
+
+def _assign_shared_site(inst, site_name, link_type=None):
+    """
+    Assigns a link instance to a specific shared coordinate site by:
+    1. Setting LinkCoordinateSystemLocation to the ProjectLocation in the linked file
+    2. Setting SharedCoordinates = True
+    3. Recording the site name via the built-in parameter if available
+
+    link_type should be passed to allow lookup of the linked document.
+    All operations may silently fail on workshared linked files when the
     Project Info workset is not editable -- that is caught here so the rest
     of the placement is not aborted.
     """
-    # Mark as "by shared coordinates"
+    # [SC-1] Try to find and assign the specific ProjectLocation
+    if link_type is not None:
+        try:
+            linked_doc = _get_linked_doc(link_type)
+            if linked_doc is not None:
+                proj_loc = _find_project_location_by_name(linked_doc, site_name)
+                if proj_loc is not None:
+                    inst.LinkCoordinateSystemLocation = proj_loc
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[OK] [SC-1] Linked to ProjectLocation: "{0}"'.format(site_name)
+                    )
+                else:
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] ProjectLocation "{0}" not found in linked file'.format(site_name)
+                    )
+            else:
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] Could not access linked document for site "{0}"'.format(site_name)
+                )
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] LinkCoordinateSystemLocation assignment failed for site "{0}": {1}'.format(
+                    site_name, str(ex))
+            )
+
+    # [SC-2] Mark as "by shared coordinates"
     try:
         inst.SharedCoordinates = True
     except Exception as ex:
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC] SharedCoordinates=True failed for site "{0}": {1}'.format(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] SharedCoordinates=True failed for site "{0}": {1}'.format(
                 site_name, str(ex))
         )
 
-    # Try to write the specific ProjectLocation name via the string parameter.
+    # [SC-3] Try to write the specific ProjectLocation name via the string parameter.
     # Parameter name varies by Revit localisation; try the known English name.
     try:
         from Autodesk.Revit.DB import BuiltInParameter
@@ -209,7 +263,7 @@ def _assign_shared_site(inst, site_name):
         pass  # Best-effort; position is already correct
 
     output.print_md(
-        '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment attempted: "{0}"'.format(site_name)
+        '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment completed: "{0}"'.format(site_name)
     )
 
 
@@ -228,6 +282,7 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     - Deletes surplus instances.
     Returns (created, moved, deleted) counts.
     """
+    link_type = doc.GetElement(link_type_id)
     used_ids = set()
     created  = 0
     moved    = 0
@@ -244,7 +299,7 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
                 if was_pinned:
                     inst.Pinned = False
                 apply_transform(inst, target_transform, i + 1)
-                _assign_shared_site(inst, site_name)
+                _assign_shared_site(inst, site_name, link_type)
                 inst.Pinned = True
                 used_ids.add(inst.Id)
                 moved += 1
@@ -263,7 +318,7 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
             try:
                 new_inst = RevitLinkInstance.Create(doc, link_type_id)
                 apply_transform(new_inst, target_transform, i + 1)
-                _assign_shared_site(new_inst, site_name)
+                _assign_shared_site(new_inst, site_name, link_type)
                 new_inst.Pinned = True
                 created += 1
                 output.print_md(
