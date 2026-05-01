@@ -199,7 +199,7 @@ def _find_project_location_by_name(linked_doc, site_name):
     return None
 
 
-def _assign_shared_site(inst, site_name, link_type=None):
+def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
     """
     Assigns a link instance to a specific shared coordinate site by:
     1. Setting LinkCoordinateSystemLocation to the ProjectLocation in the linked file
@@ -207,60 +207,83 @@ def _assign_shared_site(inst, site_name, link_type=None):
     3. Recording the site name via the built-in parameter if available
 
     link_type should be passed to allow lookup of the linked document.
+    linked_doc_cache can be passed to reuse an already-retrieved document (for performance).
     All operations may silently fail on workshared linked files when the
     Project Info workset is not editable -- that is caught here so the rest
     of the placement is not aborted.
     """
-    # [SC-1] Try to find and assign the specific ProjectLocation
-    if link_type is not None:
+    # [SC-1] Find the linked document (use cache if provided for efficiency)
+    linked_doc = linked_doc_cache
+    if linked_doc is None and link_type is not None:
+        linked_doc = _get_linked_doc(link_type)
+
+    # [SC-2] Try to find and assign the specific ProjectLocation
+    if linked_doc is not None:
         try:
-            linked_doc = _get_linked_doc(link_type)
-            if linked_doc is not None:
-                proj_loc = _find_project_location_by_name(linked_doc, site_name)
-                if proj_loc is not None:
-                    inst.LinkCoordinateSystemLocation = proj_loc
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;[OK] [SC-1] Linked to ProjectLocation: "{0}"'.format(site_name)
-                    )
-                else:
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] ProjectLocation "{0}" not found in linked file'.format(site_name)
-                    )
+            proj_loc = _find_project_location_by_name(linked_doc, site_name)
+            if proj_loc is not None:
+                # CRITICAL: Set LinkCoordinateSystemLocation to bind to the shared coordinate
+                inst.LinkCoordinateSystemLocation = proj_loc
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[OK] [SC-2] Linked to ProjectLocation: "{0}"'.format(site_name)
+                )
             else:
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] Could not access linked document for site "{0}"'.format(site_name)
+                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] ProjectLocation "{0}" not found in linked file'.format(site_name)
                 )
         except Exception as ex:
             output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-1] LinkCoordinateSystemLocation assignment failed for site "{0}": {1}'.format(
-                    site_name, str(ex))
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] LinkCoordinateSystemLocation assignment failed: {0}'.format(str(ex))
             )
+    else:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] Could not access linked document'
+        )
 
-    # [SC-2] Mark as "by shared coordinates"
+    # [SC-2B] Mark as "by shared coordinates"
     try:
         inst.SharedCoordinates = True
     except Exception as ex:
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] SharedCoordinates=True failed for site "{0}": {1}'.format(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] SharedCoordinates=True failed for site "{0}": {1}'.format(
                 site_name, str(ex))
         )
 
-    # [SC-3] Try to write the specific ProjectLocation name via the string parameter.
-    # Parameter name varies by Revit localisation; try the known English name.
+    # [SC-3] Update parameters to the correct site name
+    # This ensures the properties panel shows the correct shared coordinate
+    param_updated = False
     try:
         from Autodesk.Revit.DB import BuiltInParameter
         param = inst.get_Parameter(BuiltInParameter.RVT_LINK_REFERENCE_CALLOUT)
-        if param is None:
-            # Fall back to iterating instance parameters looking for the site label
+        if param is not None and not param.IsReadOnly:
+            # Set the parameter value directly
+            param.Set(site_name)
+            param_updated = True
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[OK] [SC-3] Parameter RVT_LINK_REFERENCE_CALLOUT updated to: "{0}"'.format(site_name)
+            )
+    except Exception as ex:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-3] RVT_LINK_REFERENCE_CALLOUT update failed: {0}'.format(str(ex))
+        )
+
+    # [SC-4] Fallback: search for shared coordinate parameter by name
+    if not param_updated:
+        try:
             for p in inst.Parameters:
                 if p.Definition and 'shared' in (p.Definition.Name or '').lower():
                     if not p.IsReadOnly:
                         p.Set(site_name)
+                        param_updated = True
+                        output.print_md(
+                            '&nbsp;&nbsp;&nbsp;[OK] [SC-4] Fallback parameter "{0}" updated to: "{1}"'.format(
+                                p.Definition.Name, site_name)
+                        )
                         break
-        elif not param.IsReadOnly:
-            param.Set(site_name)
-    except Exception:
-        pass  # Best-effort; position is already correct
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-4] Fallback parameter search failed: {0}'.format(str(ex))
+            )
 
     output.print_md(
         '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment completed: "{0}"'.format(site_name)
@@ -276,77 +299,60 @@ output.print_md('**[STEP 2-B] Shared site assigner ready -- OK**')
 
 def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     """
-    Reconciles link instances with the list of target transforms.
-    - Moves existing instances into position (reuses them).
-    - Creates new instances where site count > existing count.
-    - Deletes surplus instances.
+    Creates new link instances at each selected shared coordinate site.
+    
+    ADDITIVE APPROACH:
+    - Preserves all existing instances (does NOT move or delete them)
+    - Creates NEW instances for EACH selected site
+    - This allows the original link to remain while copies are placed at all sites
+    
+    Example: If you have 1 existing link and select 10 sites:
+    - Result: 1 original + 10 new = 11 total instances
+    
     Returns (created, moved, deleted) counts.
     """
     link_type = doc.GetElement(link_type_id)
-    used_ids = set()
     created  = 0
     moved    = 0
     deleted  = 0
 
+    # Get the linked document once for efficiency
+    linked_doc = _get_linked_doc(link_type)
+
+    # Create a NEW instance for EACH selected site
+    # Do NOT reuse or move existing instances
     for i, target_transform in enumerate(site_transforms):
         site_name = site_names[i] if i < len(site_names) else '(site {0})'.format(i + 1)
 
-        if i < len(existing_insts):
-            # [3-A] Move existing instance
-            inst = existing_insts[i]
-            try:
-                was_pinned = inst.Pinned
-                if was_pinned:
-                    inst.Pinned = False
-                apply_transform(inst, target_transform, i + 1)
-                _assign_shared_site(inst, site_name, link_type)
-                inst.Pinned = True
-                used_ids.add(inst.Id)
-                moved += 1
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to site {0} ({1})'.format(
-                        i + 1, site_name)
-                )
-            except Exception as ex:
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-A] Move failed at site {0}: {1}'.format(i + 1, str(ex))
-                )
-                raise
+        try:
+            # Create a fresh NEW instance for this site
+            new_inst = RevitLinkInstance.Create(doc, link_type_id)
+            
+            # Apply the transform (position and rotation)
+            apply_transform(new_inst, target_transform, i + 1)
+            
+            # Assign it to the shared coordinate site
+            _assign_shared_site(new_inst, site_name, link_type, linked_doc)
+            
+            # Pin the instance to prevent accidental moves
+            new_inst.Pinned = True
+            
+            created += 1
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[OK] [3] Created instance #{0} at site {1} ({2})'.format(
+                    created, i + 1, site_name)
+            )
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[ERROR] [3] Create failed at site {0}: {1}'.format(i + 1, str(ex))
+            )
+            raise
 
-        else:
-            # [3-B] Create new instance
-            try:
-                new_inst = RevitLinkInstance.Create(doc, link_type_id)
-                apply_transform(new_inst, target_transform, i + 1)
-                _assign_shared_site(new_inst, site_name, link_type)
-                new_inst.Pinned = True
-                created += 1
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at site {0} ({1})'.format(
-                        i + 1, site_name)
-                )
-            except Exception as ex:
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-B] Create failed at site {0}: {1}'.format(i + 1, str(ex))
-                )
-                raise
-
-    # [3-C] Delete surplus instances
-    for inst in existing_insts:
-        if inst.Id not in used_ids:
-            try:
-                if inst.Pinned:
-                    inst.Pinned = False
-                doc.Delete(inst.Id)
-                deleted += 1
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-C] Deleted surplus instance {0}'.format(str(inst.Id))
-                )
-            except Exception as ex:
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[ERROR] [3-C] Delete failed for {0}: {1}'.format(str(inst.Id), str(ex))
-                )
-                raise
+    # Inform user that existing instances were preserved
+    if existing_insts:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[INFO] {0} existing instance(s) were preserved (not modified).'.format(len(existing_insts))
+        )
 
     return created, moved, deleted
 
