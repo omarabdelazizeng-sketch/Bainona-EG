@@ -199,6 +199,30 @@ def _find_project_location_by_name(linked_doc, site_name):
     return None
 
 
+def _log_all_parameters(inst, label="Link Instance"):
+    """
+    Debug helper: Log all writable parameters on the instance to help identify
+    which parameter controls the shared coordinate display in the properties panel.
+    """
+    try:
+        output.print_md('&nbsp;&nbsp;&nbsp;**[DEBUG] Parameters on {0}:**'.format(label))
+        for p in inst.Parameters:
+            if p.Definition:
+                try:
+                    val = p.AsString() if not p.IsReadOnly else "(read-only)"
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- {0} = {1}'.format(p.Definition.Name, val)
+                    )
+                except Exception:
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- {0} = (unable to read)'.format(p.Definition.Name)
+                    )
+    except Exception as ex:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [DEBUG] Parameter logging failed: {0}'.format(str(ex))
+        )
+
+
 def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
     """
     Assigns a link instance to a specific shared coordinate site by:
@@ -217,41 +241,55 @@ def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
     if linked_doc is None and link_type is not None:
         linked_doc = _get_linked_doc(link_type)
 
-    # [SC-2] Try to find and assign the specific ProjectLocation
+    # [SC-2] Mark as "by shared coordinates" FIRST (this must be set before LinkCoordinateSystemLocation)
+    try:
+        inst.SharedCoordinates = True
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[OK] [SC-2] SharedCoordinates property set to True'
+        )
+    except Exception as ex:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] SharedCoordinates=True failed: {0}'.format(str(ex))
+        )
+
+    # [SC-2B] Try to find and assign the specific ProjectLocation
     if linked_doc is not None:
         try:
             proj_loc = _find_project_location_by_name(linked_doc, site_name)
             if proj_loc is not None:
                 # CRITICAL: Set LinkCoordinateSystemLocation to bind to the shared coordinate
+                # This MUST be called AFTER setting SharedCoordinates = True
                 inst.LinkCoordinateSystemLocation = proj_loc
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [SC-2] Linked to ProjectLocation: "{0}"'.format(site_name)
-                )
+                
+                # Verify it was set correctly
+                try:
+                    actual_location = inst.LinkCoordinateSystemLocation
+                    actual_name = actual_location.Name if actual_location else "None"
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[OK] [SC-2B] LinkCoordinateSystemLocation set to: "{0}" (verified: {1})'.format(
+                            site_name, actual_name)
+                    )
+                except Exception:
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[OK] [SC-2B] LinkCoordinateSystemLocation assigned to: "{0}"'.format(site_name)
+                    )
             else:
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] ProjectLocation "{0}" not found in linked file'.format(site_name)
+                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] ProjectLocation "{0}" not found in linked file'.format(site_name)
                 )
         except Exception as ex:
             output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] LinkCoordinateSystemLocation assignment failed: {0}'.format(str(ex))
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] LinkCoordinateSystemLocation assignment failed: {0}'.format(str(ex))
             )
     else:
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] Could not access linked document'
-        )
-
-    # [SC-2B] Mark as "by shared coordinates"
-    try:
-        inst.SharedCoordinates = True
-    except Exception as ex:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] SharedCoordinates=True failed for site "{0}": {1}'.format(
-                site_name, str(ex))
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] Could not access linked document'
         )
 
     # [SC-3] Update parameters to the correct site name
     # This ensures the properties panel shows the correct shared coordinate
     param_updated = False
+    
     try:
         from Autodesk.Revit.DB import BuiltInParameter
         param = inst.get_Parameter(BuiltInParameter.RVT_LINK_REFERENCE_CALLOUT)
@@ -262,28 +300,76 @@ def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
             output.print_md(
                 '&nbsp;&nbsp;&nbsp;[OK] [SC-3] Parameter RVT_LINK_REFERENCE_CALLOUT updated to: "{0}"'.format(site_name)
             )
+        else:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-3] RVT_LINK_REFERENCE_CALLOUT is {0}'.format(
+                    'read-only' if param and param.IsReadOnly else 'not found')
+            )
     except Exception as ex:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[WARN] [SC-3] RVT_LINK_REFERENCE_CALLOUT update failed: {0}'.format(str(ex))
         )
 
-    # [SC-4] Fallback: search for shared coordinate parameter by name
+    # [SC-4] Fallback: search for shared coordinate parameter by name (more broadly)
     if not param_updated:
         try:
+            # Search for parameters that might represent shared coordinates
+            search_keywords = ['shared', 'location', 'coordinate', 'reference', 'callout']
             for p in inst.Parameters:
-                if p.Definition and 'shared' in (p.Definition.Name or '').lower():
-                    if not p.IsReadOnly:
-                        p.Set(site_name)
-                        param_updated = True
-                        output.print_md(
-                            '&nbsp;&nbsp;&nbsp;[OK] [SC-4] Fallback parameter "{0}" updated to: "{1}"'.format(
-                                p.Definition.Name, site_name)
-                        )
-                        break
+                if p.Definition and not p.IsReadOnly:
+                    param_name = (p.Definition.Name or '').lower()
+                    if any(keyword in param_name for keyword in search_keywords):
+                        try:
+                            p.Set(site_name)
+                            param_updated = True
+                            output.print_md(
+                                '&nbsp;&nbsp;&nbsp;[OK] [SC-4] Parameter "{0}" updated to: "{1}"'.format(
+                                    p.Definition.Name, site_name)
+                            )
+                            break
+                        except Exception:
+                            pass
         except Exception as ex:
             output.print_md(
                 '&nbsp;&nbsp;&nbsp;[WARN] [SC-4] Fallback parameter search failed: {0}'.format(str(ex))
             )
+
+    if not param_updated:
+        # Try forcing the Revit displayed name field directly if possible
+        try:
+            Element.Name.SetValue(inst, site_name)
+            param_updated = True
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[OK] [SC-5] Instance name updated to: "{0}"'.format(site_name)
+            )
+        except Exception:
+            pass
+
+    if not param_updated:
+        # Last attempt: exact known UI label names that display shared coordinates
+        try:
+            for exact_name in ['Shared Site', 'Site', 'Shared Location', 'Link Reference Callout']:
+                param = inst.LookupParameter(exact_name)
+                if param is not None and not param.IsReadOnly:
+                    try:
+                        param.Set(site_name)
+                        param_updated = True
+                        output.print_md(
+                            '&nbsp;&nbsp;&nbsp;[OK] [SC-6] Exact parameter "{0}" updated to: "{1}"'.format(
+                                exact_name, site_name)
+                        )
+                        break
+                    except Exception:
+                        continue
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC-6] Exact parameter update failed: {0}'.format(str(ex))
+            )
+
+    if not param_updated:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC-7] No updatable shared coordinate parameter found'
+        )
 
     output.print_md(
         '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment completed: "{0}"'.format(site_name)
