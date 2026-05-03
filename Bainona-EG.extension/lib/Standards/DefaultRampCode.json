@@ -1,0 +1,7 @@
+{
+    "CodeName": "Default Ramp Standards",
+    "Description": "General slope and width requirements based on common standards.",
+    "MaxSlopeRatio": 12.0,
+    "MinWidth": 1.5,
+    "MaxRampRunLength": 9.0
+}
