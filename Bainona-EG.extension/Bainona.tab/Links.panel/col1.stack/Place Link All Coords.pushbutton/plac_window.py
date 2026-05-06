@@ -222,24 +222,46 @@ class OA_PlaceLinkAllCoordsWindow(Window):
             return
 
         # Populate the grid
-        errors = 0
+        errors      = 0
+        error_msgs  = []
         for site in sites:
             try:
-                site_pp = site.GetProjectPosition(XYZ.Zero)
-                t       = self._compute_transform(host_pp, site_pp)
+                site_name = site.Name or '(unnamed)'
+                site_pp   = None
+                last_ex   = None
+
+                # Some linked docs (detached workshared files) throw on XYZ.Zero —
+                # try a few reference points before giving up.
+                for ref_pt in (XYZ(0.0, 0.0, 0.0), XYZ(1.0, 0.0, 0.0), XYZ(0.0, 1.0, 0.0)):
+                    try:
+                        site_pp = site.GetProjectPosition(ref_pt)
+                        break
+                    except Exception as _ex:
+                        last_ex = _ex
+
+                if site_pp is None:
+                    raise Exception(
+                        'GetProjectPosition failed for "{0}" (tried 3 reference points). '
+                        'Last error: {1}'.format(site_name, str(last_ex))
+                    )
+
+                t = self._compute_transform(host_pp, site_pp)
                 self._site_collection.Add(SiteLocationData(
-                    name      = site.Name or '(unnamed)',
+                    name      = site_name,
                     transform = t,
                     x         = t.Origin.X,
                     y         = t.Origin.Y,
                     z         = t.Origin.Z,
                 ))
-            except Exception:
+            except Exception as ex:
                 errors += 1
+                error_msgs.append(str(ex))
 
-        msg = 'Found {} shared coordinate site(s) in the linked file.'.format(len(sites))
+        msg = 'Found {0} shared coordinate site(s) in the linked file.'.format(len(sites))
         if errors:
-            msg += '  ({} site(s) could not be read.)'.format(errors)
+            msg += '  ({0} site(s) could not be read.)'.format(errors)
+            if error_msgs:
+                msg += '  Error: ' + error_msgs[0]
 
         self.UI_info_label.Text   = msg
         self.UI_status_label.Text = '{} site(s) detected.'.format(len(self._site_collection))
