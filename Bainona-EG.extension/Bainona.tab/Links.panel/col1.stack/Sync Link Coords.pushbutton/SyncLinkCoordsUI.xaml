@@ -1,8 +1,18 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Sync Link Coords" Height="600" Width="850"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        WindowStartupLocation="CenterScreen">
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+
     <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
@@ -51,7 +61,16 @@
                 <GroupBox Grid.Row="2" Header="3. Select Shared Coordinates to Acquire" Foreground="{DynamicResource BrandEmerald}" BorderBrush="Transparent">
                     <DataGrid x:Name="UI_instances_grid" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource DeepSlate}" AlternatingRowBackground="{DynamicResource DeepSlate}" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" Margin="5">
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="Sync" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+                            <DataGridTemplateColumn Header="Sync" Width="60">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Click="UIe_inst_checkbox_click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Instance Identifier / Shared Site" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="100" IsReadOnly="True"/>
                         </DataGrid.Columns>

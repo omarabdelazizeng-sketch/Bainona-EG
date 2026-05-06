@@ -60,11 +60,17 @@ from Autodesk.Revit.DB import (
     Element,
     FilteredElementCollector,
     RevitLinkInstance,
+    RevitLinkType,
     Transaction,
     ElementTransformUtils,
     Line,
     XYZ,
-    ElementId
+    ElementId,
+    LinkElementId,
+    IFailuresPreprocessor,
+    FailureHandlingOptions,
+    FailureProcessingResult,
+    FailureSeverity,
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
@@ -130,23 +136,148 @@ output.print_md('**[STEP 2] Transform applicator ready -- OK**')
 
 
 # =============================================================================
+# STEP 2-B -- FAILURE PREPROCESSOR
+# =============================================================================
+
+class _SyncFailuresPreprocessor(IFailuresPreprocessor):
+    """Silently dismisses warnings from workshared link coordinate operations."""
+    def PreprocessFailures(self, fa):
+        for msg in list(fa.GetFailureMessages()):
+            try:
+                if msg.GetSeverity() == FailureSeverity.Warning:
+                    fa.DeleteWarning(msg)
+                else:
+                    res_types = list(msg.GetApplicableResolutionTypes())
+                    if res_types:
+                        fa.ResolveFailure(msg)
+            except Exception:
+                pass
+        return FailureProcessingResult.Continue
+
+
+# =============================================================================
+# STEP 2-C -- SHARED SITE HELPERS
+# =============================================================================
+
+def _get_linked_doc(link_type):
+    """Returns the in-memory Document for a RevitLinkType, or None."""
+    link_name  = Element.Name.GetValue(link_type) or ''
+    clean_name = link_name.replace('.rvt', '').lower()
+    for d in app.Documents:
+        if not d.IsLinked:
+            continue
+        doc_title = (d.Title or '').lower()
+        if clean_name in doc_title or doc_title in clean_name:
+            return d
+    return None
+
+
+def _find_project_location_by_name(linked_doc, site_name):
+    """Finds a ProjectLocation in the linked document by name, or None."""
+    try:
+        for proj_loc in linked_doc.ProjectLocations:
+            if proj_loc.Name == site_name:
+                return proj_loc
+    except Exception:
+        pass
+    return None
+
+
+def _extract_site_name(full_instance_name):
+    """
+    Extracts the bare site name from a Revit link instance display name.
+
+    Revit formats link instance names as:
+        '<file.rvt> : <ElementId> : location <SiteName>'
+
+    Example:
+        Input : '2109-BEC.rvt : 2BT7-7th-292 : location Podium - 1st Floor - a'
+        Output: 'Podium - 1st Floor - a'
+
+    If the marker ' : location ' is not present (e.g. the link is not shared),
+    the original string is returned unchanged as a fallback.
+    """
+    marker = ' : location '
+    if marker in full_instance_name:
+        return full_instance_name.split(marker)[-1].strip()
+    return full_instance_name
+
+
+def publish_shared_sites(synced_pairs, mep_type):
+    """
+    Calls PublishCoordinates for each synced instance, binding it to its
+    named shared coordinate site in the linked file.
+
+    Must be called inside an open host transaction.
+    Uses LinkElementId(instId, projLocId) — the only valid API signature.
+    """
+    linked_doc = _get_linked_doc(mep_type)
+    ok_count   = 0
+    fail_count = 0
+
+    for inst_id, site_name in synced_pairs:
+        inst = doc.GetElement(inst_id)
+        if inst is None:
+            fail_count += 1
+            continue
+
+        if linked_doc is None:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC] Linked doc not found for site "{0}".'.format(site_name)
+            )
+            fail_count += 1
+            continue
+
+        proj_loc = _find_project_location_by_name(linked_doc, site_name)
+        if proj_loc is None:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC] ProjectLocation "{0}" not found '
+                'in linked file.'.format(site_name)
+            )
+            fail_count += 1
+            continue
+
+        try:
+            doc.PublishCoordinates(LinkElementId(inst_id, proj_loc.Id))
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[OK] [SC] Published "{0}"'.format(site_name)
+            )
+            ok_count += 1
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC] PublishCoordinates failed '
+                'for "{0}": {1}'.format(site_name, str(ex))
+            )
+            fail_count += 1
+
+    output.print_md(
+        '**[SC] Shared site assignment: {0} OK, {1} failed.**'.format(ok_count, fail_count)
+    )
+
+output.print_md('**[STEP 2-C] Shared site helpers ready -- OK**')
+
+
+# =============================================================================
 # STEP 3 -- SYNC INSTANCES
 # =============================================================================
 
-def sync_instances(mep_type_id, ar_transforms, existing_mep):
+def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep):
     """
     Syncs MEP link instances to match AR transforms.
     - Moves existing instances into position.
     - Creates new instances where AR count exceeds MEP count.
     - Deletes surplus MEP instances.
-    Returns (created, moved, deleted) counts.
+    Returns (created, moved, deleted, synced_pairs).
+    synced_pairs is a list of (ElementId, site_name) for all moved/created instances.
     """
-    used_ids = set()
-    created  = 0
-    moved    = 0
-    deleted  = 0
+    used_ids    = set()
+    created     = 0
+    moved       = 0
+    deleted     = 0
+    synced_pairs = []  # (ElementId, site_name) for PublishCoordinates
 
     for i, target_transform in enumerate(ar_transforms):
+        site_name = ar_site_names[i] if i < len(ar_site_names) else '(site {0})'.format(i + 1)
 
         if i < len(existing_mep):
             # [3-A] Move existing instance
@@ -158,9 +289,10 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
                 apply_transform(inst, target_transform, i + 1)
                 inst.Pinned = True
                 used_ids.add(inst.Id)
+                synced_pairs.append((inst.Id, site_name))
                 moved += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to position {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to position {0} ({1})'.format(i + 1, site_name)
                 )
             except Exception as ex:
                 output.print_md(
@@ -174,9 +306,10 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
                 new_inst = RevitLinkInstance.Create(doc, mep_type_id)
                 apply_transform(new_inst, target_transform, i + 1)
                 new_inst.Pinned = True
+                synced_pairs.append((new_inst.Id, site_name))
                 created += 1
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at position {0}'.format(i + 1)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at position {0} ({1})'.format(i + 1, site_name)
                 )
             except Exception as ex:
                 output.print_md(
@@ -201,7 +334,7 @@ def sync_instances(mep_type_id, ar_transforms, existing_mep):
                 )
                 raise
 
-    return created, moved, deleted
+    return created, moved, deleted, synced_pairs
 
 output.print_md('**[STEP 3] Instance syncer ready -- OK**')
 
@@ -218,7 +351,7 @@ def main():
     try:
         ui_window = OA_SyncLinkCoordsWindow(doc)
         ui_window.ShowDialog()
-    except Exception as ex:
+    except Exception:
         output.print_md('**[ERROR] UI Failed to load:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         return
@@ -229,37 +362,46 @@ def main():
         return
 
     # [3] Extract data from the UI
-    mep_type_id = ui_window.result_params['mep_type_id']
+    mep_type_id       = ui_window.result_params['mep_type_id']
     arch_instance_ids = ui_window.result_params['arch_instance_ids']
 
     mep_type = doc.GetElement(mep_type_id)
     if mep_type is None:
-        output.print_md('**[ERROR] [3] MEP link type not found in this document (id={0}).**'.format(mep_type_id))
-        output.print_md('&nbsp;&nbsp;&nbsp;The link may be unloaded. Go to Manage \u2192 Manage Links and reload it, then try again.')
-        TaskDialog.Show('Sync Link Coords', 'MEP link type not found.\nGo to Manage \u2192 Manage Links and reload the link, then try again.')
+        output.print_md('**[ERROR] [3] MEP link type not found (id={0}).**'.format(mep_type_id))
+        TaskDialog.Show('Sync Link Coords', 'MEP link type not found.\nReload the link via Manage → Manage Links.')
         return
     mep_type_name = Element.Name.GetValue(mep_type)
     output.print_md('**[3] Target MEP Link:** {0}'.format(mep_type_name))
 
-    # [4] Extract Transforms from selected Arch Instances
+    # [4] Extract transforms AND site names from selected Arch instances
     output.print_md('**[4] Extracting target coordinates from selected Arch links...**')
-    ar_transforms = []
+    ar_transforms  = []
+    ar_site_names  = []
     try:
         for val in arch_instance_ids:
             inst_id = ElementId(val)
-            inst = doc.GetElement(inst_id)
+            inst    = doc.GetElement(inst_id)
             if inst:
-                t = inst.GetTotalTransform()
-                ar_transforms.append(t)
+                ar_transforms.append(inst.GetTotalTransform())
+                # Element.Name on a link instance returns the full display name:
+                # '<file.rvt> : <ElementId> : location <SiteName>'
+                # We extract just the bare site name for ProjectLocation matching.
+                full_name = Element.Name.GetValue(inst) or '(unnamed)'
+                site_name = _extract_site_name(full_name)
+                ar_site_names.append(site_name)
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[+] X={0:.3f}  Y={1:.3f}  Z={2:.3f}'.format(
-                        t.Origin.X, t.Origin.Y, t.Origin.Z)
+                    '&nbsp;&nbsp;&nbsp;[+] "{0}" → site: "{1}"  X={2:.3f}  Y={3:.3f}  Z={4:.3f}'.format(
+                        full_name,
+                        site_name,
+                        ar_transforms[-1].Origin.X,
+                        ar_transforms[-1].Origin.Y,
+                        ar_transforms[-1].Origin.Z)
                 )
-    except Exception as ex:
-        output.print_md('**[ERROR] Failed to extract transforms:** {0}'.format(str(ex)))
+    except Exception:
+        output.print_md('**[ERROR] Failed to extract transforms:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         return
 
-    # Diagnostic Check (from your original logic)
     if not transforms_are_distinct(ar_transforms) and len(ar_transforms) > 1:
         TaskDialog.Show(
             'Transform Warning',
@@ -268,21 +410,29 @@ def main():
         )
         return
 
-    # [5] Collect existing MEP instances to move/delete
+    # [5] Collect existing MEP instances
     output.print_md('**[5] Collecting existing MEP instances...**')
     all_instances = FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
-    existing_mep = [inst for inst in all_instances if inst.GetTypeId() == mep_type_id]
+    existing_mep  = [inst for inst in all_instances if inst.GetTypeId() == mep_type_id]
     output.print_md('**[5]** {0} existing MEP instance(s) found'.format(len(existing_mep)))
 
-    # [6] Transaction
-    output.print_md('**[6] Starting transaction...**')
+    # -------------------------------------------------------------------------
+    # [6] TRANSACTION 1 -- Move / create / delete instances
+    # -------------------------------------------------------------------------
+    output.print_md('**[6] Starting placement transaction...**')
     t = Transaction(doc, 'Sync Link Coordinates: {0}'.format(mep_type_name))
+    fho = t.GetFailureHandlingOptions()
+    fho.SetFailuresPreprocessor(_SyncFailuresPreprocessor())
+    t.SetFailureHandlingOptions(fho)
+    synced_pairs = []
     try:
         t.Start()
-        created, moved, deleted = sync_instances(mep_type_id, ar_transforms, existing_mep)
+        created, moved, deleted, synced_pairs = sync_instances(
+            mep_type_id, ar_transforms, ar_site_names, existing_mep
+        )
         t.Commit()
-        output.print_md('**[6] Transaction committed -- OK**')
-    except Exception as ex:
+        output.print_md('**[6] Placement transaction committed -- OK**')
+    except Exception:
         if t.HasStarted():
             t.RollBack()
         output.print_md('**[ERROR] Transaction failed and rolled back:**')
@@ -290,7 +440,27 @@ def main():
         TaskDialog.Show('Sync Failed', 'Transaction failed. Check output panel.')
         return
 
-    # [7] Summary Output
+    # -------------------------------------------------------------------------
+    # [7] TRANSACTION 2 -- Publish shared coordinate sites
+    # PublishCoordinates modifies the host doc and must run in its own transaction.
+    # -------------------------------------------------------------------------
+    output.print_md('**[7] Assigning shared coordinate sites...**')
+    t2 = Transaction(doc, 'Publish Shared Sites: {0}'.format(mep_type_name))
+    fho2 = t2.GetFailureHandlingOptions()
+    fho2.SetFailuresPreprocessor(_SyncFailuresPreprocessor())
+    t2.SetFailureHandlingOptions(fho2)
+    try:
+        t2.Start()
+        publish_shared_sites(synced_pairs, mep_type)
+        t2.Commit()
+        output.print_md('**[7] Shared site transaction committed -- OK**')
+    except Exception:
+        if t2.HasStarted():
+            t2.RollBack()
+        output.print_md('**[WARN] Shared site transaction failed (links are still synced correctly):**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+    # [8] Summary
     output.print_md('---')
     output.print_md(
         '## Summary\n'
@@ -305,7 +475,9 @@ def main():
         'MEP link: {0}\n\n'
         '[OK] Created  : {1}\n'
         '[OK] Moved    : {2}\n'
-        '[OK] Deleted  : {3}'.format(mep_type_name, created, moved, deleted)
+        '[OK] Deleted  : {3}\n\n'
+        'Check the output panel for shared site assignment results.'.format(
+            mep_type_name, created, moved, deleted)
     )
 
 if __name__ == '__main__':

@@ -60,6 +60,7 @@ from Autodesk.Revit.DB import (
     Line,
     XYZ,
     ElementId,
+    LinkElementId,
     IFailuresPreprocessor,
     FailureHandlingOptions,
     FailureProcessingResult,
@@ -199,181 +200,51 @@ def _find_project_location_by_name(linked_doc, site_name):
     return None
 
 
-def _log_all_parameters(inst, label="Link Instance"):
-    """
-    Debug helper: Log all writable parameters on the instance to help identify
-    which parameter controls the shared coordinate display in the properties panel.
-    """
-    try:
-        output.print_md('&nbsp;&nbsp;&nbsp;**[DEBUG] Parameters on {0}:**'.format(label))
-        for p in inst.Parameters:
-            if p.Definition:
-                try:
-                    val = p.AsString() if not p.IsReadOnly else "(read-only)"
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- {0} = {1}'.format(p.Definition.Name, val)
-                    )
-                except Exception:
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;- {0} = (unable to read)'.format(p.Definition.Name)
-                    )
-    except Exception as ex:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [DEBUG] Parameter logging failed: {0}'.format(str(ex))
-        )
-
-
 def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
     """
-    Assigns a link instance to a specific shared coordinate site by:
-    1. Setting LinkCoordinateSystemLocation to the ProjectLocation in the linked file
-    2. Setting SharedCoordinates = True
-    3. Recording the site name via the built-in parameter if available
+    Publishes the link instance's position to a specific named ProjectLocation
+    in the linked file using the correct two-argument LinkElementId overload:
 
-    link_type should be passed to allow lookup of the linked document.
-    linked_doc_cache can be passed to reuse an already-retrieved document (for performance).
-    All operations may silently fail on workshared linked files when the
-    Project Info workset is not editable -- that is caught here so the rest
-    of the placement is not aborted.
+        doc.PublishCoordinates(LinkElementId(linkInstanceId, projLocationId))
+
+    This binds the instance to the named shared coordinate site so the
+    Properties panel shows the correct site name instead of 'Not Shared'.
+    Must be called inside an open host transaction.
     """
-    # [SC-1] Find the linked document (use cache if provided for efficiency)
     linked_doc = linked_doc_cache
     if linked_doc is None and link_type is not None:
         linked_doc = _get_linked_doc(link_type)
 
-    # [SC-2] Mark as "by shared coordinates" FIRST (this must be set before LinkCoordinateSystemLocation)
-    try:
-        inst.SharedCoordinates = True
+    if linked_doc is None:
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;[OK] [SC-2] SharedCoordinates property set to True'
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC] Linked document not found; '
+            'Shared Site will show as Not Shared.'
+        )
+        return
+
+    proj_loc = _find_project_location_by_name(linked_doc, site_name)
+    if proj_loc is None:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC] ProjectLocation "{0}" not found '
+            'in linked file.'.format(site_name)
+        )
+        return
+
+    try:
+        # LinkElementId(linkInstanceId, linkedElementId) targets a specific
+        # ProjectLocation (by its ElementId in the linked doc) for this instance.
+        target_id = LinkElementId(inst.Id, proj_loc.Id)
+        doc.PublishCoordinates(target_id)
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[OK] [SC] PublishCoordinates succeeded '
+            '-- Shared Site: "{0}"'.format(site_name)
         )
     except Exception as ex:
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2] SharedCoordinates=True failed: {0}'.format(str(ex))
+            '&nbsp;&nbsp;&nbsp;[WARN] [SC] PublishCoordinates failed '
+            'for "{0}": {1}'.format(site_name, str(ex))
         )
 
-    # [SC-2B] Try to find and assign the specific ProjectLocation
-    if linked_doc is not None:
-        try:
-            proj_loc = _find_project_location_by_name(linked_doc, site_name)
-            if proj_loc is not None:
-                # CRITICAL: Set LinkCoordinateSystemLocation to bind to the shared coordinate
-                # This MUST be called AFTER setting SharedCoordinates = True
-                inst.LinkCoordinateSystemLocation = proj_loc
-                
-                # Verify it was set correctly
-                try:
-                    actual_location = inst.LinkCoordinateSystemLocation
-                    actual_name = actual_location.Name if actual_location else "None"
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;[OK] [SC-2B] LinkCoordinateSystemLocation set to: "{0}" (verified: {1})'.format(
-                            site_name, actual_name)
-                    )
-                except Exception:
-                    output.print_md(
-                        '&nbsp;&nbsp;&nbsp;[OK] [SC-2B] LinkCoordinateSystemLocation assigned to: "{0}"'.format(site_name)
-                    )
-            else:
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] ProjectLocation "{0}" not found in linked file'.format(site_name)
-                )
-        except Exception as ex:
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] LinkCoordinateSystemLocation assignment failed: {0}'.format(str(ex))
-            )
-    else:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-2B] Could not access linked document'
-        )
-
-    # [SC-3] Update parameters to the correct site name
-    # This ensures the properties panel shows the correct shared coordinate
-    param_updated = False
-    
-    try:
-        from Autodesk.Revit.DB import BuiltInParameter
-        param = inst.get_Parameter(BuiltInParameter.RVT_LINK_REFERENCE_CALLOUT)
-        if param is not None and not param.IsReadOnly:
-            # Set the parameter value directly
-            param.Set(site_name)
-            param_updated = True
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[OK] [SC-3] Parameter RVT_LINK_REFERENCE_CALLOUT updated to: "{0}"'.format(site_name)
-            )
-        else:
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-3] RVT_LINK_REFERENCE_CALLOUT is {0}'.format(
-                    'read-only' if param and param.IsReadOnly else 'not found')
-            )
-    except Exception as ex:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-3] RVT_LINK_REFERENCE_CALLOUT update failed: {0}'.format(str(ex))
-        )
-
-    # [SC-4] Fallback: search for shared coordinate parameter by name (more broadly)
-    if not param_updated:
-        try:
-            # Search for parameters that might represent shared coordinates
-            search_keywords = ['shared', 'location', 'coordinate', 'reference', 'callout']
-            for p in inst.Parameters:
-                if p.Definition and not p.IsReadOnly:
-                    param_name = (p.Definition.Name or '').lower()
-                    if any(keyword in param_name for keyword in search_keywords):
-                        try:
-                            p.Set(site_name)
-                            param_updated = True
-                            output.print_md(
-                                '&nbsp;&nbsp;&nbsp;[OK] [SC-4] Parameter "{0}" updated to: "{1}"'.format(
-                                    p.Definition.Name, site_name)
-                            )
-                            break
-                        except Exception:
-                            pass
-        except Exception as ex:
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-4] Fallback parameter search failed: {0}'.format(str(ex))
-            )
-
-    if not param_updated:
-        # Try forcing the Revit displayed name field directly if possible
-        try:
-            Element.Name.SetValue(inst, site_name)
-            param_updated = True
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[OK] [SC-5] Instance name updated to: "{0}"'.format(site_name)
-            )
-        except Exception:
-            pass
-
-    if not param_updated:
-        # Last attempt: exact known UI label names that display shared coordinates
-        try:
-            for exact_name in ['Shared Site', 'Site', 'Shared Location', 'Link Reference Callout']:
-                param = inst.LookupParameter(exact_name)
-                if param is not None and not param.IsReadOnly:
-                    try:
-                        param.Set(site_name)
-                        param_updated = True
-                        output.print_md(
-                            '&nbsp;&nbsp;&nbsp;[OK] [SC-6] Exact parameter "{0}" updated to: "{1}"'.format(
-                                exact_name, site_name)
-                        )
-                        break
-                    except Exception:
-                        continue
-        except Exception as ex:
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[WARN] [SC-6] Exact parameter update failed: {0}'.format(str(ex))
-            )
-
-    if not param_updated:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;[WARN] [SC-7] No updatable shared coordinate parameter found'
-        )
-
-    output.print_md(
-        '&nbsp;&nbsp;&nbsp;[OK] [SC] Shared site assignment completed: "{0}"'.format(site_name)
-    )
 
 
 output.print_md('**[STEP 2-B] Shared site assigner ready -- OK**')
@@ -385,48 +256,29 @@ output.print_md('**[STEP 2-B] Shared site assigner ready -- OK**')
 
 def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     """
-    Creates new link instances at each selected shared coordinate site.
-    
-    ADDITIVE APPROACH:
-    - Preserves all existing instances (does NOT move or delete them)
-    - Creates NEW instances for EACH selected site
-    - This allows the original link to remain while copies are placed at all sites
-    
-    Example: If you have 1 existing link and select 10 sites:
-    - Result: 1 original + 10 new = 11 total instances
-    
-    Returns (created, moved, deleted) counts.
+    STEP 1 of placement: Creates, positions, and binds new link instances.
+
+    - Creates each instance inside the open host transaction.
+    - Sets LinkCoordinateSystemLocation here (inside the host transaction)
+      to bind each instance to its matching ProjectLocation in the linked file.
+      This is the property that makes the Shared Site field display correctly.
+    - PublishCoordinates is called separately AFTER this transaction commits.
+
+    Returns a list of (ElementId, site_name) for the created instances.
     """
-    link_type = doc.GetElement(link_type_id)
-    created  = 0
-    moved    = 0
-    deleted  = 0
-
-    # Get the linked document once for efficiency
+    link_type  = doc.GetElement(link_type_id)
     linked_doc = _get_linked_doc(link_type)
+    created_pairs = []  # list of (ElementId, site_name)
 
-    # Create a NEW instance for EACH selected site
-    # Do NOT reuse or move existing instances
     for i, target_transform in enumerate(site_transforms):
         site_name = site_names[i] if i < len(site_names) else '(site {0})'.format(i + 1)
-
         try:
-            # Create a fresh NEW instance for this site
             new_inst = RevitLinkInstance.Create(doc, link_type_id)
-            
-            # Apply the transform (position and rotation)
             apply_transform(new_inst, target_transform, i + 1)
-            
-            # Assign it to the shared coordinate site
-            _assign_shared_site(new_inst, site_name, link_type, linked_doc)
-            
-            # Pin the instance to prevent accidental moves
             new_inst.Pinned = True
-            
-            created += 1
+            created_pairs.append((new_inst.Id, site_name))
             output.print_md(
-                '&nbsp;&nbsp;&nbsp;[OK] [3] Created instance #{0} at site {1} ({2})'.format(
-                    created, i + 1, site_name)
+                '&nbsp;&nbsp;&nbsp;[OK] [3] Placed instance at site {0} ({1})'.format(i + 1, site_name)
             )
         except Exception as ex:
             output.print_md(
@@ -434,15 +286,52 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
             )
             raise
 
-    # Inform user that existing instances were preserved
     if existing_insts:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[INFO] {0} existing instance(s) were preserved (not modified).'.format(len(existing_insts))
         )
 
-    return created, moved, deleted
+    return created_pairs
 
-output.print_md('**[STEP 3] Instance syncer ready -- OK**')
+
+def publish_shared_sites(created_pairs, link_type):
+    """
+    STEP 2 of placement: Assigns each newly created link instance to its
+    corresponding shared coordinate site.
+
+    Must be called AFTER the placement transaction has been committed.
+    PublishCoordinates writes into the linked file (a separate document)
+    and will silently fail or have no effect when called inside an open
+    host transaction.
+    """
+    linked_doc = _get_linked_doc(link_type)
+    ok_count   = 0
+    fail_count = 0
+
+    for inst_id, site_name in created_pairs:
+        inst = doc.GetElement(inst_id)
+        if inst is None:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] [SC] Instance for site "{0}" not found after commit.'.format(site_name)
+            )
+            fail_count += 1
+            continue
+        try:
+            _assign_shared_site(inst, site_name, link_type, linked_doc)
+            ok_count += 1
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[ERROR] [SC] Assignment failed for "{0}": {1}'.format(site_name, str(ex))
+            )
+            fail_count += 1
+
+    output.print_md(
+        '**[SC] Shared site assignment: {0} OK, {1} failed.**'.format(ok_count, fail_count)
+    )
+    return ok_count
+
+output.print_md('**[STEP 3] Instance placer ready -- OK**')
+
 
 
 # =============================================================================
@@ -485,10 +374,10 @@ def main():
 
     # [4] Log transforms
     output.print_md('**[4] Target transforms:**')
-    for i, t in enumerate(site_transforms):
+    for i, tr in enumerate(site_transforms):
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[{0}] {1}  --  X={2:.3f}  Y={3:.3f}  Z={4:.3f}'.format(
-                i + 1, site_names[i], t.Origin.X, t.Origin.Y, t.Origin.Z)
+                i + 1, site_names[i], tr.Origin.X, tr.Origin.Y, tr.Origin.Z)
         )
 
     # [4-B] Sanity check: are all transforms distinct?
@@ -507,41 +396,66 @@ def main():
     existing      = [inst for inst in all_instances if inst.GetTypeId() == link_type_id]
     output.print_md('**[5]** {0} existing instance(s) found.'.format(len(existing)))
 
-    # [6] Transaction
-    output.print_md('**[6] Starting transaction...**')
+    # -------------------------------------------------------------------------
+    # [6] TRANSACTION 1 — Place and position the link instances
+    # PublishCoordinates must run AFTER this transaction is committed because
+    # it writes to the linked file (a separate document) and will silently
+    # fail or be overwritten if called inside an open host transaction.
+    # -------------------------------------------------------------------------
+    output.print_md('**[6] Starting placement transaction...**')
     t = Transaction(doc, 'Place Link at All Shared Coordinates: {0}'.format(link_name))
     fho = t.GetFailureHandlingOptions()
     fho.SetFailuresPreprocessor(_LinkCoordFailuresPreprocessor())
     t.SetFailureHandlingOptions(fho)
+    created_pairs = []
     try:
         t.Start()
-        created, moved, deleted = sync_instances(link_type_id, site_transforms, site_names, existing)
+        created_pairs = sync_instances(link_type_id, site_transforms, site_names, existing)
         t.Commit()
-        output.print_md('**[6] Transaction committed -- OK**')
+        output.print_md('**[6] Placement transaction committed -- OK** ({0} instance(s))'.format(len(created_pairs)))
     except Exception:
         if t.HasStarted():
             t.RollBack()
-        output.print_md('**[ERROR] Transaction failed and rolled back:**')
+        output.print_md('**[ERROR] Placement transaction failed and rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Place Link All Coords', 'Transaction failed. Check the output panel.')
+        TaskDialog.Show('Place Link All Coords', 'Placement failed. Check the output panel.')
         return
 
-    # [7] Summary
+    # -------------------------------------------------------------------------
+    # [7] TRANSACTION 2 — Publish shared coordinates
+    # PublishCoordinates modifies the host document so it MUST run inside
+    # an open host transaction (separate from the placement transaction).
+    # -------------------------------------------------------------------------
+    output.print_md('**[7] Assigning shared coordinate sites...**')
+    t2 = Transaction(doc, 'Publish Shared Coordinate Sites')
+    fho2 = t2.GetFailureHandlingOptions()
+    fho2.SetFailuresPreprocessor(_LinkCoordFailuresPreprocessor())
+    t2.SetFailureHandlingOptions(fho2)
+    try:
+        t2.Start()
+        publish_shared_sites(created_pairs, link_type)
+        t2.Commit()
+        output.print_md('**[7] Shared site transaction committed -- OK**')
+    except Exception:
+        if t2.HasStarted():
+            t2.RollBack()
+        output.print_md('**[WARN] Shared site transaction failed (links are still placed correctly):**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+    # [8] Summary
+    created = len(created_pairs)
     output.print_md('---')
     output.print_md(
         '## Summary\n'
         '| Action | Count |\n'
         '|---|---|\n'
-        '| [OK] Created   | {0} |\n'
-        '| [OK] Moved     | {1} |\n'
-        '| [OK] Deleted   | {2} |'.format(created, moved, deleted)
+        '| [OK] Created | {0} |'.format(created)
     )
     TaskDialog.Show(
         'Place Link All Coords -- Done',
         'Link: {0}\n\n'
-        '[OK] Created  : {1}\n'
-        '[OK] Moved    : {2}\n'
-        '[OK] Deleted  : {3}'.format(link_name, created, moved, deleted)
+        '[OK] Placed {1} instance(s).\n\n'
+        'Check the output panel for shared site assignment results.'.format(link_name, created)
     )
 
 

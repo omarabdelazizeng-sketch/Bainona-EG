@@ -95,6 +95,22 @@ class OA_SyncLinkCoordsWindow(Window):
         }
         self.Close()
 
+    def UIe_inst_checkbox_click(self, sender, e):
+        """Propagates check/uncheck to all currently highlighted rows."""
+        item = sender.DataContext
+        if not item:
+            return
+        selected_items = list(self.UI_instances_grid.SelectedItems)
+        if item in selected_items and len(selected_items) > 1:
+            new_state = sender.IsChecked
+            for s_item in selected_items:
+                if s_item != item:
+                    s_item.IsSelected = new_state
+            self.UI_instances_grid.Items.Refresh()
+            for s_item in selected_items:
+                if s_item not in self.UI_instances_grid.SelectedItems:
+                    self.UI_instances_grid.SelectedItems.Add(s_item)
+
     # =========================================================================
     # WINDOW CONTROLS
     # =========================================================================
