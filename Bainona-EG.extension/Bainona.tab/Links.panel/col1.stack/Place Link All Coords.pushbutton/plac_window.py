@@ -11,8 +11,6 @@ from System import Uri, UriKind
 from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
 from System.Windows.Input import MouseButtonState
 from System.Collections.ObjectModel import ObservableCollection
-from System.ComponentModel import INotifyPropertyChanged, PropertyChangedEventArgs
-
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
     RevitLinkType,
@@ -25,56 +23,15 @@ from Autodesk.Revit.DB import (
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'PlaceLinkAllCoordsUI.xaml')
 
 
-class SiteLocationData(INotifyPropertyChanged):
+class SiteLocationData(object):
     """Wrapper for one shared coordinate site to display in the DataGrid."""
     def __init__(self, name, transform, x, y, z):
-        self._name       = name
-        self._transform  = transform
-        self._is_selected = True
-        self._x = '{:.3f}'.format(x)
-        self._y = '{:.3f}'.format(y)
-        self._z = '{:.3f}'.format(z)
-        self.PropertyChanged = None
-
-    def add_PropertyChanged(self, handler):
-        self.PropertyChanged = self.PropertyChanged + handler
-
-    def remove_PropertyChanged(self, handler):
-        self.PropertyChanged = self.PropertyChanged - handler
-
-    def _notify_property_changed(self, property_name):
-        if self.PropertyChanged is not None:
-            self.PropertyChanged(self, PropertyChangedEventArgs(property_name))
-
-    @property
-    def Name(self):
-        return self._name
-
-    @property
-    def Transform(self):
-        return self._transform
-
-    @property
-    def X(self):
-        return self._x
-
-    @property
-    def Y(self):
-        return self._y
-
-    @property
-    def Z(self):
-        return self._z
-
-    @property
-    def IsSelected(self):
-        return self._is_selected
-
-    @IsSelected.setter
-    def IsSelected(self, value):
-        if self._is_selected != value:
-            self._is_selected = value
-            self._notify_property_changed('IsSelected')
+        self.Name       = name
+        self.Transform  = transform
+        self.IsSelected = True
+        self.X = '{0:.3f}'.format(x)
+        self.Y = '{0:.3f}'.format(y)
+        self.Z = '{0:.3f}'.format(z)
 
 
 class OA_PlaceLinkAllCoordsWindow(Window):
@@ -95,6 +52,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
         self.app            = doc.Application
         self.result_params  = None
 
+        self._all_sites       = []
         self._site_collection = ObservableCollection[SiteLocationData]()
         self.UI_sites_grid.ItemsSource = self._site_collection
 
@@ -103,6 +61,11 @@ class OA_PlaceLinkAllCoordsWindow(Window):
     # =========================================================================
     # SETUP
     # =========================================================================
+
+    def _rebuild_collection(self):
+        self._site_collection.Clear()
+        for item in self._all_sites:
+            self._site_collection.Add(item)
 
     def _load_link_types(self):
         """Populate the link-type combo with LOADED, non-nested link types only."""
@@ -182,6 +145,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
 
     def UIe_link_changed(self, sender, e):
         """Fires when the user picks a different link type."""
+        self._all_sites = []
         self._site_collection.Clear()
         selected_type = self.UI_combo_link.SelectedItem
 
@@ -246,7 +210,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
                     )
 
                 t = self._compute_transform(host_pp, site_pp)
-                self._site_collection.Add(SiteLocationData(
+                self._all_sites.append(SiteLocationData(
                     name      = site_name,
                     transform = t,
                     x         = t.Origin.X,
@@ -257,6 +221,8 @@ class OA_PlaceLinkAllCoordsWindow(Window):
                 errors += 1
                 error_msgs.append(str(ex))
 
+        self._rebuild_collection()
+
         msg = 'Found {0} shared coordinate site(s) in the linked file.'.format(len(sites))
         if errors:
             msg += '  ({0} site(s) could not be read.)'.format(errors)
@@ -264,7 +230,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
                 msg += '  Error: ' + error_msgs[0]
 
         self.UI_info_label.Text   = msg
-        self.UI_status_label.Text = '{} site(s) detected.'.format(len(self._site_collection))
+        self.UI_status_label.Text = '{0} site(s) detected.'.format(len(self._site_collection))
 
     def UIe_btn_place(self, sender, e):
         selected_type = self.UI_combo_link.SelectedItem
@@ -272,7 +238,7 @@ class OA_PlaceLinkAllCoordsWindow(Window):
             MessageBox.Show('Please select a link.', 'OA-Tools', MessageBoxButton.OK)
             return
 
-        selected_sites = [item for item in self._site_collection if item.IsSelected]
+        selected_sites = [item for item in self._all_sites if item.IsSelected]
         if not selected_sites:
             MessageBox.Show(
                 'Please select at least one site to place.',
@@ -288,24 +254,64 @@ class OA_PlaceLinkAllCoordsWindow(Window):
         self.Close()
 
     def UIe_btn_select_all(self, sender, e):
-        for item in self._site_collection:
+        for item in self._all_sites:
             item.IsSelected = True
-        self.UI_status_label.Text = 'Selected all {0} sites.'.format(len(self._site_collection))
+        self.UI_sites_grid.Items.Refresh()
+        self.UI_status_label.Text = 'Selected all {0} sites.'.format(len(self._all_sites))
 
     def UIe_btn_clear_all(self, sender, e):
-        for item in self._site_collection:
+        for item in self._all_sites:
             item.IsSelected = False
+        self.UI_sites_grid.Items.Refresh()
         self.UI_status_label.Text = 'Cleared all selections.'
 
     def UIe_btn_check_selected(self, sender, e):
-        for item in list(self.UI_sites_grid.SelectedItems):
+        grid_selected = list(self.UI_sites_grid.SelectedItems)
+        for item in grid_selected:
             item.IsSelected = True
-        self.UI_status_label.Text = 'Checked {0} selected site(s).'.format(len(self.UI_sites_grid.SelectedItems))
+        self.UI_sites_grid.Items.Refresh()
+        
+        # Restore selections after refresh just in case
+        for item in grid_selected:
+            if item not in self.UI_sites_grid.SelectedItems:
+                self.UI_sites_grid.SelectedItems.Add(item)
+                
+        self.UI_status_label.Text = 'Checked {0} site(s).'.format(len(grid_selected))
 
     def UIe_btn_uncheck_selected(self, sender, e):
-        for item in list(self.UI_sites_grid.SelectedItems):
+        grid_selected = list(self.UI_sites_grid.SelectedItems)
+        for item in grid_selected:
             item.IsSelected = False
-        self.UI_status_label.Text = 'Unchecked {0} selected site(s).'.format(len(self.UI_sites_grid.SelectedItems))
+        self.UI_sites_grid.Items.Refresh()
+        
+        # Restore selections after refresh just in case
+        for item in grid_selected:
+            if item not in self.UI_sites_grid.SelectedItems:
+                self.UI_sites_grid.SelectedItems.Add(item)
+                
+        self.UI_status_label.Text = 'Unchecked {0} site(s).'.format(len(grid_selected))
+
+    def UIe_site_checkbox_click(self, sender, e):
+        # Clicked directly on the checkbox inside the DataGrid
+        item = sender.DataContext
+        if not item: return
+
+        selected_items = list(self.UI_sites_grid.SelectedItems)
+        
+        # If the clicked row is part of a multiple selection, toggle all of them
+        if item in selected_items and len(selected_items) > 1:
+            new_state = sender.IsChecked
+            for s_item in selected_items:
+                if s_item != item:
+                    s_item.IsSelected = new_state
+            
+            # Refresh to update the visuals
+            self.UI_sites_grid.Items.Refresh()
+            
+            # Restore visual selection context
+            for s_item in selected_items:
+                if s_item not in self.UI_sites_grid.SelectedItems:
+                    self.UI_sites_grid.SelectedItems.Add(s_item)
 
     # =========================================================================
     # WINDOW CONTROLS
