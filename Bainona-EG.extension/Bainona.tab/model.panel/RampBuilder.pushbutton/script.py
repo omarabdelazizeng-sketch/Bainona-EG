@@ -40,22 +40,40 @@ def main():
 
     # [1] Show UI
     output.print_md('**[1] Opening UI...**')
+    import datetime
+    with open(os.path.join(os.path.dirname(__file__), 'ramp_log.txt'), 'w') as f:
+        f.write("=== LOG START {} ===\n".format(datetime.datetime.now()))
     try:
+        import System
         window = RampBuilderWindow(doc, uidoc)
-        window.ShowDialog()
-    except Exception:
-        output.print_md('**[ERROR] UI failed to load:**')
+        with open(os.path.join(os.path.dirname(__file__), 'ramp_log.txt'), 'a') as f:
+            f.write("Calling ShowDialog...\n")
+        
+        result = window.ShowDialog()
+        
+        with open(os.path.join(os.path.dirname(__file__), 'ramp_log.txt'), 'a') as f:
+            f.write("ShowDialog returned: {}\n".format(result))
+    except Exception as e:
+        output.print_md('**[ERROR] Python UI failed to load:** {}'.format(e))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show('Ramp Builder', 'UI failed to load. See output for details.')
         return
+    except System.Exception as e:
+        output.print_md('**[ERROR] .NET UI failed to load:** {}'.format(e))
+        TaskDialog.Show('Ramp Builder', '.NET UI failed to load. See output for details.')
+        return
 
     if window.result_action != 'create':
+        with open(os.path.join(os.path.dirname(__file__), 'ramp_log.txt'), 'a') as f:
+            f.write("Validation failed: result_action is {}\n".format(window.result_action))
         output.print_md('**[SKIP] Cancelled.**')
         return
 
     # [2] Validate what the window collected
     if not window.result_lines:
         msg = 'No lines were selected. Click "Pick Lines" in the window first.'
+        with open(os.path.join(os.path.dirname(__file__), 'ramp_log.txt'), 'a') as f:
+            f.write("Validation failed: " + msg + "\n")
         output.print_md('**[ERROR]** ' + msg)
         TaskDialog.Show('Ramp Builder', msg)
         return

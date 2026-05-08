@@ -6,6 +6,7 @@
 
 import os
 import traceback
+import time
 
 import clr
 clr.AddReference('PresentationFramework')
@@ -21,6 +22,11 @@ import ramp_standards
 import ramp_logic
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ramp_ui.xaml')
+LOG_PATH = os.path.join(os.path.dirname(__file__), 'ramp_log.txt')
+
+def _log(msg):
+    with open(LOG_PATH, 'a') as f:
+        f.write(msg + '\n')
 
 
 def _safe_float(text, default):
@@ -30,7 +36,7 @@ def _safe_float(text, default):
         return default
 
 
-class RampBuilderWindow(Window):
+class RampBuilderWindow(forms.WPFWindow):
     """
     Data-collection window. No Revit writes happen here.
     After ShowDialog() the caller reads:
@@ -47,19 +53,27 @@ class RampBuilderWindow(Window):
     """
 
     def __init__(self, doc, uidoc):
-        wpf.LoadComponent(self, PATH_XAML)
+        _log("--- INIT STARTED ---")
+        forms.WPFWindow.__init__(self, PATH_XAML)
 
         # Inject shared styles (relative URIs fail in PyRevit)
         style_path = os.path.abspath(os.path.join(
             os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
+        _log("Style path: " + style_path)
         if os.path.exists(style_path):
             res_dict = ResourceDictionary()
             res_dict.Source = Uri(style_path, UriKind.Absolute)
             self.Resources.MergedDictionaries.Add(res_dict)
+            _log("Styles loaded.")
 
         self.doc    = doc
         self.uidoc  = uidoc
         self.config = pyscript.get_config()
+        self._init_time = time.time()
+
+        self.Loaded += self._on_loaded
+        self.Closed += self._on_closed
+
 
         # Result fields read by script.py after ShowDialog
         self.result_action        = None
@@ -79,6 +93,13 @@ class RampBuilderWindow(Window):
         self._load_floor_types()
         self._load_levels()
         self._restore_config()
+        _log("--- INIT FINISHED ---")
+
+    def _on_loaded(self, sender, e):
+        _log("WINDOW LOADED EVENT FIRED")
+
+    def _on_closed(self, sender, e):
+        _log("WINDOW CLOSED EVENT FIRED. result_action=" + str(self.result_action))
 
     # =========================================================================
     # SETUP
@@ -215,12 +236,12 @@ class RampBuilderWindow(Window):
     # =========================================================================
 
     def UIe_btn_pick_lines(self, sender, e):
-        self.Hide()
+        self.hide()
         try:
             lines = ramp_logic.pick_lines(self.uidoc)
         except Exception:
             lines = []
-        self.Show()
+        self.show()
 
         if lines:
             self._selected_lines = lines
@@ -249,7 +270,14 @@ class RampBuilderWindow(Window):
     # =========================================================================
 
     def UIe_btn_create(self, sender, e):
-        # Keep this handler as thin as possible — just stash and close.
+        # Ignore clicks that happen instantly (ghost clicks or enter key propagation)
+        if time.time() - self._init_time < 0.5:
+            _log("Ignored ghost click on Create button.")
+            return
+
+        import traceback
+        _log("UIe_btn_create CALLED. Stack trace:\n" + "".join(traceback.format_stack()))
+        # Keep this handler as thin as possible - just stash and close.
         # All validation happens in script.py after ShowDialog returns,
         # where TaskDialog and output work reliably.
         try:

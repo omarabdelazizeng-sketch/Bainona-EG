@@ -1,7 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Ramp Builder &amp; Checker" Height="700" Width="450"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen">
     
     <Window.Resources>
@@ -111,7 +110,7 @@
                     <TextBlock x:Name="UI_status_label" Text="Ready" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" FontFamily="{DynamicResource FontMono}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="90" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_close"/>
-                        <Button Content="Create &amp; Check" Width="120" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_create"/>
+                        <Button Content="Create &amp; Check" Width="120" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_create" IsDefault="False"/>
                     </StackPanel>
                 </Grid>
             </Border>
