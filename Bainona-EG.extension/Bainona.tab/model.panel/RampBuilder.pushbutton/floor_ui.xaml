@@ -38,8 +38,19 @@
                 <ComboBox x:Name="UI_combo_types" DisplayMemberPath="Name" Margin="0,0,0,0"/>
 
                 <!-- Design Standard -->
-                <TextBlock Text="Design Standard" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,5"/>
-                <Grid Margin="0,0,0,3">
+                <Grid Margin="0,18,0,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Design Standard" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="UI_chk_standards" Grid.Column="1"
+                              Content="Check" IsChecked="False"
+                              Foreground="{DynamicResource TextMuted}" FontSize="11"
+                              VerticalAlignment="Center"
+                              Click="UIe_chk_standards_changed"/>
+                </Grid>
+                <Grid x:Name="UI_standards_row" Margin="0,0,0,3" IsEnabled="False" Opacity="0.35">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="80"/>
@@ -51,7 +62,7 @@
                             Style="{DynamicResource BrandPrimaryButton}" Foreground="White"
                             Click="UIe_btn_upload_standard"/>
                 </Grid>
-                <TextBlock Text="Optional — leave blank to skip compliance check"
+                <TextBlock Text="Toggle the checkbox to enable compliance checking"
                            Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,0,18"/>
 
                 <!-- Width — label updated from Python with current doc unit -->

@@ -9,13 +9,14 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
+from pyrevit import script as pyscript  # must come before 'import wpf' to init PyRevit paths
+
 import wpf
 from System import Uri, UriKind
 from System.Windows import Window, WindowState, ResourceDictionary, MessageBox, MessageBoxButton, MessageBoxImage
 from System.Windows.Input import MouseButtonState
 from Microsoft.Win32 import OpenFileDialog
 from Autodesk.Revit.DB import FilteredElementCollector, Level, FloorType
-from pyrevit import script as pyscript
 import ramp_standards
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'floor_ui.xaml')
@@ -183,6 +184,10 @@ class FloorFromLineWindow(Window):
             self.UI_txt_width.Text       = self.config.get_option('ffl_width_raw',       '1500')
             self.UI_txt_base_offset.Text = self.config.get_option('ffl_base_offset_raw', '0')
             self.UI_txt_top_offset.Text  = self.config.get_option('ffl_top_offset_raw',  '0')
+            check_enabled = bool(self.config.get_option('ffl_check_enabled', False))
+            self.UI_chk_standards.IsChecked      = check_enabled
+            self.UI_standards_row.IsEnabled      = check_enabled
+            self.UI_standards_row.Opacity        = 1.0 if check_enabled else 0.35
         except Exception:
             pass
 
@@ -200,6 +205,7 @@ class FloorFromLineWindow(Window):
                 self.config.ffl_top_level = self.UI_combo_top_level.SelectedItem.Name
             if self.UI_combo_standards.SelectedItem:
                 self.config.ffl_last_standard = self.UI_combo_standards.SelectedItem.Name
+            self.config.ffl_check_enabled = bool(self.UI_chk_standards.IsChecked)
             pyscript.save_config()
         except Exception:
             pass
@@ -243,6 +249,11 @@ class FloorFromLineWindow(Window):
     # =========================================================================
     # CREATE
     # =========================================================================
+
+    def UIe_chk_standards_changed(self, sender, e):
+        enabled = bool(self.UI_chk_standards.IsChecked)
+        self.UI_standards_row.IsEnabled = enabled
+        self.UI_standards_row.Opacity   = 1.0 if enabled else 0.35
 
     def UIe_btn_upload_standard(self, sender, e):
         try:
@@ -290,7 +301,8 @@ class FloorFromLineWindow(Window):
                                          if self.UI_combo_top_level.SelectedItem else None)
             self.result_top_offset    = top_off_ft
 
-            self.result_standard      = self.UI_combo_standards.SelectedItem
+            self.result_standard      = (self.UI_combo_standards.SelectedItem
+                                         if self.UI_chk_standards.IsChecked else None)
 
             self._save_config()
             self.Close()
