@@ -282,4 +282,114 @@ and may hide failure details during debugging.
 
 ---
 
-*Last updated: 2026-05-06 — added link instance name parsing and PublishCoordinates worksharing constraint*
+---
+
+## WPF / XAML — PyRevit `import wpf` Initialization Order
+
+### `import wpf` fails with `No module named _wpf` if PyRevit is not initialized first
+**Button:** Ramp Builder
+
+PyRevit's `wpf` module depends on `_wpf`, a compiled IronPython extension that
+is only findable after PyRevit has set up its internal module paths. If `import wpf`
+is called before any `from pyrevit import ...` statement has run in the current
+script execution, the import fails:
+
+> `ImportError: No module named _wpf`
+
+**Rule:** always import something from `pyrevit` before `import wpf` in any file
+that uses WPF loading:
+
+```python
+from pyrevit import script as pyscript   # initialises PyRevit paths first
+import wpf                               # now safe
+```
+
+This applies even if `pyscript` is not used elsewhere in the file. The import
+is purely for its initialization side-effect.
+
+**What triggered it:** removing `from pyrevit import script as pyscript` from
+`script.py` meant no pyrevit import ran before `floor_window.py` (imported at
+module level) tried to `import wpf`. Moving the pyrevit import to the top of
+`floor_window.py` — before `import wpf` — fixed it.
+
+---
+
+## WPF / XAML — Sloped Floor (Ramp) via SlabShapeEditor
+
+### Use `DrawPoint` with three points per row to avoid cross-slope warping
+**Button:** Ramp Builder
+
+When applying a longitudinal slope to a floor via `SlabShapeEditor`, adding
+control points with `ModifySubElement` on existing vertices only moves the
+corner vertices. For curved or wide ramps this causes the slab to warp
+(twist across its width) because Revit interpolates diagonally between corners.
+
+**Fix:** after `Enable()`, call `DrawPoint(XYZ)` with **three points per
+cross-section row** (left edge, centre-line, right edge) all at the same Z.
+This forces each cross-section to be perfectly horizontal:
+
+```python
+slab.Enable()
+doc.Regenerate()
+for path_pt, left_pt, right_pt, cum_d in zip(...):
+    ratio = cum_d / total_len
+    Z     = base_elev + ratio * (top_elev - base_elev)
+    slab.DrawPoint(XYZ(path_pt.X, path_pt.Y, Z))
+    slab.DrawPoint(XYZ(left_pt.X,  left_pt.Y,  Z))
+    slab.DrawPoint(XYZ(right_pt.X, right_pt.Y, Z))
+```
+
+`DrawPoint` is available in Revit 2020+. Fall back to `AddPoint` for older versions.
+
+---
+
+### Sampling curved paths with `curve.Evaluate(t, True)` for smooth boundaries
+**Button:** Ramp Builder
+
+Revit's default `curve.Tessellate()` returns very few points on arcs and
+splines. This produces jagged floor boundaries and coarse slope control.
+
+Use `curve.Evaluate(t, True)` (normalized parameter 0–1) to sample at a fixed
+spacing (e.g. 200 mm):
+
+```python
+arc_len = sum(dist(pts[i], pts[i-1]) for i in range(1, len(default_pts)))
+n = max(4, int(math.ceil(arc_len / spacing)))
+pts = [curve.Evaluate(float(i) / n, True) for i in range(n + 1)]
+```
+
+Straight `Line` objects should be detected and given only 2 points (start/end)
+to avoid unnecessary overhead. Fall back to `Tessellate()` if `Evaluate` raises.
+
+---
+
+## WPF / XAML — Binding Visibility from Python Objects
+
+### Use `Visibility` enum properties to colour-code DataTemplate rows without a converter
+**Button:** Ramp Builder (compliance report window)
+
+WPF binding to a Python object property that returns a `System.Windows.Visibility`
+enum value works reliably in IronPython without a value converter. This is the
+simplest way to show/hide elements per-row in an `ItemsControl` DataTemplate:
+
+```python
+from System.Windows import Visibility
+
+class CheckItem(object):
+    def __init__(self, passed):
+        self.PassedVisibility = Visibility.Visible   if passed else Visibility.Collapsed
+        self.FailedVisibility = Visibility.Collapsed if passed else Visibility.Visible
+```
+
+```xml
+<TextBlock Text="✓" Foreground="#22C55E" Visibility="{Binding PassedVisibility}"/>
+<TextBlock Text="✗" Foreground="#EF4444" Visibility="{Binding FailedVisibility}"/>
+```
+
+Avoid binding directly to a `SolidColorBrush` property from a Python object —
+the type resolution is unreliable across IronPython versions. The two-TextBlock
+visibility pattern is safer and equally readable.
+
+---
+
+*Last updated: 2026-05-10 — Ramp Builder: wpf init order, SlabShapeEditor DrawPoint pattern, curve sampling, Visibility binding*
