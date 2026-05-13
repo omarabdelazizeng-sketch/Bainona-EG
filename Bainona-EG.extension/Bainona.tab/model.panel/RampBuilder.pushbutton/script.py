@@ -7,6 +7,13 @@ Date    = 10.05.2026
 Creates a single sloped floor along one or more connected model lines or curves.
 Supports arcs, splines, and straight lines.
 Cross-sections are kept perfectly horizontal using DrawPoint per tessellated row.
+
+TO-DO:
+- Add slope input from UI
+- Add width input from UI
+- Add level input from UI
+- Add support for walls
+- Add drawing ramps from 2 unparallel lines
 """
 
 import os
