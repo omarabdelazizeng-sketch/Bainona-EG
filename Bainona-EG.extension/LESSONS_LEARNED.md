@@ -392,4 +392,129 @@ visibility pattern is safer and equally readable.
 
 ---
 
-*Last updated: 2026-05-10 — Ramp Builder: wpf init order, SlabShapeEditor DrawPoint pattern, curve sampling, Visibility binding*
+---
+
+## WPF — Folder Browser Dialog (WPF has no built-in one)
+
+### Use `System.Windows.Forms.FolderBrowserDialog` for folder picking
+**Button:** Batch SP Import
+
+WPF has no native folder-browser dialog. The correct IronPython approach is to
+use the WinForms one — it does **not** require an explicit `clr.AddReference`
+because `System.Windows.Forms` is already loaded by pyRevit:
+
+```python
+from System.Windows.Forms import FolderBrowserDialog, DialogResult
+
+dlg = FolderBrowserDialog()
+dlg.Description = 'Select a folder'
+if dlg.ShowDialog() == DialogResult.OK:
+    folder = dlg.SelectedPath
+```
+
+Note: compare the result to `DialogResult.OK`, not to `True` as you would for
+WPF dialogs (`OpenFileDialog().ShowDialog() != True`).
+
+---
+
+## WPF — Modeless Progress Window Pump Pattern
+
+### `Dispatcher.Invoke(Background, Action(lambda: None))` keeps a modeless window alive
+**Button:** Batch SP Import
+
+When a modeless WPF window is shown (`window.Show()`) while the main Python
+thread is blocking on long Revit API calls (opening files, running transactions),
+the UI freezes. WPF's `Dispatcher` must be pumped manually between calls.
+
+The IronPython-safe equivalent of `Application.DoEvents()`:
+
+```python
+from System import Action
+from System.Windows.Threading import DispatcherPriority
+
+def pump(window):
+    """Flush queued WPF layout/render work so the modeless window repaints."""
+    try:
+        window.Dispatcher.Invoke(DispatcherPriority.Background, Action(lambda: None))
+    except Exception:
+        pass
+```
+
+Call `pump()` after every `set_file()` / `set_param()` update and after each
+transaction commits. Without pumping, the progress bars and labels do not update
+until Python returns control to the WPF message loop, which never happens during
+a long-running import.
+
+**Why not `Application.Current.Dispatcher.PumpWaiting()`?** That method is not
+exposed in IronPython 2.7. The `Invoke(Background, Action)` pattern is the most
+reliable cross-version alternative.
+
+---
+
+## Revit API — `app.OpenDocumentFile` Silent Linked-Doc Return
+
+### Opening a file already loaded as a Revit Link returns the in-memory linked doc
+**Button:** Batch SP Import
+
+When a target `.rvt` is already open as a **Revit Link** in another project,
+`app.OpenDocumentFile()` does **not** throw an exception. It silently returns
+the in-memory `Document` object that belongs to the host project's link cache.
+
+Transactions called on that object will throw:
+> `"Document is a linked file. Transactions can only be used in primary documents."`
+
+**Always check `IsLinked` before starting any transaction:**
+
+```python
+target_doc = app.OpenDocumentFile(model_path, open_options)
+if target_doc.IsLinked:
+    # Do NOT call target_doc.Close() -- you don't own this object
+    output.print_md('[SKIP] File is loaded as a Revit Link. Close the host first.')
+    continue          # target_doc = None pattern: skip and move on
+```
+
+Also note: calling `.Close(False)` on a linked doc **owned by a host project**
+will throw. Guard the close call with `if target_doc is not None and not target_doc.IsLinked`.
+
+---
+
+## WPF — Per-Row ComboBox Defaults in DataGrid
+
+### Expose available options as a list on the data item itself, not as a window-level resource
+**Button:** Batch SP Import
+
+When a `DataGrid` column uses a `ComboBox` with `ItemsSource` bound to a list of
+choices (e.g. a list of UI Group labels), and each row should be pre-populated with
+a default value, the cleanest pattern is to put **both** `AvailableXxx` and the
+selected `Xxx` as properties directly on the data object:
+
+```python
+class ParameterItem(object):
+    def __init__(self, definition, available_ui_groups):
+        self.AvailableUIGroups = available_ui_groups  # list[str] -- shared ref
+        self.UIGroupLabel      = available_ui_groups[0]  # per-row default
+        self.AvailableBindings = ['Instance', 'Type']
+        self.BindingType       = 'Instance'
+```
+
+```xml
+<DataGridTemplateColumn Header="UI Group" Width="200">
+    <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+            <ComboBox ItemsSource="{Binding AvailableUIGroups}"
+                      SelectedItem="{Binding UIGroupLabel, Mode=TwoWay,
+                                    UpdateSourceTrigger=PropertyChanged}"/>
+        </DataTemplate>
+    </DataGridTemplateColumn.CellTemplate>
+</DataGridTemplateColumn>
+```
+
+**Why not bind `ItemsSource` to a window-level property?** The `DataContext` of a
+`DataGridTemplateColumn` cell is the row data object, not the window. A
+`RelativeSource` binding to the window is verbose and unreliable in IronPython.
+Passing the shared list as a constructor argument (same object reference for every
+row) has negligible memory cost and avoids the binding complexity entirely.
+
+---
+
+*Last updated: 2026-05-14 — Batch SP Import: folder browser dialog, modeless window pump, OpenDocumentFile linked-doc trap, per-row ComboBox pattern*
