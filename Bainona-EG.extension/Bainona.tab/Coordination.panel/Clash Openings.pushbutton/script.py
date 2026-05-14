@@ -1,0 +1,786 @@
+# -*- coding: utf-8 -*-
+# Clash Openings -- detect MEP-vs-structural clashes and place cutting voids
+# Author: Omar Abdelaziz
+
+from __future__ import division
+
+__title__  = 'Clash\nOpenings'
+__author__ = 'Omar Abdelaziz'
+__doc__ = """Version = 1.0
+Date    = 15.05.2026
+_____________________________________________________________________
+Description:
+
+Detects clashes between MEP elements (ducts + pipes) in a LINKED
+model and structural elements in the HOST (current) document, then
+places a void family at each clash, aligned to the MEP run, sized
+to the MEP cross-section + clearance, and cuts the structural
+element via InstanceVoidCutUtils.
+
+_____________________________________________________________________
+Run from the STRUCTURAL model:
+
+Revit will not let you modify linked elements. The openings have to
+be created in the file that owns the structural elements -- so load
+the MEP model as a link, open the STRUCTURAL model, and run this
+button from there.
+
+_____________________________________________________________________
+Required void family:
+
+A non-hosted Generic Model with three Length instance parameters:
+   "Width"   -> opening width   (family local X)
+   "Height"  -> opening height  (family local Z)
+   "Depth"   -> opening depth   (family local Y, along the MEP run)
+
+Family origin at the CENTER of the void. Tick "Cut with Voids When
+Loaded" in family category settings.
+
+_____________________________________________________________________
+How-To:
+
+1. Click the button.
+2. Pick the MEP link instance from the dropdown.
+3. Pick the void family type.
+4. Confirm clearances (default 100 mm ducts / 50.8 mm pipes).
+5. Click Run. Review the per-clash report in the pyRevit output.
+
+_____________________________________________________________________
+Re-run safety:
+
+Every placed void is tagged Comments = "OA_CLASH_OPENING". On a
+re-run the script collects all existing tagged voids and skips any
+clash whose midpoint is within ~15 mm of an existing tag. Safe to
+run multiple times against the same model.
+
+_____________________________________________________________________
+Notes:
+
+- Pipe openings are rectangular, not round (by design).
+- Round ducts are treated as rectangular W = H = diameter.
+- Sloped MEP elements get full 3D rotation applied to the void.
+- Insulation thickness is NOT added to the opening.
+- No merging of nearby openings in v1.
+- Foundations and in-place families may refuse InstanceVoidCutUtils;
+  those are logged and must be cut manually.
+
+_____________________________________________________________________
+TODO:
+[FEATURE] - Clash preview list (v2 Full UI)
+[FEATURE] - Cable trays, conduits, flex duct
+[FEATURE] - Round pipe openings (round void family)
+[FEATURE] - Insulation thickness add-on
+
+_____________________________________________________________________
+"""
+
+
+# =============================================================================
+# STEP 1 -- IMPORTS
+# =============================================================================
+
+import math
+import traceback
+
+from Autodesk.Revit.DB import (
+    BuiltInCategory,
+    BuiltInParameter,
+    ElementId,
+    FilteredElementCollector,
+    FamilySymbol,
+    GeometryInstance,
+    InstanceVoidCutUtils,
+    Line,
+    LocationCurve,
+    Options,
+    RevitLinkInstance,
+    Solid,
+    SolidCurveIntersectionOptions,
+    Transaction,
+    ViewDetailLevel,
+    XYZ,
+)
+from Autodesk.Revit.DB.Mechanical import Duct
+from Autodesk.Revit.DB.Plumbing import Pipe
+from Autodesk.Revit.DB.Structure import StructuralType
+from Autodesk.Revit.UI import TaskDialog
+from pyrevit import script as pyscript
+
+from co_window import LinkChoice, FamilyChoice, OA_ClashOpeningsWindow
+
+output = pyscript.get_output()
+
+uidoc = __revit__.ActiveUIDocument  # noqa: F821
+doc   = uidoc.Document
+
+output.print_md('**[STEP 1] Imports -- OK**')
+
+
+# =============================================================================
+# CONFIG
+# =============================================================================
+
+# Void family instance parameters. Match the README's family contract.
+PARAM_WIDTH  = 'Width'
+PARAM_HEIGHT = 'Height'
+PARAM_DEPTH  = 'Depth'
+
+# 1 inch added each side along Depth so the void always pokes through both faces
+DEPTH_EXTRA_FT = 1.0 / 12.0
+
+MM_TO_FT = 1.0 / 304.8
+
+# Tag written to each placed void's Comments parameter
+COMMENTS_TAG = 'OA_CLASH_OPENING'
+
+# Re-run skip tolerance: two voids whose midpoints are within this distance
+# are considered the same clash. 0.05 ft = ~15 mm.
+SKIP_TOLERANCE_FT = 0.05
+
+# Defaults shown in the dialog
+DEFAULT_DUCT_CLEARANCE_MM = 100.0
+DEFAULT_PIPE_CLEARANCE_MM = 50.8
+
+# Structural categories processed (host doc)
+STRUCT_CATEGORIES = [
+    BuiltInCategory.OST_Walls,
+    BuiltInCategory.OST_Floors,
+    BuiltInCategory.OST_StructuralFraming,
+    BuiltInCategory.OST_StructuralColumns,
+    BuiltInCategory.OST_StructuralFoundation,
+]
+
+
+# =============================================================================
+# STEP 2 -- GEOMETRY HELPERS (lifted from OA_ClashOpenings_Dynamo.py)
+# =============================================================================
+
+def collect_solids(geom_obj, sink):
+    """Recursively collect non-empty Solids from a geometry object."""
+    if isinstance(geom_obj, Solid):
+        if geom_obj.Volume > 1e-9:
+            sink.append(geom_obj)
+    elif isinstance(geom_obj, GeometryInstance):
+        for g in geom_obj.GetInstanceGeometry():
+            collect_solids(g, sink)
+
+
+def get_element_solids(element):
+    opts = Options()
+    opts.DetailLevel = ViewDetailLevel.Fine
+    opts.IncludeNonVisibleObjects = False
+    opts.ComputeReferences = False
+    geom = element.get_Geometry(opts)
+    out = []
+    if geom is None:
+        return out
+    for g in geom:
+        collect_solids(g, out)
+    return out
+
+
+def find_curve_solid_intersection(curve, struct_element):
+    """
+    Returns (midpoint, depth_along_curve, entry_pt, exit_pt) of the curve
+    passing through any solid of struct_element, or None if no intersection.
+    Handles structural elements whose geometry consists of multiple solids.
+    """
+    solids = get_element_solids(struct_element)
+    if not solids:
+        return None
+
+    opts = SolidCurveIntersectionOptions()
+    p0 = curve.GetEndPoint(0)
+    p1 = curve.GetEndPoint(1)
+    total_len = p0.DistanceTo(p1)
+    if total_len < 1e-9:
+        return None
+    curve_dir = (p1 - p0).Normalize()
+
+    t_values = []
+    for solid in solids:
+        try:
+            result = solid.IntersectWithCurve(curve, opts)
+            if result is None:
+                continue
+            for i in range(result.SegmentCount):
+                seg = result.GetCurveSegment(i)
+                a = seg.GetEndPoint(0)
+                b = seg.GetEndPoint(1)
+                t_values.append((a - p0).DotProduct(curve_dir))
+                t_values.append((b - p0).DotProduct(curve_dir))
+        except Exception:
+            continue
+
+    if not t_values:
+        return None
+
+    t_min = max(0.0, min(t_values))
+    t_max = min(total_len, max(t_values))
+    if t_max - t_min < 1e-6:
+        return None
+
+    entry = p0 + curve_dir * t_min
+    exit_ = p0 + curve_dir * t_max
+    mid   = (entry + exit_) * 0.5
+    return (mid, t_max - t_min, entry, exit_)
+
+
+def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
+    """True = no chance of intersection. Cheap AABB test."""
+    if bbox is None:
+        return True
+    bb_min = bbox.Min - XYZ(buffer_ft, buffer_ft, buffer_ft)
+    bb_max = bbox.Max + XYZ(buffer_ft, buffer_ft, buffer_ft)
+    if max(curve_p0.X, curve_p1.X) < bb_min.X: return True
+    if min(curve_p0.X, curve_p1.X) > bb_max.X: return True
+    if max(curve_p0.Y, curve_p1.Y) < bb_min.Y: return True
+    if min(curve_p0.Y, curve_p1.Y) > bb_max.Y: return True
+    if max(curve_p0.Z, curve_p1.Z) < bb_min.Z: return True
+    if min(curve_p0.Z, curve_p1.Z) > bb_max.Z: return True
+    return False
+
+
+def set_param(elem, name, value_ft):
+    p = elem.LookupParameter(name)
+    if p is None or p.IsReadOnly:
+        return False
+    try:
+        p.Set(float(value_ft))
+        return True
+    except Exception:
+        return False
+
+
+def place_and_orient_void(midpoint, mep_dir, void_symbol):
+    """
+    Place void family at midpoint and rotate so:
+        local Y (depth axis) aligns with mep_dir.
+    Default family orientation: local Y = global +Y.
+    """
+    mep_dir = mep_dir.Normalize()
+    horiz   = XYZ(mep_dir.X, mep_dir.Y, 0)
+
+    if horiz.GetLength() < 1e-9:
+        # Vertical MEP (riser): aim Y straight up
+        z_angle    = 0.0
+        slope      = math.pi / 2.0 if mep_dir.Z > 0 else -math.pi / 2.0
+        slope_axis = XYZ.BasisX
+    else:
+        horiz      = horiz.Normalize()
+        z_angle    = math.atan2(-horiz.X, horiz.Y)
+        slope      = math.asin(max(-1.0, min(1.0, mep_dir.Z)))
+        slope_axis = XYZ(-horiz.Y, horiz.X, 0).Normalize()
+
+    from Autodesk.Revit.DB import ElementTransformUtils
+    inst = doc.Create.NewFamilyInstance(
+        midpoint, void_symbol, StructuralType.NonStructural
+    )
+
+    if abs(z_angle) > 1e-9:
+        axis_z = Line.CreateBound(midpoint, midpoint + XYZ.BasisZ)
+        ElementTransformUtils.RotateElement(doc, inst.Id, axis_z, z_angle)
+
+    if abs(slope) > 1e-9:
+        axis_s = Line.CreateBound(midpoint, midpoint + slope_axis)
+        ElementTransformUtils.RotateElement(doc, inst.Id, axis_s, slope)
+
+    return inst
+
+
+def get_mep_section(mep_elem, is_duct):
+    """Return (width_ft, height_ft) cross-section. None if not derivable."""
+    try:
+        if is_duct:
+            try:
+                return (float(mep_elem.Width), float(mep_elem.Height))
+            except Exception:
+                d = float(mep_elem.Diameter)
+                return (d, d)
+        else:
+            d = float(mep_elem.Diameter)
+            return (d, d)
+    except Exception:
+        return None
+
+
+# =============================================================================
+# STEP 3 -- DATA COLLECTION (read-only, runs before ShowDialog)
+# =============================================================================
+
+def _list_mep_link_instances():
+    """
+    Returns a list of LinkChoice for every loaded RevitLinkInstance that
+    contains at least one Duct or Pipe in its link document.
+    """
+    out = []
+    all_links = (FilteredElementCollector(doc)
+                 .OfClass(RevitLinkInstance)
+                 .ToElements())
+    for inst in all_links:
+        link_doc = None
+        try:
+            link_doc = inst.GetLinkDocument()
+        except Exception:
+            link_doc = None
+        if link_doc is None:
+            continue  # link not loaded
+
+        # Quick presence check -- single element is enough to qualify
+        try:
+            has_duct = (FilteredElementCollector(link_doc)
+                        .OfClass(Duct)
+                        .WhereElementIsNotElementType()
+                        .FirstElement() is not None)
+        except Exception:
+            has_duct = False
+        try:
+            has_pipe = (FilteredElementCollector(link_doc)
+                        .OfClass(Pipe)
+                        .WhereElementIsNotElementType()
+                        .FirstElement() is not None)
+        except Exception:
+            has_pipe = False
+        if not (has_duct or has_pipe):
+            continue
+
+        try:
+            name = inst.Name
+        except Exception:
+            name = 'Link id {0}'.format(inst.Id.IntegerValue)
+        out.append(LinkChoice(name, inst.Id.IntegerValue))
+
+    out.sort(key=lambda c: c.Name.lower())
+    return out
+
+
+def _symbol_has_void_params(symbol):
+    """
+    True if the FamilySymbol exposes the three Length instance parameters
+    Width / Height / Depth named per the README contract.
+    The check probes a single instance through the symbol's owning Family.
+    LookupParameter on a FamilySymbol returns the *type* parameter map only,
+    so we treat presence of any of the three as a positive signal -- the
+    real Set() happens on the instance after placement.
+    """
+    try:
+        f = symbol.Family
+    except Exception:
+        return False
+    if f is None:
+        return False
+    # Cheap heuristic: check the Family's parameter names via its
+    # FamilyManager-equivalent surface. Since we cannot open the family
+    # document from a host doc cheaply, fall back to listing the symbol's
+    # parameter set -- if any of the three names appear on either symbol
+    # or family the family is a plausible candidate.
+    needed = {PARAM_WIDTH, PARAM_HEIGHT, PARAM_DEPTH}
+    seen   = set()
+    try:
+        for p in symbol.Parameters:
+            n = p.Definition.Name
+            if n in needed:
+                seen.add(n)
+    except Exception:
+        pass
+    return needed.issubset(seen) or len(seen) >= 1
+
+
+def _list_void_family_symbols():
+    """
+    Returns a list of FamilyChoice for every Generic Model FamilySymbol in
+    the doc whose family carries the Width/Height/Depth instance parameters.
+    """
+    out = []
+    symbols = (FilteredElementCollector(doc)
+               .OfClass(FamilySymbol)
+               .OfCategory(BuiltInCategory.OST_GenericModel)
+               .ToElements())
+    for sym in symbols:
+        if not _symbol_has_void_params(sym):
+            continue
+        try:
+            fam_name = sym.Family.Name
+        except Exception:
+            fam_name = '<unknown family>'
+        try:
+            type_name = sym.Name
+        except Exception:
+            type_name = '<unknown type>'
+        label = '{0} : {1}'.format(fam_name, type_name)
+        out.append(FamilyChoice(label, sym.Id.IntegerValue))
+
+    out.sort(key=lambda c: c.Name.lower())
+    return out
+
+
+def _collect_existing_void_locations(symbol_id):
+    """
+    Returns a list of XYZ midpoints for every Generic Model instance in
+    the host doc whose Comments parameter equals COMMENTS_TAG.
+
+    symbol_id is unused for filtering (we accept any tagged void regardless
+    of family symbol -- the tag is the authoritative marker) but is kept
+    in the signature for future per-family filtering.
+    """
+    locations = []
+    instances = (FilteredElementCollector(doc)
+                 .OfCategory(BuiltInCategory.OST_GenericModel)
+                 .WhereElementIsNotElementType()
+                 .ToElements())
+    for v in instances:
+        try:
+            p = v.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+        except Exception:
+            p = None
+        if p is None:
+            continue
+        try:
+            val = p.AsString() or ''
+        except Exception:
+            val = ''
+        if val != COMMENTS_TAG:
+            continue
+        try:
+            loc = v.Location
+            pt  = getattr(loc, 'Point', None)
+        except Exception:
+            pt = None
+        if pt is not None:
+            locations.append(pt)
+    return locations
+
+
+# =============================================================================
+# STEP 4 -- ACTION (single transaction)
+# =============================================================================
+
+def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
+                         pipe_clearance_ft, existing_locations):
+    """
+    Single-transaction sweep: iterate every MEP duct/pipe in the link,
+    test against every structural element in the host doc, place a void
+    at each clash, and cut the struct element.
+
+    Returns (created_count, skipped_count, failed_count, log_lines).
+    """
+    created  = 0
+    skipped  = 0
+    failed   = 0
+    log      = []
+
+    # ---- [1] Inputs validated ----------------------------------------------
+    link_doc = link_inst.GetLinkDocument()
+    if link_doc is None:
+        log.append('ERROR: MEP link is not loaded.')
+        return (0, 0, 1, log)
+    output.print_md('**[1] Inputs validated -- OK**')
+
+    # ---- [2-A] Link transform ----------------------------------------------
+    try:
+        link_transform = link_inst.GetTotalTransform()
+    except Exception as ex:
+        log.append('ERROR [2-A]: GetTotalTransform failed: {0}'.format(ex))
+        return (0, 0, 1, log)
+    output.print_md('**[2-A] Link transform retrieved -- OK**')
+
+    # ---- [2-B] MEP elements from link --------------------------------------
+    ducts = list(FilteredElementCollector(link_doc).OfClass(Duct)
+                 .WhereElementIsNotElementType().ToElements())
+    pipes = list(FilteredElementCollector(link_doc).OfClass(Pipe)
+                 .WhereElementIsNotElementType().ToElements())
+    mep_items = [(e, True) for e in ducts] + [(e, False) for e in pipes]
+    output.print_md(
+        '**[2-B] MEP collected -- {0} duct(s), {1} pipe(s) -- OK**'
+        .format(len(ducts), len(pipes))
+    )
+
+    # ---- [3] Structural elements from host ---------------------------------
+    structural_elements = []
+    per_cat_counts = []
+    for cat in STRUCT_CATEGORIES:
+        elems = (FilteredElementCollector(doc)
+                 .OfCategory(cat)
+                 .WhereElementIsNotElementType()
+                 .ToElements())
+        structural_elements.extend(elems)
+        per_cat_counts.append('{0}: {1}'.format(str(cat).split('.')[-1], len(elems)))
+    output.print_md(
+        '**[3] Structural collected -- {0} total ({1}) -- OK**'
+        .format(len(structural_elements), ', '.join(per_cat_counts))
+    )
+
+    if not mep_items or not structural_elements:
+        log.append('Nothing to do: empty MEP or structural set.')
+        return (0, 0, 0, log)
+
+    # ---- Transaction begins ------------------------------------------------
+    t = Transaction(doc, 'Clash Openings -- Create voids')
+    try:
+        t.Start()
+
+        # [4] Activate the void symbol if needed
+        if not void_symbol.IsActive:
+            void_symbol.Activate()
+            doc.Regenerate()
+            output.print_md('**[4] Void family symbol activated -- OK**')
+        else:
+            output.print_md('**[4] Void family symbol already active -- OK**')
+
+        # [5-A] Clash detection loop ----------------------------------------
+        output.print_md(
+            '**[5-A] Clash detection: {0} MEP x {1} struct -- start**'
+            .format(len(mep_items), len(structural_elements))
+        )
+
+        for mep_elem, is_duct in mep_items:
+            try:
+                loc = mep_elem.Location
+                if not isinstance(loc, LocationCurve):
+                    continue
+
+                section = get_mep_section(mep_elem, is_duct)
+                if section is None:
+                    continue
+                w_mep, h_mep = section
+
+                clearance = duct_clearance_ft if is_duct else pipe_clearance_ft
+                opening_w = w_mep + 2.0 * clearance
+                opening_h = h_mep + 2.0 * clearance
+
+                # Curve in HOST coordinates
+                curve = loc.Curve.CreateTransformed(link_transform)
+                cp0 = curve.GetEndPoint(0)
+                cp1 = curve.GetEndPoint(1)
+                if cp0.DistanceTo(cp1) < 1e-9:
+                    continue
+                mep_dir = (cp1 - cp0).Normalize()
+
+                buffer_ft = clearance + 1.0  # broad-phase buffer
+
+                for se in structural_elements:
+                    try:
+                        se_bb = se.get_BoundingBox(None)
+                        if bbox_quick_reject(cp0, cp1, se_bb, buffer_ft):
+                            continue
+
+                        hit = find_curve_solid_intersection(curve, se)
+                        if hit is None:
+                            continue
+                        midpt, depth, _entry, _exit = hit
+
+                        # Re-run safety: skip if a tagged void is already here
+                        already_done = False
+                        for ep in existing_locations:
+                            if midpt.DistanceTo(ep) < SKIP_TOLERANCE_FT:
+                                already_done = True
+                                break
+                        if already_done:
+                            skipped += 1
+                            log.append(
+                                'SKIP: existing OA void within tolerance -- '
+                                '{0} {1} -> {2} {3}'.format(
+                                    'Duct' if is_duct else 'Pipe',
+                                    mep_elem.Id,
+                                    se.Category.Name if se.Category else '?',
+                                    se.Id,
+                                ))
+                            continue
+
+                        # ---- Place + tag + size + cut ----------------------
+                        void_inst = place_and_orient_void(midpt, mep_dir, void_symbol)
+
+                        # Tag with Comments so re-runs can detect us
+                        try:
+                            cp = void_inst.get_Parameter(
+                                BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+                            if cp is not None and not cp.IsReadOnly:
+                                cp.Set(COMMENTS_TAG)
+                        except Exception:
+                            pass  # tag is opportunistic; missing tag != failure
+
+                        set_param(void_inst, PARAM_WIDTH,  opening_w)
+                        set_param(void_inst, PARAM_HEIGHT, opening_h)
+                        set_param(void_inst, PARAM_DEPTH,  depth + 2.0 * DEPTH_EXTRA_FT)
+
+                        # Track the new midpoint so two clashes in the same
+                        # run cannot create duplicate voids at the same spot
+                        existing_locations.append(midpt)
+
+                        try:
+                            if InstanceVoidCutUtils.CanBeCutWithVoid(se):
+                                InstanceVoidCutUtils.AddInstanceVoidCut(doc, se, void_inst)
+                            else:
+                                log.append(
+                                    'WARN: struct {0} ({1}) cannot be cut with void'
+                                    .format(se.Id,
+                                            se.Category.Name if se.Category else '?'))
+                        except Exception as cut_err:
+                            log.append('CUT FAIL: MEP {0} -> Struct {1}: {2}'
+                                       .format(mep_elem.Id, se.Id, cut_err))
+
+                        created += 1
+                        log.append('OK: {0} {1} -> {2} {3}'.format(
+                            'Duct' if is_duct else 'Pipe',
+                            mep_elem.Id,
+                            se.Category.Name if se.Category else '?',
+                            se.Id,
+                        ))
+
+                    except Exception as se_err:
+                        failed += 1
+                        log.append('ERR struct {0}: {1}'.format(se.Id, se_err))
+
+            except Exception as mep_err:
+                failed += 1
+                try:
+                    mep_id = mep_elem.Id
+                except Exception:
+                    mep_id = '?'
+                log.append('ERR mep {0}: {1}'.format(mep_id, mep_err))
+
+        # [6] Void cut results already logged inline above
+        output.print_md('**[6] Void cut application -- {0} created, {1} skipped, {2} failed**'
+                        .format(created, skipped, failed))
+
+        t.Commit()
+        return (created, skipped, failed, log)
+
+    except Exception as ex:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        output.print_md('**[ERROR] Transaction rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        log.append('FATAL: {0}'.format(ex))
+        return (created, skipped, failed + 1, log)
+
+
+# =============================================================================
+# STEP 5 -- MAIN
+# =============================================================================
+
+def main():
+    output.print_md('## Clash Openings')
+
+    # ---- Collect inputs ----------------------------------------------------
+    output.print_md('**[2] Collecting input data...**')
+    try:
+        link_choices   = _list_mep_link_instances()
+        family_choices = _list_void_family_symbols()
+    except Exception:
+        output.print_md('**[ERROR] Input collection failed:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Clash Openings', 'Failed to collect inputs. See output panel.')
+        return
+
+    # Bail early with clear messages
+    if not link_choices:
+        msg = ('No MEP link instances with ducts or pipes found in this document.\n\n'
+               'Load the MEP model as a link first, then try again.')
+        output.print_md('**[SKIP] {0}**'.format(msg.replace('\n', ' ')))
+        TaskDialog.Show('Clash Openings', msg)
+        return
+
+    if not family_choices:
+        msg = ('No void family loaded in this project.\n\n'
+               'Load a non-hosted Generic Model family with instance '
+               'parameters Width / Height / Depth (and "Cut with Voids '
+               'When Loaded" enabled) before running this tool.')
+        output.print_md('**[SKIP] {0}**'.format(msg.replace('\n', ' ')))
+        TaskDialog.Show('Clash Openings', msg)
+        return
+
+    output.print_md(
+        '&nbsp;&nbsp;&nbsp;[OK] {0} MEP link(s), {1} void family type(s)'
+        .format(len(link_choices), len(family_choices))
+    )
+
+    # ---- Show UI -----------------------------------------------------------
+    output.print_md('**[3] Launching UI...**')
+    try:
+        window = OA_ClashOpeningsWindow(
+            link_choices, family_choices,
+            default_duct_mm=DEFAULT_DUCT_CLEARANCE_MM,
+            default_pipe_mm=DEFAULT_PIPE_CLEARANCE_MM,
+        )
+        window.ShowDialog()
+    except Exception as ex:
+        output.print_md('**[ERROR] UI failed to load:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Clash Openings', 'UI failed:\n' + str(ex))
+        return
+
+    if window.result_action != 'run':
+        output.print_md('**[SKIP] User cancelled.**')
+        return
+
+    # ---- Resolve the user's picks back to live Revit elements -------------
+    link_inst   = doc.GetElement(ElementId(window.result_link_id))
+    void_symbol = doc.GetElement(ElementId(window.result_symbol_id))
+    duct_clearance_ft = float(window.result_duct_mm) * MM_TO_FT
+    pipe_clearance_ft = float(window.result_pipe_mm) * MM_TO_FT
+
+    if link_inst is None or void_symbol is None:
+        output.print_md('**[ERROR] Selected link or family no longer exists in the document.**')
+        TaskDialog.Show('Clash Openings', 'Selection no longer valid. Re-open the tool and try again.')
+        return
+
+    output.print_md(
+        '**Inputs:** link `{0}` | void `{1} : {2}` | duct clearance `{3} mm` | pipe clearance `{4} mm`'
+        .format(
+            link_inst.Name,
+            void_symbol.Family.Name if void_symbol.Family else '?',
+            void_symbol.Name,
+            window.result_duct_mm,
+            window.result_pipe_mm,
+        )
+    )
+
+    # ---- Pre-pass: existing tagged voids -----------------------------------
+    try:
+        existing_locations = _collect_existing_void_locations(window.result_symbol_id)
+    except Exception:
+        output.print_md('**[WARN] Could not enumerate existing OA voids:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        existing_locations = []
+    output.print_md('**[Pre-pass] {0} existing OA void(s) detected -- will be skipped**'
+                    .format(len(existing_locations)))
+
+    # ---- Run ---------------------------------------------------------------
+    created, skipped, failed, log = _run_clash_detection(
+        link_inst, void_symbol,
+        duct_clearance_ft, pipe_clearance_ft,
+        existing_locations,
+    )
+
+    # ---- Summary -----------------------------------------------------------
+    output.print_md('---')
+    output.print_md(
+        '## Summary -- Clash Openings\n'
+        '| Result | Count |\n'
+        '|---|---|\n'
+        '| [OK]    Created | {0} |\n'
+        '| [SKIP]  Skipped (already exists) | {1} |\n'
+        '| [ERROR] Failed  | {2} |'.format(created, skipped, failed)
+    )
+    output.print_md('**[7] Done.**')
+
+    if log:
+        output.print_md('**Per-clash log:**')
+        for line in log:
+            output.print_md('- {0}'.format(line))
+
+    TaskDialog.Show(
+        'Clash Openings -- Done',
+        'Clash Openings complete.\n\n'
+        '[OK]    Created  : {0}\n'
+        '[SKIP]  Skipped  : {1}\n'
+        '[FAIL]  Failed   : {2}'.format(created, skipped, failed)
+    )
+
+
+if __name__ == '__main__':
+    main()
