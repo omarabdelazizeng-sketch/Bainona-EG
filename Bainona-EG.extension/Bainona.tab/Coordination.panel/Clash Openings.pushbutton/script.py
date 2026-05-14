@@ -721,12 +721,22 @@ def main():
         TaskDialog.Show('Clash Openings', 'Selection no longer valid. Re-open the tool and try again.')
         return
 
+    try:
+        link_name = link_inst.Name
+    except Exception:
+        link_name = 'id {0}'.format(window.result_link_id)
+    try:
+        fam_name = void_symbol.Family.Name if void_symbol.Family else '?'
+    except Exception:
+        fam_name = '?'
+    type_name = _symbol_type_name(void_symbol)
+
     output.print_md(
         '**Inputs:** link `{0}` | void `{1} : {2}` | duct clearance `{3} mm` | pipe clearance `{4} mm`'
         .format(
-            link_inst.Name,
-            void_symbol.Family.Name if void_symbol.Family else '?',
-            void_symbol.Name,
+            link_name,
+            fam_name,
+            type_name,
             window.result_duct_mm,
             window.result_pipe_mm,
         )
