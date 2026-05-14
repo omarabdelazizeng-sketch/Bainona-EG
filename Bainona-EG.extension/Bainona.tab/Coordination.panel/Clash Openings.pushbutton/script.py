@@ -245,14 +245,37 @@ def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
 
 
 def set_param(elem, name, value_ft):
+    """
+    Try to set a Length-typed parameter on elem.
+
+    Returns (ok, message). On failure, message identifies the cause:
+      - 'not found'              -- LookupParameter returned None
+      - 'read-only'              -- parameter exists but is locked
+      - 'Set raised <ex>'        -- p.Set() threw
+      - 'value did not stick'    -- p.Set() ran but readback diverges,
+                                    which is the classic symptom of a
+                                    *type* parameter (every later Set
+                                    overwrites all instances)
+    """
     p = elem.LookupParameter(name)
-    if p is None or p.IsReadOnly:
-        return False
+    if p is None:
+        return (False, "not found")
+    if p.IsReadOnly:
+        return (False, "read-only")
     try:
         p.Set(float(value_ft))
-        return True
+    except Exception as ex:
+        return (False, "Set raised {0}".format(ex))
+    try:
+        actual = p.AsDouble()
+        if abs(actual - float(value_ft)) > 1e-4:
+            return (False,
+                    "value did not stick (wanted {0:.4f} ft, got {1:.4f} ft "
+                    "-- likely a TYPE parameter)"
+                    .format(float(value_ft), actual))
     except Exception:
-        return False
+        pass
+    return (True, '')
 
 
 def place_and_orient_void(midpoint, mep_dir, void_symbol):
@@ -592,9 +615,23 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
                         except Exception:
                             pass  # tag is opportunistic; missing tag != failure
 
-                        set_param(void_inst, PARAM_WIDTH,  opening_w)
-                        set_param(void_inst, PARAM_HEIGHT, opening_h)
-                        set_param(void_inst, PARAM_DEPTH,  depth + 2.0 * DEPTH_EXTRA_FT)
+                        depth_ft = depth + 2.0 * DEPTH_EXTRA_FT
+                        ok_w, msg_w = set_param(void_inst, PARAM_WIDTH,  opening_w)
+                        ok_h, msg_h = set_param(void_inst, PARAM_HEIGHT, opening_h)
+                        ok_d, msg_d = set_param(void_inst, PARAM_DEPTH,  depth_ft)
+
+                        # Surface any failure so a wrong-sized void cannot
+                        # land silently. Structural design depends on these
+                        # dimensions matching the MEP cross-section.
+                        if not (ok_w and ok_h and ok_d):
+                            log.append(
+                                'PARAM FAIL on void {0}: W={1} H={2} D={3}'
+                                .format(
+                                    void_inst.Id,
+                                    'OK ({0:.3f} ft)'.format(opening_w) if ok_w else 'FAIL ({0})'.format(msg_w),
+                                    'OK ({0:.3f} ft)'.format(opening_h) if ok_h else 'FAIL ({0})'.format(msg_h),
+                                    'OK ({0:.3f} ft)'.format(depth_ft)  if ok_d else 'FAIL ({0})'.format(msg_d),
+                                ))
 
                         # Track the new midpoint so two clashes in the same
                         # run cannot create duplicate voids at the same spot
