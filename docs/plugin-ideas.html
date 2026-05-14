@@ -393,6 +393,29 @@
     </div>
   </div>
 
+  <div class="card" data-type="standard" data-cat="coordination" data-status="done">
+    <div class="card-head">
+      <div class="rank standard">—</div>
+      <div class="card-title-wrap">
+        <div class="card-title">Clash Openings</div>
+        <div class="card-tagline">"Auto-place void families at every MEP-vs-structural clash"</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="desc">Detects clashes between ducts/pipes in a linked MEP model and structural elements in the host doc. Places a void family at each clash — rotated to the MEP run, sized to cross-section + clearance — and cuts the struct element via <code>InstanceVoidCutUtils</code>. Re-run safe via <code>Comments = "OA_CLASH_OPENING"</code> tag.</div>
+      <div class="scores">
+        <div class="score imp">⭐ Importance 9/10</div>
+        <div class="score use">🔁 Usability 9/10</div>
+        <div class="score build">🔧 Build 8/10</div>
+      </div>
+      <div class="reuse-row">♻️ Ported from Dynamo · single Transaction · STEP debug markers · Link Manager WPF chrome</div>
+    </div>
+    <div class="card-foot">
+      <div class="category-tag cat-coordination">Coordination</div>
+      <button class="status-btn done" onclick="cycleStatus(this)">Done</button>
+    </div>
+  </div>
+
 <!-- ═══════════════════════════════════════ NICHE TOOLS ══ -->
 </div>
 
