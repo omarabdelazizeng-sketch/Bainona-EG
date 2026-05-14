@@ -82,9 +82,12 @@ _____________________________________________________________________
 import math
 import traceback
 
+import clr
+
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
+    Element,
     ElementId,
     FilteredElementCollector,
     FamilySymbol,
@@ -354,42 +357,37 @@ def _list_mep_link_instances():
     return out
 
 
-def _symbol_has_void_params(symbol):
+def _symbol_type_name(sym):
     """
-    True if the FamilySymbol exposes the three Length instance parameters
-    Width / Height / Depth named per the README contract.
-    The check probes a single instance through the symbol's owning Family.
-    LookupParameter on a FamilySymbol returns the *type* parameter map only,
-    so we treat presence of any of the three as a positive signal -- the
-    real Set() happens on the instance after placement.
+    Returns the FamilySymbol's type name.
+
+    In IronPython 2.7, `sym.Name` on a FamilySymbol raises 'Ambiguous match
+    found' because Element.Name overloads with another Name in the inheritance
+    chain. clr.Convert casts the instance back to Element so the property
+    resolves unambiguously -- this is the canonical pyRevit workaround.
     """
     try:
-        f = symbol.Family
+        return clr.Convert(sym, Element).Name
     except Exception:
-        return False
-    if f is None:
-        return False
-    # Cheap heuristic: check the Family's parameter names via its
-    # FamilyManager-equivalent surface. Since we cannot open the family
-    # document from a host doc cheaply, fall back to listing the symbol's
-    # parameter set -- if any of the three names appear on either symbol
-    # or family the family is a plausible candidate.
-    needed = {PARAM_WIDTH, PARAM_HEIGHT, PARAM_DEPTH}
-    seen   = set()
-    try:
-        for p in symbol.Parameters:
-            n = p.Definition.Name
-            if n in needed:
-                seen.add(n)
-    except Exception:
-        pass
-    return needed.issubset(seen) or len(seen) >= 1
+        # Fall back to the SYMBOL_NAME_PARAM read if the cast ever fails
+        try:
+            p = sym.get_Parameter(BuiltInParameter.SYMBOL_NAME_PARAM)
+            if p is not None:
+                return p.AsString() or '<unnamed>'
+        except Exception:
+            pass
+        return '<unnamed>'
 
 
 def _list_void_family_symbols():
     """
     Returns a list of FamilyChoice for every Generic Model FamilySymbol in
-    the doc whose family carries the Width/Height/Depth instance parameters.
+    the doc. The script does not pre-filter by parameter contract because
+    Width/Height/Depth are *instance* parameters per the README and don't
+    appear on the FamilySymbol -- a runtime probe would require placing
+    a throwaway instance. Instead, set_param() silently skips missing
+    parameters at placement time, so a wrong pick just produces an
+    un-sized void (which the user notices immediately) rather than a crash.
     """
     out = []
     symbols = (FilteredElementCollector(doc)
@@ -397,16 +395,11 @@ def _list_void_family_symbols():
                .OfCategory(BuiltInCategory.OST_GenericModel)
                .ToElements())
     for sym in symbols:
-        if not _symbol_has_void_params(sym):
-            continue
         try:
             fam_name = sym.Family.Name
         except Exception:
             fam_name = '<unknown family>'
-        try:
-            type_name = sym.Name
-        except Exception:
-            type_name = '<unknown type>'
+        type_name = _symbol_type_name(sym)
         label = '{0} : {1}'.format(fam_name, type_name)
         out.append(FamilyChoice(label, sym.Id.IntegerValue))
 
