@@ -517,4 +517,114 @@ row) has negligible memory cost and avoids the binding complexity entirely.
 
 ---
 
-*Last updated: 2026-05-14 — Batch SP Import: folder browser dialog, modeless window pump, OpenDocumentFile linked-doc trap, per-row ComboBox pattern*
+## Revit API — Void Family Parameter Name Mismatch
+
+### Never hardcode void family parameter names — expose them in the UI
+**Button:** Clash Openings
+
+When placing a void family instance and sizing it with `set_param(inst, 'Width', value)`,
+the call will silently fail if the family's actual parameter name is different
+(e.g. `dx` instead of `Width`). `LookupParameter` returns `None`, `set_param`
+logs a "not found" result, and the void keeps its **default type dimensions** —
+producing grossly oversized openings with no obvious error to the user.
+
+**Root cause:** different void families use different parameter names for width,
+height, and depth. Hardcoding `Width` / `Height` / `Depth` only works for families
+that follow that exact convention.
+
+**Fix:** add editable text fields to the UI so the user can type the correct
+parameter names for their specific void family:
+
+```python
+# In the window class:
+self.result_param_w = (self.UI_txt_param_w.Text or '').strip() or 'dx'
+self.result_param_h = (self.UI_txt_param_h.Text or '').strip() or 'dz'
+self.result_param_d = (self.UI_txt_param_d.Text or '').strip() or 'dy'
+
+# In the clash detection function:
+set_param(void_inst, param_w, opening_w)
+set_param(void_inst, param_h, opening_h)
+set_param(void_inst, param_d, depth_ft)
+```
+
+**Also:** call `doc.Regenerate()` after `NewFamilyInstance` and before `set_param`
+to ensure the newly placed instance's parameters are initialized and writable.
+
+---
+
+### Void family axis mapping: height ≠ Y, depth ≠ Z
+**Button:** Clash Openings
+
+A common void family convention uses `dx` / `dy` / `dz` where the axes map to:
+
+| Family param | Geometric meaning | Script value |
+|---|---|---|
+| `dx` | Opening width (perpendicular to MEP run, horizontal) | `opening_w` |
+| `dy` | Depth along the MEP run (extrusion direction) | `depth_ft` |
+| `dz` | Opening height (perpendicular to MEP run, vertical) | `opening_h` |
+
+This is **not** the intuitive mapping — `dy` sounds like "height" but is actually
+the depth along the pipe/duct axis. Swapping `dy` ↔ `dz` produces voids with
+the wrong proportions (short and wide instead of tall and narrow, or vice versa).
+
+**Rule:** always verify which family parameter controls which physical dimension
+by manually editing one instance in the Revit UI before writing the mapping in code.
+
+---
+
+## Revit API — Pipe Diameter Retrieval from Linked Models
+
+### `Pipe.Diameter` property often fails — use a multi-fallback chain
+**Button:** Clash Openings
+
+`Pipe.Diameter` as a direct .NET property is unreliable across Revit versions and
+linked documents. A bare `float(mep_elem.Diameter)` wrapped in a single `except`
+silently returns `None`, causing all pipes to be skipped with no voids placed.
+
+**Fix:** use a cascading fallback chain, ordered from most to least reliable:
+
+```python
+# 1. Direct .Diameter property
+# 2. BuiltInParameter.RBS_PIPE_DIAMETER_PARAM
+# 3. BuiltInParameter.RBS_PIPE_OUTER_DIAMETER
+# 4. BuiltInParameter.RBS_PIPE_INNER_DIAM_PARAM
+# 5. BuiltInParameter.RBS_CURVE_DIAMETER_PARAM
+# 6. ConnectorManager — read connector.Radius * 2
+# 7. Name-based search — iterate all parameters, check for "diameter" / "radius"
+# 8. Log a warning with the Pipe's ElementId so the user can diagnose
+```
+
+The **ConnectorManager** approach is the most universally reliable because every
+MEP element with connectors exposes a `Radius` property on each connector:
+
+```python
+def _connector_diameter(mep_elem):
+    mgr = mep_elem.ConnectorManager
+    if mgr is None:
+        return None
+    for conn in mgr.Connectors:
+        r = conn.Radius
+        if r > 1e-9:
+            return 2.0 * r
+    return None
+```
+
+The **name-based search** catches non-standard families where parameters are named
+things like `Pipe Radius` or `Nominal Diameter` — multiply radius values by 2:
+
+```python
+for p in mep_elem.Parameters:
+    pname = p.Definition.Name.lower()
+    v = p.AsDouble()
+    if 'diameter' in pname:
+        return (v, v)
+    if 'radius' in pname:
+        return (2.0 * v, 2.0 * v)
+```
+
+**Always log skipped pipes** so the user can see which elements failed and
+investigate their parameter names in the Revit UI.
+
+---
+
+*Last updated: 2026-05-15 — Clash Openings: void family param name mismatch, axis mapping (dy vs dz), pipe diameter fallback chain*
