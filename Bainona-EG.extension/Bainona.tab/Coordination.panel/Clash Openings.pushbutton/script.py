@@ -123,10 +123,11 @@ output.print_md('**[STEP 1] Imports -- OK**')
 # CONFIG
 # =============================================================================
 
-# Void family instance parameters. Match the README's family contract.
-PARAM_WIDTH  = 'Width'
-PARAM_HEIGHT = 'Height'
-PARAM_DEPTH  = 'Depth'
+# Void family instance parameters -- defaults; overridden by UI text fields.
+# dx = opening width, dz = opening height, dy = depth along the MEP run.
+DEFAULT_PARAM_WIDTH  = 'dx'
+DEFAULT_PARAM_HEIGHT = 'dz'
+DEFAULT_PARAM_DEPTH  = 'dy'
 
 # 1 inch added each side along Depth so the void always pokes through both faces
 DEPTH_EXTRA_FT = 1.0 / 12.0
@@ -314,18 +315,123 @@ def place_and_orient_void(midpoint, mep_dir, void_symbol):
     return inst
 
 
+def _try_double_param(elem, bip):
+    """Read a BuiltInParameter as a positive double, or return None."""
+    try:
+        p = elem.get_Parameter(bip)
+        if p is not None:
+            v = p.AsDouble()
+            if v > 1e-9:
+                return v
+    except Exception:
+        pass
+    return None
+
+
+def _connector_diameter(mep_elem):
+    """Extract diameter from the element's ConnectorManager (radius * 2)."""
+    try:
+        mgr = mep_elem.ConnectorManager
+        if mgr is None:
+            return None
+        for conn in mgr.Connectors:
+            try:
+                r = conn.Radius
+                if r > 1e-9:
+                    return 2.0 * r
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
 def get_mep_section(mep_elem, is_duct):
     """Return (width_ft, height_ft) cross-section. None if not derivable."""
     try:
         if is_duct:
+            # Rectangular duct: Width x Height properties
             try:
                 return (float(mep_elem.Width), float(mep_elem.Height))
             except Exception:
+                pass
+            # Round duct: Diameter property
+            try:
                 d = float(mep_elem.Diameter)
+                if d > 1e-9:
+                    return (d, d)
+            except Exception:
+                pass
+            # Fallback: BuiltInParameter for duct diameter
+            d = _try_double_param(mep_elem, BuiltInParameter.RBS_CURVE_DIAMETER_PARAM)
+            if d:
+                return (d, d)
+            # Connector fallback
+            d = _connector_diameter(mep_elem)
+            if d:
                 return (d, d)
         else:
-            d = float(mep_elem.Diameter)
-            return (d, d)
+            # ---- PIPE fallbacks (ordered most-to-least reliable) ----
+
+            # 1. Direct .Diameter property
+            try:
+                d = float(mep_elem.Diameter)
+                if d > 1e-9:
+                    return (d, d)
+            except Exception:
+                pass
+
+            # 2. BuiltInParameter: pipe diameter
+            d = _try_double_param(mep_elem, BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)
+            if d:
+                return (d, d)
+
+            # 3. BuiltInParameter: outer diameter
+            d = _try_double_param(mep_elem, BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)
+            if d:
+                return (d, d)
+
+            # 4. BuiltInParameter: inner diameter
+            d = _try_double_param(mep_elem, BuiltInParameter.RBS_PIPE_INNER_DIAM_PARAM)
+            if d:
+                return (d, d)
+
+            # 5. BuiltInParameter: generic curve diameter
+            d = _try_double_param(mep_elem, BuiltInParameter.RBS_CURVE_DIAMETER_PARAM)
+            if d:
+                return (d, d)
+
+            # 6. ConnectorManager radius * 2
+            d = _connector_diameter(mep_elem)
+            if d:
+                return (d, d)
+
+            # 7. Name-based search: any parameter containing "diameter" or "radius"
+            try:
+                for p in mep_elem.Parameters:
+                    try:
+                        pname = p.Definition.Name.lower()
+                        v = p.AsDouble()
+                        if v <= 1e-9:
+                            continue
+                        if 'diameter' in pname:
+                            return (v, v)
+                        if 'radius' in pname:
+                            return (2.0 * v, 2.0 * v)
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+
+            # 8. Log the failure so user can diagnose
+            try:
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;**[WARN]** Could not read section '
+                    'for Pipe id {0} -- skipping'.format(mep_elem.Id))
+            except Exception:
+                pass
+
+        return None
     except Exception:
         return None
 
@@ -472,7 +578,8 @@ def _collect_existing_void_locations(symbol_id):
 # =============================================================================
 
 def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
-                         pipe_clearance_ft, existing_locations):
+                         pipe_clearance_ft, existing_locations,
+                         param_w='Width', param_h='Height', param_d='Depth'):
     """
     Single-transaction sweep: iterate every MEP duct/pipe in the link,
     test against every structural element in the host doc, place a void
@@ -605,6 +712,7 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
 
                         # ---- Place + tag + size + cut ----------------------
                         void_inst = place_and_orient_void(midpt, mep_dir, void_symbol)
+                        doc.Regenerate()
 
                         # Tag with Comments so re-runs can detect us
                         try:
@@ -616,9 +724,9 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
                             pass  # tag is opportunistic; missing tag != failure
 
                         depth_ft = depth + 2.0 * DEPTH_EXTRA_FT
-                        ok_w, msg_w = set_param(void_inst, PARAM_WIDTH,  opening_w)
-                        ok_h, msg_h = set_param(void_inst, PARAM_HEIGHT, opening_h)
-                        ok_d, msg_d = set_param(void_inst, PARAM_DEPTH,  depth_ft)
+                        ok_w, msg_w = set_param(void_inst, param_w,  opening_w)
+                        ok_h, msg_h = set_param(void_inst, param_h, opening_h)
+                        ok_d, msg_d = set_param(void_inst, param_d,  depth_ft)
 
                         # Surface any failure so a wrong-sized void cannot
                         # land silently. Structural design depends on these
@@ -752,6 +860,9 @@ def main():
     void_symbol = doc.GetElement(ElementId(window.result_symbol_id))
     duct_clearance_ft = float(window.result_duct_mm) * MM_TO_FT
     pipe_clearance_ft = float(window.result_pipe_mm) * MM_TO_FT
+    param_w = getattr(window, 'result_param_w', DEFAULT_PARAM_WIDTH)
+    param_h = getattr(window, 'result_param_h', DEFAULT_PARAM_HEIGHT)
+    param_d = getattr(window, 'result_param_d', DEFAULT_PARAM_DEPTH)
 
     if link_inst is None or void_symbol is None:
         output.print_md('**[ERROR] Selected link or family no longer exists in the document.**')
@@ -794,6 +905,7 @@ def main():
         link_inst, void_symbol,
         duct_clearance_ft, pipe_clearance_ft,
         existing_locations,
+        param_w=param_w, param_h=param_h, param_d=param_d,
     )
 
     # ---- Summary -----------------------------------------------------------

@@ -82,6 +82,9 @@ class OA_ClashOpeningsWindow(Window):
         self.result_symbol_id = None
         self.result_duct_mm   = None
         self.result_pipe_mm   = None
+        self.result_param_w   = 'dx'
+        self.result_param_h   = 'dz'
+        self.result_param_d   = 'dy'
 
         self._link_choices   = list(link_choices)
         self._family_choices = list(family_choices)
@@ -107,6 +110,9 @@ class OA_ClashOpeningsWindow(Window):
     def _set_defaults(self, duct_mm, pipe_mm):
         self.UI_txt_duct_mm.Text = '{0}'.format(duct_mm)
         self.UI_txt_pipe_mm.Text = '{0}'.format(pipe_mm)
+        self.UI_txt_param_w.Text = 'dx'
+        self.UI_txt_param_h.Text = 'dz'
+        self.UI_txt_param_d.Text = 'dy'
 
     def _refresh_status_label(self):
         n_links    = len(self._link_choices)
@@ -167,6 +173,9 @@ class OA_ClashOpeningsWindow(Window):
         self.result_symbol_id = family_choice.Id
         self.result_duct_mm   = duct_mm
         self.result_pipe_mm   = pipe_mm
+        self.result_param_w   = (self.UI_txt_param_w.Text or '').strip() or 'Width'
+        self.result_param_h   = (self.UI_txt_param_h.Text or '').strip() or 'Height'
+        self.result_param_d   = (self.UI_txt_param_d.Text or '').strip() or 'Depth'
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):
