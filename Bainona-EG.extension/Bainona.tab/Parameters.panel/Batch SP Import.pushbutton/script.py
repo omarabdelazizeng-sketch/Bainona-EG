@@ -60,10 +60,12 @@ def _open_target(file_path):
     return target_doc, None
 
 
-def _process_file(file_path, param_specs, selected_cats, output, progress):
+def _process_file(file_path, param_specs, output, progress):
     """Open file, insert shared parameters, save. Returns added_count.
 
-    param_specs: list[dict] with definition / ui_group_id / binding_type.
+    Each spec in `param_specs` carries its own `categories` list (resolved
+    from the user's Mapping Group on Step 3). We cache the per-group
+    CategorySet for the target doc so we don't rebuild it for every spec.
     """
     output.print_md('### Processing: {0}'.format(os.path.basename(file_path)))
 
@@ -77,26 +79,32 @@ def _process_file(file_path, param_specs, selected_cats, output, progress):
     added_count   = 0
     skipped_count = 0
     try:
-        # Map selected categories to the target doc
-        cat_set = app.Create.NewCategorySet()
-        for c in selected_cats:
-            target_cat = DB.Category.GetCategory(target_doc, c.Id)
-            if target_cat:
-                cat_set.Insert(target_cat)
-        if cat_set.IsEmpty:
-            output.print_md('[ERROR] Could not map selected categories to target document. Skipping.')
-            return 0
-
         # Build the existing-name set once -- O(n) instead of O(n*m)
         existing_param_names = set()
         iterator = target_doc.ParameterBindings.ForwardIterator()
         while iterator.MoveNext():
             existing_param_names.add(iterator.Key.Name)
 
+        # Per-mapping-group CategorySet cache, populated lazily as we see
+        # each spec. Categories are resolved against the *target* doc, since
+        # Category objects are doc-bound.
+        cat_set_cache = {}
+
+        def _get_cat_set(group_name, source_cats):
+            cs = cat_set_cache.get(group_name)
+            if cs is not None:
+                return cs
+            cs = app.Create.NewCategorySet()
+            for c in source_cats:
+                target_cat = DB.Category.GetCategory(target_doc, c.Id)
+                if target_cat:
+                    cs.Insert(target_cat)
+            cat_set_cache[group_name] = cs
+            return cs
+
         t = Transaction(target_doc, 'Batch Import Shared Parameters')
         try:
             t.Start()
-            n_specs = len(param_specs)
             for i, spec in enumerate(param_specs):
                 if progress is not None:
                     progress.set_param(i, spec['definition'].Name)
@@ -104,9 +112,20 @@ def _process_file(file_path, param_specs, selected_cats, output, progress):
                     if progress.is_cancelled:
                         break
 
-                sp_def = spec['definition']
+                sp_def     = spec['definition']
+                group_name = spec.get('mapping_group', '?')
+                source_cats = spec.get('categories') or []
+
                 if sp_def.Name in existing_param_names:
                     output.print_md('[SKIP] `{0}` already exists.'.format(sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                cat_set = _get_cat_set(group_name, source_cats)
+                if cat_set.IsEmpty:
+                    output.print_md(
+                        '[SKIP] `{0}` -- mapping group "{1}" has no categories that map to this document.'.format(
+                            sp_def.Name, group_name))
                     skipped_count += 1
                     continue
 
@@ -120,9 +139,9 @@ def _process_file(file_path, param_specs, selected_cats, output, progress):
                         sp_def, binding, spec['ui_group_id'])
                     if success:
                         output.print_md(
-                            '[OK] Added `{0}` (Group: {1}, Binding: {2})'.format(
+                            '[OK] Added `{0}` (Group: {1}, Binding: {2}, Mapping: {3})'.format(
                                 sp_def.Name, spec.get('ui_group_name', '?'),
-                                spec['binding_type']))
+                                spec['binding_type'], group_name))
                         added_count += 1
                     else:
                         output.print_md('[ERROR] Failed to add: `{0}`'.format(sp_def.Name))
@@ -183,14 +202,28 @@ def main():
     rvt_files     = window.result_rvt_files
     sp_file_path  = window.result_sp_file
     param_specs   = window.result_param_specs    # list[dict]
-    selected_cats = window.result_categories
 
     # ----- report header --------------------------------------------------
     output = script.get_output()
     output.print_md('# Batch Shared Parameter Import Report')
     output.print_md('**SP File:** `{0}`'.format(sp_file_path))
-    output.print_md('**Categories:** {0}'.format(', '.join([c.Name for c in selected_cats])))
     output.print_md('**Parameters:** {0}'.format(len(param_specs)))
+
+    # Per-mapping-group category breakdown (one line per group in use).
+    seen_groups = []
+    group_cats  = {}
+    group_count = {}
+    for spec in param_specs:
+        gname = spec.get('mapping_group', '?')
+        if gname not in group_cats:
+            seen_groups.append(gname)
+            group_cats[gname]  = [c.Name for c in (spec.get('categories') or [])]
+            group_count[gname] = 0
+        group_count[gname] += 1
+    for gname in seen_groups:
+        cats_str = ', '.join(group_cats[gname]) if group_cats[gname] else '(none)'
+        output.print_md('**{0}** ({1} param(s)): {2}'.format(
+            gname, group_count[gname], cats_str))
     output.print_md('---')
 
     # ----- progress window ------------------------------------------------
@@ -211,7 +244,7 @@ def main():
                 output.print_md('### Cancelled before processing `{0}`.'.format(
                     os.path.basename(file_path)))
                 break
-            _process_file(file_path, param_specs, selected_cats, output, progress)
+            _process_file(file_path, param_specs, output, progress)
 
         if progress.is_cancelled:
             output.print_md('### Batch process cancelled by user.')

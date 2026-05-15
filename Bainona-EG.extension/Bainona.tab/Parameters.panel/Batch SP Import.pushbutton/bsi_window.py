@@ -22,6 +22,11 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'BatchSPImportUI.xaml')
 
 BINDING_OPTIONS = ['Instance', 'Type']
 
+# Fixed roster of mapping groups exposed in Step 2. A parameter belongs to
+# exactly one of these; Step 3 then assigns categories per group.
+AVAILABLE_MAPPING_GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5']
+DEFAULT_MAPPING_GROUP    = AVAILABLE_MAPPING_GROUPS[0]
+
 
 # =============================================================================
 # DATA CLASSES (plain Python objects -- IronPython INPC is unreliable)
@@ -69,6 +74,20 @@ class ParameterItem(object):
         self.AvailableBindings = list(BINDING_OPTIONS)
         self.UIGroupLabel      = available_ui_groups[0] if available_ui_groups else None
         self.BindingType       = BINDING_OPTIONS[0]
+        self.MappingGroup      = DEFAULT_MAPPING_GROUP
+        self.AvailableMappingGroups = list(AVAILABLE_MAPPING_GROUPS)
+
+
+class MappingGroupItem(object):
+    """A bucket of categories. Each selected parameter in Step 2 names one of
+    these; Step 3 lets the user pick categories per bucket.
+
+    SelectedCategoryIds is a set of Revit Category.Id.IntegerValue so the
+    membership test is cheap regardless of how categories get re-collected.
+    """
+    def __init__(self, name):
+        self.Name                = name
+        self.SelectedCategoryIds = set()
 
 
 class CategoryItem(object):
@@ -109,13 +128,13 @@ class OA_BatchSPImportWindow(Window):
         # result_action       : 'run' | None
         # result_rvt_files    : list[str] paths (only Ready + Selected files)
         # result_sp_file      : str path
-        # result_param_specs  : list[dict] {definition, ui_group_id, binding_type}
-        # result_categories   : list[Category]
+        # result_param_specs  : list[dict] {definition, ui_group_id,
+        #                       ui_group_name, binding_type, mapping_group,
+        #                       categories: list[Category]}
         self.result_action      = None
         self.result_rvt_files   = []
         self.result_sp_file     = None
         self.result_param_specs = []
-        self.result_categories  = []
 
         # ----- state -----
         self._app             = app
@@ -124,17 +143,21 @@ class OA_BatchSPImportWindow(Window):
         self._projects        = []                              # list[ProjectItem]
         self._all_params      = []                              # list[ParameterItem]
         self._all_cats        = [CategoryItem(c) for c in all_categories]
+        self._mapping_groups  = []                              # list[MappingGroupItem], built on entering Step 3
+        self._active_group    = None                            # MappingGroupItem currently driving the cats grid
         self._current_step    = 1
         self._sp_path         = None
 
-        # ObservableCollections drive the DataGrids
+        # ObservableCollections drive the DataGrids / ListBox
         self._project_collection = ObservableCollection[ProjectItem]()
         self._param_collection   = ObservableCollection[ParameterItem]()
         self._cat_collection     = ObservableCollection[CategoryItem]()
+        self._groups_collection  = ObservableCollection[MappingGroupItem]()
 
         self.UI_projects_grid.ItemsSource = self._project_collection
         self.UI_params_grid.ItemsSource   = self._param_collection
         self.UI_cats_grid.ItemsSource     = self._cat_collection
+        self.UI_groups_list.ItemsSource   = self._groups_collection
 
         self._populate_group_combo()
         self._rebuild_cats_collection()
@@ -151,11 +174,20 @@ class OA_BatchSPImportWindow(Window):
         if self.UI_combo_group.Items.Count > 0:
             self.UI_combo_group.SelectedIndex = 0
 
+        # Step 2 "Assign to group" picker -- static roster
+        for name in AVAILABLE_MAPPING_GROUPS:
+            self.UI_combo_assign_group.Items.Add(name)
+        self.UI_combo_assign_group.SelectedIndex = 0
+
     # =========================================================================
     # STEP NAVIGATION
     # =========================================================================
 
     def _go_to_step(self, step):
+        # Refresh mapping-group roster before showing Step 3 so the left list
+        # reflects whatever the user did on Step 2 (toggling rows, reassigning).
+        if step == 3:
+            self._rebuild_mapping_groups()
         self._current_step = step
         self.UI_panel_step1.Visibility = Visibility.Visible if step == 1 else Visibility.Collapsed
         self.UI_panel_step2.Visibility = Visibility.Visible if step == 2 else Visibility.Collapsed
@@ -163,6 +195,64 @@ class OA_BatchSPImportWindow(Window):
         self._refresh_step_chips()
         self._update_action_bar()
         self._refresh_status()
+
+    def _rebuild_mapping_groups(self):
+        """Scan checked params, build _mapping_groups in canonical order.
+
+        Existing MappingGroupItem instances are reused when their name still
+        appears -- this preserves SelectedCategoryIds when the user toggles
+        params on Step 2 and re-enters Step 3.
+        """
+        existing = {g.Name: g for g in self._mapping_groups}
+        in_use   = set()
+        for p in self._all_params:
+            if p.IsSelected and p.MappingGroup:
+                in_use.add(p.MappingGroup)
+
+        # Preserve canonical order from AVAILABLE_MAPPING_GROUPS; fall back to
+        # insertion order for any custom names that slip in later.
+        ordered = [n for n in AVAILABLE_MAPPING_GROUPS if n in in_use]
+        for n in in_use:
+            if n not in ordered:
+                ordered.append(n)
+
+        self._mapping_groups = [existing.get(n) or MappingGroupItem(n) for n in ordered]
+
+        # Keep _active_group pointing at something live, else default to first.
+        if self._active_group not in self._mapping_groups:
+            self._active_group = self._mapping_groups[0] if self._mapping_groups else None
+
+        self._rebuild_groups_collection()
+
+        # Push selection into the ListBox -- this fires SelectionChanged, which
+        # re-applies the active group's category set onto _all_cats.
+        if self._active_group is not None:
+            self.UI_groups_list.SelectedItem = self._active_group
+        else:
+            # No groups (no params checked): blank the cats grid.
+            for c in self._all_cats:
+                c.IsSelected = False
+            self._rebuild_cats_collection()
+
+    def _rebuild_groups_collection(self):
+        self._groups_collection.Clear()
+        for g in self._mapping_groups:
+            self._groups_collection.Add(g)
+
+    def _apply_active_group_to_cats(self):
+        """Rewrite _all_cats.IsSelected from _active_group.SelectedCategoryIds."""
+        if self._active_group is None:
+            return
+        ids = self._active_group.SelectedCategoryIds
+        for c in self._all_cats:
+            c.IsSelected = c.Category.Id.IntegerValue in ids
+
+    def _save_cats_to_active_group(self):
+        """Snapshot current _all_cats.IsSelected into _active_group's set."""
+        if self._active_group is None:
+            return
+        self._active_group.SelectedCategoryIds = set(
+            c.Category.Id.IntegerValue for c in self._all_cats if c.IsSelected)
 
     def _refresh_step_chips(self):
         # Active chip is solid emerald with white text; inactive chips are outlined.
@@ -210,7 +300,10 @@ class OA_BatchSPImportWindow(Window):
                 return False
             return any(p.IsSelected for p in self._all_params)
         if step == 3:
-            return any(c.IsSelected for c in self._all_cats)
+            # Every in-use mapping group must have at least one category.
+            if not self._mapping_groups:
+                return False
+            return all(g.SelectedCategoryIds for g in self._mapping_groups)
         return False
 
     # =========================================================================
@@ -287,11 +380,12 @@ class OA_BatchSPImportWindow(Window):
             n_sel = sum(1 for p in self._all_params if p.IsSelected)
             self.UI_status_label.Text = '{0} parameter(s) selected.'.format(n_sel)
         else:
-            n_cat = sum(1 for c in self._all_cats if c.IsSelected)
-            if n_cat == 0:
-                self.UI_status_label.Text = 'Select at least one category.'
-            else:
-                self.UI_status_label.Text = '{0} categor(ies) selected. Ready to run.'.format(n_cat)
+            if not self._mapping_groups:
+                self.UI_status_label.Text = 'No mapping groups in use. Go back and select parameters.'
+                return
+            parts = ['{0}: {1}'.format(g.Name, len(g.SelectedCategoryIds))
+                     for g in self._mapping_groups]
+            self.UI_status_label.Text = u' \xb7 '.join(parts)
 
     # =========================================================================
     # STEP 1 HANDLERS
@@ -412,6 +506,18 @@ class OA_BatchSPImportWindow(Window):
             item.BindingType  = default_binding
         self._rebuild_params_collection()
 
+    def UIe_btn_assign_group(self, sender, e):
+        sel = self.UI_combo_assign_group.SelectedItem
+        if sel is None:
+            return
+        target = str(sel)
+        # Rebuild needed because MappingGroup is a plain attribute -- no INPC,
+        # so the visible ComboBox in each row won't refresh without it.
+        for item in self._all_params:
+            if item.IsSelected:
+                item.MappingGroup = target
+        self._rebuild_params_collection()
+
     def UIe_txt_param_search_changed(self, sender, e):
         self._rebuild_params_collection()
 
@@ -427,20 +533,33 @@ class OA_BatchSPImportWindow(Window):
     def UIe_btn_cats_all(self, sender, e):
         for item in self._all_cats:
             item.IsSelected = True
+        self._save_cats_to_active_group()
         self._rebuild_cats_collection()
 
     def UIe_btn_cats_none(self, sender, e):
         for item in self._all_cats:
             item.IsSelected = False
+        self._save_cats_to_active_group()
         self._rebuild_cats_collection()
 
     def UIe_txt_cat_search_changed(self, sender, e):
         self._rebuild_cats_collection()
 
     def UIe_cat_check_clicked(self, sender, e):
+        # TwoWay binding has already written into the CategoryItem; persist
+        # the snapshot into the active mapping group.
+        self._save_cats_to_active_group()
         self._update_cats_label()
         self._refresh_status()
         self._update_action_bar()
+
+    def UIe_groups_selection_changed(self, sender, e):
+        item = sender.SelectedItem
+        if item is None:
+            return
+        self._active_group = item
+        self._apply_active_group_to_cats()
+        self._rebuild_cats_collection()
 
     def UIe_default_binding_changed(self, sender, e):
         # Defaults changes do NOT auto-overwrite per-row overrides. The user
@@ -475,6 +594,15 @@ class OA_BatchSPImportWindow(Window):
         if not self._is_step_valid(3):
             return
 
+        # Build a per-group {name -> [Category]} lookup so each spec can carry
+        # its own category list. Source data lives in MappingGroupItem and
+        # CategoryItem -- no Revit calls here, this is still WPF-safe.
+        cat_by_id = {c.Category.Id.IntegerValue: c.Category for c in self._all_cats}
+        cats_per_group = {}
+        for g in self._mapping_groups:
+            cats_per_group[g.Name] = [cat_by_id[i] for i in g.SelectedCategoryIds
+                                      if i in cat_by_id]
+
         # Build the per-parameter spec list -- the contract with script.py.
         param_specs = []
         for p in self._all_params:
@@ -488,6 +616,8 @@ class OA_BatchSPImportWindow(Window):
                 'ui_group_id'  : group_id,
                 'ui_group_name': p.UIGroupLabel,
                 'binding_type' : p.BindingType,
+                'mapping_group': p.MappingGroup,
+                'categories'   : list(cats_per_group.get(p.MappingGroup, [])),
             })
 
         if not param_specs:
@@ -499,7 +629,6 @@ class OA_BatchSPImportWindow(Window):
         self.result_rvt_files   = [p.Path for p in self._projects if p.IsSelected and p.IsReady]
         self.result_sp_file     = self._sp_path
         self.result_param_specs = param_specs
-        self.result_categories  = [c.Category for c in self._all_cats if c.IsSelected]
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):

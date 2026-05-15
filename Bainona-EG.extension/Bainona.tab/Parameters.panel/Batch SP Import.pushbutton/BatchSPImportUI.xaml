@@ -120,7 +120,7 @@
                     <Border x:Name="UI_step3_chip" Background="Transparent" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="14" Padding="14,4" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="3" Foreground="{DynamicResource TextMuted}" FontWeight="Bold" FontSize="12" Margin="0,0,8,0" FontFamily="{DynamicResource FontBody}"/>
-                            <TextBlock x:Name="UI_step3_text" Text="Categories &amp; Defaults" Foreground="{DynamicResource TextMuted}" FontWeight="SemiBold" FontSize="12" FontFamily="{DynamicResource FontBody}"/>
+                            <TextBlock x:Name="UI_step3_text" Text="Categories" Foreground="{DynamicResource TextMuted}" FontWeight="SemiBold" FontSize="12" FontFamily="{DynamicResource FontBody}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -207,11 +207,16 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="20"/>
+                        <ColumnDefinition Width="320"/>
+                    </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Step 2 &#xb7; Shared Parameters" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Step 2 &#xb7; Shared Parameters" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
 
                     <!-- SP file row -->
-                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
@@ -228,7 +233,7 @@
                     </Grid>
 
                     <!-- Toolbar -->
-                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                    <Grid Grid.Row="2" Grid.Column="0" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
@@ -237,9 +242,18 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
                             <Button Content="Select All"  Height="28" Width="92"  Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_params_all"/>
                             <Button Content="Select None" Height="28" Width="100" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_params_none"/>
-                            <Button Content="Apply Defaults" Height="28" Width="120" Style="{DynamicResource BrandSecondaryButton}"
-                                    ToolTip="Reset every row's UI Group and Binding to the defaults set on Step 3"
+                            <Button Content="Apply Defaults" Height="28" Width="120" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    ToolTip="Reset every row's UI Group and Binding to the defaults set on the right"
                                     Click="UIe_btn_params_apply_defaults"/>
+                            <TextBlock Text="Assign group:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}"/>
+                            <ComboBox x:Name="UI_combo_assign_group" Width="100" Height="26" Margin="0,0,6,0"
+                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                      BorderBrush="{DynamicResource BorderLight}"
+                                      FontFamily="{DynamicResource FontBody}"
+                                      VerticalContentAlignment="Center" FontSize="11"/>
+                            <Button Content="Apply to Checked" Height="28" Width="130" Style="{DynamicResource BrandSecondaryButton}"
+                                    ToolTip="Assign the chosen Mapping Group to every checked parameter"
+                                    Click="UIe_btn_assign_group"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}"/>
@@ -251,7 +265,7 @@
                     </Grid>
 
                     <!-- Parameters DataGrid -->
-                    <DataGrid x:Name="UI_params_grid" Grid.Row="3"
+                    <DataGrid x:Name="UI_params_grid" Grid.Row="3" Grid.Column="0"
                               AutoGenerateColumns="False"
                               CanUserAddRows="False"
                               CanUserSortColumns="False"
@@ -303,24 +317,82 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Mapping Group" Width="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding AvailableMappingGroups}"
+                                                  SelectedItem="{Binding MappingGroup, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                  Background="Transparent" BorderThickness="0"
+                                                  Foreground="{DynamicResource TextLight}"
+                                                  FontFamily="{DynamicResource FontBody}"
+                                                  VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <TextBlock x:Name="UI_lbl_params" Grid.Row="4" Text="0 / 0 parameters selected" Style="{StaticResource CountLabel}" Margin="0,8,0,0"/>
+                    <TextBlock x:Name="UI_lbl_params" Grid.Row="4" Grid.Column="0" Text="0 / 0 parameters selected" Style="{StaticResource CountLabel}" Margin="0,8,0,0"/>
+
+                    <!-- Right column: Defaults card -->
+                    <Border Grid.Row="0" Grid.RowSpan="5" Grid.Column="2" Margin="0,0,0,0"
+                            Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="4" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Defaults" Style="{StaticResource SectionLabel}" Margin="0,0,0,12"/>
+                            <TextBlock Text="Seed the UI Group and Binding for new parameter rows. Use 'Apply Defaults' to overwrite every row in the grid."
+                                       Foreground="{DynamicResource TextMuted}" FontSize="10" TextWrapping="Wrap"
+                                       FontFamily="{DynamicResource FontBody}" Margin="0,0,0,18"/>
+
+                            <TextBlock Text="DEFAULT BINDING" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                                <RadioButton x:Name="UI_radio_instance" Content="Instance" IsChecked="True"
+                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12" Margin="0,0,20,0"
+                                             GroupName="BindingType" Checked="UIe_default_binding_changed"/>
+                                <RadioButton x:Name="UI_radio_type" Content="Type"
+                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12"
+                                             GroupName="BindingType" Checked="UIe_default_binding_changed"/>
+                            </StackPanel>
+
+                            <TextBlock Text="DEFAULT UI GROUP" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="UI_combo_group" Height="28"
+                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                      BorderBrush="{DynamicResource BorderLight}"
+                                      FontFamily="{DynamicResource FontBody}"
+                                      VerticalContentAlignment="Center" FontSize="11"
+                                      SelectionChanged="UIe_default_group_changed"/>
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- ============================================================ -->
-                <!--  STEP 3 - CATEGORIES & DEFAULTS                              -->
+                <!--  STEP 3 - CATEGORIES PER MAPPING GROUP                       -->
                 <!-- ============================================================ -->
                 <Grid x:Name="UI_panel_step3" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="220"/>
                         <ColumnDefinition Width="20"/>
-                        <ColumnDefinition Width="320"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- LEFT: Categories -->
+                    <!-- LEFT: Mapping Groups list -->
                     <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Mapping Groups" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+                        <ListBox x:Name="UI_groups_list" Grid.Row="1"
+                                 Background="{DynamicResource CyberBlack}"
+                                 Foreground="{DynamicResource TextLight}"
+                                 BorderBrush="{DynamicResource BorderLight}"
+                                 BorderThickness="1"
+                                 FontFamily="{DynamicResource FontBody}"
+                                 DisplayMemberPath="Name"
+                                 SelectionChanged="UIe_groups_selection_changed"/>
+                    </Grid>
+
+                    <!-- RIGHT: Categories grid for the active group -->
+                    <Grid Grid.Column="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -328,7 +400,7 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="Step 3 &#xb7; Categories" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+                        <TextBlock Grid.Row="0" Text="Step 3 &#xb7; Categories per Group" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
 
                         <Grid Grid.Row="1" Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -382,33 +454,6 @@
                         <TextBlock x:Name="UI_lbl_cats" Grid.Row="3" Text="0 / 0 categories selected" Style="{StaticResource CountLabel}" Margin="0,8,0,0"/>
                     </Grid>
 
-                    <!-- RIGHT: Defaults card -->
-                    <Border Grid.Column="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="4" Padding="16">
-                        <StackPanel>
-                            <TextBlock Text="Defaults" Style="{StaticResource SectionLabel}" Margin="0,0,0,12"/>
-                            <TextBlock Text="These set the initial UI Group and Binding for every parameter row in Step 2. You can override per-parameter on Step 2."
-                                       Foreground="{DynamicResource TextMuted}" FontSize="10" TextWrapping="Wrap"
-                                       FontFamily="{DynamicResource FontBody}" Margin="0,0,0,18"/>
-
-                            <TextBlock Text="DEFAULT BINDING" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                                <RadioButton x:Name="UI_radio_instance" Content="Instance" IsChecked="True"
-                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12" Margin="0,0,20,0"
-                                             GroupName="BindingType" Checked="UIe_default_binding_changed"/>
-                                <RadioButton x:Name="UI_radio_type" Content="Type"
-                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12"
-                                             GroupName="BindingType" Checked="UIe_default_binding_changed"/>
-                            </StackPanel>
-
-                            <TextBlock Text="DEFAULT UI GROUP" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
-                            <ComboBox x:Name="UI_combo_group" Height="28"
-                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
-                                      BorderBrush="{DynamicResource BorderLight}"
-                                      FontFamily="{DynamicResource FontBody}"
-                                      VerticalContentAlignment="Center" FontSize="11"
-                                      SelectionChanged="UIe_default_group_changed"/>
-                        </StackPanel>
-                    </Border>
                 </Grid>
 
             </Grid>
