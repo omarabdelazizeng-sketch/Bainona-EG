@@ -211,48 +211,53 @@ def scan_model(doc, settings):
 # MAIN
 # =============================================================================
 
-output.print_md('**Batch Renamer -- opening window**')
+# =============================================================================
+# MAIN — modal loop:
+#   Screen 1 → scan → Screen 2 → run → Screen 3
+# =============================================================================
 
+# --- Screen 1: Setup --------------------------------------------------------
 window = OA_BatchRenamerWindow()
 window.ShowDialog()
 
-output.print_md('**Window closed.** (action = {0})'.format(window.result_action))
+if window.result_action != 'scan':
+    output.print_md('*(Batch Renamer cancelled)*')
+else:
+    settings = window.result_settings
 
-if window.result_action == 'scan':
-    s = window.result_settings
-    output.print_md('**Settings captured:**')
-    for k, v in sorted(s.items()):
-        output.print_md('  `{0}` = `{1}`'.format(k, v))
-
-    output.print_md('\n**Scanning model...**')
+    # --- Scan ---------------------------------------------------------------
+    output.print_md('**Scanning model...**')
     try:
-        scan_results = scan_model(doc, s)
-
-        output.print_md('**Scan complete — items found per category:**')
-        labels = {
-            'shared_params':  'Shared Parameters',
-            'project_params': 'Project Parameters',
-            'line_patterns':  'Line Patterns',
-            'fill_patterns':  'Fill Patterns',
-            'families':       'Families',
-            'view_templates': 'View Templates',
-        }
-        total = 0
-        for key, label in sorted(labels.items()):
-            count = len(scan_results[key])
-            total += count
-            output.print_md('  {0}: **{1}**'.format(label, count))
-        output.print_md('  **Total: {0}**'.format(total))
-
-        # Preview first 5 hits from each category
-        for key, label in sorted(labels.items()):
-            rows = scan_results[key]
-            if not rows:
-                continue
-            output.print_md('\n**{0}** (first {1}):'.format(label, min(5, len(rows))))
-            for row in rows[:5]:
-                output.print_md('  `{0}` → `{1}`'.format(row['current'], row['new']))
-
+        scan_results = scan_model(doc, settings)
     except Exception:
         output.print_md('**[ERROR] Scan failed:**\n```\n{0}\n```'.format(
             traceback.format_exc()))
+        scan_results = None
+
+    if scan_results is not None:
+        total = sum(len(v) for v in scan_results.values())
+        output.print_md('**Scan complete — {0} item(s) found.**'.format(total))
+
+        # --- Screen 2: Review -----------------------------------------------
+        win2 = OA_BatchRenamerWindow(
+            start_screen=OA_BatchRenamerWindow.SCREEN_REVIEW,
+            scan_results=scan_results,
+            settings=settings,
+        )
+        win2.ShowDialog()
+
+        if win2.result_action == 'scan':
+            # User pressed Back then re-scanned — restart (simple: just
+            # inform them to click the button again; full loop in Step 6)
+            output.print_md('*(Back pressed — re-click Batch Renamer to start again)*')
+
+        elif win2.result_action == 'run':
+            selected = win2.result_rows
+            output.print_md('**{0} item(s) selected for rename.**'.format(len(selected)))
+            for row in selected:
+                output.print_md('  `{0}` → `{1}`  [{2}]'.format(
+                    row.Current, row.New, row._cat_key))
+            output.print_md('*(Transaction logic coming in Step 6)*')
+
+        else:
+            output.print_md('*(Review screen closed without running)*')
