@@ -45,7 +45,8 @@ from Autodesk.Revit.DB import (
 )
 from pyrevit import script as pyscript
 
-from br_window import OA_BatchRenamerWindow
+from br_window   import OA_BatchRenamerWindow
+from br_sp_file  import backup_and_rewrite, reconstruct_from_model
 
 output = pyscript.get_output()
 
@@ -254,10 +255,38 @@ else:
         elif win2.result_action == 'run':
             selected = win2.result_rows
             output.print_md('**{0} item(s) selected for rename.**'.format(len(selected)))
-            for row in selected:
-                output.print_md('  `{0}` → `{1}`  [{2}]'.format(
-                    row.Current, row.New, row._cat_key))
-            output.print_md('*(Transaction logic coming in Step 6)*')
+
+            # ----------------------------------------------------------------
+            # STEP 5 -- Shared Parameter .txt file (BEFORE Transaction)
+            # ----------------------------------------------------------------
+            sp_rows = [r for r in selected if r._cat_key == 'shared_params']
+
+            if settings.get('cat_shared') and sp_rows:
+                rename_pairs = [(r.Current, r.New) for r in sp_rows]
+                sp_mode      = settings.get('sp_mode', 'have')
+
+                if sp_mode == 'have':
+                    txt_path = settings.get('sp_txt_path', '')
+                    output.print_md('**Updating Shared Parameter .txt file...**')
+                    ok, sp_log = backup_and_rewrite(txt_path, rename_pairs)
+                else:
+                    save_path = settings.get('sp_save_path', '')
+                    output.print_md('**Reconstructing Shared Parameter .txt file...**')
+                    ok, sp_log = reconstruct_from_model(doc, save_path, rename_pairs)
+
+                for line in sp_log:
+                    output.print_md('  ' + line)
+
+                if not ok:
+                    output.print_md(
+                        '**⚠ .txt file operation failed — aborting rename.**\n'
+                        'Check the errors above. No Revit elements were changed.')
+                else:
+                    output.print_md('**SP .txt done.**')
+                    output.print_md('*(Revit Transaction coming in Step 6)*')
+            else:
+                output.print_md('*(No Shared Parameters selected — skipping .txt step)*')
+                output.print_md('*(Revit Transaction coming in Step 6)*')
 
         else:
             output.print_md('*(Review screen closed without running)*')
