@@ -51,3 +51,9 @@ window = OA_BatchRenamerWindow()
 window.ShowDialog()
 
 output.print_md('**Window closed.** (action = {0})'.format(window.result_action))
+
+if window.result_action == 'scan':
+    s = window.result_settings
+    output.print_md('**Settings captured:**')
+    for k, v in sorted(s.items()):
+        output.print_md('  `{0}` = `{1}`'.format(k, v))
