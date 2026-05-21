@@ -8,7 +8,6 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
-import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import (
     CornerRadius, TextWrapping, Thickness, Visibility, Window,
@@ -79,6 +78,7 @@ class RenameToolWindow(Window):
     """
 
     def __init__(self, doc, categories, button_title):
+        import wpf  # lazy — only available inside a PyRevit button execution context
         wpf.LoadComponent(self, PATH_XAML)
 
         # Result fields read by script.py after ShowDialog() returns
