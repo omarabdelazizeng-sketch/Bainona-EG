@@ -84,7 +84,8 @@ class OA_BatchRenamerWindow(Window):
     SCREEN_RESULTS = 'results'
 
     def __init__(self, start_screen=SCREEN_SETUP,
-                 scan_results=None, settings=None):
+                 scan_results=None, settings=None,
+                 log_lines=None, counts=None, error_count=0):
         wpf.LoadComponent(self, PATH_XAML)
 
         # result_* read by script.py after ShowDialog() returns
@@ -99,7 +100,10 @@ class OA_BatchRenamerWindow(Window):
         self._wire_events()
         self._sync_sp_card()
 
-        if scan_results is not None and settings is not None:
+        if log_lines is not None:
+            self._populate_results(log_lines, counts or {}, error_count)
+            self._show_screen(self.SCREEN_RESULTS)
+        elif scan_results is not None and settings is not None:
             self._restore_screen1(settings)
             self._build_review_screen(scan_results, settings)
             self._show_screen(self.SCREEN_REVIEW)
@@ -511,7 +515,39 @@ class OA_BatchRenamerWindow(Window):
         self.Close()
 
     # =========================================================================
-    # SCREEN 3 — CLOSE
+    # SCREEN 3 — POPULATE & CLOSE
     # =========================================================================
+    def _populate_results(self, log_lines, counts, error_count):
+        """Fill Screen 3 controls from the transaction results."""
+        has_errors = error_count > 0
+
+        if has_errors:
+            self.UI_lbl_result_icon.Text       = u'⚠'
+            self.UI_lbl_result_icon.Foreground = SolidColorBrush(
+                Color.FromRgb(0xF5, 0x9E, 0x0B))   # amber
+            self.UI_lbl_result_title.Text      = 'Completed with Errors'
+        else:
+            self.UI_lbl_result_icon.Text       = u'✓'
+            self.UI_lbl_result_icon.Foreground = SolidColorBrush(
+                Color.FromRgb(0x27, 0xAE, 0x60))   # green
+            self.UI_lbl_result_title.Text      = 'Rename Complete'
+
+        self.UI_tb_log.Text = u'\n'.join(log_lines)
+
+        # Compact summary bar
+        patterns = counts.get('line_patterns', 0) + counts.get('fill_patterns', 0)
+        self.UI_lbl_summary.Text = (
+            u'Shared Params: {0}  |  Project Params: {1}  |  '
+            u'Patterns: {2}  |  Families: {3}  |  '
+            u'View Templates: {4}  |  Errors: {5}'
+        ).format(
+            counts.get('shared_params',  0),
+            counts.get('project_params', 0),
+            patterns,
+            counts.get('families',       0),
+            counts.get('view_templates', 0),
+            error_count,
+        )
+
     def UIe_btn_close(self, sender, e):
         self.Close()

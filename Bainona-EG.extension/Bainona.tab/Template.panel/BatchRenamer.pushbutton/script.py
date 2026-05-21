@@ -41,6 +41,7 @@ from Autodesk.Revit.DB import (
     FilteredElementCollector,
     LinePatternElement,
     SharedParameterElement,
+    Transaction,
     View,
 )
 from pyrevit import script as pyscript
@@ -256,6 +257,13 @@ else:
             selected = win2.result_rows
             output.print_md('**{0} item(s) selected for rename.**'.format(len(selected)))
 
+            log_lines   = []
+            counts      = {k: 0 for k in ('shared_params', 'project_params',
+                                           'line_patterns', 'fill_patterns',
+                                           'families', 'view_templates')}
+            error_count = 0
+            sp_txt_ok   = True   # True if SP .txt write succeeded or was skipped
+
             # ----------------------------------------------------------------
             # STEP 5 -- Shared Parameter .txt file (BEFORE Transaction)
             # ----------------------------------------------------------------
@@ -266,27 +274,77 @@ else:
                 sp_mode      = settings.get('sp_mode', 'have')
 
                 if sp_mode == 'have':
-                    txt_path = settings.get('sp_txt_path', '')
-                    output.print_md('**Updating Shared Parameter .txt file...**')
-                    ok, sp_log = backup_and_rewrite(txt_path, rename_pairs)
+                    sp_txt_ok, sp_log = backup_and_rewrite(
+                        settings.get('sp_txt_path', ''), rename_pairs)
                 else:
-                    save_path = settings.get('sp_save_path', '')
-                    output.print_md('**Reconstructing Shared Parameter .txt file...**')
-                    ok, sp_log = reconstruct_from_model(doc, save_path, rename_pairs)
+                    sp_txt_ok, sp_log = reconstruct_from_model(
+                        doc, settings.get('sp_save_path', ''), rename_pairs)
 
-                for line in sp_log:
-                    output.print_md('  ' + line)
+                log_lines.extend(sp_log)
 
-                if not ok:
+                if not sp_txt_ok:
+                    log_lines.append(
+                        u'⚠ .txt file operation failed — Revit rename aborted.')
+                    log_lines.append(
+                        u'  No elements were changed in the model.')
+                    error_count += 1
+
+            # ----------------------------------------------------------------
+            # STEP 6 -- Revit Transaction
+            # ----------------------------------------------------------------
+            if sp_txt_ok:
+                t = Transaction(doc, 'Batch Rename — BEC Tools')
+                try:
+                    t.Start()
+                    for row in selected:
+                        try:
+                            row._element.Name = row.New
+                            log_lines.append(
+                                u'✓ {0}  →  {1}'.format(
+                                    row.Current, row.New))
+                            counts[row._cat_key] = counts.get(row._cat_key, 0) + 1
+                            # Family: remind user to rename the .rfa on disk
+                            if row._cat_key == 'families':
+                                log_lines.append(
+                                    u'  ⚠ Rename .rfa on disk manually: '
+                                    u'{0}.rfa  →  {1}.rfa'.format(
+                                        row.Current, row.New))
+                        except Exception as row_ex:
+                            log_lines.append(
+                                u'ERR: {0}  →  {1}'.format(
+                                    row.Current, str(row_ex)))
+                            error_count += 1
+                    t.Commit()
                     output.print_md(
-                        '**⚠ .txt file operation failed — aborting rename.**\n'
-                        'Check the errors above. No Revit elements were changed.')
-                else:
-                    output.print_md('**SP .txt done.**')
-                    output.print_md('*(Revit Transaction coming in Step 6)*')
-            else:
-                output.print_md('*(No Shared Parameters selected — skipping .txt step)*')
-                output.print_md('*(Revit Transaction coming in Step 6)*')
+                        '**Transaction committed — {0} rename(s), '
+                        '{1} error(s).**'.format(
+                            sum(counts.values()), error_count))
+                except Exception as ex:
+                    if t.HasStarted():
+                        try:
+                            t.RollBack()
+                        except Exception:
+                            pass
+                    log_lines.append(
+                        u'ERR: Transaction failed: {0}'.format(str(ex)))
+                    if sp_rows and sp_txt_ok:
+                        log_lines.append(u'')
+                        log_lines.append(
+                            u'⚠ The shared parameter .txt was updated '
+                            u'before this error.')
+                        log_lines.append(
+                            u'  Restore from .bak if needed.')
+                    error_count += 1
+
+            # ----------------------------------------------------------------
+            # STEP 6 -- Show Screen 3 (Results)
+            # ----------------------------------------------------------------
+            win3 = OA_BatchRenamerWindow(
+                log_lines=log_lines,
+                counts=counts,
+                error_count=error_count,
+            )
+            win3.ShowDialog()
 
         else:
             output.print_md('*(Review screen closed without running)*')
