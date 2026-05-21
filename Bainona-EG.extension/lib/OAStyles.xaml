@@ -2,42 +2,39 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ================================================================ -->
-    <!-- BAINONA ENGINEERING CONSULTANCY - UI Brand System v1.0           -->
+    <!-- BAINONA ENGINEERING CONSULTANCY — UI Brand System v2.0           -->
     <!-- Theme  : Corporate Light                                          -->
-    <!-- Accent : Navy Blue #1A3A6B  |  Gold #C9A227                     -->
-    <!-- Radius : 4-6px (professional)                                    -->
+    <!-- Primary: Navy Blue  #1A3A6B  |  Secondary: Gold  #C9A227        -->
+    <!-- Radius : 4px (professional)                                      -->
+    <!-- v2.0   : + ScrollBar, CheckBox, TextBox, ProgressBar, ListBox    -->
+    <!--          + Global DataGrid defaults                               -->
+    <!--          + BrandGoldButton                                        -->
+    <!--          + Fixed HeaderButtonStyle foreground (was dark on dark)  -->
+    <!--          + Pressed state on BrandPrimaryButton                    -->
     <!-- ================================================================ -->
 
 
-    <!-- â”€â”€ LEGACY KEYS (preserved for existing tool compatibility) â”€â”€â”€â”€â”€â”€ -->
-    <!-- These keys keep their original names so no XAML files break.     -->
-    <!-- Their values are remapped to the Bainona light theme.            -->
+    <!-- ── LEGACY KEYS ─────────────────────────────────────────────────── -->
+    <!-- Kept so no existing XAML file breaks. Values remapped to v2 theme. -->
 
-    <!-- Primary accent (was Emerald, now Navy) -->
     <SolidColorBrush x:Key="BrandEmerald"       Color="#1A3A6B" />
     <SolidColorBrush x:Key="BrandEmeraldHover"  Color="#2A5298" />
-
-    <!-- Backgrounds (dark-to-light inversion) -->
     <SolidColorBrush x:Key="CyberBlack"         Color="#FFFFFF" />
     <SolidColorBrush x:Key="DeepSlate"          Color="#F0F4FA" />
     <SolidColorBrush x:Key="DeepSlateHover"     Color="#E2EAF6" />
-
-    <!-- Status -->
     <SolidColorBrush x:Key="BrandWarning"       Color="#DC2626" />
-
-    <!-- Text (light-to-dark inversion) -->
     <SolidColorBrush x:Key="TextLight"          Color="#1A2433" />
     <SolidColorBrush x:Key="TextMuted"          Color="#6B7A90" />
 
 
-    <!-- â”€â”€ BAINONA BRAND KEYS (new semantic system) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── BAINONA BRAND KEYS ───────────────────────────────────────────── -->
 
-    <!-- Navy (primary brand from logo wordmark) -->
+    <!-- Navy (primary — logo wordmark) -->
     <SolidColorBrush x:Key="BrandNavy"          Color="#1A3A6B" />
     <SolidColorBrush x:Key="BrandNavyHover"     Color="#152E58" />
     <SolidColorBrush x:Key="BrandNavyLight"     Color="#2A5298" />
 
-    <!-- Gold (secondary brand from logo mark geometry) -->
+    <!-- Gold (secondary — logo mark geometry) -->
     <SolidColorBrush x:Key="BrandGold"          Color="#C9A227" />
     <SolidColorBrush x:Key="BrandGoldHover"     Color="#B8911A" />
 
@@ -63,31 +60,454 @@
     <SolidColorBrush x:Key="BrandSuccess"       Color="#16A34A" />
 
 
-    <!-- â”€â”€ TYPOGRAPHY â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── TYPOGRAPHY ───────────────────────────────────────────────────── -->
     <FontFamily x:Key="FontMono">JetBrains Mono, Roboto Mono, Consolas, Courier New</FontFamily>
     <FontFamily x:Key="FontBody">Inter, Noto Sans, Segoe UI</FontFamily>
 
 
-    <!-- â”€â”€ WINDOW HEADER BUTTONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
-    <!-- Used on navy header bars: white text, transparent bg             -->
+    <!-- ================================================================== -->
+    <!--  SCROLLBAR                                                          -->
+    <!--  Flat, no arrows, rounded thumb                                     -->
+    <!--  Thumb: grey  →  navy on hover  →  dark navy while dragging        -->
+    <!-- ================================================================== -->
 
-    <Style x:Key="HeaderButtonStyle" TargetType="Button">
-        <Setter Property="Background"     Value="Transparent"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextLight}"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="FontSize"       Value="15"/>
-        <Setter Property="FontWeight"     Value="Bold"/>
-        <Setter Property="FontFamily"     Value="{DynamicResource FontMono}"/>
-        <Setter Property="Cursor"         Value="Hand"/>
+    <!-- Invisible RepeatButton for the page-click areas above/below thumb -->
+    <Style x:Key="ScrollBarPageButton" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="IsTabStop"             Value="False"/>
+        <Setter Property="Focusable"             Value="False"/>
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Draggable thumb -->
+    <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="IsTabStop"             Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="thumbBorder"
+                            Background="{DynamicResource BorderMedium}"
+                            CornerRadius="3"
+                            Margin="2"/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="thumbBorder" Property="Background"
+                                    Value="{DynamicResource BrandNavy}"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="thumbBorder" Property="Background"
+                                    Value="{DynamicResource BrandNavyHover}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Vertical ScrollBar ControlTemplate -->
+    <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="ScrollBar">
+        <Grid>
+            <Border Background="{DynamicResource BgAlt}" CornerRadius="4"/>
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ScrollBarPageButton}"
+                                  Command="ScrollBar.PageUpCommand"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource ScrollBarThumbStyle}"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ScrollBarPageButton}"
+                                  Command="ScrollBar.PageDownCommand"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+
+    <!-- Horizontal ScrollBar ControlTemplate -->
+    <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="ScrollBar">
+        <Grid>
+            <Border Background="{DynamicResource BgAlt}" CornerRadius="4"/>
+            <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ScrollBarPageButton}"
+                                  Command="ScrollBar.PageLeftCommand"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource ScrollBarThumbStyle}"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource ScrollBarPageButton}"
+                                  Command="ScrollBar.PageRightCommand"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+
+    <!-- Implicit ScrollBar style — applies to ALL scrollbars in every tool -->
+    <Style TargetType="ScrollBar">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="Width"                 Value="8"/>
+        <Setter Property="MinWidth"              Value="8"/>
+        <Setter Property="Template"
+                Value="{StaticResource VerticalScrollBarTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width"    Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height"   Value="8"/>
+                <Setter Property="MinHeight" Value="8"/>
+                <Setter Property="Template"
+                        Value="{StaticResource HorizontalScrollBarTemplate}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  TEXTBOX                                                            -->
+    <!--  Navy border on hover/focus, gold caret, 2px border when focused   -->
+    <!-- ================================================================== -->
+    <Style TargetType="TextBox">
+        <Setter Property="Background"       Value="{DynamicResource BgCard}"/>
+        <Setter Property="Foreground"       Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="BorderBrush"      Value="{DynamicResource BorderMedium}"/>
+        <Setter Property="BorderThickness"  Value="1"/>
+        <Setter Property="Padding"          Value="8,5"/>
+        <Setter Property="FontFamily"       Value="{DynamicResource FontBody}"/>
+        <Setter Property="FontSize"         Value="12"/>
+        <Setter Property="CaretBrush"       Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="SelectionBrush"   Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="textBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4"
+                            SnapsToDevicePixels="True">
+                        <!-- PART_ContentHost must keep this exact name -->
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Focusable="False"
+                                      Padding="{TemplateBinding Padding}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+                            <Setter TargetName="textBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavy}"/>
+                        </Trigger>
+                        <Trigger Property="IsFocused" Value="True">
+                            <Setter TargetName="textBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavy}"/>
+                            <Setter TargetName="textBorder" Property="BorderThickness"
+                                    Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="textBorder" Property="Background"
+                                    Value="{DynamicResource BgAlt}"/>
+                            <Setter TargetName="textBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BorderLight}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  CHECKBOX                                                           -->
+    <!--  16px box, navy border → navy fill on check, gold tick mark        -->
+    <!-- ================================================================== -->
+    <Style TargetType="CheckBox">
+        <Setter Property="Foreground"               Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="FontFamily"               Value="{DynamicResource FontBody}"/>
+        <Setter Property="FontSize"                 Value="12"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Cursor"                   Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                        <!-- The box -->
+                        <Border x:Name="checkBorder"
+                                Width="16" Height="16"
+                                CornerRadius="3"
+                                BorderBrush="{DynamicResource BorderMedium}"
+                                BorderThickness="1.5"
+                                Background="{DynamicResource BgCard}"
+                                VerticalAlignment="Center"
+                                SnapsToDevicePixels="True">
+
+                            <!-- Navy fill + gold tick, hidden until checked -->
+                            <Border x:Name="checkFill"
+                                    Background="{DynamicResource BrandNavy}"
+                                    CornerRadius="2"
+                                    Margin="1"
+                                    Opacity="0">
+                                <TextBlock x:Name="checkMark"
+                                           Text="&#x2713;"
+                                           Foreground="{DynamicResource BrandGold}"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Margin="0,-1,0,0"/>
+                            </Border>
+                        </Border>
+
+                        <!-- Label -->
+                        <ContentPresenter Margin="7,0,0,0"
+                                          VerticalAlignment="Center"
+                                          RecognizeAccessKey="True"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+
+                        <!-- Checked -->
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="checkBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavy}"/>
+                            <Setter TargetName="checkFill"   Property="Opacity" Value="1"/>
+                        </Trigger>
+
+                        <!-- Indeterminate -->
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="checkBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavy}"/>
+                            <Setter TargetName="checkFill"   Property="Opacity"     Value="0.5"/>
+                        </Trigger>
+
+                        <!-- Hover (unchecked) -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                                <Condition Property="IsChecked"   Value="False"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="checkBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavy}"/>
+                            <Setter TargetName="checkBorder" Property="Background"
+                                    Value="{DynamicResource BgHover}"/>
+                        </MultiTrigger>
+
+                        <!-- Disabled -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  PROGRESSBAR                                                        -->
+    <!--  Flat 6px track, gold fill, no default chrome                      -->
+    <!-- ================================================================== -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Background"      Value="{DynamicResource BgAlt}"/>
+        <Setter Property="Foreground"      Value="{DynamicResource BrandGold}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Height"          Value="6"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="3"/>
+                        <!-- WPF resizes PART_Indicator width automatically -->
+                        <Border x:Name="PART_Indicator"
+                                HorizontalAlignment="Left"
+                                Background="{TemplateBinding Foreground}"
+                                CornerRadius="3"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  LISTBOX  /  LISTBOXITEM                                            -->
+    <!--  Clean white bg, gold 3px left-border accent on selected item      -->
+    <!-- ================================================================== -->
+    <Style TargetType="ListBox">
+        <Setter Property="Background"      Value="{DynamicResource BgCard}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource BorderLight}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding"         Value="0"/>
+        <Setter Property="FontFamily"      Value="{DynamicResource FontBody}"/>
+        <Setter Property="FontSize"        Value="12"/>
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility"   Value="Auto"/>
+    </Style>
+
+    <Style TargetType="ListBoxItem">
+        <Setter Property="Padding"                    Value="10,6"/>
+        <Setter Property="Foreground"                 Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="Background"                 Value="Transparent"/>
+        <Setter Property="BorderThickness"            Value="0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <!-- Left border starts transparent; turns gold when selected -->
+                    <Border x:Name="itemBorder"
+                            Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}"
+                            BorderThickness="3,0,0,0"
+                            BorderBrush="Transparent"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="itemBorder" Property="Background"
+                                    Value="{DynamicResource BgHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="itemBorder" Property="Background"
+                                    Value="{DynamicResource BgSelected}"/>
+                            <Setter TargetName="itemBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandGold}"/>
+                            <Setter Property="Foreground"
+                                    Value="{DynamicResource BrandNavy}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsSelected"  Value="True"/>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="itemBorder" Property="Background"
+                                    Value="{DynamicResource BgSelected}"/>
+                            <Setter TargetName="itemBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandGold}"/>
+                        </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  SEPARATOR                                                          -->
+    <!-- ================================================================== -->
+    <Style TargetType="Separator">
+        <Setter Property="Background"      Value="{DynamicResource BorderLight}"/>
+        <Setter Property="Height"          Value="1"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Margin"          Value="0,4"/>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  DATAGRID — global implicit defaults                                -->
+    <!--  Individual tools can still override locally with keyed styles.    -->
+    <!-- ================================================================== -->
+
+    <Style TargetType="DataGridRow">
+        <Setter Property="Background"      Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+            </Trigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsSelected"  Value="True"/>
+                    <Condition Property="IsMouseOver" Value="True"/>
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
+            </MultiTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridCell">
+        <Setter Property="BorderThickness"  Value="0"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Padding"          Value="0"/>
+        <Style.Triggers>
+            <!-- Row selection colour handled by DataGridRow; cell stays transparent -->
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background"  Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="Foreground"  Value="{DynamicResource BrandNavy}"/>
+            </Trigger>
+            <!-- Gold focus ring on the active editing cell -->
+            <Trigger Property="IsFocused" Value="True">
+                <Setter Property="BorderBrush"     Value="{DynamicResource BrandGold}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridColumnHeader">
+        <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
+        <Setter Property="Foreground"                 Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="FontFamily"                 Value="{DynamicResource FontBody}"/>
+        <Setter Property="FontSize"                   Value="10"/>
+        <Setter Property="FontWeight"                 Value="SemiBold"/>
+        <Setter Property="Padding"                    Value="8,0"/>
+        <Setter Property="BorderBrush"                Value="{DynamicResource BorderLight}"/>
+        <Setter Property="BorderThickness"            Value="0,0,0,1"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Height"                     Value="30"/>
+    </Style>
+
+
+    <!-- ================================================================== -->
+    <!--  WINDOW CHROME BUTTONS                                             -->
+    <!-- ================================================================== -->
+
+    <!--
+        BUG FIX v2.0: Foreground was TextLight (#1A2433 — dark) which rendered
+        dark text on the navy header background — nearly invisible.
+        Now correctly uses TextOnNavy (#FFFFFF).
+        Hover uses a semi-transparent white overlay so it works on any header shade.
+    -->
+    <Style x:Key="HeaderButtonStyle" TargetType="Button">
+        <Setter Property="Background"      Value="Transparent"/>
+        <Setter Property="Foreground"      Value="{DynamicResource TextOnNavy}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="FontSize"        Value="15"/>
+        <Setter Property="FontWeight"      Value="Bold"/>
+        <Setter Property="FontFamily"      Value="{DynamicResource FontMono}"/>
+        <Setter Property="Cursor"          Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="hdrBorder"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <!-- Semi-transparent white works on any navy shade -->
+                            <Setter TargetName="hdrBorder" Property="Background"
+                                    Value="#33FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="hdrBorder" Property="Background"
+                                    Value="#55FFFFFF"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -100,13 +520,20 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="4">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border x:Name="closeBorder"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandWarning}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
+                            <Setter TargetName="closeBorder" Property="Background"
+                                    Value="{DynamicResource BrandWarning}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="closeBorder" Property="Background"
+                                    Value="#B91C1C"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -115,28 +542,39 @@
     </Style>
 
 
-    <!-- â”€â”€ ACTION BUTTONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ================================================================== -->
+    <!--  ACTION BUTTONS                                                     -->
+    <!-- ================================================================== -->
 
-    <!-- Primary: Navy fill, white text -->
+    <!-- Primary — navy fill, white text -->
     <Style x:Key="BrandPrimaryButton" TargetType="Button">
-        <Setter Property="Background"     Value="{DynamicResource BrandNavy}"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextLight}"/>
-        <Setter Property="FontWeight"     Value="SemiBold"/>
-        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
+        <Setter Property="Background"      Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="Foreground"      Value="{DynamicResource TextOnNavy}"/>
+        <Setter Property="FontWeight"      Value="SemiBold"/>
+        <Setter Property="FontFamily"      Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding"        Value="16,8"/>
-        <Setter Property="Cursor"         Value="Hand"/>
+        <Setter Property="Padding"         Value="16,8"/>
+        <Setter Property="Cursor"          Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="primaryBorder"
+                            Background="{TemplateBinding Background}"
                             CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandNavyHover}"/>
+                            <Setter TargetName="primaryBorder" Property="Background"
+                                    Value="{DynamicResource BrandNavyHover}"/>
+                        </Trigger>
+                        <!-- Pressed: lighten slightly so click is visible -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="primaryBorder" Property="Background"
+                                    Value="{DynamicResource BrandNavyLight}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
@@ -147,28 +585,37 @@
         </Setter>
     </Style>
 
-    <!-- Secondary: Outlined navy, white bg -->
+    <!-- Secondary — outlined navy, white bg -->
     <Style x:Key="BrandSecondaryButton" TargetType="Button">
-        <Setter Property="Background"     Value="{DynamicResource BgCard}"/>
-        <Setter Property="Foreground"     Value="{DynamicResource BrandNavy}"/>
-        <Setter Property="BorderBrush"    Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="Background"      Value="{DynamicResource BgCard}"/>
+        <Setter Property="Foreground"      Value="{DynamicResource BrandNavy}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource BrandNavy}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
-        <Setter Property="Padding"        Value="14,6"/>
-        <Setter Property="Cursor"         Value="Hand"/>
+        <Setter Property="FontFamily"      Value="{DynamicResource FontBody}"/>
+        <Setter Property="Padding"         Value="14,6"/>
+        <Setter Property="Cursor"          Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="secondaryBorder"
+                            Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BgHover}"/>
+                            <Setter TargetName="secondaryBorder" Property="Background"
+                                    Value="{DynamicResource BgHover}"/>
+                            <Setter TargetName="secondaryBorder" Property="BorderBrush"
+                                    Value="{DynamicResource BrandNavyHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="secondaryBorder" Property="Background"
+                                    Value="{DynamicResource BgSelected}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
@@ -179,26 +626,39 @@
         </Setter>
     </Style>
 
-    <!-- Gold accent: for confirmations, highlights -->
+    <!--
+        Gold — use for the single highest-priority CTA in a tool window.
+        Example: "Generate Views", "Apply Changes", "Run Import".
+        Do not use for Cancel or secondary actions.
+    -->
     <Style x:Key="BrandGoldButton" TargetType="Button">
-        <Setter Property="Background"     Value="{DynamicResource BrandGold}"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextOnGold}"/>
-        <Setter Property="FontWeight"     Value="SemiBold"/>
-        <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
+        <Setter Property="Background"      Value="{DynamicResource BrandGold}"/>
+        <Setter Property="Foreground"      Value="{DynamicResource TextOnGold}"/>
+        <Setter Property="FontWeight"      Value="SemiBold"/>
+        <Setter Property="FontFamily"      Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding"        Value="16,8"/>
-        <Setter Property="Cursor"         Value="Hand"/>
+        <Setter Property="Padding"         Value="16,8"/>
+        <Setter Property="Cursor"          Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="goldBorder"
+                            Background="{TemplateBinding Background}"
                             CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandGoldHover}"/>
+                            <Setter TargetName="goldBorder" Property="Background"
+                                    Value="{DynamicResource BrandGoldHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="goldBorder" Property="Background"
+                                    Value="{DynamicResource BrandGoldHover}"/>
+                            <Setter TargetName="goldBorder" Property="Opacity" Value="0.85"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
