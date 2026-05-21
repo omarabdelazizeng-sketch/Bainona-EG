@@ -7,22 +7,15 @@ import os
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
+clr.AddReference('WindowsBase')
 
-from System.Collections.ObjectModel import ObservableCollection
-from System.Windows import (
-    CornerRadius, TextWrapping, Thickness, Visibility, Window,
-)
-from System.Windows.Controls import (
-    Border, Button, CheckBox,
-    DataGrid, DataGridCheckBoxColumn,
-    DataGridLength, DataGridLengthUnitType, DataGridSelectionMode,
-    DataGridTextColumn, Orientation, StackPanel,
-    TabItem, TextBlock,
-)
-from System.Windows.Data import Binding, BindingMode
-from System.Windows.Input import Cursors
-from System.Windows.Media import Color, SolidColorBrush
-from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
+# Only Window is needed at module level (class base). All other .NET imports
+# are deferred to __init__ — see _lazy_init_dotnet_imports below — because the
+# bec_rename_ui module is loaded from lib/ before PyRevit has fully wired up
+# every assembly. Once __init__ runs (button click time), `import wpf` finishes
+# bootstrapping WindowsBase + PresentationFramework and ALL the symbols below
+# are safe to import.
+from System.Windows import Window
 
 from bec_rename_engine import (
     ALL_CATEGORIES, CATEGORY_LABELS,
@@ -33,21 +26,87 @@ from bec_rename_engine import (
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'bec_rename_ui.xaml')
 
-# ---------------------------------------------------------------------------
-# Brand colour singletons
-# ---------------------------------------------------------------------------
-_NAVY  = SolidColorBrush(Color.FromRgb(0x1A, 0x3A, 0x6B))
-_GOLD  = SolidColorBrush(Color.FromRgb(0xC9, 0xA2, 0x27))
-_MUTED = SolidColorBrush(Color.FromRgb(0x6B, 0x7A, 0x99))
-_GREEN = SolidColorBrush(Color.FromRgb(0x27, 0xAE, 0x60))
-_AMBER = SolidColorBrush(Color.FromRgb(0xE6, 0x7E, 0x22))
-for _b in (_NAVY, _GOLD, _MUTED, _GREEN, _AMBER):
-    _b.Freeze()
-
 # Screen identifiers
 _SCREEN_SETUP   = 'setup'
 _SCREEN_REVIEW  = 'review'
 _SCREEN_RESULTS = 'results'
+
+# Flag: set True after the first __init__ promotes .NET symbols to module globals.
+_DOTNET_READY = False
+
+
+def _lazy_init_dotnet_imports():
+    """
+    Import every .NET symbol the window needs and stash each into this
+    module's globals so methods written against `Visibility`, `_NAVY`, etc.
+    keep working unchanged.
+
+    Safe to call repeatedly — subsequent calls are no-ops.
+    """
+    global _DOTNET_READY
+    if _DOTNET_READY:
+        return
+
+    import wpf  # noqa: F401 — required side effect: finishes loading WPF assemblies
+
+    from System.Collections.ObjectModel import ObservableCollection
+    from System.Windows import (
+        CornerRadius, TextWrapping, Thickness, Visibility,
+    )
+    from System.Windows.Controls import (
+        Border, Button, CheckBox,
+        DataGrid, DataGridCheckBoxColumn,
+        DataGridLength, DataGridLengthUnitType, DataGridSelectionMode,
+        DataGridTextColumn, Orientation, StackPanel,
+        TabItem, TextBlock,
+    )
+    from System.Windows.Data import Binding, BindingMode
+    from System.Windows.Input import Cursors
+    from System.Windows.Media import Color, SolidColorBrush
+    from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
+
+    g = globals()
+    g['ObservableCollection']      = ObservableCollection
+    g['CornerRadius']              = CornerRadius
+    g['TextWrapping']              = TextWrapping
+    g['Thickness']                 = Thickness
+    g['Visibility']                = Visibility
+    g['Border']                    = Border
+    g['Button']                    = Button
+    g['CheckBox']                  = CheckBox
+    g['DataGrid']                  = DataGrid
+    g['DataGridCheckBoxColumn']    = DataGridCheckBoxColumn
+    g['DataGridLength']            = DataGridLength
+    g['DataGridLengthUnitType']    = DataGridLengthUnitType
+    g['DataGridSelectionMode']     = DataGridSelectionMode
+    g['DataGridTextColumn']        = DataGridTextColumn
+    g['Orientation']               = Orientation
+    g['StackPanel']                = StackPanel
+    g['TabItem']                   = TabItem
+    g['TextBlock']                 = TextBlock
+    g['Binding']                   = Binding
+    g['BindingMode']               = BindingMode
+    g['Cursors']                   = Cursors
+    g['Color']                     = Color
+    g['SolidColorBrush']           = SolidColorBrush
+    g['OpenFileDialog']            = OpenFileDialog
+    g['SaveFileDialog']            = SaveFileDialog
+
+    # Brush singletons — frozen for WPF performance
+    _NAVY  = SolidColorBrush(Color.FromRgb(0x1A, 0x3A, 0x6B))
+    _GOLD  = SolidColorBrush(Color.FromRgb(0xC9, 0xA2, 0x27))
+    _MUTED = SolidColorBrush(Color.FromRgb(0x6B, 0x7A, 0x99))
+    _GREEN = SolidColorBrush(Color.FromRgb(0x27, 0xAE, 0x60))
+    _AMBER = SolidColorBrush(Color.FromRgb(0xE6, 0x7E, 0x22))
+    for _b in (_NAVY, _GOLD, _MUTED, _GREEN, _AMBER):
+        _b.Freeze()
+    g['_NAVY']  = _NAVY
+    g['_GOLD']  = _GOLD
+    g['_MUTED'] = _MUTED
+    g['_GREEN'] = _GREEN
+    g['_AMBER'] = _AMBER
+
+    _DOTNET_READY = True
 
 
 # =============================================================================
@@ -78,7 +137,9 @@ class RenameToolWindow(Window):
     """
 
     def __init__(self, doc, categories, button_title):
-        import wpf  # lazy — only available inside a PyRevit button execution context
+        # Bootstrap all .NET / WPF symbols (also imports wpf as a side effect)
+        _lazy_init_dotnet_imports()
+        import wpf
         wpf.LoadComponent(self, PATH_XAML)
 
         # Result fields read by script.py after ShowDialog() returns
