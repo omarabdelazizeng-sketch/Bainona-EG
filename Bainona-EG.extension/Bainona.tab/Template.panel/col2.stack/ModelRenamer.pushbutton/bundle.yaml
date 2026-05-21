@@ -1,0 +1,5 @@
+name: Model Renamer
+tooltip: >
+  Rename loaded Families and Worksets using
+  Find & Replace, Add Prefix, or Add Suffix.
+title: Model\nRenamer

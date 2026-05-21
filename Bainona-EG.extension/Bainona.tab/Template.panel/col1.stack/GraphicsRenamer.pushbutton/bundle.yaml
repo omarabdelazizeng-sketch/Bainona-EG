@@ -1,0 +1,5 @@
+name: Graphics Renamer
+tooltip: >
+  Rename Line Patterns, Fill Patterns, Materials, Object Styles,
+  and Annotation Styles using Find & Replace, Add Prefix, or Add Suffix.
+title: Graphics\nRenamer

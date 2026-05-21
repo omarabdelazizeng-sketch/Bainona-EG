@@ -1,0 +1,567 @@
+# -*- coding: utf-8 -*-
+from Autodesk.Revit.DB import (
+    Transaction,
+    FilteredElementCollector,
+    FilteredWorksetCollector,
+    SharedParameterElement,
+    LinePatternElement,
+    FillPatternElement,
+    Family,
+    View,
+    Material,
+    TextNoteType,
+    DimensionType,
+    MultiLeaderType,
+    FilledRegionType,
+    WorksetTable,
+    WorksetKind,
+    Element,
+)
+import re
+import os
+import shutil
+
+# =============================================================================
+# CATEGORY KEYS
+# =============================================================================
+
+CAT_SHARED_PARAMS   = "shared_params"
+CAT_PROJECT_PARAMS  = "project_params"
+CAT_LINE_PATTERNS   = "line_patterns"
+CAT_FILL_PATTERNS   = "fill_patterns"
+CAT_MATERIALS       = "materials"
+CAT_OBJECT_STYLES   = "object_styles"
+CAT_ANNO_STYLES     = "anno_styles"
+CAT_VIEW_TEMPLATES  = "view_templates"
+CAT_SHEETS_VIEWS    = "sheets_views"
+CAT_FAMILIES        = "families"
+CAT_WORKSETS        = "worksets"
+
+ALL_CATEGORIES = [
+    CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
+    CAT_LINE_PATTERNS, CAT_FILL_PATTERNS,
+    CAT_MATERIALS, CAT_OBJECT_STYLES, CAT_ANNO_STYLES,
+    CAT_VIEW_TEMPLATES, CAT_SHEETS_VIEWS,
+    CAT_FAMILIES, CAT_WORKSETS,
+]
+
+CATEGORY_LABELS = {
+    CAT_SHARED_PARAMS:  "Shared Params",
+    CAT_PROJECT_PARAMS: "Project Params",
+    CAT_LINE_PATTERNS:  "Line Patterns",
+    CAT_FILL_PATTERNS:  "Fill Patterns",
+    CAT_MATERIALS:      "Materials",
+    CAT_OBJECT_STYLES:  "Object Styles",
+    CAT_ANNO_STYLES:    "Anno Styles",
+    CAT_VIEW_TEMPLATES: "View Templates",
+    CAT_SHEETS_VIEWS:   "Sheets & Views",
+    CAT_FAMILIES:       "Families",
+    CAT_WORKSETS:       "Worksets",
+}
+
+
+# =============================================================================
+# TRANSFORM
+# =============================================================================
+
+def apply_transform(name, config):
+    """Return the transformed name according to config, or the original if unchanged."""
+    mode = config["mode"]
+    if mode == "find_replace":
+        find = config["find"]
+        replace = config.get("replace", "")
+        if not find:
+            return name
+        if config.get("case_sensitive", False):
+            return name.replace(find, replace)
+        else:
+            return re.sub(re.escape(find), replace, name, flags=re.IGNORECASE)
+    elif mode == "add_prefix":
+        return config["prefix"] + name
+    elif mode == "add_suffix":
+        return name + config["suffix"]
+    return name
+
+
+# =============================================================================
+# SCAN HELPERS
+# =============================================================================
+
+def _collect_categories_recursive(cat_name_map, results, config):
+    """Walk a CategoryNameMap and its subcategories, collecting rename candidates."""
+    for cat in cat_name_map:
+        name = cat.Name
+        new_name = apply_transform(name, config)
+        if new_name != name:
+            results.append({
+                "element": None,
+                "current": name,
+                "new": new_name,
+                "id": cat.Id,
+                "extra": {"category": cat},
+                "selected": True,
+            })
+        try:
+            subs = cat.SubCategories
+            if subs is not None and subs.Size > 0:
+                _collect_categories_recursive(subs, results, config)
+        except Exception:
+            pass
+
+
+def _scan_shared_params(doc, config):
+    results = []
+    try:
+        it = doc.ParameterBindings.ForwardIterator()
+        it.Reset()
+        while it.MoveNext():
+            defn = it.Key
+            elem = doc.GetElement(defn.Id)
+            if isinstance(elem, SharedParameterElement):
+                name = defn.Name
+                new_name = apply_transform(name, config)
+                if new_name != name:
+                    results.append({
+                        "element": elem,
+                        "current": name,
+                        "new": new_name,
+                        "id": elem.Id,
+                        "extra": {"guid": str(elem.GuidValue)},
+                        "selected": True,
+                    })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_project_params(doc, config):
+    results = []
+    try:
+        it = doc.ParameterBindings.ForwardIterator()
+        it.Reset()
+        while it.MoveNext():
+            defn = it.Key
+            elem = doc.GetElement(defn.Id)
+            if not isinstance(elem, SharedParameterElement):
+                name = defn.Name
+                new_name = apply_transform(name, config)
+                if new_name != name:
+                    results.append({
+                        "element": elem,
+                        "current": name,
+                        "new": new_name,
+                        "id": elem.Id if elem is not None else None,
+                        "extra": {},
+                        "selected": True,
+                    })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_line_patterns(doc, config):
+    results = []
+    try:
+        for lp in FilteredElementCollector(doc).OfClass(LinePatternElement):
+            if lp.Name == "<Solid>":
+                continue
+            name = lp.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": lp,
+                    "current": name,
+                    "new": new_name,
+                    "id": lp.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_fill_patterns(doc, config):
+    results = []
+    try:
+        for fp in FilteredElementCollector(doc).OfClass(FillPatternElement):
+            name = fp.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": fp,
+                    "current": name,
+                    "new": new_name,
+                    "id": fp.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_materials(doc, config):
+    results = []
+    try:
+        for mat in FilteredElementCollector(doc).OfClass(Material):
+            name = mat.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": mat,
+                    "current": name,
+                    "new": new_name,
+                    "id": mat.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_object_styles(doc, config):
+    results = []
+    try:
+        _collect_categories_recursive(doc.Settings.Categories, results, config)
+    except Exception:
+        pass
+    return results
+
+
+def _scan_anno_styles(doc, config):
+    results = []
+    anno_classes = [TextNoteType, DimensionType, MultiLeaderType, FilledRegionType]
+    for cls in anno_classes:
+        try:
+            for elem in FilteredElementCollector(doc).OfClass(cls):
+                name = elem.Name
+                new_name = apply_transform(name, config)
+                if new_name != name:
+                    results.append({
+                        "element": elem,
+                        "current": name,
+                        "new": new_name,
+                        "id": elem.Id,
+                        "extra": {},
+                        "selected": True,
+                    })
+        except Exception:
+            pass
+    return results
+
+
+def _scan_view_templates(doc, config):
+    results = []
+    try:
+        for v in FilteredElementCollector(doc).OfClass(View):
+            if not v.IsTemplate:
+                continue
+            name = v.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": v,
+                    "current": name,
+                    "new": new_name,
+                    "id": v.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_sheets_views(doc, config):
+    results = []
+    try:
+        for v in FilteredElementCollector(doc).OfClass(View):
+            if v.IsTemplate:
+                continue
+            name = v.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": v,
+                    "current": name,
+                    "new": new_name,
+                    "id": v.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_families(doc, config):
+    results = []
+    try:
+        for fam in FilteredElementCollector(doc).OfClass(Family):
+            name = Element.Name.GetValue(fam)
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                cat_name = ""
+                try:
+                    if fam.FamilyCategory is not None:
+                        cat_name = fam.FamilyCategory.Name
+                except Exception:
+                    pass
+                results.append({
+                    "element": fam,
+                    "current": name,
+                    "new": new_name,
+                    "id": fam.Id,
+                    "extra": {"category": cat_name},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_worksets(doc, config):
+    results = []
+    try:
+        if not doc.IsWorkshared:
+            return results
+        for ws in FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset):
+            name = ws.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": None,
+                    "current": name,
+                    "new": new_name,
+                    "id": ws.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+# =============================================================================
+# PUBLIC API — SCAN
+# =============================================================================
+
+_SCANNERS = {
+    CAT_SHARED_PARAMS:  _scan_shared_params,
+    CAT_PROJECT_PARAMS: _scan_project_params,
+    CAT_LINE_PATTERNS:  _scan_line_patterns,
+    CAT_FILL_PATTERNS:  _scan_fill_patterns,
+    CAT_MATERIALS:      _scan_materials,
+    CAT_OBJECT_STYLES:  _scan_object_styles,
+    CAT_ANNO_STYLES:    _scan_anno_styles,
+    CAT_VIEW_TEMPLATES: _scan_view_templates,
+    CAT_SHEETS_VIEWS:   _scan_sheets_views,
+    CAT_FAMILIES:       _scan_families,
+    CAT_WORKSETS:       _scan_worksets,
+}
+
+
+def scan_model(doc, categories, config):
+    """
+    Scan the model for rename candidates.
+
+    categories: list of CAT_* constants to scan.
+    config:     transform config dict (see apply_transform).
+    Returns:    { cat_key: [item_dict, ...] } — only non-empty categories included.
+    """
+    results = {}
+    for cat in categories:
+        scanner = _SCANNERS.get(cat)
+        if scanner is None:
+            continue
+        items = scanner(doc, config)
+        if items:
+            results[cat] = items
+    return results
+
+
+# =============================================================================
+# SHARED PARAMETER FILE HELPERS
+# =============================================================================
+
+def _update_txt_file_inplace(txt_path, items):
+    """Mode A: backup .txt then regex-replace NAME fields for selected items."""
+    bak_path = txt_path + ".bak"
+    shutil.copy2(txt_path, bak_path)
+
+    with open(txt_path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    for item in items:
+        if not item.get("selected", True):
+            continue
+        content = re.sub(
+            r'(^PARAM\t[^\t]+\t)' + re.escape(item["current"]),
+            r'\g<1>' + item["new"],
+            content,
+            flags=re.MULTILINE,
+        )
+
+    with open(txt_path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    return bak_path
+
+
+def _reconstruct_txt_file(doc, save_path, rename_map):
+    """
+    Mode B: write a fresh shared parameter .txt from model GUIDs.
+    rename_map: { old_name: new_name } for params being renamed.
+    """
+    all_shared = list(
+        FilteredElementCollector(doc).OfClass(SharedParameterElement)
+    )
+
+    # Collect unique groups (BuiltInParameterGroup → label)
+    groups = {}  # label → id
+    for elem in all_shared:
+        try:
+            defn = elem.GetDefinition()
+            label = str(defn.ParameterGroup)
+        except Exception:
+            label = "Other"
+        if label not in groups:
+            groups[label] = len(groups) + 1
+
+    lines = [
+        "# This is a Revit shared parameter file.",
+        "# Do not edit manually.",
+        "*META\tVERSION\tMINVERSION",
+        "META\t2\t1",
+        "*GROUP\tID\tNAME",
+    ]
+    for label, gid in sorted(groups.items(), key=lambda x: x[1]):
+        lines.append("GROUP\t{0}\t{1}".format(gid, label))
+
+    lines.append("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE")
+
+    for elem in all_shared:
+        try:
+            defn = elem.GetDefinition()
+            guid = str(elem.GuidValue)
+            name = defn.Name
+            final_name = rename_map.get(name, name)
+            try:
+                dtype = str(defn.ParameterType).upper()
+            except Exception:
+                dtype = "TEXT"
+            try:
+                group_label = str(defn.ParameterGroup)
+            except Exception:
+                group_label = "Other"
+            gid = groups.get(group_label, 1)
+            lines.append(
+                "PARAM\t{0}\t{1}\t{2}\t\t{3}\t1\t\t1".format(
+                    guid, final_name, dtype, gid
+                )
+            )
+        except Exception:
+            pass
+
+    content = "\r\n".join(lines) + "\r\n"
+    with open(save_path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+# =============================================================================
+# PUBLIC API — EXECUTE
+# =============================================================================
+
+def execute_rename(doc, scan_results, sp_config, log_callback):
+    """
+    Apply renames to the model.
+
+    scan_results: { cat_key: [item_dict, ...] } — items must have "selected" key.
+    sp_config: {
+        "mode": "txt_file" | "reconstruct" | None,
+        "txt_path": str,      # Mode A: path to existing .txt
+        "save_path": str,     # Mode B: path to write reconstructed .txt
+    }
+    log_callback: callable(str) — called per event.
+    Returns: number of errors.
+    """
+    # --- Handle shared parameter .txt BEFORE transaction ---
+    sp_items = scan_results.get(CAT_SHARED_PARAMS, [])
+    sp_mode = sp_config.get("mode") if sp_config else None
+    txt_was_modified = False
+
+    if sp_items and sp_mode == "txt_file":
+        txt_path = sp_config.get("txt_path", "")
+        if txt_path and os.path.isfile(txt_path):
+            try:
+                bak = _update_txt_file_inplace(txt_path, sp_items)
+                log_callback(u"✓ Backup saved: " + bak)
+                log_callback(u"✓ Shared parameter .txt file updated")
+                txt_was_modified = True
+            except Exception as ex:
+                log_callback(u"ERR: Could not update .txt file | " + str(ex))
+
+    elif sp_items and sp_mode == "reconstruct":
+        save_path = sp_config.get("save_path", "")
+        if save_path:
+            try:
+                rename_map = {
+                    item["current"]: item["new"]
+                    for item in sp_items
+                    if item.get("selected", True)
+                }
+                _reconstruct_txt_file(doc, save_path, rename_map)
+                log_callback(
+                    u"✓ Shared parameter .txt reconstructed and saved: " + save_path
+                )
+            except Exception as ex:
+                log_callback(u"ERR: Could not reconstruct .txt file | " + str(ex))
+
+    # --- Revit transaction ---
+    t = Transaction(doc, "Project Rebrand — BEC Tools")
+    errors = 0
+    try:
+        t.Start()
+        for cat_key, items in scan_results.items():
+            for item in items:
+                if not item.get("selected", True):
+                    continue
+                try:
+                    if cat_key == CAT_WORKSETS:
+                        WorksetTable.RenameWorkset(doc, item["id"], item["new"])
+                    elif cat_key == CAT_OBJECT_STYLES:
+                        item["extra"]["category"].Name = item["new"]
+                    elif item["element"] is not None:
+                        item["element"].Name = item["new"]
+                    log_callback(
+                        u"✓ {0} → {1}".format(item["current"], item["new"])
+                    )
+                except Exception as ex:
+                    log_callback(
+                        u"ERR: {0} → {1} | {2}".format(
+                            item["current"], item["new"], str(ex)
+                        )
+                    )
+                    errors += 1
+        t.Commit()
+    except Exception as commit_ex:
+        try:
+            if t.HasStarted():
+                t.RollBack()
+        except Exception:
+            pass
+        log_callback(
+            u"⚠ Transaction failed and was rolled back. "
+            u"No Revit elements were renamed."
+        )
+        log_callback(u"  Detail: " + str(commit_ex))
+        if txt_was_modified:
+            log_callback(
+                u"⚠ .txt file was updated before the failure. "
+                u"Restore from .bak if needed."
+            )
+        errors += 1
+
+    return errors
