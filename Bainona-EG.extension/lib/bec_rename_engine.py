@@ -11,12 +11,16 @@ from Autodesk.Revit.DB import (
     Material,
     TextNoteType,
     DimensionType,
-    MultiLeaderType,
     FilledRegionType,
     WorksetTable,
     WorksetKind,
     Element,
 )
+# MultiLeaderType was removed in Revit 2022+ — import conditionally
+try:
+    from Autodesk.Revit.DB import MultiLeaderType as _MultiLeaderType
+except ImportError:
+    _MultiLeaderType = None
 import re
 import os
 import shutil
@@ -232,7 +236,9 @@ def _scan_object_styles(doc, config):
 
 def _scan_anno_styles(doc, config):
     results = []
-    anno_classes = [TextNoteType, DimensionType, MultiLeaderType, FilledRegionType]
+    anno_classes = [TextNoteType, DimensionType, FilledRegionType]
+    if _MultiLeaderType is not None:
+        anno_classes.append(_MultiLeaderType)
     for cls in anno_classes:
         try:
             for elem in FilteredElementCollector(doc).OfClass(cls):
