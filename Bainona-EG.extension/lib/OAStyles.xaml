@@ -14,6 +14,24 @@
     <!-- ================================================================ -->
 
 
+    <!--
+    ╔══════════════════════════════════════════════════════════════════╗
+    ║  IRONPYTHON / XAMLREADER — HARD RULES (breaks silently in .NET, ║
+    ║  throws "Cannot set unknown member" at runtime in pyRevit)       ║
+    ╠══════════════════════════════════════════════════════════════════╣
+    ║  NEVER set these attributes on a <ContentPresenter>:             ║
+    ║    ✗  TextBlock.Foreground="..."   (attached property)           ║
+    ║    ✗  TextBlock.FontSize="..."     (attached property)           ║
+    ║    ✗  TextBlock.FontFamily="..."   (attached property)           ║
+    ║    ✗  RecognizeAccessKey="True"    (unsupported member)          ║
+    ║                                                                  ║
+    ║  Safe alternative — Foreground inherits automatically from the   ║
+    ║  TemplateBinding on the parent control. Just write:              ║
+    ║    ✓  <ContentPresenter HorizontalAlignment="Center"             ║
+    ║                         VerticalAlignment="Center"/>             ║
+    ╚══════════════════════════════════════════════════════════════════╝
+    -->
+
     <!-- ── LEGACY KEYS ─────────────────────────────────────────────────── -->
     <!-- Kept so no existing XAML file breaks. Values remapped to v2 theme. -->
 
@@ -270,8 +288,7 @@
 
                         <!-- Label -->
                         <ContentPresenter Margin="7,0,0,0"
-                                          VerticalAlignment="Center"
-                                          RecognizeAccessKey="True"/>
+                                          VerticalAlignment="Center"/>
                     </StackPanel>
                     <ControlTemplate.Triggers>
 
@@ -563,8 +580,7 @@
                             CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                                          VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -647,8 +663,7 @@
                             CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                                          VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
