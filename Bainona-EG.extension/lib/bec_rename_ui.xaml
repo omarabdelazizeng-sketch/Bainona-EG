@@ -324,9 +324,11 @@
               BorderBrush="#D1D9E6" BorderThickness="0,1,0,0" Padding="20,12">
         <DockPanel>
           <Button x:Name="UI_btn_back" Content="← Back"
+                  Click="UIe_btn_back"
                   Style="{StaticResource SecondaryButton}"
                   DockPanel.Dock="Left"/>
           <Button x:Name="UI_btn_run" Content="RUN RENAME →"
+                  Click="UIe_btn_run"
                   Style="{StaticResource PrimaryButton}"
                   HorizontalAlignment="Right" DockPanel.Dock="Right"
                   MinWidth="150" IsEnabled="False"/>

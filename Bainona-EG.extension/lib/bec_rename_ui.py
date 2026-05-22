@@ -4,6 +4,12 @@
 # NO Revit writes here — result_* read by script.py after ShowDialog().
 
 import os
+
+# Must run before `import wpf` (which happens lazily in __init__) so PyRevit
+# wires up its module paths — otherwise `wpf.py` fails with `No module named
+# _wpf`. See LESSONS_LEARNED.md → "PyRevit `import wpf` Initialization Order".
+from pyrevit import script as _pyscript_init  # noqa: F401
+
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -143,7 +149,9 @@ class RenameToolWindow(Window):
         wpf.LoadComponent(self, PATH_XAML)
 
         # Result fields read by script.py after ShowDialog() returns
-        self.result_action = None   # "run" when user confirms; None = cancelled
+        self.result_action    = None   # "run" when user confirms; None = cancelled
+        self.result_selected  = None   # { cat_key: [item_dict, ...] }
+        self.result_sp_config = None   # shared-parameter txt mode config
 
         self._doc          = doc
         self._categories   = categories
@@ -204,9 +212,10 @@ class RenameToolWindow(Window):
         # Screen 1 — scan
         self.UI_btn_scan.Click += self.UIe_btn_scan
 
-        # Screen 2 — back / run
-        self.UI_btn_back.Click += self.UIe_btn_back
-        self.UI_btn_run.Click  += self.UIe_btn_run
+        # Screen 2 — back / run are wired in XAML via Click="UIe_btn_back" /
+        # Click="UIe_btn_run". Attribute wiring is the reliable path in
+        # IronPython's wpf.LoadComponent; the Python += form was leaving the
+        # screen-2 buttons dead. Do NOT re-add += here — it would double-fire.
 
         # Screen 3 — close
         self.UI_btn_close.Click += self.UIe_btn_close
@@ -597,47 +606,45 @@ class RenameToolWindow(Window):
         self._show_screen(_SCREEN_SETUP)
 
     def UIe_btn_run(self, sender, e):
-        # Collect selected items per category
-        selected = {}
-        for cat_key, rows in self._tab_rows.items():
-            kept = []
-            for row in rows:
-                row._item["selected"] = bool(row.IsSelected)
-                kept.append(row._item)
-            if kept:
-                selected[cat_key] = kept
+        # Stash user choices into result_* fields and close. The actual rename
+        # runs in script.py AFTER ShowDialog returns — Revit transactions
+        # silently fail inside a WPF event handler (CLAUDE.md → Critical WPF rule).
+        try:
+            from Autodesk.Revit.UI import TaskDialog
+            TaskDialog.Show("BEC debug", "UIe_btn_run fired — entering handler")
+        except Exception:
+            pass
+        print("[BEC ui] UIe_btn_run fired")
+        try:
+            selected = {}
+            for cat_key, rows in self._tab_rows.items():
+                kept = []
+                for row in rows:
+                    row._item["selected"] = bool(row.IsSelected)
+                    kept.append(row._item)
+                if kept:
+                    selected[cat_key] = kept
 
-        # Prepare results screen
-        self._show_screen(_SCREEN_RESULTS)
-        log_lines  = []
-        counts     = {}
+            total_selected = sum(
+                sum(1 for it in items if it.get("selected", True))
+                for items in selected.values()
+            )
+            print("[BEC ui] result_action=run, selected categories={0}, "
+                  "total selected rows={1}".format(list(selected.keys()), total_selected))
 
-        def _log(msg):
-            log_lines.append(msg)
-            self.UI_txt_log.Text = "\n".join(log_lines)
-            self.UI_txt_log.ScrollToEnd()
-
-        errors = execute_rename(self._doc, selected, self._sp_config, _log)
-
-        # Update header
-        if errors == 0:
-            self.UI_lbl_results_header.Text       = u"✓ Rename Complete"
-            self.UI_lbl_results_header.Foreground = _GREEN
-        else:
-            self.UI_lbl_results_header.Text       = u"⚠ Completed with Errors"
-            self.UI_lbl_results_header.Foreground = _AMBER
-
-        # Build summary bar
-        parts = []
-        for cat_key in self._categories:
-            items = selected.get(cat_key, [])
-            n = sum(1 for it in items if it.get("selected", True))
-            if n:
-                parts.append("{0}: {1}".format(CATEGORY_LABELS.get(cat_key, cat_key), n))
-        parts.append("Errors: {0}".format(errors))
-        self.UI_lbl_summary.Text = "  |  ".join(parts)
-
-        self.result_action = "run"
+            self.result_action    = "run"
+            self.result_selected  = selected
+            self.result_sp_config = self._sp_config
+            self.Close()
+        except Exception:
+            import traceback
+            tb = traceback.format_exc()
+            print("[BEC ui] UIe_btn_run CRASHED:\n" + tb)
+            try:
+                from Autodesk.Revit.UI import TaskDialog
+                TaskDialog.Show("BEC error", tb)
+            except Exception:
+                pass
 
     # =========================================================================
     # SCREEN 3 — CLOSE

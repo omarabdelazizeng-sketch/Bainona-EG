@@ -260,10 +260,14 @@ def _scan_anno_styles(doc, config):
 
 def _scan_view_templates(doc, config):
     results = []
-    try:
-        for v in FilteredElementCollector(doc).OfClass(View):
+    raw = 0
+    templates = 0
+    for v in FilteredElementCollector(doc).OfClass(View):
+        raw += 1
+        try:
             if not v.IsTemplate:
                 continue
+            templates += 1
             name = v.Name
             new_name = apply_transform(name, config)
             if new_name != name:
@@ -275,17 +279,24 @@ def _scan_view_templates(doc, config):
                     "extra": {},
                     "selected": True,
                 })
-    except Exception:
-        pass
+        except Exception as ex:
+            print("[BEC view_templates] skip view id={0}: {1}".format(
+                getattr(v, "Id", "?"), ex))
+    print("[BEC view_templates] raw views={0}, templates={1}, matches={2}".format(
+        raw, templates, len(results)))
     return results
 
 
 def _scan_sheets_views(doc, config):
     results = []
-    try:
-        for v in FilteredElementCollector(doc).OfClass(View):
+    raw = 0
+    non_templates = 0
+    for v in FilteredElementCollector(doc).OfClass(View):
+        raw += 1
+        try:
             if v.IsTemplate:
                 continue
+            non_templates += 1
             name = v.Name
             new_name = apply_transform(name, config)
             if new_name != name:
@@ -297,8 +308,11 @@ def _scan_sheets_views(doc, config):
                     "extra": {},
                     "selected": True,
                 })
-    except Exception:
-        pass
+        except Exception as ex:
+            print("[BEC sheets_views] skip view id={0}: {1}".format(
+                getattr(v, "Id", "?"), ex))
+    print("[BEC sheets_views] raw views={0}, non_templates={1}, matches={2}".format(
+        raw, non_templates, len(results)))
     return results
 
 
@@ -377,12 +391,21 @@ def scan_model(doc, categories, config):
     config:     transform config dict (see apply_transform).
     Returns:    { cat_key: [item_dict, ...] } — only non-empty categories included.
     """
+    import traceback
+    print("[BEC scan] config: {0}".format(config))
+    print("[BEC scan] categories: {0}".format(categories))
     results = {}
     for cat in categories:
         scanner = _SCANNERS.get(cat)
         if scanner is None:
+            print("[BEC scan] {0}: no scanner registered (skipped)".format(cat))
             continue
-        items = scanner(doc, config)
+        try:
+            items = scanner(doc, config)
+        except Exception:
+            print("[BEC scan] {0}: scanner crashed:\n{1}".format(cat, traceback.format_exc()))
+            continue
+        print("[BEC scan] {0}: {1} matches".format(cat, len(items)))
         if items:
             results[cat] = items
     return results
