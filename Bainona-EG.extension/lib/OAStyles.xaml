@@ -73,17 +73,29 @@
 
     <Style x:Key="HeaderButtonStyle" TargetType="Button">
         <Setter Property="Background"     Value="Transparent"/>
-        <Setter Property="Foreground"     Value="{DynamicResource TextLight}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontSize"       Value="15"/>
-        <Setter Property="FontWeight"     Value="Bold"/>
-        <Setter Property="FontFamily"     Value="{DynamicResource FontMono}"/>
+        <Setter Property="FontWeight"     Value="Normal"/>
+        <!-- Segoe UI Symbol / Segoe UI cover the full Unicode ranges used for
+             the chrome icons (U+2212 −, U+25A1 □, U+2750 ❐, U+2715 ✕).
+             FontMono (JetBrains Mono / Consolas) does NOT contain U+2715
+             (MULTIPLICATION X, Dingbats block) and caused invisible buttons. -->
+        <Setter Property="FontFamily"     Value="Segoe UI Symbol, Segoe UI, Arial Unicode MS"/>
         <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border Background="{TemplateBinding Background}" CornerRadius="4">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <!-- TextBlock.Foreground is bound directly to the DynamicResource,
+                             NOT via TemplateBinding.  Revit's ambient WPF theme sets the
+                             inherited Foreground to white; TemplateBinding propagates that
+                             white value straight through to the text, making the icons
+                             invisible on the light header background.  A direct DynamicResource
+                             reference bypasses that ambient inheritance entirely. -->
+                        <ContentPresenter x:Name="PART_Content"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          TextBlock.Foreground="{DynamicResource TextLight}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -101,12 +113,16 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border Background="{TemplateBinding Background}" CornerRadius="4">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ContentPresenter x:Name="PART_Content"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          TextBlock.Foreground="{DynamicResource TextLight}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource BrandWarning}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
+                            <Setter Property="Background"                             Value="{DynamicResource BrandWarning}"/>
+                            <!-- Flip icon to white so it's readable on the red hover bg -->
+                            <Setter TargetName="PART_Content" Property="TextBlock.Foreground" Value="{DynamicResource TextOnNavy}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

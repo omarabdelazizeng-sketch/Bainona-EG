@@ -9,15 +9,14 @@ clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
 import wpf
-from System import Uri, UriKind, Action
-from System.Windows import Window, ResourceDictionary
-from System.Windows.Input import MouseButtonState
+from System import Action
 from System.Windows.Threading import DispatcherPriority
+from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'bsi_progress.xaml')
 
 
-class OA_BSIProgressWindow(Window):
+class OA_BSIProgressWindow(OABaseWindow):
     """Modeless progress dialog shown while script.py iterates over .rvt files.
 
     Usage:
@@ -32,13 +31,7 @@ class OA_BSIProgressWindow(Window):
 
     def __init__(self, n_files, n_params):
         wpf.LoadComponent(self, PATH_XAML)
-
-        style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_BSIProgressWindow, self).__init__()   # injects OAStyles
 
         self.is_cancelled = False
         self._n_files     = max(1, int(n_files))
@@ -91,6 +84,4 @@ class OA_BSIProgressWindow(Window):
         self.UI_status.Text       = 'Cancelling after current file...'
         self.UI_btn_cancel.IsEnabled = False
 
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
+    # UIe_header_drag is inherited from OABaseWindow.

@@ -8,12 +8,11 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
-from System import Uri, UriKind
 from System.Windows import (
-    Window, WindowState, MessageBox, MessageBoxButton,
-    ResourceDictionary, Visibility,
+    MessageBox, MessageBoxButton,
+    Visibility,
 )
-from System.Windows.Input import MouseButtonState
+from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ClashOpeningsUI.xaml')
 
@@ -46,7 +45,7 @@ class FamilyChoice(object):
 # WINDOW CLASS
 # =============================================================================
 
-class OA_ClashOpeningsWindow(Window):
+class OA_ClashOpeningsWindow(OABaseWindow):
     """
     Input-collection window. No Revit writes happen here -- the Run button
     only validates inputs, stashes the user's choices into self.result_*,
@@ -61,17 +60,7 @@ class OA_ClashOpeningsWindow(Window):
         family_choices : list of FamilyChoice (eligible void family symbols)
         """
         wpf.LoadComponent(self, PATH_XAML)
-
-        # Inject shared styles. Path-depth: this file sits at
-        #   Bainona-EG.extension/Bainona.tab/Coordination.panel/
-        #   Clash Openings.pushbutton/co_window.py
-        # so three '..' walk up to the extension root.
-        style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_ClashOpeningsWindow, self).__init__()   # injects OAStyles
 
         # result_action  : 'run' or None (cancelled)
         # result_link_id : int IntegerValue of RevitLinkInstance
@@ -185,13 +174,9 @@ class OA_ClashOpeningsWindow(Window):
     # =========================================================================
     # WINDOW CHROME
     # =========================================================================
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
+    # UIe_header_drag and UIe_header_btn_minimize are inherited from OABaseWindow.
 
     def UIe_header_btn_close(self, sender, e):
+        """Override: reset result_action before closing."""
         self.result_action = None
         self.Close()
