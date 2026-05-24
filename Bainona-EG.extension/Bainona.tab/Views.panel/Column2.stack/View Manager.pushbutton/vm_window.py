@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
@@ -13,8 +13,7 @@ clr.AddReference('System.Windows.Forms')
 
 import wpf
 from System import Action
-from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult, WindowState
-from System.Windows.Input import MouseButtonState
+from System.Windows import MessageBox, MessageBoxButton
 from System.Windows.Forms import (
     SaveFileDialog,
     OpenFileDialog,
@@ -42,6 +41,7 @@ from vm_writers import apply_row_to_view, write_view_template
 from vm_operations import rename_views
 from vm_tables import build_views_datatable, build_templates_datatable
 from vm_dialogs import OA_RenameDialog
+from bainona.wpf import OABaseWindow
 
 output    = pyscript.get_output()
 uidoc     = __revit__.ActiveUIDocument   # noqa: F821
@@ -65,7 +65,7 @@ _IMPORT_EDITABLE = {
 }
 
 
-class OA_ViewManagerWindow(Window):
+class OA_ViewManagerWindow(OABaseWindow):
     """
     OA-Tools View Manager main window.
 
@@ -85,15 +85,7 @@ class OA_ViewManagerWindow(Window):
 
     def __init__(self):
         wpf.LoadComponent(self, PATH_XAML)
-
-        from System import Uri, UriKind
-        from System.Windows import ResourceDictionary
-        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
-
+        super(OA_ViewManagerWindow, self).__init__()   # injects OAStyles
 
         self._dirty_ids          = set()   # int ElementIds with pending changes
         self._is_loading         = False   # True while populating DataTable (suppresses events)
@@ -223,26 +215,7 @@ class OA_ViewManagerWindow(Window):
     # =========================================================================
     # [C] UTILITY HELPERS
     # =========================================================================
-
-    def _get_column(self, datagrid, header_text):
-        """Returns the DataGridColumn whose Header matches header_text, or None."""
-        for col in datagrid.Columns:
-            if str(col.Header) == header_text:
-                return col
-        return None
-
-    def _confirm(self, message):
-        """Shows a Yes/No MessageBox. Returns True if user clicks Yes."""
-        result = MessageBox.Show(
-            message,
-            'OA-Tools | View Manager',
-            MessageBoxButton.YesNo
-        )
-        return result == MessageBoxResult.Yes
-
-    def _alert(self, message):
-        """Shows an OK MessageBox."""
-        MessageBox.Show(message, 'OA-Tools | View Manager', MessageBoxButton.OK)
+    # _get_column, _confirm, and _alert are inherited from OABaseWindow.
 
     # =========================================================================
     # [D] GRID EVENTS
@@ -588,24 +561,8 @@ class OA_ViewManagerWindow(Window):
     # =========================================================================
     # [J] HEADER (drag + close + minimize + maximize)
     # =========================================================================
-
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'\u25A1'   # □
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'\u2750'   # ❐
+    # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
+    # and UIe_header_btn_maximize are inherited from OABaseWindow.
 
     # =========================================================================
     # [K] TRANSACTION -- bulk apply all dirty rows

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # Views From Levels -- main window class (UI only, no Revit writes)
 # Author: Omar Abdelaziz
 
@@ -13,15 +13,15 @@ clr.AddReference('System.Windows.Forms')
 
 import wpf
 from System import Action
-from System.Windows import Window, MessageBox, MessageBoxButton, MessageBoxResult, Thickness, WindowState
+from System.Windows import MessageBox, MessageBoxButton, Thickness
 from System.Windows.Controls import CheckBox
-from System.Windows.Input import MouseButtonState
 from System.Data import DataTable, DataColumn
 from System.Windows.Forms import (
     OpenFileDialog,
     SaveFileDialog,
     DialogResult as WinDialogResult,
 )
+from bainona.wpf import OABaseWindow
 
 from Autodesk.Revit.DB import ElementId, ViewFamily
 from pyrevit import script as pyscript
@@ -42,7 +42,7 @@ PLAN_TYPE_KEYS = [
 ]
 
 
-class OA_ViewsFromLevelsWindow(Window):
+class OA_ViewsFromLevelsWindow(OABaseWindow):
     """
     OA-Tools Views From Levels -- UI only.
 
@@ -57,14 +57,7 @@ class OA_ViewsFromLevelsWindow(Window):
     def __init__(self, plan_types, template_dict):
         wpf.LoadComponent(self, PATH_XAML)
 
-        from System import Uri, UriKind
-        from System.Windows import ResourceDictionary
-        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
-
+        super(OA_ViewsFromLevelsWindow, self).__init__()   # injects OAStyles
 
         self._template_dict  = template_dict   # { name: ElementId }
         self._plan_types     = plan_types       # { ViewFamily: ViewFamilyType }
@@ -158,18 +151,7 @@ class OA_ViewsFromLevelsWindow(Window):
     # [C] UTILITY HELPERS
     # =========================================================================
 
-    def _get_column(self, datagrid, header_text):
-        for col in datagrid.Columns:
-            if str(col.Header) == header_text:
-                return col
-        return None
-
-    def _confirm(self, message):
-        result = MessageBox.Show(message, 'OA-Tools | Views From Levels', MessageBoxButton.YesNo)
-        return result == MessageBoxResult.Yes
-
-    def _alert(self, message):
-        MessageBox.Show(message, 'OA-Tools | Views From Levels', MessageBoxButton.OK)
+    # _get_column, _confirm, and _alert are inherited from OABaseWindow.
 
     def _get_selected_levels(self):
         """Returns Level elements for all checked level checkboxes."""
@@ -370,27 +352,14 @@ class OA_ViewsFromLevelsWindow(Window):
     # [H] HEADER + FOOTER
     # =========================================================================
 
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'\u25A1'   # □
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'\u2750'   # ❐
+    # UIe_header_drag, UIe_header_btn_minimize, and UIe_header_btn_maximize
+    # are inherited from OABaseWindow.
 
     def UIe_resize_drag(self, sender, e):
         self.Width  = max(780, self.Width  + e.HorizontalChange)
         self.Height = max(460, self.Height + e.VerticalChange)
 
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
+    # UIe_header_btn_close is inherited from OABaseWindow.
 
     def UIe_btn_cancel(self, sender, e):
         self.Close()

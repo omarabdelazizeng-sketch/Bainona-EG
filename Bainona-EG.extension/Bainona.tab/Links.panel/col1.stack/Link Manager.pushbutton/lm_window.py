@@ -8,10 +8,9 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
-from System import Uri, UriKind
-from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary, Visibility
-from System.Windows.Input import MouseButtonState
+from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Collections.ObjectModel import ObservableCollection
+from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 
@@ -44,7 +43,7 @@ class LinkData(object):
 # WINDOW CLASS
 # =============================================================================
 
-class OA_LinkManagerWindow(Window):
+class OA_LinkManagerWindow(OABaseWindow):
     """
     Data-collection window. No Revit writes happen here -- the button handlers
     only stash the user's choice into self.result_* and close the window.
@@ -58,14 +57,7 @@ class OA_LinkManagerWindow(Window):
                          the document is not workshared
         """
         wpf.LoadComponent(self, PATH_XAML)
-
-        # Inject shared styles (relative URIs fail at runtime in pyRevit)
-        style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_LinkManagerWindow, self).__init__()   # injects OAStyles
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
         #                 'reload_all' / 'apply_levels' / None (cancelled)
@@ -246,20 +238,5 @@ class OA_LinkManagerWindow(Window):
     # =========================================================================
     # WINDOW CHROME
     # =========================================================================
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'□'
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'❐'
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
+    # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
+    # and UIe_header_btn_maximize are inherited from OABaseWindow.
