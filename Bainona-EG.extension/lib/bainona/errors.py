@@ -33,6 +33,11 @@ _LOG_DIR  = os.path.join(os.environ.get('APPDATA', ''), 'Bainona-EG')
 _LOG_FILE = os.path.join(_LOG_DIR, 'errors.log')
 
 
+def get_log_path():
+    """Return the absolute path to the errors log file."""
+    return _LOG_FILE
+
+
 # =============================================================================
 # INTERNAL HELPERS
 # =============================================================================
