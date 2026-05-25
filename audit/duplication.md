@@ -594,3 +594,43 @@ _TO_FEET = {
 - **`_get_unit_label()` duplication** — a near-identical function appears in both `RampBuilder.pushbutton/script.py` (L63–L75) and `RampBuilder.pushbutton/floor_window.py` (L48–L75). Both handle the `SpecTypeId` / `UnitType` version split. They should be merged into one shared function within the `RampBuilder` folder or moved to `oa_utils.py`.
 - **`vm_window.py` has two Summary table emissions** (L675–L681 and L735–L741) that differ only in the heading text. These are internal to one file and are low-priority, but they are the same structure as the script-level summaries in Finding 9.
 - **Dead TODO comment** — `Family Reloader.pushbutton/script.py` has a "STEP 3" label missing from the file (steps jump from 2 to 4 at L118). The `STEP 3` heading appears to have been deleted. Not a duplication issue, but a structural anomaly.
+
+---
+
+## Update — 2026-05-25 (post Phase B + Phase 2 refactoring)
+
+The following findings from the 2026-05-24 audit have been resolved. Remaining open items follow.
+
+### RESOLVED
+
+| Finding | Resolution |
+|---|---|
+| **#5** OAStyles.xaml injection (11 files) | `OABaseWindow.__init__()` auto-injects styles. All WPF windows now inherit `OABaseWindow`. Zero manual injections remain. |
+| **#6** `UIe_header_drag` (11 files) | Moved to `OABaseWindow`. Removed from all 11 window files. |
+| **#7** `UIe_header_btn_close` (9 files) | Moved to `OABaseWindow`. All windows inherit it; overrides only where `result_action = None` is needed. |
+| **#8** Minimize/maximize toggle (8 files) | Moved to `OABaseWindow`. Unicode inconsistency eliminated — base class uses a single canonical form. |
+| **#11** Error reporting — traceback + TaskDialog (9 occurrences) | `bainona.errors.report_error(step, ex, output, tool_name)` extracted. Most callers updated to use it. |
+| **#12** `_confirm()` + `_alert()` helpers (2 files) | Moved to `OABaseWindow` using `self.Title` as the dialog title. |
+| **#13** `_get_column()` DataGrid helper (2 files) | Moved to `OABaseWindow`. |
+| **set_param() note** | `bainona.params.set_param(elem, name, value)` extracted with IsReadOnly check + readback verify. `co/script.py` updated to import from `bainona.params`. |
+| **oa_utils.py** | Converted to a backwards-compat shim. All original functions moved to focused `bainona.*` sub-modules (`links`, `views`, `worksets`, `families`, `files`, `geometry`, `params`). |
+| `run_tool` entry point | `bainona.errors.run_tool(main, __title__)` wired into all 9 applicable script.py files. |
+
+### STILL OPEN
+
+| # | Finding | Effort | Notes |
+|---|---|---|---|
+| 1 | `apply_transform()` — Sync + Place Link (2 files) | Low | Extract to `bainona.links` or a new `bainona.link_coords.py` |
+| 2 | `_get_linked_doc()` — 3 occurrences | Low | Extract to `bainona.links` as `get_linked_doc(app, link_type)` |
+| 3 | `_find_project_location_by_name()` — 2 files | Low | Extract to `bainona.links` |
+| 4 | Failure preprocessor — 2 files | Low | Extract to `bainona.links` as `OALinkCoordFailuresPreprocessor` |
+| 9 | Summary markdown table — 7 occurrences | Medium | Consider `bainona.errors.print_summary(output, title, rows)` |
+| 10 | Transaction boilerplate — 6+ occurrences | Medium | `safe_transaction()` exists; update remaining callers |
+| 14 | `_rebuild_collection()` — 6 occurrences | Low-Medium | `refill_collection(collection, items)` helper in `bainona.views` or new `bainona.wpf_helpers` |
+| 15 | `MM_TO_FT` / unit conversion constants — 3 occurrences | Low | Add `UNIT_TO_FT` dict to `bainona.geometry` or new `bainona.units` |
+| anomaly | `fr_window.py` uses `Microsoft.Win32.OpenFileDialog` | Low | Replace with `bainona.files.pick_files()` |
+| anomaly | Dead STEP 3 comment in `fr_window.py` | Trivial | Delete the orphaned step label |
+
+### Updated counts (2026-05-25)
+- **Resolved:** 10 blocks, ~350 lines eliminated across ~40 occurrences
+- **Still open:** 10 items, ~110 lines across ~25 occurrences
