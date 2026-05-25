@@ -113,6 +113,7 @@ from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
 from co_window import LinkChoice, FamilyChoice, OA_ClashOpeningsWindow
+from bainona.params import set_param
 
 output = pyscript.get_output()
 
@@ -294,40 +295,6 @@ def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
     if max(curve_p0.Z, curve_p1.Z) < bb_min.Z: return True
     if min(curve_p0.Z, curve_p1.Z) > bb_max.Z: return True
     return False
-
-
-def set_param(elem, name, value_ft):
-    """
-    Try to set a Length-typed parameter on elem.
-
-    Returns (ok, message). On failure, message identifies the cause:
-      - 'not found'              -- LookupParameter returned None
-      - 'read-only'              -- parameter exists but is locked
-      - 'Set raised <ex>'        -- p.Set() threw
-      - 'value did not stick'    -- p.Set() ran but readback diverges,
-                                    which is the classic symptom of a
-                                    *type* parameter (every later Set
-                                    overwrites all instances)
-    """
-    p = elem.LookupParameter(name)
-    if p is None:
-        return (False, "not found")
-    if p.IsReadOnly:
-        return (False, "read-only")
-    try:
-        p.Set(float(value_ft))
-    except Exception as ex:
-        return (False, "Set raised {0}".format(ex))
-    try:
-        actual = p.AsDouble()
-        if abs(actual - float(value_ft)) > 1e-4:
-            return (False,
-                    "value did not stick (wanted {0:.4f} ft, got {1:.4f} ft "
-                    "-- likely a TYPE parameter)"
-                    .format(float(value_ft), actual))
-    except Exception:
-        pass
-    return (True, '')
 
 
 def place_and_orient_void(midpoint, mep_dir, void_symbol):
