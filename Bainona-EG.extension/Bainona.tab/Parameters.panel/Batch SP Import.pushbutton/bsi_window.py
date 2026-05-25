@@ -9,11 +9,9 @@ clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
 import wpf
-from System import Uri, UriKind
-from System.Windows import (Window, WindowState, MessageBox, MessageBoxButton,
-                            ResourceDictionary, Visibility)
-from System.Windows.Input import MouseButtonState
+from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
+from bainona.wpf import OABaseWindow
 from System.Collections.Generic import List as NetList
 from Microsoft.Win32 import OpenFileDialog
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
@@ -101,7 +99,7 @@ class CategoryItem(object):
 # WINDOW
 # =============================================================================
 
-class OA_BatchSPImportWindow(Window):
+class OA_BatchSPImportWindow(OABaseWindow):
     """
     Three-step wizard. No Revit writes happen here -- button handlers stash
     choices into self.result_* and close. script.py does all Revit work after
@@ -115,14 +113,7 @@ class OA_BatchSPImportWindow(Window):
         group_options   : {label_str: ForgeTypeId}
         """
         wpf.LoadComponent(self, PATH_XAML)
-
-        # Merge shared style dictionary (lib/OAStyles.xaml)
-        style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_BatchSPImportWindow, self).__init__()   # injects OAStyles
 
         # ----- results consumed by script.py after ShowDialog() returns -----
         # result_action       : 'run' | None
@@ -638,22 +629,10 @@ class OA_BatchSPImportWindow(Window):
     # =========================================================================
     # WINDOW CHROME
     # =========================================================================
-
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'□'
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'❐'
+    # UIe_header_drag, UIe_header_btn_minimize, and UIe_header_btn_maximize
+    # are inherited from OABaseWindow.
 
     def UIe_header_btn_close(self, sender, e):
+        """Override: reset result_action before closing."""
         self.result_action = None
         self.Close()

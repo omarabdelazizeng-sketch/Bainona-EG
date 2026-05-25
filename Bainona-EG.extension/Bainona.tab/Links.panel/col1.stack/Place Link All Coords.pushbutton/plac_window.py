@@ -7,10 +7,9 @@ clr.AddReference('PresentationCore')
 clr.AddReference('System')
 
 import wpf
-from System import Uri, UriKind
-from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
-from System.Windows.Input import MouseButtonState
+from System.Windows import MessageBox, MessageBoxButton
 from System.Collections.ObjectModel import ObservableCollection
+from bainona.wpf import OABaseWindow
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
     RevitLinkType,
@@ -34,19 +33,11 @@ class SiteLocationData(object):
         self.Z = '{0:.3f}'.format(z)
 
 
-class OA_PlaceLinkAllCoordsWindow(Window):
+class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
 
     def __init__(self, doc):
         wpf.LoadComponent(self, PATH_XAML)
-
-        # Load shared styles
-        style_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'lib', 'OAStyles.xaml')
-        )
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_PlaceLinkAllCoordsWindow, self).__init__()   # injects OAStyles
 
         self.doc            = doc
         self.app            = doc.Application
@@ -316,24 +307,8 @@ class OA_PlaceLinkAllCoordsWindow(Window):
     # =========================================================================
     # WINDOW CONTROLS
     # =========================================================================
-
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'\u25A1'
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'\u2750'
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
+    # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
+    # and UIe_header_btn_maximize are inherited from OABaseWindow.
 
     def UIe_btn_cancel(self, sender, e):
         self.Close()

@@ -16,10 +16,10 @@ from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons
 
 _REPO_URL = 'https://github.com/omarabdelazizeng-sketch/Bainona-EG'
 
-# __file__ = .../Help.panel/About.pushbutton/script.py
-# 3 levels up  →  Bainona-EG.extension/
+# __file__ = .../Help.panel/col1.stack/About.pushbutton/script.py
+# 4 levels up  →  Bainona-EG.extension/
 _VERSION_FILE = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), '..', '..', '..', 'VERSION.md')
+    os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'VERSION.md')
 )
 
 

@@ -89,8 +89,6 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     Element,
     ElementId,
-    FailureProcessingResult,
-    FailureSeverity,
     FilteredElementCollector,
     FamilySymbol,
     GeometryInstance,
@@ -105,7 +103,6 @@ from Autodesk.Revit.DB import (
     ViewDetailLevel,
     XYZ,
 )
-from Autodesk.Revit.DB import IFailuresPreprocessor
 from Autodesk.Revit.DB.Mechanical import Duct
 from Autodesk.Revit.DB.Plumbing import Pipe
 from Autodesk.Revit.DB.Structure import StructuralType
@@ -113,7 +110,6 @@ from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
 from co_window import LinkChoice, FamilyChoice, OA_ClashOpeningsWindow
-from bainona.params import set_param
 
 output = pyscript.get_output()
 
@@ -157,54 +153,6 @@ STRUCT_CATEGORIES = [
     BuiltInCategory.OST_StructuralColumns,
     BuiltInCategory.OST_StructuralFoundation,
 ]
-
-
-# =============================================================================
-# FAILURES PREPROCESSOR
-# =============================================================================
-
-class _ClashFailuresPreprocessor(IFailuresPreprocessor):
-    """Auto-resolve rotation and void-cut errors at commit time.
-
-    'Can't rotate element into this position' / 'Can't cut instance(s)
-    out of its host' are resolved (the offending instance is deleted)
-    rather than surfacing a modal dialog and rolling the whole run back.
-    Warnings are silently consumed so no dialog appears for the user.
-    """
-
-    def __init__(self):
-        self.deleted_ids = []   # IntegerValues of instances Revit removed
-        self.reasons     = {}   # failure description text -> occurrence count
-
-    def PreprocessFailures(self, failures_accessor):
-        needs_retry = False
-        for msg in list(failures_accessor.GetFailureMessages()):
-            sev = msg.GetSeverity()
-            if sev == FailureSeverity.Warning:
-                failures_accessor.DeleteWarning(msg)
-                continue
-            if sev == FailureSeverity.Error:
-                # Capture the human-readable failure text so the report
-                # can say *why* voids were dropped (rotation vs cut-out-
-                # of-host vs something else) instead of just a count.
-                try:
-                    desc = msg.GetDescriptionText() or '<no description>'
-                except Exception:
-                    desc = '<description unavailable>'
-                self.reasons[desc] = self.reasons.get(desc, 0) + 1
-                for eid in list(msg.GetFailingElementIds()):
-                    try:
-                        self.deleted_ids.append(eid.IntegerValue)
-                    except Exception:
-                        pass
-                try:
-                    failures_accessor.ResolveFailure(msg)
-                    needs_retry = True
-                except Exception:
-                    pass
-        if needs_retry:
-            return FailureProcessingResult.ProceedWithCommit
-        return FailureProcessingResult.Continue
 
 
 # =============================================================================
@@ -297,17 +245,45 @@ def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
     return False
 
 
+def set_param(elem, name, value_ft):
+    """
+    Try to set a Length-typed parameter on elem.
+
+    Returns (ok, message). On failure, message identifies the cause:
+      - 'not found'              -- LookupParameter returned None
+      - 'read-only'              -- parameter exists but is locked
+      - 'Set raised <ex>'        -- p.Set() threw
+      - 'value did not stick'    -- p.Set() ran but readback diverges,
+                                    which is the classic symptom of a
+                                    *type* parameter (every later Set
+                                    overwrites all instances)
+    """
+    p = elem.LookupParameter(name)
+    if p is None:
+        return (False, "not found")
+    if p.IsReadOnly:
+        return (False, "read-only")
+    try:
+        p.Set(float(value_ft))
+    except Exception as ex:
+        return (False, "Set raised {0}".format(ex))
+    try:
+        actual = p.AsDouble()
+        if abs(actual - float(value_ft)) > 1e-4:
+            return (False,
+                    "value did not stick (wanted {0:.4f} ft, got {1:.4f} ft "
+                    "-- likely a TYPE parameter)"
+                    .format(float(value_ft), actual))
+    except Exception:
+        pass
+    return (True, '')
+
+
 def place_and_orient_void(midpoint, mep_dir, void_symbol):
     """
     Place void family at midpoint and rotate so:
         local Y (depth axis) aligns with mep_dir.
     Default family orientation: local Y = global +Y.
-
-    If a rotation fails (a degenerate slope on a drainage pipe, a
-    geometric constraint in the family), the instance is left at its
-    default orientation rather than crashing -- an un-rotated void
-    is still useful and the FailuresPreprocessor cleans up anything
-    Revit ultimately rejects at commit.
     """
     mep_dir = mep_dir.Normalize()
     horiz   = XYZ(mep_dir.X, mep_dir.Y, 0)
@@ -328,18 +304,13 @@ def place_and_orient_void(midpoint, mep_dir, void_symbol):
         midpoint, void_symbol, StructuralType.NonStructural
     )
 
-    try:
-        if abs(z_angle) > 1e-9:
-            axis_z = Line.CreateBound(midpoint, midpoint + XYZ.BasisZ)
-            ElementTransformUtils.RotateElement(doc, inst.Id, axis_z, z_angle)
+    if abs(z_angle) > 1e-9:
+        axis_z = Line.CreateBound(midpoint, midpoint + XYZ.BasisZ)
+        ElementTransformUtils.RotateElement(doc, inst.Id, axis_z, z_angle)
 
-        if abs(slope) > 1e-9:
-            axis_s = Line.CreateBound(midpoint, midpoint + slope_axis)
-            ElementTransformUtils.RotateElement(doc, inst.Id, axis_s, slope)
-    except Exception:
-        # Rotation failed -- leave instance at default orientation.
-        # Better an unrotated void than a hard crash mid-loop.
-        pass
+    if abs(slope) > 1e-9:
+        axis_s = Line.CreateBound(midpoint, midpoint + slope_axis)
+        ElementTransformUtils.RotateElement(doc, inst.Id, axis_s, slope)
 
     return inst
 
@@ -679,165 +650,6 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
         else:
             output.print_md('**[4] Void family symbol already active -- OK**')
 
-        # [4-B] TYPE vs INSTANCE classification -----------------------------
-        # FamilySymbol.LookupParameter (the ElementType side) only resolves
-        # TYPE parameters; an INSTANCE parameter shows up on a placed
-        # instance but not on the symbol. That asymmetry is the authoritative
-        # classifier -- no Set/readback heuristic required.
-        #
-        # The previous probe wrote `_orig + 1.0 ft` to the instance param
-        # and inferred TYPE when the readback diverged. On any family where
-        # the param is constrained, formula-driven, or simply rejects an
-        # out-of-range +1 ft delta at XYZ.Zero, that probe declared TYPE for
-        # what was actually an INSTANCE param -- Duplicate() then succeeded
-        # but every LookupParameter on the new symbol returned None, so the
-        # types carried the original family's default geometry unchanged and
-        # every void was placed at ~2600x3100x350 mm. 307 of 308 were then
-        # auto-deleted by Revit ("Can't rotate element into this position").
-        _test = doc.Create.NewFamilyInstance(
-            XYZ.Zero, void_symbol, StructuralType.NonStructural)
-        doc.Regenerate()
-
-        def _classify(pname):
-            on_symbol   = void_symbol.LookupParameter(pname) is not None
-            on_instance = _test.LookupParameter(pname) is not None
-            if on_symbol:
-                return 'TYPE'           # type param (may also surface on instance)
-            if on_instance:
-                return 'INSTANCE'
-            return 'MISSING'
-
-        _classes = [(nm, _classify(nm)) for nm in (param_w, param_h, param_d)]
-        doc.Delete(_test.Id)
-        doc.Regenerate()
-
-        missing = [nm for nm, c in _classes if c == 'MISSING']
-        if missing:
-            raise Exception(
-                "Void family parameter(s) not found on '{0} : {1}': {2}. "
-                "Open the family editor, verify the exact parameter names, "
-                "and re-enter them in the dialog."
-                .format(void_symbol.Family.Name,
-                        _symbol_type_name(void_symbol),
-                        ', '.join(missing)))
-
-        verdicts = set(c for _, c in _classes)
-        if verdicts == {'TYPE'}:
-            use_type_params = True
-        elif verdicts == {'INSTANCE'}:
-            use_type_params = False
-        else:
-            raise Exception(
-                "Void family has mixed TYPE/INSTANCE parameters: {0}. "
-                "All three dimension params must live at the same level "
-                "(all instance OR all type) for the sizing logic to work."
-                .format(', '.join('{0}={1}'.format(nm, c) for nm, c in _classes)))
-
-        output.print_md(
-            '**[4-B] Void dimension params: {0} ({1})**'
-            .format('TYPE -- sized-type duplication enabled'
-                    if use_type_params else 'INSTANCE -- direct per-void set',
-                    ', '.join('{0}={1}'.format(nm, c) for nm, c in _classes)))
-
-        # Per-(W,H,D) FamilySymbol cache for sized-type mode.
-        _type_cache = {}
-        # Diagnostic trail: (type_name, want_mm, got_mm, skipped) for the
-        # first few sized types created -- proves whether the TYPE params
-        # actually took the requested size or were silently ignored.
-        _size_audit = []
-
-        def _find_existing_type(family, name):
-            """Reuse a type left by a previous run instead of re-Duplicating.
-
-            Must use _symbol_type_name (clr.Convert workaround): a bare
-            FamilySymbol.Name raises 'Ambiguous match found' in IronPython,
-            so a naive name compare always failed and this returned None --
-            which is why re-runs hit 'name already in use' TYPE-DUP FAILs.
-            """
-            for tid in family.GetFamilySymbolIds():
-                existing = doc.GetElement(tid)
-                if existing is not None and _symbol_type_name(existing) == name:
-                    if not existing.IsActive:
-                        existing.Activate()
-                    return existing
-            return None
-
-        def _get_sized_symbol(w_ft, h_ft, d_ft):
-            """Get/create a FamilySymbol whose TYPE dims = (w, h, d) ft."""
-            # Integer-mm rounding for BOTH the cache key and the type name
-            # so they can never disagree (the old 1-decimal key vs .0f name
-            # mismatch made sub-mm-different clashes collide on one name).
-            w_mm = int(round(w_ft / MM_TO_FT))
-            h_mm = int(round(h_ft / MM_TO_FT))
-            d_mm = int(round(d_ft / MM_TO_FT))
-            key  = (w_mm, h_mm, d_mm)
-            if key in _type_cache:
-                return _type_cache[key]
-            type_name = 'OA_{0}x{1}x{2}'.format(w_mm, h_mm, d_mm)
-            found = _find_existing_type(void_symbol.Family, type_name)
-            if found is not None:
-                _type_cache[key] = found
-                return found
-            try:
-                new_sym = void_symbol.Duplicate(type_name)
-            except Exception:
-                # Name collision race -- re-search and reuse.
-                found = _find_existing_type(void_symbol.Family, type_name)
-                if found is not None:
-                    _type_cache[key] = found
-                    return found
-                raise
-
-            # Set the dims on the TYPE, recording exactly what happened to
-            # each parameter so a silent read-only/formula skip is visible.
-            # MISSING on a freshly duplicated symbol means the [4-B] probe
-            # got TYPE wrong (the param is actually INSTANCE) -- bail out so
-            # the transaction rolls back before placing 300 default-sized
-            # voids that Revit would then auto-delete.
-            skipped = []
-            for pname, pval in ((param_w, w_ft),
-                                (param_h, h_ft),
-                                (param_d, d_ft)):
-                pp = new_sym.LookupParameter(pname)
-                if pp is None:
-                    raise Exception(
-                        "Sized-type duplication created '{0}' but '{1}' "
-                        "is not a TYPE parameter on it (LookupParameter "
-                        "returned None). The [4-B] classifier said TYPE -- "
-                        "this is contradictory and indicates the family "
-                        "uses INSTANCE params after all. Aborting before "
-                        "any voids are committed."
-                        .format(type_name, pname))
-                if pp.IsReadOnly:
-                    skipped.append('{0}=READONLY'.format(pname))
-                else:
-                    try:
-                        pp.Set(float(pval))
-                    except Exception as _se:
-                        skipped.append('{0}=SET-RAISED({1})'.format(pname, _se))
-            if not new_sym.IsActive:
-                new_sym.Activate()
-
-            # Read the dims back so we KNOW if the type really resized.
-            if len(_size_audit) < 8:
-                def _rb_mm(nm):
-                    try:
-                        q = new_sym.LookupParameter(nm)
-                        if q is None:
-                            return -1
-                        return int(round(q.AsDouble() / MM_TO_FT))
-                    except Exception:
-                        return -1
-                _size_audit.append((
-                    type_name,
-                    (w_mm, h_mm, d_mm),
-                    (_rb_mm(param_w), _rb_mm(param_h), _rb_mm(param_d)),
-                    ', '.join(skipped) if skipped else 'none',
-                ))
-
-            _type_cache[key] = new_sym
-            return new_sym
-
         # [5-A] Clash detection loop ----------------------------------------
         output.print_md(
             '**[5-A] Clash detection: {0} MEP x {1} struct -- start**'
@@ -899,26 +711,7 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
                             continue
 
                         # ---- Place + tag + size + cut ----------------------
-                        # Depth must be known BEFORE placement in sized-type
-                        # mode: the FamilySymbol has to already carry the
-                        # right (W,H,D) before the instance is created.
-                        depth_ft = depth + 2.0 * DEPTH_EXTRA_FT
-
-                        if use_type_params:
-                            try:
-                                place_sym = _get_sized_symbol(
-                                    opening_w, opening_h, depth_ft)
-                            except Exception as dup_err:
-                                failed += 1
-                                log.append(
-                                    'TYPE-DUP FAIL: MEP {0} -> Struct {1}: {2}'
-                                    .format(mep_elem.Id, se.Id, dup_err))
-                                continue
-                        else:
-                            place_sym = void_symbol
-
-                        void_inst = place_and_orient_void(
-                            midpt, mep_dir, place_sym)
+                        void_inst = place_and_orient_void(midpt, mep_dir, void_symbol)
                         doc.Regenerate()
 
                         # Tag with Comments so re-runs can detect us
@@ -930,28 +723,23 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
                         except Exception:
                             pass  # tag is opportunistic; missing tag != failure
 
-                        # INSTANCE params: size the placed void directly.
-                        # TYPE params: the sized symbol already carries the
-                        # dimensions, so a per-instance Set would be a no-op
-                        # (that no-op is exactly the bug that left every void
-                        # at the family default and got 363/364 auto-deleted).
-                        if not use_type_params:
-                            ok_w, msg_w = set_param(void_inst, param_w,  opening_w)
-                            ok_h, msg_h = set_param(void_inst, param_h, opening_h)
-                            ok_d, msg_d = set_param(void_inst, param_d,  depth_ft)
+                        depth_ft = depth + 2.0 * DEPTH_EXTRA_FT
+                        ok_w, msg_w = set_param(void_inst, param_w,  opening_w)
+                        ok_h, msg_h = set_param(void_inst, param_h, opening_h)
+                        ok_d, msg_d = set_param(void_inst, param_d,  depth_ft)
 
-                            # Surface any failure so a wrong-sized void cannot
-                            # land silently. Structural design depends on
-                            # these dimensions matching the MEP cross-section.
-                            if not (ok_w and ok_h and ok_d):
-                                log.append(
-                                    'PARAM FAIL on void {0}: W={1} H={2} D={3}'
-                                    .format(
-                                        void_inst.Id,
-                                        'OK ({0:.3f} ft)'.format(opening_w) if ok_w else 'FAIL ({0})'.format(msg_w),
-                                        'OK ({0:.3f} ft)'.format(opening_h) if ok_h else 'FAIL ({0})'.format(msg_h),
-                                        'OK ({0:.3f} ft)'.format(depth_ft)  if ok_d else 'FAIL ({0})'.format(msg_d),
-                                    ))
+                        # Surface any failure so a wrong-sized void cannot
+                        # land silently. Structural design depends on these
+                        # dimensions matching the MEP cross-section.
+                        if not (ok_w and ok_h and ok_d):
+                            log.append(
+                                'PARAM FAIL on void {0}: W={1} H={2} D={3}'
+                                .format(
+                                    void_inst.Id,
+                                    'OK ({0:.3f} ft)'.format(opening_w) if ok_w else 'FAIL ({0})'.format(msg_w),
+                                    'OK ({0:.3f} ft)'.format(opening_h) if ok_h else 'FAIL ({0})'.format(msg_h),
+                                    'OK ({0:.3f} ft)'.format(depth_ft)  if ok_d else 'FAIL ({0})'.format(msg_d),
+                                ))
 
                         # Track the new midpoint so two clashes in the same
                         # run cannot create duplicate voids at the same spot
@@ -989,56 +777,11 @@ def _run_clash_detection(link_inst, void_symbol, duct_clearance_ft,
                     mep_id = '?'
                 log.append('ERR mep {0}: {1}'.format(mep_id, mep_err))
 
-        # [5-B] Sized-type audit -- did the TYPE params actually take the
-        # requested size? If got(mm) == want(mm) the sizing works and any
-        # commit deletions are geometry/depth; if got != want (or skipped
-        # shows READONLY/MISSING) the family dims are formula-driven and
-        # need a different sizing strategy.
-        if use_type_params and _size_audit:
-            output.print_md('**[5-B] Sized-type audit (first {0} types):**'
-                            .format(len(_size_audit)))
-            for _nm, _want, _got, _skp in _size_audit:
-                _match = 'MATCH' if _want == _got else 'MISMATCH'
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;`{0}` want(mm)={1} got(mm)={2} '
-                    '-> {3} | skipped=[{4}]'
-                    .format(_nm, _want, _got, _match, _skp))
-                log.append('SIZE-AUDIT {0}: want={1} got={2} {3} skipped=[{4}]'
-                           .format(_nm, _want, _got, _match, _skp))
-
         # [6] Void cut results already logged inline above
         output.print_md('**[6] Void cut application -- {0} created, {1} skipped, {2} failed**'
                         .format(created, skipped, failed))
 
-        # Attach a failures preprocessor so rotation / cut-out-of-host
-        # errors auto-resolve at commit (the offending instance is
-        # deleted) instead of surfacing a modal dialog and rolling the
-        # entire run back -- one bad clash must not discard every void.
-        fp = _ClashFailuresPreprocessor()
-        opts = t.GetFailureHandlingOptions()
-        opts.SetFailuresPreprocessor(fp)
-        t.SetFailureHandlingOptions(opts)
-
         t.Commit()
-
-        if fp.deleted_ids:
-            n_del = len(fp.deleted_ids)
-            failed  += n_del
-            created  = max(0, created - n_del)
-            log.append('AUTO-CLEANED: {0} void(s) auto-deleted by Revit '
-                       '(rotation / cut-out-of-host errors)'.format(n_del))
-            output.print_md('**[WARN] {0} void(s) auto-deleted -- '
-                            'see failure reasons below**'.format(n_del))
-            # Histogram of the actual Revit failure texts -- this is what
-            # tells us depth/rotation vs cut-out-of-host vs sizing.
-            if fp.reasons:
-                output.print_md('**[WARN] Failure reason breakdown:**')
-                for _rdesc, _rcount in sorted(fp.reasons.items(),
-                                              key=lambda kv: -kv[1]):
-                    output.print_md('&nbsp;&nbsp;&nbsp;`x{0}` {1}'
-                                    .format(_rcount, _rdesc))
-                    log.append('REASON x{0}: {1}'.format(_rcount, _rdesc))
-
         return (created, skipped, failed, log)
 
     except Exception as ex:
@@ -1192,4 +935,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    from bainona.errors import run_tool
+    run_tool(main, __title__)
