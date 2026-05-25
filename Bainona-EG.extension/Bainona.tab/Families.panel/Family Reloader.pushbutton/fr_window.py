@@ -5,11 +5,11 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
-from System import Uri, UriKind
-from System.Windows import Window, WindowState, MessageBox, MessageBoxButton, ResourceDictionary
-from System.Windows.Input import MouseButtonState
+from System.Windows import MessageBox, MessageBoxButton
 from System.Collections.ObjectModel import ObservableCollection
 from Microsoft.Win32 import OpenFileDialog
+
+from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ui.xaml')
 
@@ -36,16 +36,10 @@ class ProjectItem(object):
             self.is_open = False
 
 
-class OA_FamilyReloaderWindow(Window):
+class OA_FamilyReloaderWindow(OABaseWindow):
     def __init__(self, open_revit_docs=None):
         wpf.LoadComponent(self, PATH_XAML)
-
-        # Load shared styles programmatically to bypass pyRevit relative path parsing issues
-        style_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(OA_FamilyReloaderWindow, self).__init__()   # injects OAStyles
 
         self.result_params    = None
         self._open_revit_docs = open_revit_docs or []
@@ -133,20 +127,5 @@ class OA_FamilyReloaderWindow(Window):
     def UIe_btn_cancel(self, sender, e):
         self.Close()
 
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'□'
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'❐'
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
+    # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
+    # and UIe_header_btn_maximize are inherited from OABaseWindow.

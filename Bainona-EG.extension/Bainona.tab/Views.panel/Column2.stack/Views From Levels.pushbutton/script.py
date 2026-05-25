@@ -191,4 +191,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    from bainona.errors import run_tool
+    run_tool(main, __title__)

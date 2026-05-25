@@ -12,9 +12,8 @@ clr.AddReference('PresentationCore')
 from pyrevit import script as pyscript  # must come before 'import wpf' to init PyRevit paths
 
 import wpf
-from System import Uri, UriKind
-from System.Windows import Window, WindowState, ResourceDictionary, MessageBox, MessageBoxButton, MessageBoxImage
-from System.Windows.Input import MouseButtonState
+from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage
+from bainona.wpf import OABaseWindow
 from Microsoft.Win32 import OpenFileDialog
 from Autodesk.Revit.DB import FilteredElementCollector, Level, FloorType
 import ramp_standards
@@ -74,17 +73,11 @@ def _get_unit_label(doc):
             return ''
 
 
-class FloorFromLineWindow(Window):
+class FloorFromLineWindow(OABaseWindow):
 
     def __init__(self, doc):
         wpf.LoadComponent(self, PATH_XAML)
-
-        style_path = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-        if os.path.exists(style_path):
-            res_dict = ResourceDictionary()
-            res_dict.Source = Uri(style_path, UriKind.Absolute)
-            self.Resources.MergedDictionaries.Add(res_dict)
+        super(FloorFromLineWindow, self).__init__()   # injects OAStyles
 
         self.doc    = doc
         self.config = pyscript.get_config()
@@ -213,24 +206,8 @@ class FloorFromLineWindow(Window):
     # =========================================================================
     # HEADER CHROME
     # =========================================================================
-
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
-
-    def UIe_header_btn_minimize(self, sender, e):
-        self.WindowState = WindowState.Minimized
-
-    def UIe_header_btn_maximize(self, sender, e):
-        if self.WindowState == WindowState.Maximized:
-            self.WindowState = WindowState.Normal
-            self.UI_btn_maximize.Content = u'□'
-        else:
-            self.WindowState = WindowState.Maximized
-            self.UI_btn_maximize.Content = u'❐'
-
-    def UIe_header_btn_close(self, sender, e):
-        self.Close()
+    # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
+    # and UIe_header_btn_maximize are inherited from OABaseWindow.
 
     # =========================================================================
     # SWAP LEVELS
