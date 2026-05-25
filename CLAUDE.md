@@ -22,12 +22,26 @@ Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed fro
 ```
 Bainona-EG.extension/
 ├── Bainona.tab/                     ← one ribbon tab
+│   ├── Coordination.panel/
+│   │   └── Clash Openings.pushbutton/     ✅ DONE v1.0
 │   ├── Dev.panel/
+│   │   └── Place Wall Types.pushbutton/   (dev utility)
 │   ├── Families.panel/
-│   │   └── Family Reloader.pushbutton/
+│   │   └── Family Reloader.pushbutton/    ✅ DONE
+│   ├── Help.panel/
+│   │   └── col1.stack/
+│   │       ├── View Logs.pushbutton/      ✅ DONE (moved from Dev.panel)
+│   │       ├── About.pushbutton/          ✅ DONE
+│   │       └── Report Bug.pushbutton/     ✅ DONE
 │   ├── Links.panel/
-│   │   ├── Link Manager.pushbutton/     ✅ DONE v1.1
-│   │   └── Sync Link Coords.pushbutton/ ✅ DONE
+│   │   └── col1.stack/
+│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.1
+│   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
+│   │       └── Place Link All Coords.pushbutton/ ✅ DONE
+│   ├── model.panel/
+│   │   └── RampBuilder.pushbutton/        ✅ DONE
+│   ├── Parameters.panel/
+│   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -58,7 +72,14 @@ Status as of 2026-05-21:
 | — | Views From Levels | ✅ Done | |
 | — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
 | — | Sync Link Coords | ✅ Done | |
+| — | Place Link All Coords | ✅ Done | |
 | — | Family Reloader | ✅ Done | |
+| — | RampBuilder | ✅ Done | model.panel |
+| — | Batch SP Import | ✅ Done | Parameters.panel |
+| — | Clash Openings | ✅ Done v1.0 | Coordination.panel |
+| — | View Logs | ✅ Done | Help.panel/col1.stack |
+| — | About | ✅ Done | Help.panel/col1.stack |
+| — | Report Bug | ✅ Done | Help.panel/col1.stack |
 | 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
 | — | Batch Renamer | ✅ Done v1.0 | Find & Replace / Prefix / Suffix across 6 categories; .txt backup + reconstruct; 3-screen WPF |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
@@ -253,3 +274,58 @@ Backlog (in `script.py` TODO):
 **pyRevit tab → Reload** (or Ctrl+F5 if the keyboard shortcut is configured).
 Changes to `.py` and `.xaml` files take effect immediately after reload.
 Changes to `OAStyles.xaml` also take effect after reload (no Revit restart needed).
+
+---
+
+## Agent Commands (Claude Code Slash Commands)
+
+Slash commands live in `.claude/commands/`. Invoke them by typing `/command-name`
+in the Claude Code prompt bar.
+
+| Command | Purpose |
+|---|---|
+| `/new-tool` | Scaffold all files for a new pushbutton from a description |
+| `/plan` | Planning agent — challenges an idea before you write code |
+| `/debug` | Systematic IronPython/WPF debug workflow |
+| `/pr` | Prepare commit message, CHANGELOG entry, and PR description |
+
+---
+
+## Versioning
+
+`VERSION.md` holds the current version string (e.g. `1.0.0`).
+`CHANGELOG.md` holds the running release log.
+
+Increment rules:
+- Patch (x.x.1) — bug fixes, icon swaps, text changes
+- Minor (x.1.0) — new tool added, existing tool with new features
+- Major (1.0.0) — breaking architectural change, full refactor
+
+Update both files as part of every PR via the `/pr` command.
+
+---
+
+## Branch Naming
+
+```
+feature/tool-name      → new tool or major feature
+fix/short-description  → bug fix
+refactor/scope         → internal restructure, no new features
+docs/what-changed      → documentation only
+```
+
+Always branch from `main`. Merge back to `main` via PR only.
+Never commit directly to `main`.
+
+---
+
+## Automated Validation (pre-Revit)
+
+Run before committing to catch crashes-before-load without opening Revit:
+
+```
+python dev-scripts/validate.py
+```
+
+Checks: Python 2.7 syntax on every `.py` file, f-string detection,
+bare `except` detection, missing `icon.png` per pushbutton.

@@ -1,0 +1,77 @@
+# -*- coding: utf-8 -*-
+# About -- shows extension version, Revit version, and PyRevit version
+# Author: Omar Abdelaziz
+
+__title__  = 'About'
+__author__ = 'Omar Abdelaziz'
+__doc__    = """Version = 1.0
+Date    = 25.05.2026
+
+Shows the current extension version, Revit version, and PyRevit version.
+"""
+
+import os
+
+from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons
+
+_REPO_URL = 'https://github.com/omarabdelazizeng-sketch/Bainona-EG'
+
+# __file__ = .../Help.panel/About.pushbutton/script.py
+# 3 levels up  →  Bainona-EG.extension/
+_VERSION_FILE = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', '..', '..', 'VERSION.md')
+)
+
+
+# =============================================================================
+# HELPERS
+# =============================================================================
+
+def _read_version():
+    try:
+        with open(_VERSION_FILE, 'r') as f:
+            return f.read().strip()
+    except Exception:
+        return 'unknown'
+
+
+def _get_pyrevit_version():
+    try:
+        from pyrevit import versionmgr
+        return str(versionmgr.get_pyrevit_version())
+    except Exception:
+        return 'unknown'
+
+
+# =============================================================================
+# MAIN
+# =============================================================================
+
+def main():
+    try:
+        app      = __revit__.Application   # noqa: F821
+        rev_ver  = app.VersionNumber
+        username = app.Username
+    except Exception:
+        rev_ver  = 'unknown'
+        username = 'unknown'
+
+    ext_ver = _read_version()
+    pvt_ver = _get_pyrevit_version()
+
+    dlg = TaskDialog('About Bainona-EG')
+    dlg.MainInstruction = 'Bainona-EG  v{0}'.format(ext_ver)
+    dlg.MainContent = (
+        'Revit Version  :  {0}\n'
+        'PyRevit Version:  {1}\n'
+        'User           :  {2}\n\n'
+        'Author     :  Omar Abdelaziz\n'
+        'Repository :  {3}'
+    ).format(rev_ver, pvt_ver, username, _REPO_URL)
+    dlg.CommonButtons = TaskDialogCommonButtons.Close
+    dlg.Show()
+
+
+if __name__ == '__main__':
+    from bainona.errors import run_tool
+    run_tool(main, __title__)
