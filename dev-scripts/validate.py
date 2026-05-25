@@ -1,0 +1,178 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+validate.py -- Pre-commit syntax and structure checker for Bainona-EG.
+Run with standard CPython 3 (no Revit needed):
+    python dev-scripts/validate.py
+
+Checks every .py file for IronPython 2.7 compatibility issues and
+every pushbutton folder for required files.
+"""
+
+import ast
+import os
+import sys
+import re
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+EXT  = os.path.join(ROOT, 'Bainona-EG.extension')
+
+errors   = []
+warnings = []
+
+
+# =============================================================================
+# HELPERS
+# =============================================================================
+
+def rel(path):
+    return os.path.relpath(path, ROOT)
+
+
+# Third-party lib directories bundled in lib/ — exempt from all checks
+THIRD_PARTY_DIRS = {'pychilizer', 'Samples'}
+
+def is_third_party(path):
+    parts = path.replace('\\', '/').split('/')
+    return any(p in THIRD_PARTY_DIRS for p in parts)
+
+
+def collect_py_files(base):
+    for dirpath, _, filenames in os.walk(base):
+        # skip backup folders, __pycache__, and third-party libs
+        parts = dirpath.split(os.sep)
+        if any(part.startswith('_clash_backups') or part == '__pycache__'
+               or part in THIRD_PARTY_DIRS
+               for part in parts):
+            continue
+        for fname in filenames:
+            if fname.endswith('.py'):
+                yield os.path.join(dirpath, fname)
+
+
+def collect_pushbutton_dirs(base):
+    for dirpath, dirnames, _ in os.walk(base):
+        for d in dirnames:
+            if d.endswith('.pushbutton'):
+                yield os.path.join(dirpath, d)
+
+
+# =============================================================================
+# CHECK 1 — Python 2.7 syntax (via compile())
+# =============================================================================
+
+def check_syntax(path):
+    with open(path, 'rb') as fh:
+        source = fh.read()
+    try:
+        compile(source, path, 'exec')
+    except SyntaxError as ex:
+        # Encoding mismatch (e.g. ascii cookie but UTF-8 bytes) is a warning:
+        # IronPython 2.7 is more lenient than CPython 3's compile().
+        if ex.lineno == 0 and 'codec' in str(ex):
+            warnings.append('{0} encoding mismatch — file declares ascii but contains non-ASCII bytes '
+                            '(verify IronPython accepts it): {1}'.format(rel(path), ex.msg))
+        else:
+            errors.append('{0}:{1} SyntaxError: {2}'.format(rel(path), ex.lineno, ex.msg))
+
+
+# =============================================================================
+# CHECK 2 — f-string detection (IronPython 2.7 does not support them)
+# =============================================================================
+
+FSTRING_RE = re.compile(r'\bf["\']')
+
+def check_fstrings(path):
+    with open(path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            if FSTRING_RE.search(line):
+                errors.append('{0}:{1} f-string detected (IronPython 2.7 unsupported): {2}'.format(
+                    rel(path), lineno, line.strip()))
+
+
+# =============================================================================
+# CHECK 3 — Bare except (anti-pattern that silently swallows crashes)
+# =============================================================================
+
+BARE_EXCEPT_RE = re.compile(r'^\s*except\s*:\s*$')
+
+def check_bare_except(path):
+    with open(path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            if BARE_EXCEPT_RE.match(line):
+                warnings.append('{0}:{1} Bare except: — add logging or re-raise'.format(
+                    rel(path), lineno))
+
+
+# =============================================================================
+# CHECK 4 — Missing icon.png per pushbutton
+# =============================================================================
+
+def check_icons(pb_dir):
+    if not os.path.exists(os.path.join(pb_dir, 'icon.png')):
+        warnings.append('{0} missing icon.png'.format(rel(pb_dir)))
+
+
+# =============================================================================
+# CHECK 5 — rpw import (not available in this extension)
+# =============================================================================
+
+RPW_RE = re.compile(r'^\s*(import rpw|from rpw)')
+
+def check_rpw(path):
+    with open(path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            if RPW_RE.match(line):
+                errors.append('{0}:{1} rpw import detected — rpw is not available in Bainona-EG'.format(
+                    rel(path), lineno))
+
+
+# =============================================================================
+# MAIN
+# =============================================================================
+
+def main():
+    print('Bainona-EG Validator')
+    print('Root: {0}'.format(ROOT))
+    print('')
+
+    py_files = list(collect_py_files(EXT))
+    pb_dirs  = list(collect_pushbutton_dirs(EXT))
+
+    print('Scanning {0} Python files across {1} pushbutton folders...'.format(
+        len(py_files), len(pb_dirs)))
+    print('')
+
+    for path in py_files:
+        check_syntax(path)
+        check_fstrings(path)
+        check_bare_except(path)
+        check_rpw(path)
+
+    for pb in pb_dirs:
+        check_icons(pb)
+
+    # ---- Report
+    if errors:
+        print('ERRORS ({0}):'.format(len(errors)))
+        for e in errors:
+            print('  [ERROR] ' + e)
+        print('')
+
+    if warnings:
+        print('WARNINGS ({0}):'.format(len(warnings)))
+        for w in warnings:
+            print('  [WARN]  ' + w)
+        print('')
+
+    if not errors and not warnings:
+        print('All checks passed. Safe to commit.')
+    elif not errors:
+        print('{0} warning(s). No blocking errors. Review before committing.'.format(len(warnings)))
+    else:
+        print('{0} error(s) found. Fix before committing.'.format(len(errors)))
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
