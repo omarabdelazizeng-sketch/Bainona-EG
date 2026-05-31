@@ -383,3 +383,77 @@ def transforms_are_distinct(transforms, threshold=0.01):
         if first_origin.DistanceTo(t.Origin) > threshold:
             return True
     return False
+
+
+# =============================================================================
+# LEVEL UTILITIES
+# =============================================================================
+
+def nearest_level(doc, z, levels=None):
+    """
+    Returns the Level whose elevation is closest to z (in feet), or None if
+    the model has no levels.
+
+    Pass a pre-collected `levels` list (e.g. from get_all_levels) to avoid
+    re-querying the model on every call inside a loop. Used by Clash Openings
+    to stamp each placed void with the nearest building level by Z elevation.
+    """
+    if levels is None:
+        levels = get_all_levels(doc)
+    if not levels:
+        return None
+    try:
+        return min(levels, key=lambda lv: abs(lv.Elevation - z))
+    except Exception:
+        return None
+
+
+# =============================================================================
+# SCHEDULE UTILITIES
+# =============================================================================
+
+def get_or_create_schedule(doc, name, category_bic, field_names=None):
+    """
+    Returns a ViewSchedule named `name` for the given BuiltInCategory,
+    creating it if one does not already exist. Idempotent: a re-run returns
+    the existing schedule untouched (fields are only added on first creation).
+
+    field_names : optional list of schedulable-field display names to add as
+                  columns, in order. Names that the category does not expose
+                  are skipped silently.
+
+    Must be called inside an open Transaction whenever it may create the view.
+    """
+    from Autodesk.Revit.DB import ViewSchedule, ElementId
+
+    for vs in FilteredElementCollector(doc).OfClass(ViewSchedule).ToElements():
+        try:
+            if not vs.IsTemplate and vs.Name == name:
+                return vs
+        except Exception:
+            continue
+
+    vs = ViewSchedule.CreateSchedule(doc, ElementId(category_bic))
+    try:
+        vs.Name = name
+    except Exception:
+        pass
+
+    if field_names:
+        definition = vs.Definition
+        available = {}
+        for sf in definition.GetSchedulableFields():
+            try:
+                fname = sf.GetName(doc)
+            except Exception:
+                fname = None
+            if fname and fname not in available:
+                available[fname] = sf
+        for want in field_names:
+            sf = available.get(want)
+            if sf is not None:
+                try:
+                    definition.AddField(sf)
+                except Exception:
+                    pass
+    return vs

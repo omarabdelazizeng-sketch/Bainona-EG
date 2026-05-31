@@ -1,40 +1,65 @@
 # TEST_CASES — Clash Openings
 
-## v1.0 baseline
+## v2.0 (preview grid + categories + round void + schedule)
 
-### Window and selection
-- [ ] Window opens; link dropdowns list loaded Revit links
-- [ ] MEP link selection lists ducts and pipes
-- [ ] Structural link selection lists structural elements
-- [ ] Void family picker shows loaded generic model families
-- [ ] Cancel → no openings placed
+### Input screen
+- [ ] Window opens; MEP link dropdown lists loaded links that contain any
+      swept MEP category (duct / pipe / cable tray / conduit / flex)
+- [ ] Rectangular void family picker lists loaded Generic Model types
+- [ ] Round void family picker shows "(none — square void…)" first, then types
+- [ ] Three clearance fields (duct / pipe / other) accept numbers; reject text
+- [ ] Param-name fields default to dx / dz / dy and d
+- [ ] Cancel / close → no detection, no openings placed
 
-### Clash detection
+### Detection (read-only, before any write)
 - [ ] Duct clashing with structural beam → clash detected
 - [ ] Pipe clashing with structural slab → clash detected
-- [ ] MEP element fully inside structural element → detected
-- [ ] MEP element skimming structural element (< tolerance) → NOT detected (no false positive)
-- [ ] No clashes in model → summary shows 0 placed, no crash
+- [ ] Cable tray clashing with wall → detected, shape = rect, W×H read
+- [ ] Conduit clashing with slab → detected, shape = round, Ø read
+- [ ] Flex duct/pipe clashing → detected (direction approximated from endpoints)
+- [ ] Round duct → shape = round, Ø read
+- [ ] MEP skimming a structural element (< tolerance) → NOT detected
+- [ ] No clashes → "No new clashes found" TaskDialog, no crash, no preview
+- [ ] Section unreadable → [WARN] in output, element skipped (not a crash)
 
-### Void placement
-- [ ] Void placed at midpoint of each clash
-- [ ] Void Width = duct/pipe width + offset
-- [ ] Void Height = duct/pipe height + offset
-- [ ] Void Depth = structural element thickness + offset
-- [ ] Void rotated to match MEP direction
+### Preview grid
+- [ ] Grid lists one row per detected clash with MEP Type, MEP Id, Host
+      Element, Shape, Opening Size, Depth, Level
+- [ ] All rows checked by default; count label shows "N of N selected"
+- [ ] Select All / Select None / Invert update both checkboxes and the count
+- [ ] Clicking a single checkbox updates the count live
+- [ ] Cancel / close at preview → nothing placed
+
+### Placement (single transaction, after preview)
+- [ ] Only checked rows are placed; deselected rows are skipped
+- [ ] Void placed at midpoint of each clash, rotated to MEP direction
+- [ ] Rectangular MEP → rect void, dx / dz set to size + clearance
+- [ ] Round MEP + round family chosen → round void, d set to Ø + clearance
+- [ ] Round MEP + no round family → square void (W = H = Ø) — v1 fallback
+- [ ] Depth param dy = struct thickness + 2×extra (pokes through both faces)
+- [ ] Read-only / type size param → PARAM FAIL logged, void still placed
 - [ ] Void cut applied to host structural element
+- [ ] Each placed void tagged Comments = OA_CLASH_OPENING
 
-### Sizing parameters
-- [ ] Width parameter set correctly (set_param returns OK)
-- [ ] Height parameter set correctly
-- [ ] Depth parameter set correctly
-- [ ] Read-only parameter → WARN in output, void still placed unsized
+### Report schedule
+- [ ] "OA Clash Openings" schedule exists after a run
+- [ ] Schedule is clickable from the output panel (linkify)
+- [ ] Re-running does NOT create a duplicate schedule (idempotent)
+- [ ] Schedule shows Family/Type, Level, Comments, Count (size params appear
+      only when the family uses shared parameters — acceptable if blank)
+
+### Re-run safety
+- [ ] Second run with no model change → all clashes reported skipped, 0 placed
+- [ ] Existing tagged void within ~15 mm of a clash → that clash skipped
 
 ### Edge cases
-- [ ] Round duct → treated as W = H = diameter
 - [ ] Sloped MEP element → void gets 3D rotation
-- [ ] MEP in group → InstanceVoidCutUtils.AddInstanceVoidCut may refuse — error in output, not crash
-- [ ] In-place structural family → AddInstanceVoidCut may refuse — error in output, not crash
-- [ ] Foundation → may refuse — error in output, not crash
-- [ ] Transaction failure → rollback, error in output
-- [ ] 0 clashes → "No clashes found" TaskDialog, not an error
+- [ ] Foundation / in-place family that refuses AddInstanceVoidCut → WARN in
+      output, not a crash
+- [ ] MEP in a group → cut may refuse — logged, not a crash
+- [ ] Transaction failure → rollback, error in output, no partial commit
+- [ ] Selected link or family deleted between screens → graceful error message
+
+### Performance
+- [ ] On a large model, each structural element's solids are extracted once
+      (cache), not once per MEP run — detection completes in reasonable time
