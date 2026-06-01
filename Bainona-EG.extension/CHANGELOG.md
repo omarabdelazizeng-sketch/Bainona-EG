@@ -43,6 +43,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   on the Corporate Light theme.
 - Clash Openings now uses the shared `bainona.params.set_param` instead of a
   local copy.
+- The bundled void family is now **force-reloaded from `families/` on every
+  launch** (overwriting the in-project copy), so a re-authored `.rfa` takes
+  effect on the next run with no manual Load Family. The family's placement type
+  is logged on launch.
+
+### Fixed
+- Void size parameters are verified **after** `doc.Regenerate()`, not immediately
+  after `Parameter.Set()`. Geometry-driving params return `Set()->True` but keep
+  reporting the old value via `AsDouble()` until a regen, which previously made
+  the tool wrongly delete every correctly-sized void as "did not stick".
+- **Voids are now placed axis-aligned and never rotated.** Earlier versions
+  tilted the void to follow sloped/vertical runs, but Revit refuses to tilt a
+  family instance (*"Can't rotate element into this position"*) — and for this
+  family rejected even in-plane rotation — so the whole batch was auto-deleted
+  at commit. Each void is now sized to the **global bounding box** of the run's
+  path through the host, which fully encloses horizontal, sloped and vertical
+  runs with no `RotateElement` call. The family no longer needs to be Work
+  Plane-Based.
+- Fixed invalid XML comments (`<!-- ---- … ---- -->`) that stopped
+  `ClashOpeningsUI.xaml` from loading ("An XML comment cannot contain '--'").
 
 ---
 

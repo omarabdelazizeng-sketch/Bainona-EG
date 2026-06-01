@@ -86,7 +86,10 @@ Notes:
 
 - Cable trays use their rectangular Width x Height; conduits are round.
 - Flex duct/pipe direction is approximated from the run's endpoints.
-- Sloped MEP elements get full 3D rotation applied to the void.
+- Openings are upright/orthogonal boxes (rotated only in plan to follow the
+  run's heading, never tilted). Each void is sized to the bounding box of the
+  run's path through the host, so sloped and vertical runs are still fully
+  enclosed without tilting the family (Revit refuses to tilt instances).
 - Foundations and in-place families may refuse InstanceVoidCutUtils;
   those are logged and must be cut manually.
 
@@ -119,8 +122,10 @@ from Autodesk.Revit.DB import (
     ElementId,
     ElementTransformUtils,
     FilteredElementCollector,
+    FamilySource,
     FamilySymbol,
     GeometryInstance,
+    IFamilyLoadOptions,
     InstanceVoidCutUtils,
     Line,
     LocationCurve,
@@ -350,38 +355,24 @@ def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
     return False
 
 
-def place_and_orient_void(midpoint, mep_dir, void_symbol):
+def place_void(midpoint, void_symbol):
     """
-    Place void family at midpoint and rotate so:
-        local Y (depth axis) aligns with mep_dir.
-    Default family orientation: local Y = global +Y.
+    Place an axis-aligned void at midpoint. NO rotation is applied -- the void's
+    local X/Y/Z stay aligned to global X/Y/Z, and it is sized to the GLOBAL
+    axis-aligned bounding box of the run's path through the host (see
+    detect_clashes), so it fully encloses horizontal, sloped and vertical runs
+    without ever calling ElementTransformUtils.RotateElement.
+
+    Why no rotation at all: Revit refuses to tilt a family instance ("Can't
+    rotate element into this position"), and for this family it rejected even
+    in-plane (vertical-axis) rotation. Avoiding RotateElement entirely is the
+    only reliable approach; an axis-aligned box is a perfectly good opening for
+    round MEP (and acceptably generous for the rare diagonal rectangular run).
     """
-    mep_dir = mep_dir.Normalize()
-    horiz   = XYZ(mep_dir.X, mep_dir.Y, 0)
-
-    if horiz.GetLength() < 1e-9:
-        # Vertical MEP (riser): aim Y straight up
-        z_angle    = 0.0
-        slope      = math.pi / 2.0 if mep_dir.Z > 0 else -math.pi / 2.0
-        slope_axis = XYZ.BasisX
-    else:
-        horiz      = horiz.Normalize()
-        z_angle    = math.atan2(-horiz.X, horiz.Y)
-        slope      = math.asin(max(-1.0, min(1.0, mep_dir.Z)))
-        slope_axis = XYZ(-horiz.Y, horiz.X, 0).Normalize()
-
     inst = doc.Create.NewFamilyInstance(
         midpoint, void_symbol, StructuralType.NonStructural
     )
-
-    if abs(z_angle) > 1e-9:
-        axis_z = Line.CreateBound(midpoint, midpoint + XYZ.BasisZ)
-        ElementTransformUtils.RotateElement(doc, inst.Id, axis_z, z_angle)
-
-    if abs(slope) > 1e-9:
-        axis_s = Line.CreateBound(midpoint, midpoint + slope_axis)
-        ElementTransformUtils.RotateElement(doc, inst.Id, axis_s, slope)
-
+    doc.Regenerate()
     return inst
 
 
@@ -632,31 +623,44 @@ def _find_symbol_id_by_family(family_name):
     return None
 
 
+class _OverwriteLoadOptions(IFamilyLoadOptions):
+    """Always overwrite the in-project family with the file being loaded, so a
+    re-authored bundled family takes effect on the next run without the user
+    having to do a manual Load Family -> Overwrite."""
+    def OnFamilyFound(self, familyInUse, overwriteParameterValues):
+        overwriteParameterValues.Value = True
+        return True
+
+    def OnSharedFamilyFound(self, sharedFamily, familyInUse, source,
+                            overwriteParameterValues):
+        source.Value = FamilySource.Family
+        overwriteParameterValues.Value = True
+        return True
+
+
 def _ensure_bundled_family():
     """
-    Load the bundled Bainona_Opening_Void family if it is not already in the
-    doc, so the user never has to pre-load a void family. Returns the
-    FamilySymbol id to pre-select, or None.
+    Load -- and FORCE-RELOAD -- the bundled Bainona_Opening_Void family from the
+    families/ folder so the latest authored version is always the one used. A
+    re-authored .rfa therefore takes effect on the next run with no manual Load
+    Family step (this is what previously caused "I updated the family but nothing
+    changed"). Returns the FamilySymbol id to pre-select, or None.
 
-    A missing .rfa is skipped silently -- the tool then falls back to whatever
-    Generic Model families the user has loaded. LoadFamily is a Revit write, so
-    this runs in its own transaction in script.py (never inside ShowDialog).
+    A missing .rfa falls back to whatever copy is already in the project (or to
+    other loaded Generic Model families). LoadFamily is a Revit write, so this
+    runs in its own transaction in script.py (never inside ShowDialog).
     """
-    sid = _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
-    if sid is not None:
-        return sid
-
     path = os.path.join(FAMILIES_DIR, BUNDLED_FAMILY_FILE)
     if not os.path.exists(path):
-        return None
+        return _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
 
     t = Transaction(doc, 'Clash Openings -- Load opening family')
     try:
         t.Start()
         try:
-            doc.LoadFamily(path)
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded bundled family '
-                            '`{0}`'.format(BUNDLED_FAMILY_NAME))
+            doc.LoadFamily(path, _OverwriteLoadOptions())
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated bundled family '
+                            '`{0}` from families/'.format(BUNDLED_FAMILY_NAME))
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
                             '`{0}`: {1}'.format(BUNDLED_FAMILY_NAME, ex))
@@ -884,8 +888,11 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
 
             od_mm     = (w_eff / MM_TO_FT) if is_round else 0.0
             clearance = _clearance_for(kind, is_round, od_mm, clearances)
-            opening_w = w_eff + 2.0 * clearance
-            opening_h = h_eff + 2.0 * clearance
+            # Square cross-section padding (largest section dim) so the upright
+            # box encloses the run whatever its roll. cross_ft is the opening
+            # side that faces the host (cross-section + clearance both sides).
+            sec       = max(w_eff, h_eff)
+            cross_ft  = sec + 2.0 * clearance
 
             curve = loc.Curve.CreateTransformed(link_transform)
             cp0 = curve.GetEndPoint(0)
@@ -917,7 +924,15 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
                         continue
                     seen.append(midpt)
 
-                    depth_ft = depth + 2.0 * DEPTH_EXTRA_FT
+                    # Axis-aligned opening sized to the GLOBAL bounding box of
+                    # the run's path through this host, padded each side by the
+                    # cross-section radius + clearance + poke-through margin.
+                    # No rotation -> the void's local X/Y/Z stay = global X/Y/Z.
+                    seg  = _exit - _entry
+                    half = 0.5 * sec + clearance + DEPTH_EXTRA_FT
+                    opening_w = abs(seg.X) + 2.0 * half   # local X == global X
+                    opening_d = abs(seg.Y) + 2.0 * half   # local Y == global Y
+                    opening_h = abs(seg.Z) + 2.0 * half   # local Z == global Z
                     lv = nearest_level(doc, midpt.Z, levels)
 
                     cr = ClashResult()
@@ -931,8 +946,8 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
                     cr.Shape        = 'round' if is_round else 'rect'
                     cr.Width_mm     = opening_w / MM_TO_FT
                     cr.Height_mm    = opening_h / MM_TO_FT
-                    cr.Diameter_mm  = opening_w / MM_TO_FT   # round: w == h
-                    cr.Depth_mm     = depth_ft / MM_TO_FT
+                    cr.Diameter_mm  = cross_ft / MM_TO_FT    # round display = cross-section
+                    cr.Depth_mm     = opening_d / MM_TO_FT
                     cr.Level        = lv.Name if lv else u'—'
                     cr.level_id     = lv.Id if lv else ElementId.InvalidElementId
                     cr.midpoint     = midpt
@@ -940,7 +955,7 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
                     cr.host_elem    = se
                     cr.opening_w_ft = opening_w
                     cr.opening_h_ft = opening_h
-                    cr.depth_ft     = depth_ft
+                    cr.depth_ft     = opening_d
                     cr.set_display()
                     clashes.append(cr)
 
@@ -966,6 +981,52 @@ def _stamp_text(void_inst, name, value, warn):
     ok, msg = set_param(void_inst, name, value if value is not None else '')
     if not ok:
         warn.append('{0}={1}'.format(name, msg))
+
+
+def _apply_size(void_inst, params, cr):
+    """
+    Set the three size params, regenerate, THEN verify the values stuck.
+    Returns a list of failure strings (empty list == success).
+
+    Critical Revit behaviour: Parameter.Set() on a geometry-driving instance
+    parameter returns True, but the parameter does NOT report the new value via
+    AsDouble() until the document is regenerated. So the read-back verification
+    must happen AFTER doc.Regenerate(), never immediately after Set() -- doing it
+    too early falsely reports "value did not stick" for a perfectly good void.
+    """
+    targets = [(params['w'], cr.opening_w_ft),
+               (params['h'], cr.opening_h_ft),
+               (params['d'], cr.depth_ft)]
+    fails = []
+    for nm, val in targets:
+        p = void_inst.LookupParameter(nm)
+        if p is None:
+            fails.append('{0}=not found'.format(nm))
+            continue
+        if p.IsReadOnly:
+            fails.append('{0}=read-only'.format(nm))
+            continue
+        try:
+            p.Set(float(val))
+        except Exception as ex:
+            fails.append('{0}=Set raised {1}'.format(nm, ex))
+    if fails:
+        return fails
+
+    doc.Regenerate()   # geometry-driving params report new value only post-regen
+
+    for nm, val in targets:
+        p = void_inst.LookupParameter(nm)
+        if p is None:
+            continue
+        try:
+            actual = p.AsDouble()
+            if abs(actual - float(val)) > 1e-3:
+                fails.append('{0}=did not stick (wanted {1:.4f} ft, got {2:.4f} ft)'
+                             .format(nm, float(val), actual))
+        except Exception:
+            pass
+    return fails
 
 
 def place_selected(selected, symbol, params, meta):
@@ -994,7 +1055,7 @@ def place_selected(selected, symbol, params, meta):
 
         for cr in selected:
             try:
-                void_inst = place_and_orient_void(cr.midpoint, cr.mep_dir, symbol)
+                void_inst = place_void(cr.midpoint, symbol)
                 doc.Regenerate()
 
                 # Tag with Comments so re-runs detect us
@@ -1006,21 +1067,12 @@ def place_selected(selected, symbol, params, meta):
                 except Exception:
                     pass  # tag is opportunistic; missing tag != failure
 
-                # ---- Size the void (critical: a wrong size = a dead void) ----
-                # If any size param can't be set, the void would keep its family
-                # default size and Revit's failure preprocessor would auto-delete
-                # it -- so we delete it ourselves, count it as a failure, and skip
-                # the cut. An unsized void must never be placed unnoticed.
-                fails = []
-                ok_w, msg_w = set_param(void_inst, params['w'], cr.opening_w_ft)
-                ok_h, msg_h = set_param(void_inst, params['h'], cr.opening_h_ft)
-                ok_d, msg_d = set_param(void_inst, params['d'], cr.depth_ft)
-                if not ok_w:
-                    fails.append('{0}={1}'.format(params['w'], msg_w))
-                if not ok_h:
-                    fails.append('{0}={1}'.format(params['h'], msg_h))
-                if not ok_d:
-                    fails.append('{0}={1}'.format(params['d'], msg_d))
+                # ---- Size the void (set -> regenerate -> verify) ----
+                # An unsized void keeps its family default and is useless, so if
+                # sizing genuinely fails we delete it and count it as a failure
+                # rather than cut the host at the wrong size. _apply_size does the
+                # read-back AFTER regeneration (see its docstring).
+                fails = _apply_size(void_inst, params, cr)
                 if fails:
                     log.append('PARAM FAIL void {0} -- removed (not cut): {1}'
                                .format(void_inst.Id, '; '.join(fails)))
@@ -1031,7 +1083,6 @@ def place_selected(selected, symbol, params, meta):
                                    .format(void_inst.Id, del_err))
                     failed += 1
                     continue
-                doc.Regenerate()   # size must stick before the cut
 
                 # ---- Stamp metadata + flag lintel (non-fatal if missing) ----
                 mark = '{0}{1:03d}'.format(meta['mark_prefix'], n)
@@ -1145,6 +1196,15 @@ def main():
                         'loaded families:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         preferred_id = None
+
+    if preferred_id is not None:
+        try:
+            _fam = doc.GetElement(ElementId(preferred_id)).Family
+            output.print_md('&nbsp;&nbsp;&nbsp;Void family placement type: **{0}** '
+                            '(voids are placed axis-aligned; the family is never '
+                            'rotated or tilted)'.format(_fam.FamilyPlacementType))
+        except Exception:
+            pass
 
     # ---- Collect inputs ----------------------------------------------------
     output.print_md('**[2] Collecting input data...**')
@@ -1316,7 +1376,8 @@ def main():
         return
 
     # ---- Placement ---------------------------------------------------------
-    output.print_md('**[6] Placing {0} void(s)...**'.format(len(selected)))
+    output.print_md('**[6] Placing {0} void(s) -- axis-aligned, no rotation...**'
+                    .format(len(selected)))
     created, failed, log, schedule = place_selected(
         selected, symbol, params, meta)
 

@@ -17,9 +17,10 @@ must match exactly.
 
 ## The contract the tool depends on
 
-The tool finds the family **by name**, writes **by parameter name**, and its placement math
-(`place_and_orient_void`) aligns the family's **local Y** with the MEP run. So all of this must
-be true:
+The tool finds the family **by name**, writes **by parameter name**, and places it
+**axis-aligned** (it is never rotated or tilted): the void is sized to the global bounding box of
+the MEP run's path through the host, so local **X = global X**, **Y = global Y**, **Z = global Z**.
+So all of this must be true:
 
 | File (exact) | Family name (exact) | Used for |
 |---|---|---|
@@ -48,12 +49,20 @@ be true:
 | `Lintel Width`   | Length | Instance | Yes | opening width + 300 mm (bearing) |
 | `Lintel Height`  | Length | Instance | Yes | the Lintel Height setting (default 200 mm) |
 
-Three non-negotiables for the **geometry** params:
-1. **Instance**, not Type (a Type param makes every void resize together — the tool detects this
-   and logs *"value did not stick … likely a TYPE parameter"*).
+Three non-negotiables:
+1. **Instance**, not Type, for the geometry params (a Type param makes every void resize together —
+   the tool detects this and logs *"value did not stick … likely a TYPE parameter"*).
 2. **Shared**, or the size/metadata columns stay blank in the report schedule.
 3. **Centered on the origin in all three axes** — the tool places the family at the clash
    midpoint, so the void must straddle the host symmetrically.
+
+> **No rotation, by design.** Earlier versions tried to tilt the void to follow sloped/vertical
+> runs, but Revit refuses to tilt a family instance (*"Can't rotate element into this position"*)
+> and deleted the void at commit. The tool now places every void **axis-aligned** and sizes it to
+> the run's **global bounding box** through the host, so it fully encloses horizontal, sloped and
+> vertical runs without any rotation. The family therefore does **not** need to be Work Plane-Based;
+> a plain non-hosted Generic Model is fine (a Work Plane-Based one also works — placement type is
+> irrelevant now).
 
 The metadata params have no geometric effect; they only need to be **Instance + Shared** so the
 tool can write them and the schedule can read them.
@@ -75,7 +84,8 @@ tool can write them and the schedule can read them.
 ### Create + category
 1. **File → New → Family → "Metric Generic Model.rft"** (non-hosted).
 2. **Create → Family Category and Parameters** → confirm *Generic Model* and tick
-   **"Cut with Voids When Loaded"**. OK.
+   **"Cut with Voids When Loaded"**. OK. (Work Plane-Based is **not** required — the tool never
+   rotates the void — but leaving it on does no harm.)
 
 ### Width (Opening Width) along X — in a plan view (Ref. Level)
 3. Draw **two reference planes** parallel to the **Center (Left/Right)** plane, one each side of
@@ -135,6 +145,7 @@ tool can write them and the schedule can read them.
 |---|---|---|
 | `PARAM FAIL … Opening Width=not found` | param name mismatch or not in this family | rename to the contract names, or change the names in the dialog |
 | `… value did not stick … likely a TYPE parameter` | a geometry param is **Type**, not Instance | recreate the size params as **Instance** |
+| Revit error `Can't rotate element into this position` → Delete Instance(s) | you're running an **old script** that still tilts the void | **pyRevit → Reload**; the current tool places voids axis-aligned and never rotates them |
 | Schedule size/metadata columns blank | params are **family**, not **shared** | reload from `Bainona_Openings_SharedParameters.txt` as **Shared** |
 | Void sits off to one side of the wall | not centered on origin (esp. along Y) | apply EQ on width/height; make the extrusion symmetric about Y |
 | `WARN: struct … cannot be cut with void` | host category can't host an instance void cut | expected for some in-place / foundation cases; cut manually |
