@@ -32,7 +32,7 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
                 <StackPanel Margin="28,18,28,12">
 
-                    <!-- ---- Source + family ---- -->
+                    <!-- Source + family -->
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -57,7 +57,7 @@
                                   BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center"/>
                     </Grid>
 
-                    <!-- ---- Clearances ---- -->
+                    <!-- Clearances -->
                     <TextBlock Text="CLEARANCES" Margin="0,18,0,6"
                                Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="11"/>
                     <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -129,7 +129,7 @@
                         </Grid>
                     </Grid>
 
-                    <!-- ---- Size parameter names ---- -->
+                    <!-- Size parameter names -->
                     <TextBlock Text="VOID SIZE PARAMETERS" Margin="0,18,0,6"
                                Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="11"/>
                     <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -163,7 +163,7 @@
                         </Grid>
                     </Grid>
 
-                    <!-- ---- Openings + lintel ---- -->
+                    <!-- Openings + lintel -->
                     <TextBlock Text="OPENINGS &amp; LINTEL" Margin="0,18,0,6"
                                Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="11"/>
                     <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
