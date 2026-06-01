@@ -32,6 +32,9 @@ Claude Code/
 # Plain-text scratch notes (Note.txt, sync-log.txt, README.md.txt, etc.)
 *.txt
 
+# ...but Revit shared-parameter files are real deliverables and must ship.
+!**/*SharedParameters.txt
+
 
 # =============================================================================
 # Dev / admin scripts  (logs only — the scripts themselves are tracked)

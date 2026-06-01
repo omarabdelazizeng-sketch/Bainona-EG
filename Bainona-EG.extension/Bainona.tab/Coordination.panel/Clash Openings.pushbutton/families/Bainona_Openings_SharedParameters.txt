@@ -1,0 +1,20 @@
+# This is a Revit shared parameter file.
+# Do not edit manually.
+*META	VERSION	MINVERSION
+META	2	1
+*GROUP	ID	NAME
+GROUP	1	Bainona Openings
+*PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE	DESCRIPTION	USERMODIFIABLE	HIDEWHENNOVALUE
+PARAM	3f2b8c14-7a91-4e62-9d05-1c6e8a4b27d3	Opening Width	LENGTH		1	1	Void box width (local X), driven per-instance by Clash Openings.	1	0
+PARAM	a8e4d211-6c73-4f18-bb90-2d5f7e3a91c4	Opening Height	LENGTH		1	1	Void box height (local Z), driven per-instance by Clash Openings.	1	0
+PARAM	5c1f9b76-2e84-4a35-8f61-7b3d6c9e02a5	Opening Depth	LENGTH		1	1	Void box depth through the host (local Y), driven per-instance.	1	0
+PARAM	d2a6e833-9f15-4c70-a4b2-6e8c1d5f73b6	Lintel Width	LENGTH		1	1	Lintel bearing width (opening width + bearing) for wall openings.	1	0
+PARAM	7b9c4e52-1a86-4d39-bf03-8c2e5a7d91f7	Lintel Height	LENGTH		1	1	Lintel depth/height for wall openings.	1	0
+PARAM	1e6d3a98-4b27-4f51-9c84-3a7e2d6b85c8	Opening Mark	TEXT		1	1	Sequential opening mark, e.g. OPN-001.	1	0
+PARAM	9a4f7c20-8d63-4e19-b5a7-2f1c6e9d34b9	Opening Status	TEXT		1	1	Workflow status, set to Pending on placement.	1	0
+PARAM	4d8b1e67-3c95-42a8-8e16-7b5a9c2d61ea	Host Category	TEXT		1	1	Category of the cut structural element.	1	0
+PARAM	c6e293b4-5f81-4a27-9d3c-1e8b7a4f25db	Host Name	TEXT		1	1	Type/name of the cut structural element.	1	0
+PARAM	82f5a7d1-6b34-49ec-a1f8-3d6c9e2b57ac	MEP Category	TEXT		1	1	Kind of MEP run that drove the opening.	1	0
+PARAM	b3d8c460-2a97-4e15-8f72-5c1a6d9e83bd	MEP Size	TEXT		1	1	MEP cross-section size description.	1	0
+PARAM	6f1a9e35-7c82-4d60-b943-8e2c5a7f16be	Linked File	TEXT		1	1	Name of the MEP link instance the run came from.	1	0
+PARAM	e94c2b78-1d56-43af-9c20-7a3e6b8d45cf	Has Lintel	YESNO		1	1	Yes when this wall opening requires a lintel.	1	0

@@ -6,18 +6,20 @@ from __future__ import division
 
 __title__  = 'Clash\nOpenings'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.0
-Date    = 31.05.2026
+__doc__ = """Version = 2.1
+Date    = 01.06.2026
 _____________________________________________________________________
 Description:
 
 Detects clashes between MEP elements in a LINKED model (ducts, pipes,
 cable trays, conduits, flex duct/pipe) and structural elements in the
 HOST (current) document, shows them in a preview grid for review, then
-places a void family at each selected clash -- aligned to the MEP run,
-sized to the MEP cross-section + clearance -- and cuts the structural
-element via InstanceVoidCutUtils. Finally builds an "OA Clash Openings"
-schedule listing every placed void.
+places a single void family at each selected clash -- aligned to the
+MEP run, sized to the MEP cross-section + clearance -- and cuts the
+structural element via InstanceVoidCutUtils. Each void is numbered,
+stamped with metadata, and (for wide wall openings) flagged for a
+lintel. Finally builds a "Bainona - Clash Openings" schedule listing
+every placed void.
 
 _____________________________________________________________________
 Run from the STRUCTURAL model:
@@ -28,30 +30,49 @@ MEP model as a link, open the STRUCTURAL model, and run this button
 from there.
 
 _____________________________________________________________________
-Void families (auto-loaded -- no pre-load needed):
+Void family (auto-loaded -- no pre-load needed):
 
-On launch the tool loads two bundled Generic Model families if they
-are not already in the project and pre-selects them in the dialog:
-   "BEC Opening Rect"   -- dx (width) / dz (height) / dy (depth)
-   "BEC Opening Round"  -- d (diameter) / dy (depth)
-Drop the authored .rfa files into the families/ folder beside this
-script (see families/FAMILY_SPEC.md for the exact spec).
+On launch the tool loads one bundled Generic Model family if it is not
+already in the project and pre-selects it in the dialog:
+   "Bainona_Opening_Void"  -- Opening Width / Opening Height /
+                              Opening Depth, plus metadata + lintel
+                              shared parameters.
+Drop the authored .rfa into the families/ folder beside this script
+(see families/FAMILY_SPEC.md for the exact spec and the bundled
+shared-parameter file).
 
 You can still pick your OWN Generic Model family from the dialog and
-override the parameter names. Any void family must be non-hosted, have
-its origin at the CENTER of the void, and tick "Cut with Voids When
-Loaded". For the size columns to populate the schedule, the size
-parameters must be SHARED parameters.
+override the three size parameter names. Any void family must be
+non-hosted, have its origin at the CENTER of the void, and tick "Cut
+with Voids When Loaded". For the size/metadata columns to populate the
+schedule, the parameters must be SHARED parameters.
 
 _____________________________________________________________________
-How-To:
+Sizing rules:
 
-1. Click the button.
-2. Pick the MEP link, the rectangular void family, and (optionally) a
-   round void family for round MEP.
-3. Confirm clearances (duct / pipe / other) and parameter names.
-4. Click Detect. Review the clash list, tick the ones to place.
-5. Click Place Selected. Review the per-clash report + schedule.
+- Rectangular MEP (rect duct, cable tray): flat clearance per side.
+- Round MEP (pipe, conduit, round duct, flex): clearance looked up by
+  outer-diameter band (configurable in the dialog).
+- Insulation on a pipe/duct is added to the outer dimension (2x
+  thickness). Internal duct lining is NOT added (it does not change the
+  outer size).
+- Round MEP is sized as a square box (W = H = OD + clearance) for v1; a
+  true circular family is a documented v2 TODO.
+
+_____________________________________________________________________
+Openings, lintels, and the schedule:
+
+- Each void gets Opening Mark = "{prefix}{NNN}" (3-digit, continues past
+  any existing marks on a re-run), Opening Status = "Pending", and is
+  stamped with Host Category / Host Name / MEP Category / MEP Size /
+  Linked File.
+- Wall openings whose width is at or above the lintel threshold are
+  flagged Has Lintel = Yes with Lintel Width = opening width + 300 mm
+  and Lintel Height = the dialog value. This is a flag-and-size only --
+  no beam is modelled in v1.
+- The "Bainona - Clash Openings" schedule is filtered to our openings
+  (Opening Status not empty) and sorted by Host Name then Opening Mark.
+  Re-running updates the existing schedule instead of duplicating it.
 
 _____________________________________________________________________
 Re-run safety:
@@ -63,19 +84,17 @@ midpoint is within ~15 mm of an existing tag. Safe to run repeatedly.
 _____________________________________________________________________
 Notes:
 
-- Round MEP without a round void family falls back to a square void
-  (W = H = diameter), preserving v1 behavior.
 - Cable trays use their rectangular Width x Height; conduits are round.
 - Flex duct/pipe direction is approximated from the run's endpoints.
 - Sloped MEP elements get full 3D rotation applied to the void.
-- Insulation thickness is NOT added to the opening.
 - Foundations and in-place families may refuse InstanceVoidCutUtils;
   those are logged and must be cut manually.
 
 _____________________________________________________________________
 TODO:
+[FEATURE] - True circular void family for round MEP (v2)
+[FEATURE] - Model an actual lintel beam (v2)
 [FEATURE] - Merge nearby openings into one
-[FEATURE] - Insulation thickness add-on
 [FEATURE] - IFC-linked MEP support
 [FEATURE] - CAD / PDF link clash sources
 
@@ -114,13 +133,14 @@ from Autodesk.Revit.DB import (
     XYZ,
 )
 from Autodesk.Revit.DB.Electrical import CableTray, Conduit
-from Autodesk.Revit.DB.Mechanical import Duct, FlexDuct
-from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipe
+from Autodesk.Revit.DB.Mechanical import Duct, FlexDuct, DuctInsulation
+from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipe, PipeInsulation
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
 from oa_utils import get_all_levels, nearest_level, get_or_create_schedule
+from bainona.params import set_param
 from co_window import (
     LinkChoice, FamilyChoice, ClashResult,
     OA_ClashOpeningsWindow, OA_ClashResultsWindow,
@@ -138,18 +158,34 @@ output.print_md('**[STEP 1] Imports -- OK**')
 # CONFIG
 # =============================================================================
 
-# Void family instance parameters -- defaults; overridden by UI text fields.
-# dx = opening width, dz = opening height, dy = depth along the MEP run,
-# d  = diameter (round void family).
-DEFAULT_PARAM_WIDTH  = 'dx'
-DEFAULT_PARAM_HEIGHT = 'dz'
-DEFAULT_PARAM_DEPTH  = 'dy'
-DEFAULT_PARAM_DIAM   = 'd'
+# Void family instance parameters -- defaults; the three size names are
+# overridable by the UI text fields. The void box is driven by these.
+DEFAULT_PARAM_WIDTH  = 'Opening Width'    # local X
+DEFAULT_PARAM_HEIGHT = 'Opening Height'   # local Z
+DEFAULT_PARAM_DEPTH  = 'Opening Depth'    # local Y (through the host)
+
+# Metadata + lintel parameters the tool stamps (fixed -- must match the family
+# shared-parameter contract; see families/FAMILY_SPEC.md).
+PARAM_MARK       = 'Opening Mark'
+PARAM_STATUS     = 'Opening Status'
+PARAM_HOST_CAT   = 'Host Category'
+PARAM_HOST_NAME  = 'Host Name'
+PARAM_MEP_CAT    = 'MEP Category'
+PARAM_MEP_SIZE   = 'MEP Size'
+PARAM_LINKED     = 'Linked File'
+PARAM_HAS_LINTEL = 'Has Lintel'
+PARAM_LINTEL_W   = 'Lintel Width'
+PARAM_LINTEL_H   = 'Lintel Height'
+
+STATUS_PENDING   = 'Pending'
 
 # 1 inch added each side along Depth so the void always pokes through both faces
 DEPTH_EXTRA_FT = 1.0 / 12.0
 
 MM_TO_FT = 1.0 / 304.8
+
+# Lintel bearing added to each side of the opening width (150 mm per side)
+LINTEL_BEARING_FT = 300.0 * MM_TO_FT
 
 # Tag written to each placed void's Comments parameter
 COMMENTS_TAG = 'OA_CLASH_OPENING'
@@ -158,32 +194,49 @@ COMMENTS_TAG = 'OA_CLASH_OPENING'
 # are considered the same clash. 0.05 ft = ~15 mm.
 SKIP_TOLERANCE_FT = 0.05
 
-# Defaults shown in the dialog
-DEFAULT_DUCT_CLEARANCE_MM  = 100.0
-DEFAULT_PIPE_CLEARANCE_MM  = 50.8
-DEFAULT_OTHER_CLEARANCE_MM = 50.0
+# ---- Dialog fallback defaults (overridden by persisted config + user) -------
+DEFAULT_DUCT_CLEARANCE_MM  = 100.0    # rectangular duct, per side
+DEFAULT_OTHER_CLEARANCE_MM = 50.0     # cable tray (rect), per side
+
+# Round-MEP clearance by outer-diameter band. Each entry is (max_OD_mm, per-side
+# clearance_mm); the final band uses max_OD_mm = None as the catch-all.
+DEFAULT_ROUND_BANDS_MM = [
+    (50.0,   25.0),
+    (110.0,  40.0),
+    (200.0,  50.0),
+    (315.0,  65.0),
+    (None,   75.0),
+]
+
+DEFAULT_MARK_PREFIX        = 'OPN-'
+DEFAULT_NUMBER_START       = 1
+DEFAULT_ENABLE_LINTEL      = True
+DEFAULT_LINTEL_THRESHOLD_MM = 300.0
+DEFAULT_LINTEL_HEIGHT_MM    = 200.0
 
 # Report schedule
-SCHEDULE_NAME = 'OA Clash Openings'
+SCHEDULE_NAME = u'Bainona - Clash Openings'
 
-# Bundled opening families auto-loaded if missing. Drop the authored .rfa files
+# Bundled opening family auto-loaded if missing. Drop the authored .rfa
 # (see families/FAMILY_SPEC.md) into the families/ folder beside this script.
-# role -> (family name as authored, .rfa filename)
 FAMILIES_DIR = os.path.join(os.path.dirname(__file__), 'families')
-BUNDLED_FAMILIES = [
-    ('rect',  'BEC Opening Rect',  'BEC Opening Rect.rfa'),
-    ('round', 'BEC Opening Round', 'BEC Opening Round.rfa'),
+BUNDLED_FAMILY_NAME = 'Bainona_Opening_Void'
+BUNDLED_FAMILY_FILE = 'Bainona_Opening_Void.rfa'
+
+# MEP categories swept in the link. (class, display kind)
+MEP_CLASSES = [
+    (Duct,      'Duct'),        # rect or round -- resolved per element
+    (Pipe,      'Pipe'),
+    (CableTray, 'Cable Tray'),
+    (Conduit,   'Conduit'),
+    (FlexDuct,  'Flex Duct'),
+    (FlexPipe,  'Flex Pipe'),
 ]
 
-# MEP categories swept in the link. (class, display kind, is_round_section)
-MEP_CLASSES = [
-    (Duct,      'Duct',       False),   # rect or round -- resolved per element
-    (Pipe,      'Pipe',       True),
-    (CableTray, 'Cable Tray', False),
-    (Conduit,   'Conduit',    True),
-    (FlexDuct,  'Flex Duct',  True),
-    (FlexPipe,  'Flex Pipe',  True),
-]
+# Insulation classes swept in the link to grow the host outer dimension.
+# DuctLining is intentionally excluded -- it is internal and does not change
+# the outer size.
+INSULATION_CLASSES = [PipeInsulation, DuctInsulation]
 
 # Diameter BuiltInParameters tried in order for round MEP sections.
 DIAMETER_BIPS = [
@@ -202,6 +255,9 @@ STRUCT_CATEGORIES = [
     BuiltInCategory.OST_StructuralColumns,
     BuiltInCategory.OST_StructuralFoundation,
 ]
+
+# Host category name that supports lintels
+WALL_CATEGORY_NAME = 'Walls'
 
 
 # =============================================================================
@@ -292,40 +348,6 @@ def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
     if max(curve_p0.Z, curve_p1.Z) < bb_min.Z: return True
     if min(curve_p0.Z, curve_p1.Z) > bb_max.Z: return True
     return False
-
-
-def set_param(elem, name, value_ft):
-    """
-    Try to set a Length-typed parameter on elem.
-
-    Returns (ok, message). On failure, message identifies the cause:
-      - 'not found'              -- LookupParameter returned None
-      - 'read-only'              -- parameter exists but is locked
-      - 'Set raised <ex>'        -- p.Set() threw
-      - 'value did not stick'    -- p.Set() ran but readback diverges,
-                                    which is the classic symptom of a
-                                    *type* parameter (every later Set
-                                    overwrites all instances)
-    """
-    p = elem.LookupParameter(name)
-    if p is None:
-        return (False, "not found")
-    if p.IsReadOnly:
-        return (False, "read-only")
-    try:
-        p.Set(float(value_ft))
-    except Exception as ex:
-        return (False, "Set raised {0}".format(ex))
-    try:
-        actual = p.AsDouble()
-        if abs(actual - float(value_ft)) > 1e-4:
-            return (False,
-                    "value did not stick (wanted {0:.4f} ft, got {1:.4f} ft "
-                    "-- likely a TYPE parameter)"
-                    .format(float(value_ft), actual))
-    except Exception:
-        pass
-    return (True, '')
 
 
 def place_and_orient_void(midpoint, mep_dir, void_symbol):
@@ -438,7 +460,7 @@ def _round_diameter(mep_elem):
 
 def get_mep_section(mep_elem, kind):
     """
-    Return (width_ft, height_ft, is_round) cross-section, or None if it
+    Return (width_ft, height_ft, is_round) bare cross-section, or None if it
     cannot be derived.
 
       Duct       -- rectangular Width x Height, else round diameter
@@ -485,13 +507,48 @@ def get_mep_section(mep_elem, kind):
         return None
 
 
-def _clearance_for(kind, clearances):
-    """Map an MEP kind to its clearance (ft). 'duct'/'pipe'/'other' buckets."""
-    if kind == 'Duct' or kind == 'Flex Duct':
+def _round_clearance_for(od_mm, bands):
+    """Per-side clearance (ft) for a round section of outer diameter od_mm,
+    looked up against the (max_od_mm, clearance_ft) bands (catch-all last)."""
+    for max_od, clr_ft in bands:
+        if max_od is None or od_mm <= max_od:
+            return clr_ft
+    return bands[-1][1]
+
+
+def _clearance_for(kind, is_round, od_mm, clearances):
+    """Per-side clearance (ft). Round sections use the OD-band lookup;
+    rectangular sections use a flat duct / other clearance."""
+    if is_round:
+        return _round_clearance_for(od_mm, clearances['round_bands'])
+    if kind == 'Duct':
         return clearances['duct']
-    if kind == 'Pipe' or kind == 'Flex Pipe':
-        return clearances['pipe']
-    return clearances['other']   # Cable Tray, Conduit
+    return clearances['other']   # Cable Tray (rectangular)
+
+
+def _mep_size_text(w_ft, h_ft, is_round):
+    """Human-readable bare MEP cross-section, e.g. '200 x 100 mm' or
+    'Ø 50 mm'."""
+    if is_round:
+        return u'Ø {0:.0f} mm'.format(w_ft / MM_TO_FT)
+    return u'{0:.0f} x {1:.0f} mm'.format(w_ft / MM_TO_FT, h_ft / MM_TO_FT)
+
+
+def _host_name(se):
+    """Type/name of a structural element, resolving the FamilySymbol Name
+    overload ambiguity via clr.Convert(... Element)."""
+    try:
+        tid = se.GetTypeId()
+        if tid is not None and tid != ElementId.InvalidElementId:
+            te = doc.GetElement(tid)
+            if te is not None:
+                return clr.Convert(te, Element).Name
+    except Exception:
+        pass
+    try:
+        return clr.Convert(se, Element).Name
+    except Exception:
+        return '?'
 
 
 # =============================================================================
@@ -516,7 +573,7 @@ def _list_mep_link_instances():
             continue  # link not loaded
 
         has_mep = False
-        for cls, _kind, _round in MEP_CLASSES:
+        for cls, _kind in MEP_CLASSES:
             try:
                 if (FilteredElementCollector(link_doc)
                         .OfClass(cls)
@@ -575,41 +632,34 @@ def _find_symbol_id_by_family(family_name):
     return None
 
 
-def _ensure_bundled_families():
+def _ensure_bundled_family():
     """
-    Load the bundled BEC opening families if they are not already in the doc,
-    so the user never has to pre-load a void family. Returns
-    {'rect': symbol_id_or_None, 'round': symbol_id_or_None} for pre-selection.
+    Load the bundled Bainona_Opening_Void family if it is not already in the
+    doc, so the user never has to pre-load a void family. Returns the
+    FamilySymbol id to pre-select, or None.
 
     A missing .rfa is skipped silently -- the tool then falls back to whatever
     Generic Model families the user has loaded. LoadFamily is a Revit write, so
     this runs in its own transaction in script.py (never inside ShowDialog).
     """
-    result   = {'rect': None, 'round': None}
-    to_load  = []
-    for role, fam_name, fname in BUNDLED_FAMILIES:
-        sid = _find_symbol_id_by_family(fam_name)
-        if sid is not None:
-            result[role] = sid
-        else:
-            path = os.path.join(FAMILIES_DIR, fname)
-            if os.path.exists(path):
-                to_load.append((role, fam_name, path))
+    sid = _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
+    if sid is not None:
+        return sid
 
-    if not to_load:
-        return result
+    path = os.path.join(FAMILIES_DIR, BUNDLED_FAMILY_FILE)
+    if not os.path.exists(path):
+        return None
 
-    t = Transaction(doc, 'Clash Openings -- Load opening families')
+    t = Transaction(doc, 'Clash Openings -- Load opening family')
     try:
         t.Start()
-        for _role, fam_name, path in to_load:
-            try:
-                doc.LoadFamily(path)
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded bundled family '
-                                '`{0}`'.format(fam_name))
-            except Exception as ex:
-                output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
-                                '`{0}`: {1}'.format(fam_name, ex))
+        try:
+            doc.LoadFamily(path)
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded bundled family '
+                            '`{0}`'.format(BUNDLED_FAMILY_NAME))
+        except Exception as ex:
+            output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
+                            '`{0}`: {1}'.format(BUNDLED_FAMILY_NAME, ex))
         t.Commit()
     except Exception:
         if t.HasStarted():
@@ -618,11 +668,7 @@ def _ensure_bundled_families():
             except Exception:
                 pass
 
-    for role, fam_name, _path in to_load:
-        sid = _find_symbol_id_by_family(fam_name)
-        if sid is not None:
-            result[role] = sid
-    return result
+    return _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
 
 
 def _list_void_family_symbols():
@@ -651,30 +697,35 @@ def _list_void_family_symbols():
     return out
 
 
-def _collect_existing_void_locations():
+def _collect_existing_void_data(prefix):
     """
-    Returns a list of XYZ midpoints for every Generic Model instance in the
-    host doc whose Comments parameter equals COMMENTS_TAG. Used for re-run
-    safety: clashes within tolerance of an existing tagged void are skipped.
+    Single pass over Generic Model instances tagged Comments == COMMENTS_TAG.
+    Returns (locations, max_mark_number):
+      locations        -- list of XYZ midpoints for re-run proximity dedup.
+      max_mark_number  -- highest integer N seen in an Opening Mark that begins
+                          with `prefix` (so a re-run continues the sequence
+                          instead of colliding).
     """
     locations = []
+    max_num   = 0
     instances = (FilteredElementCollector(doc)
                  .OfCategory(BuiltInCategory.OST_GenericModel)
                  .WhereElementIsNotElementType()
                  .ToElements())
     for v in instances:
         try:
-            p = v.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+            cp = v.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
         except Exception:
-            p = None
-        if p is None:
+            cp = None
+        if cp is None:
             continue
         try:
-            val = p.AsString() or ''
+            val = cp.AsString() or ''
         except Exception:
             val = ''
         if val != COMMENTS_TAG:
             continue
+
         try:
             loc = v.Location
             pt  = getattr(loc, 'Point', None)
@@ -682,7 +733,51 @@ def _collect_existing_void_locations():
             pt = None
         if pt is not None:
             locations.append(pt)
-    return locations
+
+        if prefix:
+            try:
+                mp   = v.LookupParameter(PARAM_MARK)
+                mval = mp.AsString() if mp is not None else None
+            except Exception:
+                mval = None
+            if mval and mval.startswith(prefix):
+                try:
+                    num = int(mval[len(prefix):])
+                    if num > max_num:
+                        max_num = num
+                except Exception:
+                    pass
+
+    return (locations, max_num)
+
+
+def _build_insulation_map(link_doc):
+    """
+    {host_element_id_int: max_thickness_ft} from PipeInsulation / DuctInsulation
+    in the link. Used to grow the host outer dimension by 2x thickness so the
+    opening clears the insulated run. Internal duct lining is excluded.
+    """
+    out = {}
+    for cls in INSULATION_CLASSES:
+        try:
+            elems = (FilteredElementCollector(link_doc).OfClass(cls)
+                     .WhereElementIsNotElementType().ToElements())
+        except Exception:
+            elems = []
+        for ins in elems:
+            try:
+                hid = ins.HostElementId
+                if hid is None or hid == ElementId.InvalidElementId:
+                    continue
+                thk = float(ins.Thickness)
+                if thk <= 1e-9:
+                    continue
+                key = hid.IntegerValue
+                if thk > out.get(key, 0.0):
+                    out[key] = thk
+            except Exception:
+                continue
+    return out
 
 
 # =============================================================================
@@ -710,15 +805,26 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
         return (clashes, skipped, errors)
 
     try:
+        link_name = link_inst.Name
+    except Exception:
+        link_name = '?'
+
+    try:
         link_transform = link_inst.GetTotalTransform()
     except Exception as ex:
         errors.append('GetTotalTransform failed: {0}'.format(ex))
         return (clashes, skipped, errors)
 
+    # ---- Insulation thickness per host run ----
+    insulation_map = _build_insulation_map(link_doc)
+    if insulation_map:
+        output.print_md('**[Detect] Insulation on {0} MEP run(s) -- added to '
+                        'outer size**'.format(len(insulation_map)))
+
     # ---- MEP items across all swept categories ----
     mep_items = []
     counts = []
-    for cls, kind, _round in MEP_CLASSES:
+    for cls, kind in MEP_CLASSES:
         try:
             elems = list(FilteredElementCollector(link_doc).OfClass(cls)
                          .WhereElementIsNotElementType().ToElements())
@@ -768,11 +874,18 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
             section = get_mep_section(mep_elem, kind)
             if section is None:
                 continue
-            w_mep, h_mep, is_round = section
+            w_bare, h_bare, is_round = section
+            mep_size_text = _mep_size_text(w_bare, h_bare, is_round)
 
-            clearance = _clearance_for(kind, clearances)
-            opening_w = w_mep + 2.0 * clearance
-            opening_h = h_mep + 2.0 * clearance
+            # Insulation grows the outer dimension (2x thickness).
+            thk = insulation_map.get(mep_elem.Id.IntegerValue, 0.0)
+            w_eff = w_bare + 2.0 * thk
+            h_eff = h_bare + 2.0 * thk
+
+            od_mm     = (w_eff / MM_TO_FT) if is_round else 0.0
+            clearance = _clearance_for(kind, is_round, od_mm, clearances)
+            opening_w = w_eff + 2.0 * clearance
+            opening_h = h_eff + 2.0 * clearance
 
             curve = loc.Curve.CreateTransformed(link_transform)
             cp0 = curve.GetEndPoint(0)
@@ -812,6 +925,9 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
                     cr.MepId        = mep_elem.Id.IntegerValue
                     cr.HostCategory = se.Category.Name if se.Category else '?'
                     cr.HostId       = se.Id.IntegerValue
+                    cr.HostName     = _host_name(se)
+                    cr.LinkedFile   = link_name
+                    cr.MepSizeText  = mep_size_text
                     cr.Shape        = 'round' if is_round else 'rect'
                     cr.Width_mm     = opening_w / MM_TO_FT
                     cr.Height_mm    = opening_h / MM_TO_FT
@@ -824,7 +940,6 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
                     cr.host_elem    = se
                     cr.opening_w_ft = opening_w
                     cr.opening_h_ft = opening_h
-                    cr.diam_ft      = opening_w
                     cr.depth_ft     = depth_ft
                     cr.set_display()
                     clashes.append(cr)
@@ -846,10 +961,20 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
 # STEP 4-B -- PLACEMENT (single transaction; runs after preview ShowDialog)
 # =============================================================================
 
-def place_selected(selected, rect_symbol, round_symbol, params):
+def _stamp_text(void_inst, name, value, warn):
+    """set_param a text value; append a one-line note to `warn` on failure."""
+    ok, msg = set_param(void_inst, name, value if value is not None else '')
+    if not ok:
+        warn.append('{0}={1}'.format(name, msg))
+
+
+def place_selected(selected, symbol, params, meta):
     """
-    Single-transaction: place + tag + size + cut a void for each selected
-    ClashResult, then build the report schedule.
+    Single-transaction: place + tag + size + stamp metadata + flag lintel + cut
+    a void for each selected ClashResult, then build the report schedule.
+
+    meta keys: mark_prefix, start_number, enable_lintel,
+               lintel_threshold_ft, lintel_height_ft.
 
     Returns (created, failed, log, schedule).
     """
@@ -857,23 +982,18 @@ def place_selected(selected, rect_symbol, round_symbol, params):
     failed  = 0
     log     = []
     schedule = None
+    n = meta['start_number']
 
     t = Transaction(doc, 'Clash Openings -- Create voids')
     try:
         t.Start()
 
-        if not rect_symbol.IsActive:
-            rect_symbol.Activate()
-            doc.Regenerate()
-        if round_symbol is not None and not round_symbol.IsActive:
-            round_symbol.Activate()
+        if not symbol.IsActive:
+            symbol.Activate()
             doc.Regenerate()
 
         for cr in selected:
             try:
-                use_round = (cr.Shape == 'round' and round_symbol is not None)
-                symbol = round_symbol if use_round else rect_symbol
-
                 void_inst = place_and_orient_void(cr.midpoint, cr.mep_dir, symbol)
                 doc.Regenerate()
 
@@ -886,25 +1006,63 @@ def place_selected(selected, rect_symbol, round_symbol, params):
                 except Exception:
                     pass  # tag is opportunistic; missing tag != failure
 
-                # Size the void
+                # ---- Size the void (critical: a wrong size = a dead void) ----
+                # If any size param can't be set, the void would keep its family
+                # default size and Revit's failure preprocessor would auto-delete
+                # it -- so we delete it ourselves, count it as a failure, and skip
+                # the cut. An unsized void must never be placed unnoticed.
                 fails = []
-                if use_round:
-                    ok, msg = set_param(void_inst, params['diam'], cr.diam_ft)
-                    if not ok:
-                        fails.append('{0}={1}'.format(params['diam'], msg))
-                else:
-                    ok_w, msg_w = set_param(void_inst, params['w'], cr.opening_w_ft)
-                    ok_h, msg_h = set_param(void_inst, params['h'], cr.opening_h_ft)
-                    if not ok_w:
-                        fails.append('{0}={1}'.format(params['w'], msg_w))
-                    if not ok_h:
-                        fails.append('{0}={1}'.format(params['h'], msg_h))
+                ok_w, msg_w = set_param(void_inst, params['w'], cr.opening_w_ft)
+                ok_h, msg_h = set_param(void_inst, params['h'], cr.opening_h_ft)
                 ok_d, msg_d = set_param(void_inst, params['d'], cr.depth_ft)
+                if not ok_w:
+                    fails.append('{0}={1}'.format(params['w'], msg_w))
+                if not ok_h:
+                    fails.append('{0}={1}'.format(params['h'], msg_h))
                 if not ok_d:
                     fails.append('{0}={1}'.format(params['d'], msg_d))
                 if fails:
-                    log.append('PARAM FAIL void {0}: {1}'
+                    log.append('PARAM FAIL void {0} -- removed (not cut): {1}'
                                .format(void_inst.Id, '; '.join(fails)))
+                    try:
+                        doc.Delete(void_inst.Id)
+                    except Exception as del_err:
+                        log.append('  (could not delete unsized void {0}: {1})'
+                                   .format(void_inst.Id, del_err))
+                    failed += 1
+                    continue
+                doc.Regenerate()   # size must stick before the cut
+
+                # ---- Stamp metadata + flag lintel (non-fatal if missing) ----
+                mark = '{0}{1:03d}'.format(meta['mark_prefix'], n)
+                warn = []
+                _stamp_text(void_inst, PARAM_MARK,      mark,           warn)
+                _stamp_text(void_inst, PARAM_STATUS,    STATUS_PENDING, warn)
+                _stamp_text(void_inst, PARAM_HOST_CAT,  cr.HostCategory, warn)
+                _stamp_text(void_inst, PARAM_HOST_NAME, cr.HostName,    warn)
+                _stamp_text(void_inst, PARAM_MEP_CAT,   cr.MepKind,     warn)
+                _stamp_text(void_inst, PARAM_MEP_SIZE,  cr.MepSizeText, warn)
+                _stamp_text(void_inst, PARAM_LINKED,    cr.LinkedFile,  warn)
+
+                has_lintel = (meta['enable_lintel']
+                              and cr.HostCategory == WALL_CATEGORY_NAME
+                              and cr.opening_w_ft >= meta['lintel_threshold_ft'])
+                ok_l, msg_l = set_param(void_inst, PARAM_HAS_LINTEL,
+                                        1 if has_lintel else 0)
+                if not ok_l:
+                    warn.append('{0}={1}'.format(PARAM_HAS_LINTEL, msg_l))
+                if has_lintel:
+                    lw = cr.opening_w_ft + LINTEL_BEARING_FT
+                    ok_lw, msg_lw = set_param(void_inst, PARAM_LINTEL_W, lw)
+                    ok_lh, msg_lh = set_param(void_inst, PARAM_LINTEL_H,
+                                              meta['lintel_height_ft'])
+                    if not ok_lw:
+                        warn.append('{0}={1}'.format(PARAM_LINTEL_W, msg_lw))
+                    if not ok_lh:
+                        warn.append('{0}={1}'.format(PARAM_LINTEL_H, msg_lh))
+                if warn:
+                    log.append('META WARN void {0}: {1}'
+                               .format(void_inst.Id, '; '.join(warn)))
 
                 # Stamp the nearest level so the schedule can group by level
                 try:
@@ -930,22 +1088,28 @@ def place_selected(selected, rect_symbol, round_symbol, params):
                                .format(cr.MepId, cr.HostId, cut_err))
 
                 created += 1
-                log.append('OK: {0} {1} -> {2} {3}'.format(
-                    cr.MepKind, cr.MepId, cr.HostCategory, cr.HostId))
+                n += 1
+                log.append('OK [{0}]: {1} {2} -> {3} {4}'.format(
+                    mark, cr.MepKind, cr.MepId, cr.HostCategory, cr.HostId))
 
             except Exception as place_err:
                 failed += 1
                 log.append('PLACE FAIL: {0}'.format(place_err))
 
-        # ---- Report schedule (idempotent) ----
+        # ---- Report schedule (idempotent, filtered + sorted) ----
         try:
             field_names = [
-                'Family and Type', 'Comments', 'Schedule Level',
-                params['w'], params['h'], params['d'], params['diam'],
-                'Count',
+                PARAM_MARK, PARAM_HOST_CAT, PARAM_HOST_NAME,
+                PARAM_MEP_CAT, PARAM_MEP_SIZE,
+                params['w'], params['h'], params['d'],
+                PARAM_HAS_LINTEL, PARAM_LINTEL_W, PARAM_LINTEL_H,
+                PARAM_STATUS, PARAM_LINKED,
             ]
             schedule = get_or_create_schedule(
-                doc, SCHEDULE_NAME, BuiltInCategory.OST_GenericModel, field_names)
+                doc, SCHEDULE_NAME, BuiltInCategory.OST_GenericModel,
+                field_names,
+                filters=[(PARAM_STATUS, 'not_empty')],
+                sort_fields=[PARAM_HOST_NAME, PARAM_MARK])
         except Exception as sch_err:
             log.append('SCHEDULE FAIL: {0}'.format(sch_err))
             schedule = None
@@ -972,15 +1136,15 @@ def place_selected(selected, rect_symbol, round_symbol, params):
 def main():
     output.print_md('## Clash Openings')
 
-    # ---- Auto-load bundled opening families (so no pre-load is needed) ------
-    output.print_md('**[1.5] Ensuring opening families...**')
+    # ---- Auto-load bundled opening family (so no pre-load is needed) --------
+    output.print_md('**[1.5] Ensuring opening family...**')
     try:
-        preferred = _ensure_bundled_families()
+        preferred_id = _ensure_bundled_family()
     except Exception:
         output.print_md('**[WARN] Family auto-load failed; falling back to '
                         'loaded families:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        preferred = {'rect': None, 'round': None}
+        preferred_id = None
 
     # ---- Collect inputs ----------------------------------------------------
     output.print_md('**[2] Collecting input data...**')
@@ -1003,8 +1167,8 @@ def main():
 
     if not family_choices:
         msg = ('No void family available.\n\n'
-               'The bundled "BEC Opening" families could not be found or '
-               'loaded. Author them into the families/ folder beside this '
+               'The bundled "Bainona_Opening_Void" family could not be found '
+               'or loaded. Author it into the families/ folder beside this '
                'script (see families/FAMILY_SPEC.md), or load any non-hosted '
                'Generic Model family with "Cut with Voids When Loaded" '
                'enabled, then run this tool again.')
@@ -1019,15 +1183,22 @@ def main():
 
     # ---- Screen 1: inputs --------------------------------------------------
     output.print_md('**[3] Launching input UI...**')
+    fallback = {
+        'duct_mm':              DEFAULT_DUCT_CLEARANCE_MM,
+        'other_mm':             DEFAULT_OTHER_CLEARANCE_MM,
+        'bands_mm':             [b[1] for b in DEFAULT_ROUND_BANDS_MM],
+        'param_w':              DEFAULT_PARAM_WIDTH,
+        'param_h':              DEFAULT_PARAM_HEIGHT,
+        'param_d':              DEFAULT_PARAM_DEPTH,
+        'mark_prefix':          DEFAULT_MARK_PREFIX,
+        'number_start':         DEFAULT_NUMBER_START,
+        'enable_lintel':        DEFAULT_ENABLE_LINTEL,
+        'lintel_threshold_mm':  DEFAULT_LINTEL_THRESHOLD_MM,
+        'lintel_height_mm':     DEFAULT_LINTEL_HEIGHT_MM,
+    }
     try:
         input_win = OA_ClashOpeningsWindow(
-            link_choices, family_choices,
-            default_duct_mm=DEFAULT_DUCT_CLEARANCE_MM,
-            default_pipe_mm=DEFAULT_PIPE_CLEARANCE_MM,
-            default_other_mm=DEFAULT_OTHER_CLEARANCE_MM,
-            preferred_rect_id=preferred.get('rect'),
-            preferred_round_id=preferred.get('round'),
-        )
+            link_choices, family_choices, fallback, preferred_id=preferred_id)
         input_win.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] Input UI failed to load:**')
@@ -1040,27 +1211,34 @@ def main():
         return
 
     # ---- Resolve inputs ----------------------------------------------------
-    link_inst   = doc.GetElement(ElementId(input_win.result_link_id))
-    rect_symbol = doc.GetElement(ElementId(input_win.result_symbol_id))
-    round_symbol = None
-    if input_win.result_round_symbol_id is not None:
-        round_symbol = doc.GetElement(ElementId(input_win.result_round_symbol_id))
+    link_inst = doc.GetElement(ElementId(input_win.result_link_id))
+    symbol    = doc.GetElement(ElementId(input_win.result_symbol_id))
 
-    if link_inst is None or rect_symbol is None:
+    if link_inst is None or symbol is None:
         output.print_md('**[ERROR] Selected link or family no longer exists.**')
         TaskDialog.Show('Clash Openings', 'Selection no longer valid. Re-open the tool.')
         return
 
+    # OD band boundaries are fixed; the per-side clearances come from the UI.
+    band_bounds = [b[0] for b in DEFAULT_ROUND_BANDS_MM]
+    round_bands = [(band_bounds[i], input_win.result_bands_mm[i] * MM_TO_FT)
+                   for i in range(len(band_bounds))]
     clearances = {
-        'duct':  float(input_win.result_duct_mm)  * MM_TO_FT,
-        'pipe':  float(input_win.result_pipe_mm)  * MM_TO_FT,
-        'other': float(input_win.result_other_mm) * MM_TO_FT,
+        'duct':        float(input_win.result_duct_mm)  * MM_TO_FT,
+        'other':       float(input_win.result_other_mm) * MM_TO_FT,
+        'round_bands': round_bands,
     }
     params = {
-        'w':    input_win.result_param_w,
-        'h':    input_win.result_param_h,
-        'd':    input_win.result_param_d,
-        'diam': input_win.result_param_diam,
+        'w': input_win.result_param_w,
+        'h': input_win.result_param_h,
+        'd': input_win.result_param_d,
+    }
+    meta = {
+        'mark_prefix':         input_win.result_mark_prefix,
+        'start_number':        input_win.result_number_start,
+        'enable_lintel':       input_win.result_enable_lintel,
+        'lintel_threshold_ft': float(input_win.result_lintel_threshold_mm) * MM_TO_FT,
+        'lintel_height_ft':    float(input_win.result_lintel_height_mm) * MM_TO_FT,
     }
 
     try:
@@ -1068,27 +1246,37 @@ def main():
     except Exception:
         link_name = 'id {0}'.format(input_win.result_link_id)
     output.print_md(
-        '**Inputs:** link `{0}` | rect void `{1}` | round void `{2}` | '
-        'clearances duct/pipe/other `{3}/{4}/{5} mm`'.format(
+        '**Inputs:** link `{0}` | void `{1}` | duct/other `{2}/{3} mm` | '
+        'round bands `{4} mm` | mark `{5}` from {6} | lintel {7}'.format(
             link_name,
-            _symbol_type_name(rect_symbol),
-            _symbol_type_name(round_symbol) if round_symbol else '(none)',
+            _symbol_type_name(symbol),
             input_win.result_duct_mm,
-            input_win.result_pipe_mm,
             input_win.result_other_mm,
+            '/'.join('{0:g}'.format(b) for b in input_win.result_bands_mm),
+            input_win.result_mark_prefix,
+            input_win.result_number_start,
+            'on >= {0:g} mm'.format(input_win.result_lintel_threshold_mm)
+            if input_win.result_enable_lintel else 'off',
         )
     )
 
-    # ---- Pre-pass: existing tagged voids + levels --------------------------
+    # ---- Pre-pass: existing tagged voids + mark continuation + levels ------
     try:
-        existing_locations = _collect_existing_void_locations()
+        existing_locations, existing_max_mark = _collect_existing_void_data(
+            input_win.result_mark_prefix)
     except Exception:
         output.print_md('**[WARN] Could not enumerate existing OA voids:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        existing_locations = []
+        existing_locations, existing_max_mark = [], 0
+
+    # Continue numbering past any existing marks with this prefix.
+    if existing_max_mark + 1 > meta['start_number']:
+        meta['start_number'] = existing_max_mark + 1
+
     levels = get_all_levels(doc)
-    output.print_md('**[Pre-pass] {0} existing OA void(s) -- will be skipped**'
-                    .format(len(existing_locations)))
+    output.print_md('**[Pre-pass] {0} existing OA void(s) -- will be skipped; '
+                    'marks continue from {1}**'
+                    .format(len(existing_locations), meta['start_number']))
 
     # ---- Detection ---------------------------------------------------------
     output.print_md('**[4] Detecting clashes...**')
@@ -1130,7 +1318,7 @@ def main():
     # ---- Placement ---------------------------------------------------------
     output.print_md('**[6] Placing {0} void(s)...**'.format(len(selected)))
     created, failed, log, schedule = place_selected(
-        selected, rect_symbol, round_symbol, params)
+        selected, symbol, params, meta)
 
     # ---- Summary -----------------------------------------------------------
     output.print_md('---')

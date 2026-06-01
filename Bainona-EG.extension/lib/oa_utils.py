@@ -412,15 +412,22 @@ def nearest_level(doc, z, levels=None):
 # SCHEDULE UTILITIES
 # =============================================================================
 
-def get_or_create_schedule(doc, name, category_bic, field_names=None):
+def get_or_create_schedule(doc, name, category_bic, field_names=None,
+                           filters=None, sort_fields=None):
     """
     Returns a ViewSchedule named `name` for the given BuiltInCategory,
     creating it if one does not already exist. Idempotent: a re-run returns
-    the existing schedule untouched (fields are only added on first creation).
+    the existing schedule untouched (fields, filters and sorting are only
+    applied on first creation).
 
     field_names : optional list of schedulable-field display names to add as
                   columns, in order. Names that the category does not expose
                   are skipped silently.
+    filters     : optional list of (field_name, kind) applied on creation.
+                  Supported kind: 'not_empty' (HasValue, falling back to
+                  NotEqual ""). The field must also appear in field_names.
+    sort_fields : optional list of field_names to sort by, ascending, in order.
+                  Each must also appear in field_names.
 
     Must be called inside an open Transaction whenever it may create the view.
     """
@@ -449,11 +456,44 @@ def get_or_create_schedule(doc, name, category_bic, field_names=None):
                 fname = None
             if fname and fname not in available:
                 available[fname] = sf
+
+        added = {}   # field_name -> ScheduleFieldId
         for want in field_names:
             sf = available.get(want)
             if sf is not None:
                 try:
-                    definition.AddField(sf)
+                    field = definition.AddField(sf)
+                    added[want] = field.FieldId
                 except Exception:
                     pass
+
+        if filters:
+            from Autodesk.Revit.DB import ScheduleFilter, ScheduleFilterType
+            for fname, kind in filters:
+                fid = added.get(fname)
+                if fid is None or kind != 'not_empty':
+                    continue
+                try:
+                    definition.AddFilter(
+                        ScheduleFilter(fid, ScheduleFilterType.HasValue))
+                except Exception:
+                    try:
+                        definition.AddFilter(
+                            ScheduleFilter(fid, ScheduleFilterType.NotEqual, ''))
+                    except Exception:
+                        pass
+
+        if sort_fields:
+            from Autodesk.Revit.DB import (
+                ScheduleSortGroupField, ScheduleSortOrder)
+            for fname in sort_fields:
+                fid = added.get(fname)
+                if fid is None:
+                    continue
+                try:
+                    definition.AddSortGroupField(
+                        ScheduleSortGroupField(fid, ScheduleSortOrder.Ascending))
+                except Exception:
+                    pass
+
     return vs
