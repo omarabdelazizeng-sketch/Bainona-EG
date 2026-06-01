@@ -12,6 +12,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.0] - 2026-06-01
+### Added
+- **Clash Openings v2.1** — single-family rework + workflow features:
+  - **Single `Bainona_Opening_Void` family** with a full shared-parameter
+    contract (size + metadata + lintel). Ships with
+    `Bainona_Openings_SharedParameters.txt` and a rewritten `FAMILY_SPEC.md`
+    authoring walkthrough; the family auto-loads on launch.
+  - **Tiered round clearance**: per-side clearance for round MEP is looked up by
+    outer-diameter band (≤50 / 51–110 / 111–200 / 201–315 / >315 mm), each band
+    configurable in the dialog. Rectangular duct/cable tray keep a flat clearance.
+  - **Insulation handling**: pipe/duct insulation is added to the outer
+    dimension (2× thickness) so openings clear insulated runs; internal duct
+    lining is intentionally not added.
+  - **Opening Mark numbering**: each void gets `{prefix}{NNN}` (3-digit), with
+    a configurable prefix + start number that continues past existing marks on
+    a re-run. `Opening Status = Pending` and Host/MEP/Linked metadata are stamped.
+  - **Lintel flag (walls)**: wall openings at or above a threshold are flagged
+    `Has Lintel = Yes` with `Lintel Width = opening + 300 mm` and a set
+    `Lintel Height` (flag-and-size only — no beam modelled).
+  - **Schedule** `Bainona - Clash Openings`: now lists all metadata fields,
+    filtered to our openings (Opening Status not empty) and sorted by Host Name
+    then Opening Mark; re-running updates it in place.
+  - Settings now **persist** between runs via the pyRevit config store.
+- `oa_utils.get_or_create_schedule` gained optional `filters` and `sort_fields`.
+
+### Changed
+- Clash Openings UI consolidated to a **single** void-family picker (the round
+  family split is gone; round MEP is sized as a square box for v1) and rebuilt
+  on the Corporate Light theme.
+- Clash Openings now uses the shared `bainona.params.set_param` instead of a
+  local copy.
+
+---
+
 ## [1.1.0] - 2026-05-31
 ### Added
 - **Clash Openings v2.0** — major upgrade:

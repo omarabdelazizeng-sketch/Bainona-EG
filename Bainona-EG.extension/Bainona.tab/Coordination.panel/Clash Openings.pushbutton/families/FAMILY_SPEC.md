@@ -1,128 +1,131 @@
-# Bundled Opening Families — Authoring Walkthrough
+# Bainona Opening Void — Authoring Walkthrough
 
-The Clash Openings tool **auto-loads** two void families from this `families/`
-folder if they aren't already in the project, so end users never pre-load
-anything. You author these two `.rfa` files **once** in the Revit family editor
-and drop them here.
+The Clash Openings tool **auto-loads** one void family from this `families/` folder if it
+isn't already in the project, so end users never pre-load anything. You author this single
+`.rfa` file **once** in the Revit family editor and drop it here.
 
-> Graceful fallback: if a `.rfa` is missing, the tool just lets the user pick
-> their own loaded Generic Model family in the dialog — nothing breaks.
+> Graceful fallback: if the `.rfa` is missing, the tool just lets the user pick their own
+> loaded Generic Model family in the dialog and override the parameter names — nothing breaks.
+> But the metadata columns (Mark, Status, Host, MEP, Lintel) only populate if the family
+> carries the shared parameters below.
 
-Budget ~10–15 minutes. The steps below name the standard menus; exact labels
-vary slightly by Revit version, but the **constraints** (instance, shared,
-centered, axis mapping) are what matter and must match exactly.
+Budget ~20 minutes. The steps name the standard menus; exact labels vary slightly by Revit
+version, but the **constraints** (instance, shared, centered, axis mapping) are what matter and
+must match exactly.
 
 ---
 
 ## The contract the tool depends on
 
-The tool finds families **by name** and writes **by parameter name**, and its
-placement math (`place_and_orient_void`) aligns the family's **local Y** with
-the MEP run. So all of this must be true:
+The tool finds the family **by name**, writes **by parameter name**, and its placement math
+(`place_and_orient_void`) aligns the family's **local Y** with the MEP run. So all of this must
+be true:
 
 | File (exact) | Family name (exact) | Used for |
 |---|---|---|
-| `BEC Opening Rect.rfa`  | `BEC Opening Rect`  | rect MEP (rect duct, cable tray) + square fallback for round MEP |
-| `BEC Opening Round.rfa` | `BEC Opening Round` | round MEP (pipe, conduit, round duct, flex) |
+| `Bainona_Opening_Void.rfa` | `Bainona_Opening_Void` | every MEP clash (rect duct, cable tray, pipe, conduit, round duct, flex). Round MEP is sized as a square box `W = H = OD + clearance` for v1. |
+
+### Geometry parameters (drive the void box)
 
 | Param | Drives | Axis | Type | Binding | Shared? |
 |---|---|---|---|---|---|
-| `dx` | width    | local **X** | Length | **Instance** | **Yes** |
-| `dz` | height   | local **Z** | Length | **Instance** | **Yes** |
-| `dy` | depth    | local **Y** (through the host) | Length | **Instance** | **Yes** |
-| `d`  | diameter | round only  | Length | **Instance** | **Yes** |
+| `Opening Width`  | width  | local **X** | Length | **Instance** | **Yes** |
+| `Opening Height` | height | local **Z** | Length | **Instance** | **Yes** |
+| `Opening Depth`  | depth  | local **Y** (through the host) | Length | **Instance** | **Yes** |
 
-Three non-negotiables:
-1. **Instance**, not Type (a Type param makes every void resize together — the
-   tool detects this and logs *"value did not stick … likely a TYPE parameter"*).
-2. **Shared**, or the size columns stay blank in the report schedule.
-3. **Centered on the origin in all three axes** — the tool places the family at
-   the clash midpoint, so the void must straddle the host symmetrically.
+### Metadata + lintel parameters (stamped by the tool, shown in the schedule)
+
+| Param | Type | Binding | Shared? | Set by the tool to |
+|---|---|---|---|---|
+| `Opening Mark`   | Text   | Instance | Yes | `"{prefix}{NNN}"`, e.g. `OPN-001` |
+| `Opening Status` | Text   | Instance | Yes | `Pending` on placement |
+| `Host Category`  | Text   | Instance | Yes | category of the cut element (e.g. `Walls`) |
+| `Host Name`      | Text   | Instance | Yes | type/name of the cut element |
+| `MEP Category`   | Text   | Instance | Yes | `Duct` / `Pipe` / `Cable Tray` / … |
+| `MEP Size`       | Text   | Instance | Yes | `200 x 100 mm` or `Ø 50 mm` |
+| `Linked File`    | Text   | Instance | Yes | MEP link instance name |
+| `Has Lintel`     | Yes/No | Instance | Yes | `Yes` for wall openings ≥ threshold |
+| `Lintel Width`   | Length | Instance | Yes | opening width + 300 mm (bearing) |
+| `Lintel Height`  | Length | Instance | Yes | the Lintel Height setting (default 200 mm) |
+
+Three non-negotiables for the **geometry** params:
+1. **Instance**, not Type (a Type param makes every void resize together — the tool detects this
+   and logs *"value did not stick … likely a TYPE parameter"*).
+2. **Shared**, or the size/metadata columns stay blank in the report schedule.
+3. **Centered on the origin in all three axes** — the tool places the family at the clash
+   midpoint, so the void must straddle the host symmetrically.
+
+The metadata params have no geometric effect; they only need to be **Instance + Shared** so the
+tool can write them and the schedule can read them.
 
 ---
 
-## Step 0 — Shared parameter file (once)
+## Step 0 — Load the shared parameters (once)
 
 1. **Manage → Shared Parameters**.
-2. **Create…** a new `.txt` shared param file (or open your office one).
-3. **New** group, e.g. `BEC Openings`.
-4. Add four parameters, **Discipline = Common, Type = Length**:
-   `dx`, `dz`, `dy`, `d`.
-5. OK. (Keep this `.txt` somewhere stable — you only need it while authoring.)
+2. **Browse…** and select `Bainona_Openings_SharedParameters.txt` from this `families/` folder
+   (it ships beside this spec — do **not** recreate the GUIDs by hand, or the schedule fields
+   won't line up across projects).
+3. You'll see the group **`Bainona Openings`** with all 13 parameters. Leave the file selected.
 
 ---
 
-## Step 1 — `BEC Opening Rect.rfa`
+## Step 1 — `Bainona_Opening_Void.rfa`
 
 ### Create + category
 1. **File → New → Family → "Metric Generic Model.rft"** (non-hosted).
-2. **Create → Family Category and Parameters** → confirm *Generic Model* and
-   tick **"Cut with Voids When Loaded"**. OK.
+2. **Create → Family Category and Parameters** → confirm *Generic Model* and tick
+   **"Cut with Voids When Loaded"**. OK.
 
-### Width (dx) along X — in a plan view (Ref. Level)
-3. Draw **two reference planes** parallel to the **Center (Left/Right)** plane,
-   one each side of center.
-4. Select all three (left RP, center plane, right RP) with an **aligned
-   dimension**, then click the **EQ** toggle so the two outer planes stay
-   symmetric about center.
-5. Add a second **aligned dimension** spanning just the two outer planes →
-   **Label → Add parameter…** → **Shared**, pick `dx`, **Instance**. This is the
-   overall width.
+### Width (Opening Width) along X — in a plan view (Ref. Level)
+3. Draw **two reference planes** parallel to the **Center (Left/Right)** plane, one each side of
+   center.
+4. Select all three (left RP, center plane, right RP) with an **aligned dimension**, then click
+   the **EQ** toggle so the two outer planes stay symmetric about center.
+5. Add a second **aligned dimension** spanning just the two outer planes → **Label → Add
+   parameter…** → **Shared**, pick `Opening Width`, **Instance**. This is the overall width.
 
-### Height (dz) along Z — in a front elevation view
-6. Repeat steps 3–5 with two **horizontal** reference planes above/below the
-   **Ref. Level**, EQ-centered, the overall dimension labeled `dz` (Shared,
-   Instance).
-   *(Tip: many authors center height on the Ref. Level; if you center on a
-   different plane, just make sure the void is symmetric about the origin.)*
+### Height (Opening Height) along Z — in a front elevation view
+6. Repeat steps 3–5 with two **horizontal** reference planes above/below the **Ref. Level**,
+   EQ-centered, the overall dimension labeled `Opening Height` (Shared, Instance).
 
-### The void box (depth dy along Y)
-7. **Create → Void Forms → Void Extrusion**. Set the work plane to the
-   **Center (Front/Back)** reference plane.
-8. Sketch a rectangle and **lock its 4 edges** to the `dx` and `dz` reference
-   planes (padlocks closed) so the profile is fully driven by the params.
-9. Finish the sketch. In Properties set the extrusion to be **symmetric about
-   the work plane**: **Extrusion End = `dy`/2** and **Extrusion Start =
-   `-dy`/2`** — or associate End/Start to a formula. Easiest robust route:
-   set **Extrusion Start** and **Extrusion End** to `=dy/2` and `=-dy/2` via the
-   **Associate Family Parameter** / formula so the box is centered on Y.
-   *(If your version won't take a negative start, offset the work plane by
-   `-dy/2` and extrude `dy` — same result: centered on the origin.)*
-10. Make sure the void **Cuts** the (empty) solid context — for a pure void
-    family there's no solid to cut here; the cut happens in the project via the
-    tool. Just confirm the form is a **Void**.
+### The void box (depth Opening Depth along Y)
+7. **Create → Void Forms → Void Extrusion**. Set the work plane to the **Center (Front/Back)**
+   reference plane.
+8. Sketch a rectangle and **lock its 4 edges** to the `Opening Width` and `Opening Height`
+   reference planes (padlocks closed) so the profile is fully driven by the params.
+9. Finish the sketch. Make the extrusion **symmetric about the work plane** so the box is
+   centered on Y: set **Extrusion End = `Opening Depth / 2`** and **Extrusion Start =
+   `-Opening Depth / 2`** (via formula / Associate Family Parameter). If your version won't take
+   a negative start, offset the work plane by `-Opening Depth/2` and extrude `Opening Depth` —
+   same result.
+10. Confirm the form is a **Void** (the cut happens in the project via the tool).
+
+### Add the metadata + lintel parameters
+11. **Create → Family Types → New Parameter → Shared**, and add each of the remaining 9
+    parameters from the `Bainona Openings` group as **Instance**:
+    `Opening Mark`, `Opening Status`, `Host Category`, `Host Name`, `MEP Category`, `MEP Size`,
+    `Linked File`, `Has Lintel`, `Lintel Width`, `Lintel Height`.
+    These drive no geometry — they just need to exist as Instance + Shared so the tool can stamp
+    them and the schedule can list them.
 
 ### Finish
-11. **Flex test** (critical): Family Types → change `dx`, `dz`, `dy` to a few
-    values → the box should resize **symmetrically about the origin** every time.
-12. Save as **`BEC Opening Rect.rfa`** in this `families/` folder.
+12. **Flex test** (critical): Family Types → change `Opening Width`, `Opening Height`,
+    `Opening Depth` to a few values → the box should resize **symmetrically about the origin**
+    every time.
+13. Save as **`Bainona_Opening_Void.rfa`** in this `families/` folder.
 
 ---
 
-## Step 2 — `BEC Opening Round.rfa`
+## Step 2 — Verify against the tool
 
-1. New family → **Metric Generic Model.rft**, tick **"Cut with Voids When
-   Loaded"**.
-2. **Void Extrusion** on the **Center (Front/Back)** plane: sketch a **circle**
-   centered on the origin.
-3. Dimension the **diameter** (or radius) and **Label → Shared `d`, Instance**.
-   If you label a radius, give it value `d/2` via formula.
-4. Center the extrusion on Y exactly as in Step 1.9 and label its length `dy`
-   (Shared, Instance).
-5. Flex `d` and `dy` → cylinder resizes symmetrically about the origin.
-6. Save as **`BEC Opening Round.rfa`** here.
-
----
-
-## Step 3 — Verify against the tool
-
-- [ ] Both files named **exactly** `BEC Opening Rect.rfa` / `BEC Opening Round.rfa`
-- [ ] Family names inside match (Revit uses the filename, but confirm)
-- [ ] `dx` `dz` `dy` `d` are **Instance** + **Shared** + **Length**
-- [ ] Flexing keeps the void **centered on the origin** (all 3 axes)
-- [ ] **"Cut with Voids When Loaded"** is ticked on both
-- [ ] Drop both into this folder → run Clash Openings → both appear
-      **pre-selected** in the dialog with no manual loading
+- [ ] File named **exactly** `Bainona_Opening_Void.rfa`; family name inside matches.
+- [ ] `Opening Width` / `Opening Height` / `Opening Depth` are **Instance** + **Shared** +
+      **Length**, and flexing keeps the void **centered on the origin** (all 3 axes).
+- [ ] All 9 metadata/lintel params exist as **Instance** + **Shared**.
+- [ ] **"Cut with Voids When Loaded"** is ticked.
+- [ ] Drop the `.rfa` into this folder → run Clash Openings → it appears **pre-selected** in the
+      dialog with no manual loading.
 
 ---
 
@@ -130,9 +133,16 @@ Three non-negotiables:
 
 | Tool log / behavior | Likely cause | Fix |
 |---|---|---|
-| `PARAM FAIL … dx=not found` | param name mismatch or not in this family | rename to `dx`/`dz`/`dy`/`d`, or change the names in the dialog |
-| `… value did not stick … likely a TYPE parameter` | param is **Type**, not Instance | recreate the size params as **Instance** |
-| Schedule size columns blank | params are **family**, not **shared** | recreate `dx/dz/dy/d` as **Shared** |
+| `PARAM FAIL … Opening Width=not found` | param name mismatch or not in this family | rename to the contract names, or change the names in the dialog |
+| `… value did not stick … likely a TYPE parameter` | a geometry param is **Type**, not Instance | recreate the size params as **Instance** |
+| Schedule size/metadata columns blank | params are **family**, not **shared** | reload from `Bainona_Openings_SharedParameters.txt` as **Shared** |
 | Void sits off to one side of the wall | not centered on origin (esp. along Y) | apply EQ on width/height; make the extrusion symmetric about Y |
 | `WARN: struct … cannot be cut with void` | host category can't host an instance void cut | expected for some in-place / foundation cases; cut manually |
-| Family doesn't pre-select | filename/family-name mismatch | match the exact names in the table above |
+| Family doesn't pre-select | filename/family-name mismatch | match `Bainona_Opening_Void` exactly |
+
+---
+
+## v2 (documented, not built)
+
+- A true **round** void family (cylinder) for round MEP, instead of the v1 square box.
+- Modelled lintel beam instead of the flag-and-size `Has Lintel` / `Lintel Width/Height`.
