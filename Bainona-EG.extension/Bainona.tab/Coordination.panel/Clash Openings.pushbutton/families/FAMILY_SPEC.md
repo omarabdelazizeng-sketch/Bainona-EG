@@ -148,6 +148,8 @@ tool can write them and the schedule can read them.
 | Revit error `Can't rotate element into this position` → Delete Instance(s) | you're running an **old script** that still tilts the void | **pyRevit → Reload**; the current tool places voids axis-aligned and never rotates them |
 | Schedule size/metadata columns blank | params are **family**, not **shared** | reload from `Bainona_Openings_SharedParameters.txt` as **Shared** |
 | Void sits off to one side of the wall | not centered on origin (esp. along Y) | apply EQ on width/height; make the extrusion symmetric about Y |
+| **All openings sit a constant distance _above_ (or below) the pipes** | the family is **not centered on the origin in Z** — `Opening Height` grows from the Ref. Level upward instead of symmetrically | in a front elevation, EQ-center the two height reference planes about the **Ref. Level**, so flexing `Opening Height` grows the box equally up and down |
+| **Voids are the wrong depth (e.g. always 500 mm through the wall)** | in the plan view **both** horizontal dimensions were labelled `Opening Width`, so `Opening Depth` drives no geometry | re-label the dimension on the **through-host (local Y)** axis to `Opening Depth`; in plan, Width must be on X and Depth on Y |
 | `WARN: struct … cannot be cut with void` | host category can't host an instance void cut | expected for some in-place / foundation cases; cut manually |
 | Family doesn't pre-select | filename/family-name mismatch | match `Bainona_Opening_Void` exactly |
 
