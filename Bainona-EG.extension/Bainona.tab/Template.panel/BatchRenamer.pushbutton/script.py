@@ -3,10 +3,10 @@
 # Templates / Project Params in batch (Find & Replace, Add Prefix, Add Suffix).
 # Author: Omar Abdelaziz
 
-__title__  = 'Batch\nRenamer'
+__title__  = 'Batch Renamer'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 0.3 (scan logic)
-Date    = 20.05.2026
+__doc__ = """Version = 1.0
+Date    = 21.05.2026
 _____________________________________________________________________
 Description:
 
@@ -18,12 +18,6 @@ Three screens in one window:
   1. Setup  -- pick operation, categories, SP file source
   2. Review -- per-category tabs with checkbox preview of new names
   3. Results -- log of every rename / error + summary
-
-_____________________________________________________________________
-Status:
-
-Step 3 -- scan logic wired. apply_transform() and scan_model() added.
-Results printed to output panel. Screen 2 (Review) not yet built.
 """
 
 
