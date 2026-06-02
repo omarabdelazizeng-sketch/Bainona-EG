@@ -7,25 +7,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
-- **Template legend tools** — new `Template.panel/col3.stack` column with three
-  WPF tools that auto-build template/standards legends (ported from the
-  pyChilizer "Template" panel, rebuilt on the Bainona stack — no rpw/pychilizer):
-  - **Annotation Legend** — sample + label for every Text Style, Line Style,
-    Filled Region and **Dimension Style** (sample dimension with kept tick
-    lines). Controls include/columns/title header/used-only, a user **label gap**
-    and a label **text style (font)** picker.
-  - **Symbol & Detail Catalog** — places one instance of every chosen annotation
-    symbol / tag / detail component, grouped category → family → type. Category
-    multi-select, group-by toggle, columns, label gap, optional auto-created
-    Drafting view. (Merges pyChilizer List Project Symbols + List Detail Items.)
-  - **Model Type Legend** — Walls **+ Floors, Ceilings, Roofs** as legend
-    components (Legend view) or sample walls (Floor Plan), with optional layer
-    build-up text, compact/spaced spacing, columns and used-only filter.
-    (Generalises pyChilizer List Walls.)
-- `bainona/legend.py` — shared helpers for the legend builders: mm→internal /
-  length-display conversion, text-style lookup, view-scale factor, point pick
-  with friendly alert, `place_label` (gap + bold + all-caps), and a
-  `LayoutCursor` for vertical cascade with multi-column wrapping.
 ### Changed
 - **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
   merged into a single **Model & Parameter Renamer** (Shared/Project Params +
@@ -39,6 +20,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Removed leftover debug `TaskDialog` popup and `print` spam from the renamer
   run handler, and a stray debug `print` in View Renamer.
 - Removed literal `\n` escapes that were showing in renamer button labels.
+
+---
+
+## [1.4.0] - 2026-06-02
+### Added
+- **Annotation Legend — 3D model text output** (`feature/annotation-legend-3d-text`):
+  - New `UI_chk_2d` / `UI_chk_3d` checkboxes in the LABEL section let users
+    generate **2D TextNote samples**, **3D ModelText extrusions**, or **both** for
+    every Text Style in one run.
+  - New `UI_cmb_3d_type` ComboBox populated from all `ModelTextType` elements
+    in the active document.
+  - Fixed extrusion depth = **100 mm** (not view-scaled — ModelText is a true
+    3D element); material uses the type default (Generic).
+  - Shared spacing parameters (swatch width, row offset, label gap) drive both
+    2D and 3D placement identically.
+  - View-type guard: running 3D mode on a Drafting View or Legend shows a clear
+    error instead of crashing (Revit API restriction).
+  - Settings (mode checkboxes + 3D type selection) persist via pyRevit config.
+  - Default state: 2D checked, 3D unchecked — zero behaviour change for
+    existing users.
+### Changed
+- **Annotation Legend — INCLUDE section** rearranged from a vertical list to a
+  **2 × 2 grid**: Text Styles / Line Styles on the left, Filled Regions /
+  Dimension Styles on the right.
+- **Annotation Legend — LABEL section** redesigned as a **2-column layout**
+  (left = 2D text notes + font picker, right = 3D model text + type picker)
+  with Bold headers spanning below both columns.
+- **col3.stack UI refactor** — `AnnotationLegendUI.xaml`, `ModelTypeLegendUI.xaml`,
+  and `SymbolCatalogUI.xaml` rebuilt to match the Clash Openings visual standard
+  and `OAStyles.xaml` tokens: `AllowsTransparency` shell, navy `BrandNavy` border,
+  BEC badge, 48 px header, navy section labels, `BgCard`/`TextPrimary`/`BorderLight`
+  on all inputs, 60 px footer with top divider. Maximize button removed.
+### Fixed
 
 ---
 
