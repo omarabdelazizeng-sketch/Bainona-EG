@@ -1,7 +1,7 @@
 # Bainona-EG Extension — CLAUDE.md
 
 Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
-Last updated: 2026-04-26
+Last updated: 2026-06-02
 
 This file is read automatically by Claude Code at the start of every session.
 It captures architecture, patterns, rules, and project state so work can
@@ -25,14 +25,13 @@ Bainona-EG.extension/
 │   ├── Coordination.panel/
 │   │   └── Clash Openings.pushbutton/     ✅ DONE v1.0
 │   ├── Dev.panel/
-│   │   └── Place Wall Types.pushbutton/   (dev utility)
+│   │   └── Column1.stack/
+│   │       ├── About Bainona.pushbutton/  ✅ DONE
+│   │       └── View Logs.pushbutton/      ✅ DONE
 │   ├── Families.panel/
 │   │   └── Family Reloader.pushbutton/    ✅ DONE
 │   ├── Help.panel/
-│   │   └── col1.stack/
-│   │       ├── View Logs.pushbutton/      ✅ DONE (moved from Dev.panel)
-│   │       ├── About.pushbutton/          ✅ DONE
-│   │       └── Report Bug.pushbutton/     ✅ DONE
+│   │   └── Report Bug.pushbutton/         ✅ DONE
 │   ├── Links.panel/
 │   │   └── col1.stack/
 │   │       ├── Link Manager.pushbutton/         ✅ DONE v1.1
@@ -77,9 +76,9 @@ Status as of 2026-06-02:
 | — | RampBuilder | ✅ Done | model.panel |
 | — | Batch SP Import | ✅ Done | Parameters.panel |
 | — | Clash Openings | ✅ Done v1.0 | Coordination.panel |
-| — | View Logs | ✅ Done | Help.panel/col1.stack |
-| — | About | ✅ Done | Help.panel/col1.stack |
-| — | Report Bug | ✅ Done | Help.panel/col1.stack |
+| — | View Logs | ✅ Done | Dev.panel/Column1.stack |
+| — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
+| — | Report Bug | ✅ Done | Help.panel (single button) |
 | 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
 | — | Batch Renamer | ✅ Done v1.0 | Find & Replace / Prefix / Suffix across 6 categories; .txt backup + reconstruct; 3-screen WPF |
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col3.stack; Text/Line/Filled/Dimension styles |
