@@ -36,6 +36,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   persist via the pyRevit config store.
 - Existing-void de-duplication on re-run now runs **after** merging, so a merged
   opening is matched against the merged void placed on a previous run.
+### Fixed
+- **Button labels are now vertically centred on every button, in every tool.**
+  The shared `BrandPrimaryButton` / `BrandSecondaryButton` / `BrandGoldButton`
+  styles set vertical `Padding`, which fought a button's fixed `Height` and
+  pushed the label off-centre. The styles now use horizontal padding only, with
+  `MinHeight` + `VerticalContentAlignment=Center` handling vertical sizing and
+  centring (`lib/OAStyles.xaml`).
 
 ---
 
