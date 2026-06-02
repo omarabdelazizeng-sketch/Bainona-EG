@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Template legend tools** — new `Template.panel/col3.stack` column with three
+  WPF tools that auto-build template/standards legends (ported from the
+  pyChilizer "Template" panel, rebuilt on the Bainona stack — no rpw/pychilizer):
+  - **Annotation Legend** — sample + label for every Text Style, Line Style,
+    Filled Region and **Dimension Style** (sample dimension with kept tick
+    lines). Controls include/columns/title header/used-only, a user **label gap**
+    and a label **text style (font)** picker.
+  - **Symbol & Detail Catalog** — places one instance of every chosen annotation
+    symbol / tag / detail component, grouped category → family → type. Category
+    multi-select, group-by toggle, columns, label gap, optional auto-created
+    Drafting view. (Merges pyChilizer List Project Symbols + List Detail Items.)
+  - **Model Type Legend** — Walls **+ Floors, Ceilings, Roofs** as legend
+    components (Legend view) or sample walls (Floor Plan), with optional layer
+    build-up text, compact/spaced spacing, columns and used-only filter.
+    (Generalises pyChilizer List Walls.)
+- `bainona/legend.py` — shared helpers for the legend builders: mm→internal /
+  length-display conversion, text-style lookup, view-scale factor, point pick
+  with friendly alert, `place_label` (gap + bold + all-caps), and a
+  `LayoutCursor` for vertical cascade with multi-column wrapping.
 ### Changed
 ### Fixed
 

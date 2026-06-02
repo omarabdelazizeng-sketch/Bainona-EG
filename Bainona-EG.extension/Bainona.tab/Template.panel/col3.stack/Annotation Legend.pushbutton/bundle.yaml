@@ -1,0 +1,42 @@
+# Bainona-EG -- Annotation Legend.pushbutton
+# bundle.yaml
+
+title: Annotation\nLegend
+tooltip: >
+  Version = 1.0
+  Date    = 02.06.2026
+
+  Draw a sample + label for every annotation standard in the project,
+  cascading down the active view with optional multi-column wrapping.
+
+  Covers in one run:
+    * Text Styles      -- each style name rendered in its own style
+    * Line Styles      -- a detail line per line subcategory
+    * Filled Regions   -- a filled rectangle per region type
+    * Dimension Styles -- a sample dimension per dimension style
+                          (the helper tick lines are kept)
+
+  Controls:
+    * Which item types to include
+    * Label text style (font), bold headers
+    * Swatch width / height, row offset, label gap (graphic to text)
+    * Columns + column gap
+    * Title header + date stamp
+    * "Used in project only" filter
+
+  How-To:
+    1. Open a Drafting View or Legend.
+    2. Click the button, choose options, click Generate.
+    3. Pick the top-left point of the legend.
+
+  Notes:
+    * Best on Drafting Views / Legends. Sizes scale with the view scale
+      so the printed legend stays consistent.
+
+  Last Updates:
+    - [02.06.2026] v1.0 -- Initial release (ported from pyChilizer List
+      Text Styles / Line Styles / Filled Regions, + Dimension Styles)
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
