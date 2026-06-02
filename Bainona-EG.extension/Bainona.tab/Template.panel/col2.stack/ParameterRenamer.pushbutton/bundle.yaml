@@ -2,4 +2,4 @@ name: Parameter Renamer
 tooltip: >
   Rename Shared Parameters and Project Parameters using Find & Replace,
   Add Prefix, or Add Suffix. Handles .txt shared parameter file automatically.
-title: Parameter\nRenamer
+title: Parameter Renamer
