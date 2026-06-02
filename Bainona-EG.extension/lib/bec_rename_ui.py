@@ -62,6 +62,7 @@ def _lazy_init_dotnet_imports():
     from System.Windows.Controls import (
         Border, Button, CheckBox,
         DataGrid, DataGridCheckBoxColumn,
+        DataGridHeadersVisibility,
         DataGridLength, DataGridLengthUnitType, DataGridSelectionMode,
         DataGridTextColumn, Orientation, StackPanel,
         TabItem, TextBlock,
@@ -82,6 +83,7 @@ def _lazy_init_dotnet_imports():
     g['CheckBox']                  = CheckBox
     g['DataGrid']                  = DataGrid
     g['DataGridCheckBoxColumn']    = DataGridCheckBoxColumn
+    g['DataGridHeadersVisibility'] = DataGridHeadersVisibility
     g['DataGridLength']            = DataGridLength
     g['DataGridLengthUnitType']    = DataGridLengthUnitType
     g['DataGridSelectionMode']     = DataGridSelectionMode
@@ -610,12 +612,6 @@ class RenameToolWindow(Window):
         # runs in script.py AFTER ShowDialog returns — Revit transactions
         # silently fail inside a WPF event handler (CLAUDE.md → Critical WPF rule).
         try:
-            from Autodesk.Revit.UI import TaskDialog
-            TaskDialog.Show("BEC debug", "UIe_btn_run fired — entering handler")
-        except Exception:
-            pass
-        print("[BEC ui] UIe_btn_run fired")
-        try:
             selected = {}
             for cat_key, rows in self._tab_rows.items():
                 kept = []
@@ -625,26 +621,16 @@ class RenameToolWindow(Window):
                 if kept:
                     selected[cat_key] = kept
 
-            total_selected = sum(
-                sum(1 for it in items if it.get("selected", True))
-                for items in selected.values()
-            )
-            print("[BEC ui] result_action=run, selected categories={0}, "
-                  "total selected rows={1}".format(list(selected.keys()), total_selected))
-
             self.result_action    = "run"
             self.result_selected  = selected
             self.result_sp_config = self._sp_config
             self.Close()
         except Exception:
             import traceback
-            tb = traceback.format_exc()
-            print("[BEC ui] UIe_btn_run CRASHED:\n" + tb)
-            try:
-                from Autodesk.Revit.UI import TaskDialog
-                TaskDialog.Show("BEC error", tb)
-            except Exception:
-                pass
+            from Autodesk.Revit.UI import TaskDialog
+            TaskDialog.Show("Rename Tool — Error",
+                            "Could not collect selections:\n\n"
+                            + traceback.format_exc())
 
     # =========================================================================
     # SCREEN 3 — CLOSE

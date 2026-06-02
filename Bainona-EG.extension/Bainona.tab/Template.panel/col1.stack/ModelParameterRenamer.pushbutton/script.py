@@ -6,15 +6,21 @@ _lib = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..',
 if _lib not in sys.path:
     sys.path.insert(0, _lib)
 
-from bec_rename_engine import CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS
+from bec_rename_engine import (
+    CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
+    CAT_FAMILIES, CAT_WORKSETS,
+)
 from bec_rename_ui import RenameToolWindow
 
 doc = __revit__.ActiveUIDocument.Document  # noqa: F821
 
 window = RenameToolWindow(
     doc=doc,
-    categories=[CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS],
-    button_title="Parameter Renamer",
+    categories=[
+        CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
+        CAT_FAMILIES, CAT_WORKSETS,
+    ],
+    button_title="Model & Parameter Renamer",
 )
 window.ShowDialog()
 
@@ -23,7 +29,7 @@ if window.result_action == "run":
     from bec_rename_engine import execute_rename
 
     output = script.get_output()
-    output.print_md("# Parameter Renamer — Results")
+    output.print_md("# Model & Parameter Renamer — Results")
 
     errors = execute_rename(
         doc,

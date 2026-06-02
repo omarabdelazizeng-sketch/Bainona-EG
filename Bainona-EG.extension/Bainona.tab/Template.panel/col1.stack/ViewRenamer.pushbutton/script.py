@@ -17,10 +17,6 @@ window = RenameToolWindow(
     button_title="View Renamer",
 )
 window.ShowDialog()
-print("[BEC script] ShowDialog returned, result_action={0!r}, "
-      "result_selected has {1} categories".format(
-          window.result_action,
-          len(window.result_selected) if window.result_selected else 0))
 
 if window.result_action == "run":
     from pyrevit import script

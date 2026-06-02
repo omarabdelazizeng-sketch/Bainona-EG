@@ -1,0 +1,12 @@
+# Bainona-EG -- Model & Parameter Renamer.pushbutton
+# bundle.yaml
+
+title: Model & Parameter Renamer
+tooltip: >
+  Rename Shared Parameters, Project Parameters, loaded Families,
+  and Worksets using Find & Replace, Add Prefix, or Add Suffix.
+  Handles the .txt shared parameter file automatically.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
