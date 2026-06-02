@@ -39,11 +39,16 @@ from Autodesk.Revit.DB import (
     FilledRegionType,
     FilteredElementCollector,
     GraphicsStyleType,
+    HorizontalAlignmentStyle,
     Line,
+    ModelTextType,
+    Plane,
     ReferenceArray,
+    SketchPlane,
     TextNote,
     TextNoteType,
     Transaction,
+    ViewType,
     XYZ,
 )
 from pyrevit import script as pyscript
@@ -159,6 +164,25 @@ def main():
         return
     p = window.result_params
 
+    # [1b] View-type guard for 3D model text
+    # ModelText cannot be placed in Drafting Views or Legends (Revit API restriction).
+    if p['mode_3d'] and p['include_text']:
+        _allowed_3d = (
+            ViewType.FloorPlan,
+            ViewType.CeilingPlan,
+            ViewType.StructuralPlan,
+            ViewType.Section,
+            ViewType.Elevation,
+            ViewType.Detail,
+        )
+        if view.ViewType not in _allowed_3d:
+            output.print_md(
+                '**[ERROR] 3D model text** requires a plan, section or '
+                'elevation view. Switch to one of those views and re-run.\n'
+                'Drafting Views and Legends are not supported by the Revit '
+                'API for ModelText placement.')
+            return
+
     # [2] Collect
     text_items = collect_text_types() if p['include_text'] else []
     line_items = collect_line_styles() if p['include_line'] else []
@@ -214,10 +238,24 @@ def main():
 
     placed = {'text': 0, 'line': 0, 'fill': 0, 'dim': 0, 'errors': 0}
 
+    # Fixed 3-D extrusion depth: 100 mm, NOT view-scaled (true model element).
+    _depth_3d_ft = mm_to_internal(100)
+
     # --- per-type draw functions ------------------------------------------
     def draw_text(point, data):
+        """Place a 2D TextNote and/or a 3D ModelText for one text style."""
         name, tnt = data
-        place_label(doc, view.Id, point, name, tnt.Id)
+        if p['mode_2d']:
+            # TextNote type IS the style being sampled (renders in its own font).
+            place_label(doc, view.Id, point, name, tnt.Id)
+        if p['mode_3d']:
+            # Horizontal sketch plane at the row's Z level.
+            plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, point)
+            sp    = SketchPlane.Create(doc, plane)
+            mtt   = doc.GetElement(p['model_text_type_id'])
+            doc.Create.NewModelText(
+                name, mtt, sp, point,
+                HorizontalAlignmentStyle.Left, _depth_3d_ft)
 
     def draw_line(point, data):
         name, subcat = data
@@ -313,11 +351,21 @@ def main():
         return
 
     # [6] Report
+    if p['include_text']:
+        _modes = []
+        if p['mode_2d']:
+            _modes.append('2D')
+        if p['mode_3d']:
+            _modes.append('3D')
+        _mode_tag = ' ({0})'.format('/'.join(_modes))
+    else:
+        _mode_tag = ''
     output.print_md(
-        '**Annotation Legend done.** Text {0} | Lines {1} | Regions {2} | '
-        'Dimensions {3} | Skipped {4}'.format(
-            placed['text'], placed['line'], placed['fill'],
-            placed['dim'], placed['errors']))
+        '**Annotation Legend done.** '
+        'Text{0} {1} | Lines {2} | Regions {3} | '
+        'Dimensions {4} | Skipped {5}'.format(
+            _mode_tag, placed['text'], placed['line'],
+            placed['fill'], placed['dim'], placed['errors']))
 
 
 if __name__ == '__main__':
