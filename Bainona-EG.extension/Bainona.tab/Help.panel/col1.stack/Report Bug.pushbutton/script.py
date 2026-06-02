@@ -4,10 +4,7 @@
 
 __title__  = 'Report Bug'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 25.05.2026
-
-Opens a dialog with the last log entries and a direct link to the
+__doc__    = """Opens a dialog with the last log entries and a direct link to the
 GitHub Issues page so you can report a bug with full context.
 """
 

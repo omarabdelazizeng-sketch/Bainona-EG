@@ -1,15 +1,14 @@
 # -*- coding: ascii -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 5.0
-Date    = 10.05.2026
+__doc__ = """Creates a single sloped floor along one or more connected model
+lines or curves (arcs, splines, straight lines). Cross-sections are kept
+perfectly horizontal.
 
-Creates a single sloped floor along one or more connected model lines or curves.
-Supports arcs, splines, and straight lines.
-Cross-sections are kept perfectly horizontal using DrawPoint per tessellated row.
-
-TO-DO:
-- Add drawing ramps from 2 unparallel lines
+How to use:
+1. Click the button.
+2. Pick the connected model line(s) / curve(s) for the ramp path.
+3. Set the floor type and start / end levels in the dialog, then create.
 """
 
 import os

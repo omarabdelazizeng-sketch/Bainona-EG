@@ -4,16 +4,12 @@
 
 __title__  = 'Link\nManager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.1
-Date    = 26.04.2026
-_____________________________________________________________________
-Description:
+__doc__ = """Description:
 
 One panel to rule all Revit links. Lists every RevitLinkType in the
 project with its load status, path, level, and workset. Lets you
 Reload / Unload / Remove them in batch and reassign their workset --
 no more click-per-link in Revit's modal Manage Links dialog.
-
 _____________________________________________________________________
 How-To:
 
@@ -21,7 +17,6 @@ How-To:
 2. Tick the links you want to act on (or use Select All / Only Missing).
 3. Click one of: Reload | Reload All | Unload | Remove | Set Workset.
 4. Check the output panel for a per-link report.
-
 _____________________________________________________________________
 Notes:
 
@@ -34,14 +29,6 @@ Notes:
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
 - Set Workset runs one transaction across all selected links' instances.
-
-_____________________________________________________________________
-TODO:
-[FEATURE] - Add CAD / IFC / PDF / Image links
-[FEATURE] - "Reload from..." with file picker (LoadFrom)
-[FEATURE] - Bulk path find-and-replace for relocated servers
-
-_____________________________________________________________________
 """
 
 

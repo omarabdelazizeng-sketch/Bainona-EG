@@ -4,11 +4,7 @@
 
 __title__  = 'Views From\nLevels'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.1
-Date    = 12.04.2026
-
-_____________________________________________________________________
-Description:
+__doc__    = """Description:
 
 Automates the creation of Floor Plan and Ceiling Plan views for each
 level in the model. Configure a discipline table with names,
@@ -17,7 +13,6 @@ prefixes/suffixes, plan types, and separate view templates per type -- then Gene
 All views are created after the window closes, in the proper Revit
 API context. Save the discipline setup as a preset to reuse on future
 projects.
-
 _____________________________________________________________________
 How-To:
 
@@ -30,18 +25,6 @@ How-To:
    - Assign a View Template per type (FP Template / CP Template).
 4. Click Generate and confirm.
 5. Views are created. Optionally save the discipline setup as a preset.
-
-_____________________________________________________________________
-TODO:
-- [FEATURE] Discipline column to set view discipline per row
-- [FEATURE] Phase 2: Support Area Plans & Structural Plans
-
-_____________________________________________________________________
-Last Updates:
-- [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
-- [11.04.2026] v1.0 -- Initial release
-
-_____________________________________________________________________
 """
 
 

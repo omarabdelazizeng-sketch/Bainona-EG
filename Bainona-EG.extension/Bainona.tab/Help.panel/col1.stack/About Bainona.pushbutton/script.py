@@ -4,10 +4,8 @@
 
 __title__  = 'About'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 25.05.2026
-
-Shows the current extension version, Revit version, and PyRevit version.
+__doc__    = """Shows the current extension version, Revit version, and PyRevit
+version.
 """
 
 import os

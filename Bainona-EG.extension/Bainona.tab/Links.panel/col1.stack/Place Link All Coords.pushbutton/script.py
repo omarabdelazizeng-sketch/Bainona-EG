@@ -4,11 +4,7 @@
 
 __title__  = 'Place Link\nAll Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 30.04.2026
-
-_____________________________________________________________________
-Description:
+__doc__ = """Description:
 
 Places a loaded Revit link at ALL of its shared coordinate sites
 in a single operation.
@@ -19,7 +15,6 @@ coordinate sites) baked into it via Acquire / Publish Coordinates.
 Example:
   Link    -->  Building-AR.rvt  (has 10 shared sites: B1, B2, ... B10)
   Result  -->  Building-AR placed once at each of the 10 positions
-
 _____________________________________________________________________
 How-To:
 
@@ -28,7 +23,6 @@ How-To:
 3. The tool reads all ProjectLocations from the linked file.
 4. Check/uncheck individual sites in the grid (all selected by default).
 5. Click "Place at All Sites".
-
 _____________________________________________________________________
 Notes:
 
@@ -36,12 +30,6 @@ Notes:
 - Existing instances are reconciled: moved to sites 1..N, extras
   are deleted, and new instances are created where needed.
 - Instances are pinned after placement.
-
-_____________________________________________________________________
-Last Updates:
-- [30.04.2026] v1.0 -- Initial release
-
-_____________________________________________________________________
 """
 
 

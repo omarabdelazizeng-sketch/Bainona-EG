@@ -4,10 +4,7 @@
 
 __title__  = 'View Logs'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 25.05.2026
-
-Opens the %APPDATA%\\Bainona-EG\\ folder in Windows Explorer
+__doc__    = """Opens the %APPDATA%\\Bainona-EG\\ folder in Windows Explorer
 so you can inspect or copy errors.log.
 """
 

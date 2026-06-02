@@ -5,10 +5,7 @@
 
 __title__  = 'Batch\nRenamer'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 0.3 (scan logic)
-Date    = 20.05.2026
-_____________________________________________________________________
-Description:
+__doc__ = """Description:
 
 Bulk rename project content using Find & Replace, Add Prefix, or
 Add Suffix. Covers Shared Parameters, Line Patterns, Fill Patterns,
@@ -19,11 +16,11 @@ Three screens in one window:
   2. Review -- per-category tabs with checkbox preview of new names
   3. Results -- log of every rename / error + summary
 
-_____________________________________________________________________
-Status:
-
-Step 3 -- scan logic wired. apply_transform() and scan_model() added.
-Results printed to output panel. Screen 2 (Review) not yet built.
+How to use:
+1. Click the button.
+2. On Setup, pick the operation, the categories, and the SP file source.
+3. On Review, tick the items to rename and check the previewed new names.
+4. Apply, then read the Results log + summary.
 """
 
 

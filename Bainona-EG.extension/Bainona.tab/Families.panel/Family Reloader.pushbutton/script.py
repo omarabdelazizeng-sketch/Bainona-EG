@@ -4,11 +4,7 @@
 
 __title__  = 'Family\nReloader'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
-Date    = 17.03.2026
-
-_____________________________________________________________________
-Description:
+__doc__ = """Description:
 
 Reload one or more RFA family files into multiple Revit projects at
 once. Works with both file-based (closed) and already-open projects.
@@ -28,7 +24,6 @@ In both cases a per-family status distinguishes:
   [ADDED] -- family was not in the project; it has been added.
   [SKIP]  -- family existed but had no changes.
   [LOCKED]-- family is checked out by another user (workshared only).
-
 _____________________________________________________________________
 How-To:
 
@@ -38,20 +33,6 @@ How-To:
    projects currently open in Revit.
 4. Click "Reload Families".
 5. Check the output panel for the detailed report and summary table.
-
-_____________________________________________________________________
-TODO:
-[FEATURE] Progress bar or live status per project during processing
-[FEATURE] Dry-run mode -- report what would change without saving
-
-_____________________________________________________________________
-Last Updates:
-- [17.03.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
-                       added _dlg_confirm, fixed step numbering
-- [17.03.2026] v1.1 -- Added workshare detection and ownership check
-- [17.03.2026] v1.0 -- Initial release
-
-_____________________________________________________________________
 """
 
 

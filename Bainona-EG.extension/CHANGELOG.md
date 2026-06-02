@@ -36,6 +36,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   persist via the pyRevit config store.
 - Existing-void de-duplication on re-run now runs **after** merging, so a merged
   opening is matched against the merged void placed on a previous run.
+- **Button tooltips are now user-facing only** — Description + How-to (Author is
+  shown automatically by pyRevit). The `Version`/`Date` header, `TODO`, and
+  `Last Updates` blocks were removed from every tool's `script.py` docstring;
+  the feature TODOs moved to `docs/BACKLOG.md` (version history already lives in
+  this changelog).
 ### Fixed
 - **Button labels are now vertically centred on every button, in every tool.**
   The shared `BrandPrimaryButton` / `BrandSecondaryButton` / `BrandGoldButton`

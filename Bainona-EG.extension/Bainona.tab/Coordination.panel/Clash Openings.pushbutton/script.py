@@ -6,102 +6,23 @@ from __future__ import division
 
 __title__  = 'Clash\nOpenings'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.1
-Date    = 01.06.2026
-_____________________________________________________________________
-Description:
+__doc__ = """Detect clashes between linked MEP (ducts, pipes, cable trays,
+conduits, flex) and structural elements in the host model, review them in a
+preview grid, then place a sized cutting void at each chosen clash and cut the
+host. Voids are numbered and stamped with metadata; close openings in the same
+host are merged into one. Builds a "Bainona - Clash Openings" schedule.
 
-Detects clashes between MEP elements in a LINKED model (ducts, pipes,
-cable trays, conduits, flex duct/pipe) and structural elements in the
-HOST (current) document, shows them in a preview grid for review, then
-places a single void family at each selected clash -- aligned to the
-MEP run, sized to the MEP cross-section + clearance -- and cuts the
-structural element via InstanceVoidCutUtils. Each void is numbered,
-stamped with metadata, and (for wide wall openings) flagged for a
-lintel. Finally builds a "Bainona - Clash Openings" schedule listing
-every placed void.
+How to use:
+1. Open the STRUCTURAL model with the MEP model loaded as a link
+   (Revit only cuts elements in the model that owns them).
+2. Click the button and pick the MEP link + void family
+   (the bundled "Bainona_Opening_Void" loads and pre-selects automatically).
+3. Set clearances, merge, mark and lintel options, then click Detect.
+4. In the preview, tick the openings to place (un-merge any you want split),
+   then click Place Selected.
+5. Review the summary, the skip report, and the generated schedule.
 
-_____________________________________________________________________
-Run from the STRUCTURAL model:
-
-Revit will not let you modify linked elements. The openings have to be
-created in the file that owns the structural elements -- so load the
-MEP model as a link, open the STRUCTURAL model, and run this button
-from there.
-
-_____________________________________________________________________
-Void family (auto-loaded -- no pre-load needed):
-
-On launch the tool loads one bundled Generic Model family if it is not
-already in the project and pre-selects it in the dialog:
-   "Bainona_Opening_Void"  -- Opening Width / Opening Height /
-                              Opening Depth, plus metadata + lintel
-                              shared parameters.
-Drop the authored .rfa into the families/ folder beside this script
-(see families/FAMILY_SPEC.md for the exact spec and the bundled
-shared-parameter file).
-
-You can still pick your OWN Generic Model family from the dialog and
-override the three size parameter names. Any void family must be
-non-hosted, have its origin at the CENTER of the void, and tick "Cut
-with Voids When Loaded". For the size/metadata columns to populate the
-schedule, the parameters must be SHARED parameters.
-
-_____________________________________________________________________
-Sizing rules:
-
-- Rectangular MEP (rect duct, cable tray): flat clearance per side.
-- Round MEP (pipe, conduit, round duct, flex): clearance looked up by
-  outer-diameter band (configurable in the dialog).
-- Insulation on a pipe/duct is added to the outer dimension (2x
-  thickness). Internal duct lining is NOT added (it does not change the
-  outer size).
-- Round MEP is sized as a square box (W = H = OD + clearance) for v1; a
-  true circular family is a documented v2 TODO.
-
-_____________________________________________________________________
-Openings, lintels, and the schedule:
-
-- Each void gets Opening Mark = "{prefix}{NNN}" (3-digit, continues past
-  any existing marks on a re-run), Opening Status = "Pending", and is
-  stamped with Host Category / Host Name / MEP Category / MEP Size /
-  Linked File.
-- Wall openings whose width is at or above the lintel threshold are
-  flagged Has Lintel = Yes with Lintel Width = opening width + 300 mm
-  and Lintel Height = the dialog value. This is a flag-and-size only --
-  no beam is modelled in v1.
-- The "Bainona - Clash Openings" schedule is filtered to our openings
-  (Opening Status not empty) and sorted by Host Name then Opening Mark.
-  Re-running updates the existing schedule instead of duplicating it.
-
-_____________________________________________________________________
-Re-run safety:
-
-Every placed void is tagged Comments = "OA_CLASH_OPENING". On a re-run
-the script collects all existing tagged voids and skips any clash whose
-midpoint is within ~15 mm of an existing tag. Safe to run repeatedly.
-
-_____________________________________________________________________
-Notes:
-
-- Cable trays use their rectangular Width x Height; conduits are round.
-- Flex duct/pipe direction is approximated from the run's endpoints.
-- Openings are upright/orthogonal boxes (rotated only in plan to follow the
-  run's heading, never tilted). Each void is sized to the bounding box of the
-  run's path through the host, so sloped and vertical runs are still fully
-  enclosed without tilting the family (Revit refuses to tilt instances).
-- Foundations and in-place families may refuse InstanceVoidCutUtils;
-  those are logged and must be cut manually.
-
-_____________________________________________________________________
-TODO:
-[FEATURE] - True circular void family for round MEP (v2)
-[FEATURE] - Model an actual lintel beam (v2)
-[FEATURE] - Merge nearby openings into one
-[FEATURE] - IFC-linked MEP support
-[FEATURE] - CAD / PDF link clash sources
-
-_____________________________________________________________________
+Safe to re-run: existing openings are detected and skipped.
 """
 
 

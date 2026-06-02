@@ -4,11 +4,7 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
-Date    = 01.04.2026
-
-_____________________________________________________________________
-Description:
+__doc__ = """Description:
 
 Copies all shared-coordinate placements from an Existing link
 (Ex: AR) to its counterpart link (Ex: EL).
@@ -17,7 +13,6 @@ Example:
   Select  -->  2BT3-EL   (MEP link, placed once)
   Matches -->  2BT3-AR   (AR link, placed 10 times)
   Result  -->  2BT3-EL   placed at all 10 AR positions
-
 _____________________________________________________________________
 How-To:
 
@@ -26,27 +21,12 @@ How-To:
 3. A dialog asks you to select the SECOND link (AR reference).
 4. Review the preview summary and confirm.
 5. Done -- check the output panel for the full report.
-
 _____________________________________________________________________
 Naming Convention (for auto-matching):
 
   {FLAT-TYPE}-{DISCIPLINE}
   e.g.  2BT3-EL  /  2BT3-ME  /  2BT3-ST
   AR file must end with  -AR
-
-_____________________________________________________________________
-TODO:
-[FEATURE] - Batch mode for all disciplines in one run
-[FEATURE] - Support mirrored flat types
-
-_____________________________________________________________________
-Last Updates:
-- [01.04.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
-                       dialog logic moved to private helpers
-- [01.04.2026] v1.1 -- Added step dialogs, improved error handling
-- [01.04.2026] v1.0 -- Initial release
-
-_____________________________________________________________________
 """
 
 
