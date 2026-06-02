@@ -627,4 +627,80 @@ investigate their parameter names in the Revit UI.
 
 ---
 
-*Last updated: 2026-05-15 — Clash Openings: void family param name mismatch, axis mapping (dy vs dz), pipe diameter fallback chain*
+### Geometry-driving instance params: verify the value AFTER `doc.Regenerate()`, never right after `Set()`
+**Button:** Clash Openings
+**Revit version:** 2025
+
+Setting a parameter that drives family geometry (e.g. `Opening Width` on a void)
+returns `True` from `Parameter.Set(value)`, but **`Parameter.AsDouble()` keeps
+reporting the OLD value until the document is regenerated.** A read-back check
+placed immediately after `Set()` therefore sees the stale value and wrongly
+concludes the write failed.
+
+This burned a whole batch: the tool sized 373 voids correctly, read back the
+stale pre-regen value, decided every one "did not stick … likely a TYPE
+parameter", and **deleted all of them** — reporting `Created: 0, Failed: 373`.
+A diagnostic confirmed `Set(0.2461) -> True, after = 2.9528` (old value) before
+regen, then the correct value after.
+
+**Rule:** set all geometry params first, call `doc.Regenerate()` **once**, and
+only THEN read back to verify:
+
+```python
+for nm, val in targets:
+    p = void_inst.LookupParameter(nm)
+    p.Set(float(val))          # returns True, but AsDouble() still stale
+doc.Regenerate()              # values commit to geometry here
+for nm, val in targets:
+    actual = void_inst.LookupParameter(nm).AsDouble()
+    if abs(actual - float(val)) > 1e-3:
+        fails.append(...)      # only NOW is a mismatch real
+```
+
+A `Set()->True` with a wrong post-regen read-back is the genuine TYPE-parameter
+signature; a wrong read-back *before* regen means nothing.
+
+---
+
+### Revit refuses to tilt a family instance — place voids axis-aligned, sized to the global bounding box
+**Button:** Clash Openings
+**Revit version:** 2025
+
+`ElementTransformUtils.RotateElement` raises **"Can't rotate element into this
+position"** when trying to tilt a family instance out of plan (to follow a sloped
+or vertical MEP run), and for the void family used here Revit rejected even
+**in-plane** (vertical-axis) rotation. The rotation is rejected at commit, so the
+void is auto-deleted — the same `Created: N, Failed: 0` optimistic count appears
+in the log *before* Revit's failure handler removes them, which is misleading.
+
+Authoring the family as **Work Plane-Based did NOT help** — the placement type is
+irrelevant; Revit still refused the rotation.
+
+**Fix that worked: don't rotate at all.** Place every void axis-aligned (local
+X/Y/Z = global X/Y/Z) and size it to the **global axis-aligned bounding box** of
+the run's path through the host. The box then fully encloses horizontal, sloped
+and vertical runs without any `RotateElement` call:
+
+```python
+# midpoint placement, no rotation:
+inst = doc.Create.NewFamilyInstance(midpoint, void_symbol, StructuralType.NonStructural)
+
+# size to the global AABB of the entry->exit segment through the host:
+seg  = exit_pt - entry_pt
+half = 0.5 * cross_section + clearance + poke_through
+opening_w = abs(seg.X) + 2.0 * half   # local X == global X
+opening_d = abs(seg.Y) + 2.0 * half   # local Y == global Y
+opening_h = abs(seg.Z) + 2.0 * half   # local Z == global Z
+```
+
+For round MEP an axis-aligned box is a perfectly good opening; for the rare
+diagonal rectangular run it's acceptably generous. Trade-off accepted in exchange
+for placement that never fails. (Confirmed working in Revit 2025.)
+
+> Supersedes the older "void family axis mapping (dy vs dz)" note above: with
+> axis-aligned placement the family's local axes simply map to global axes, so
+> there is no run-relative mapping to get wrong.
+
+---
+
+*Last updated: 2026-06-01 — Clash Openings v2.1: readback-after-regen for geometry params, axis-aligned voids (Revit refuses to tilt instances)*

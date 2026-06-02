@@ -43,7 +43,9 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                         <Button Content="Select All"  Width="92"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
                         <Button Content="Select None" Width="100" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
-                        <Button Content="Invert"      Width="80"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_invert"/>
+                        <Button Content="Invert"      Width="80"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_invert"/>
+                        <Button Content="Un-merge"    Width="92"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unmerge"
+                                ToolTip="Split the selected merged row(s) back into their individual openings"/>
                     </StackPanel>
                     <TextBlock x:Name="UI_count_label" Text="0 of 0 selected"
                                Foreground="{DynamicResource TextMuted}"
@@ -126,6 +128,35 @@
                                             Width="130" IsReadOnly="True"
                                             ElementStyle="{StaticResource CellCenter}"/>
                     </DataGrid.Columns>
+                    <!-- Group rows by Host <-> MEP category pair -->
+                    <DataGrid.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.ContainerStyle>
+                                <Style TargetType="{x:Type GroupItem}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                <Expander IsExpanded="True" Background="{DynamicResource DeepSlate}" Margin="0,2,0,0" Padding="0">
+                                                    <Expander.Header>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <CheckBox VerticalAlignment="Center" Margin="0,0,8,0"
+                                                                      Click="UIe_group_check_clicked"
+                                                                      ToolTip="Check/uncheck every opening in this group"/>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"
+                                                                       Foreground="{DynamicResource TextLight}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding ItemCount, StringFormat=' ({0})'}"
+                                                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                        </StackPanel>
+                                                    </Expander.Header>
+                                                    <ItemsPresenter/>
+                                                </Expander>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.ContainerStyle>
+                        </GroupStyle>
+                    </DataGrid.GroupStyle>
                 </DataGrid>
             </Grid>
 

@@ -1,0 +1,39 @@
+# Bainona-EG -- Model Type Legend.pushbutton
+# bundle.yaml
+
+title: Model Type Legend
+tooltip: >
+  Version = 1.0
+  Date    = 02.06.2026
+
+  Build a legend of model system types -- Walls, Floors, Ceilings and
+  Roofs -- each with a graphic sample and a labelled name, optionally
+  listing the full layer build-up (thickness / function / material).
+
+  Controls:
+    * Include Walls / Floors / Ceilings / Roofs
+    * Vertical spacing (Compact / Spaced)
+    * Label text style (font), bold headers
+    * Include build-up text
+    * Label gap (graphic to text), columns, column gap
+    * "Used in project only" filter
+
+  How-To:
+    1. Open a Legend view (for all categories) -- it must contain at
+       least one Legend Component to copy (can be deleted later).
+       Or open a Floor Plan (Walls only).
+    2. Click the button, choose options, click Generate.
+    3. Pick the top-left point.
+
+  Notes:
+    * On a Legend, every category is drawn as a legend component.
+    * On a Floor Plan, only Walls are placed (as real sample walls);
+      Floors / Ceilings / Roofs need a Legend.
+
+  Last Updates:
+    - [02.06.2026] v1.0 -- Initial release (generalises pyChilizer
+      List Walls to Floors / Ceilings / Roofs)
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

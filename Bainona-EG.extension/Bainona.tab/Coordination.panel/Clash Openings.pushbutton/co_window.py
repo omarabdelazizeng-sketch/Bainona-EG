@@ -20,6 +20,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import (
     Visibility,
 )
+from System.Windows.Data import ListCollectionView, PropertyGroupDescription
 from pyrevit import script as pyscript
 from bainona.wpf import OABaseWindow
 
@@ -75,11 +76,17 @@ class ClashResult(object):
         self.Diameter_mm  = 0.0
         self.Level        = u'—'
 
+        # ---- merge state ----
+        self.is_merged     = False      # True == bounding box of >1 source clash
+        self.merged_count  = 1          # number of source clashes represented
+        self.merge_members = []         # original ClashResult list (for un-merge)
+
         # ---- display strings (grid binds to these) ----
-        self.KindText  = ''
-        self.HostText  = ''
-        self.SizeText  = ''
-        self.DepthText = ''
+        self.KindText      = ''
+        self.HostText      = ''
+        self.SizeText      = ''
+        self.DepthText     = ''
+        self.CategoryPair  = ''         # 'Walls <-> Pipe' (grouping key)
 
         # ---- internal placement payload (not shown in the grid) ----
         self.level_id    = None         # ElementId of nearest level
@@ -93,12 +100,16 @@ class ClashResult(object):
     def set_display(self):
         self.KindText = self.MepKind
         self.HostText = '{0} ({1})'.format(self.HostCategory, self.HostId)
+        self.CategoryPair = u'{0} ↔ {1}'.format(self.HostCategory, self.MepKind)
         if self.Shape == 'round':
             self.SizeText = u'Ø {0:.0f} mm'.format(self.Diameter_mm)
         else:
-            self.SizeText = '{0:.0f} x {1:.0f} mm'.format(
+            self.SizeText = u'{0:.0f} x {1:.0f} mm'.format(
                 self.Width_mm, self.Height_mm)
-        self.DepthText = '{0:.0f} mm'.format(self.Depth_mm)
+        if self.is_merged:
+            self.SizeText = u'{0}  (merged {1})'.format(self.SizeText,
+                                                        self.merged_count)
+        self.DepthText = u'{0:.0f} mm'.format(self.Depth_mm)
 
 
 # =============================================================================
@@ -131,8 +142,9 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         self.result_action            = None
         self.result_link_id           = None
         self.result_symbol_id         = None
-        self.result_duct_mm           = None
-        self.result_other_mm          = None
+        self.result_default_mm        = None   # flat catch-all clearance
+        self.result_duct_mm           = None   # rect duct override or None
+        self.result_other_mm          = None   # cable tray override or None
         self.result_bands_mm          = None   # list of 5 floats
         self.result_param_w           = fallback['param_w']
         self.result_param_h           = fallback['param_h']
@@ -142,6 +154,9 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         self.result_enable_lintel     = fallback['enable_lintel']
         self.result_lintel_threshold_mm = fallback['lintel_threshold_mm']
         self.result_lintel_height_mm  = fallback['lintel_height_mm']
+        self.result_enable_merge      = fallback['enable_merge']
+        self.result_merge_gap_mm      = fallback['merge_gap_mm']
+        self.result_merge_max_mm      = fallback['merge_max_mm']
 
         self._link_choices   = list(link_choices)
         self._family_choices = list(family_choices)
@@ -199,10 +214,11 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         """Populate every field from persisted config, falling back to the
         factory defaults passed in by script.py."""
         fb = self._fallback
-        self.UI_txt_duct_mm.Text  = str(self._cfg_get(
-            'co_duct_mm', self._fmt(fb['duct_mm'])))
-        self.UI_txt_other_mm.Text = str(self._cfg_get(
-            'co_other_mm', self._fmt(fb['other_mm'])))
+        self.UI_txt_default_mm.Text = str(self._cfg_get(
+            'co_default_mm', self._fmt(fb['default_mm'])))
+        # Rectangular overrides default to blank == "use the Default clearance".
+        self.UI_txt_duct_mm.Text  = str(self._cfg_get('co_duct_mm', ''))
+        self.UI_txt_other_mm.Text = str(self._cfg_get('co_other_mm', ''))
 
         for i, box in enumerate(self._band_boxes):
             box.Text = str(self._cfg_get(
@@ -224,8 +240,16 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         self.UI_txt_lintel_height.Text = str(self._cfg_get(
             'co_lintel_height', self._fmt(fb['lintel_height_mm'])))
 
+        self.UI_chk_merge.IsChecked = bool(self._cfg_get(
+            'co_enable_merge', fb['enable_merge']))
+        self.UI_txt_merge_gap.Text = str(self._cfg_get(
+            'co_merge_gap', self._fmt(fb['merge_gap_mm'])))
+        self.UI_txt_merge_max.Text = str(self._cfg_get(
+            'co_merge_max', self._fmt(fb['merge_max_mm'])))
+
     def _save_settings(self):
         try:
+            self.config.co_default_mm = self.UI_txt_default_mm.Text
             self.config.co_duct_mm  = self.UI_txt_duct_mm.Text
             self.config.co_other_mm = self.UI_txt_other_mm.Text
             for i, box in enumerate(self._band_boxes):
@@ -238,6 +262,9 @@ class OA_ClashOpeningsWindow(OABaseWindow):
             self.config.co_enable_lintel = bool(self.UI_chk_lintel.IsChecked)
             self.config.co_lintel_threshold = self.UI_txt_lintel_threshold.Text
             self.config.co_lintel_height    = self.UI_txt_lintel_height.Text
+            self.config.co_enable_merge = bool(self.UI_chk_merge.IsChecked)
+            self.config.co_merge_gap = self.UI_txt_merge_gap.Text
+            self.config.co_merge_max = self.UI_txt_merge_max.Text
             pyscript.save_config()
         except Exception:
             pass  # persistence is best-effort; never block the run
@@ -285,6 +312,24 @@ class OA_ClashOpeningsWindow(OABaseWindow):
             return None
         return val
 
+    def _parse_optional_float(self, raw, field_name):
+        """For optional override fields. Returns (True, float) when parsed,
+        (True, None) when blank (== use the default), or (False, None) when the
+        text is present but invalid (error label set)."""
+        txt = (raw or '').strip()
+        if not txt:
+            return (True, None)
+        try:
+            val = float(txt)
+        except Exception:
+            self._show_error('{0} must be a number, or blank to use the default.'
+                             .format(field_name))
+            return (False, None)
+        if val < 0.0:
+            self._show_error('{0} must be zero or positive.'.format(field_name))
+            return (False, None)
+        return (True, val)
+
     # =========================================================================
     # ACTION HANDLERS
     # =========================================================================
@@ -301,11 +346,17 @@ class OA_ClashOpeningsWindow(OABaseWindow):
             self._show_error('Pick a void family type first.')
             return
 
-        duct_mm = self._parse_positive_float(self.UI_txt_duct_mm.Text, 'Duct clearance')
-        if duct_mm is None:
+        default_mm = self._parse_positive_float(
+            self.UI_txt_default_mm.Text, 'Default clearance')
+        if default_mm is None:
             return
-        other_mm = self._parse_positive_float(self.UI_txt_other_mm.Text, 'Other clearance')
-        if other_mm is None:
+        ok_duct, duct_mm = self._parse_optional_float(
+            self.UI_txt_duct_mm.Text, 'Rect duct clearance')
+        if not ok_duct:
+            return
+        ok_other, other_mm = self._parse_optional_float(
+            self.UI_txt_other_mm.Text, 'Cable tray clearance')
+        if not ok_other:
             return
 
         bands_mm = []
@@ -331,11 +382,22 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         if lintel_height is None:
             return
 
+        enable_merge = bool(self.UI_chk_merge.IsChecked)
+        merge_gap = self._parse_positive_float(
+            self.UI_txt_merge_gap.Text, 'Merge gap')
+        if merge_gap is None:
+            return
+        merge_max = self._parse_positive_float(
+            self.UI_txt_merge_max.Text, 'Merge max size')
+        if merge_max is None:
+            return
+
         self.result_action   = 'detect'
         self.result_link_id   = link_choice.Id
         self.result_symbol_id = family_choice.Id
-        self.result_duct_mm   = duct_mm
-        self.result_other_mm  = other_mm
+        self.result_default_mm = default_mm
+        self.result_duct_mm   = duct_mm    # None == use default
+        self.result_other_mm  = other_mm   # None == use default
         self.result_bands_mm  = bands_mm
         self.result_param_w   = (self.UI_txt_param_w.Text or '').strip() or self._fallback['param_w']
         self.result_param_h   = (self.UI_txt_param_h.Text or '').strip() or self._fallback['param_h']
@@ -345,6 +407,9 @@ class OA_ClashOpeningsWindow(OABaseWindow):
         self.result_enable_lintel = enable_lintel
         self.result_lintel_threshold_mm = lintel_threshold
         self.result_lintel_height_mm    = lintel_height
+        self.result_enable_merge  = enable_merge
+        self.result_merge_gap_mm  = merge_gap
+        self.result_merge_max_mm  = merge_max
 
         self._save_settings()
         self.Close()
@@ -379,8 +444,13 @@ class OA_ClashResultsWindow(OABaseWindow):
 
         self._all_items  = list(clashes)
         self._collection = ObservableCollection[ClashResult]()
+        self._view       = None
         self._rebuild_collection()
-        self.UI_results_grid.ItemsSource = self._collection
+        # Group the grid by the Host <-> MEP category pair.
+        self._view = ListCollectionView(self._collection)
+        self._view.GroupDescriptions.Add(
+            PropertyGroupDescription('CategoryPair'))
+        self.UI_results_grid.ItemsSource = self._view
         self._refresh_count()
 
     # =========================================================================
@@ -388,11 +458,13 @@ class OA_ClashResultsWindow(OABaseWindow):
     # =========================================================================
     def _rebuild_collection(self):
         """Re-sync the ObservableCollection after Python-side IsSelected edits
-        (Select All / None / Invert). NOT needed for user checkbox clicks --
-        TwoWay binding handles those."""
+        (Select All / None / Invert / group toggle / un-merge). NOT needed for
+        user checkbox clicks -- TwoWay binding handles those."""
         self._collection.Clear()
         for item in self._all_items:
             self._collection.Add(item)
+        if self._view is not None:
+            self._view.Refresh()
 
     def _refresh_count(self):
         total = len(self._all_items)
@@ -423,6 +495,42 @@ class OA_ClashResultsWindow(OABaseWindow):
     def UIe_row_check_clicked(self, sender, e):
         """User clicked a row checkbox -- binding already updated IsSelected;
         just refresh the count."""
+        self._refresh_count()
+
+    def UIe_group_check_clicked(self, sender, e):
+        """Master checkbox in a group header -- apply its state to every clash
+        in that category-pair group."""
+        grp = sender.DataContext          # CollectionViewGroup
+        if grp is None:
+            return
+        state = bool(sender.IsChecked)
+        try:
+            for item in grp.Items:
+                item.IsSelected = state
+        except Exception:
+            pass
+        if self._view is not None:
+            self._view.Refresh()          # repaint row checkboxes (no INPC)
+        self._refresh_count()
+
+    def UIe_btn_unmerge(self, sender, e):
+        """Split each selected merged row back into its source openings."""
+        targets = [it for it in list(self.UI_results_grid.SelectedItems)
+                   if getattr(it, 'is_merged', False)]
+        if not targets:
+            return
+        for m in targets:
+            try:
+                idx = self._all_items.index(m)
+            except ValueError:
+                continue
+            members = list(m.merge_members or [])
+            if not members:
+                continue
+            for mem in members:
+                mem.IsSelected = m.IsSelected
+            self._all_items[idx:idx + 1] = members   # replace merged w/ members
+        self._rebuild_collection()
         self._refresh_count()
 
     # =========================================================================

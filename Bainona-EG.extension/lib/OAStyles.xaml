@@ -140,7 +140,13 @@
         <Setter Property="FontWeight"     Value="SemiBold"/>
         <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding"        Value="16,8"/>
+        <!-- Horizontal padding only: vertical padding fights a fixed Height and
+             pushes the label off-centre. VerticalContentAlignment + MinHeight
+             handle vertical sizing/centring instead. -->
+        <Setter Property="Padding"        Value="16,0"/>
+        <Setter Property="MinHeight"      Value="24"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
         <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -170,7 +176,11 @@
         <Setter Property="BorderBrush"    Value="{DynamicResource BrandNavy}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
-        <Setter Property="Padding"        Value="14,6"/>
+        <!-- Horizontal padding only (see BrandPrimaryButton). -->
+        <Setter Property="Padding"        Value="14,0"/>
+        <Setter Property="MinHeight"      Value="24"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
         <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -202,7 +212,11 @@
         <Setter Property="FontWeight"     Value="SemiBold"/>
         <Setter Property="FontFamily"     Value="{DynamicResource FontBody}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding"        Value="16,8"/>
+        <!-- Horizontal padding only (see BrandPrimaryButton). -->
+        <Setter Property="Padding"        Value="16,0"/>
+        <Setter Property="MinHeight"      Value="24"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
         <Setter Property="Cursor"         Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>

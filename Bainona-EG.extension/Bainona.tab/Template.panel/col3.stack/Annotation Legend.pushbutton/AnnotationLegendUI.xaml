@@ -1,0 +1,162 @@
+<Window
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Annotation Legend" Width="520" Height="660"
+    WindowStyle="None" ResizeMode="NoResize"
+    WindowStartupLocation="CenterScreen"
+    Background="{DynamicResource CyberBlack}">
+
+    <Window.Resources>
+        <ResourceDictionary/>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>   <!-- header  -->
+            <RowDefinition Height="*"/>    <!-- content -->
+            <RowDefinition Height="56"/>   <!-- footer  -->
+        </Grid.RowDefinitions>
+
+        <!-- ── Header bar ─────────────────────────────────────────────── -->
+        <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
+                MouseLeftButtonDown="UIe_header_drag">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Annotation Legend"
+                           Style="{DynamicResource HeaderTitleStyle}"
+                           Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Style="{DynamicResource HeaderButtonStyle}"
+                        Content="&#x2212;" Click="UIe_header_btn_minimize"/>
+                <Button Grid.Column="2" Style="{DynamicResource HeaderButtonStyle}"
+                        x:Name="UI_btn_maximize"
+                        Content="&#x25A1;" Click="UIe_header_btn_maximize"/>
+                <Button Grid.Column="3" Style="{DynamicResource HeaderCloseButtonStyle}"
+                        Content="&#x2715;" Click="UIe_header_btn_close"/>
+            </Grid>
+        </Border>
+
+        <!-- ── Content ────────────────────────────────────────────────── -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0">
+            <StackPanel Margin="18,14,18,14">
+
+                <TextBlock Text="INCLUDE"
+                           Foreground="{DynamicResource BrandGold}"
+                           FontSize="11" FontWeight="Bold" Margin="0,0,0,6"/>
+                <CheckBox x:Name="UI_chk_text" Content="Text Styles"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="True"/>
+                <CheckBox x:Name="UI_chk_line" Content="Line Styles"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="True"/>
+                <CheckBox x:Name="UI_chk_fill" Content="Filled Regions"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="True"/>
+                <CheckBox x:Name="UI_chk_dim" Content="Dimension Styles"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="True"/>
+
+                <Border Height="1" Background="{DynamicResource BorderLight}"
+                        Margin="0,12" Opacity="0.3"/>
+
+                <TextBlock Text="LABEL"
+                           Foreground="{DynamicResource BrandGold}"
+                           FontSize="11" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock Text="Text style (font)"
+                           Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                <ComboBox x:Name="UI_cmb_textstyle" Height="26" Margin="0,0,0,8"/>
+                <CheckBox x:Name="UI_chk_bold" Content="Bold headers"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="True"/>
+
+                <Border Height="1" Background="{DynamicResource BorderLight}"
+                        Margin="0,12" Opacity="0.3"/>
+
+                <TextBlock Text="SPACING (mm)"
+                           Foreground="{DynamicResource BrandGold}"
+                           FontSize="11" FontWeight="Bold" Margin="0,0,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
+                        <TextBlock Text="Swatch width"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_swatch_w" Text="2000" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,8">
+                        <TextBlock Text="Swatch height"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_box_h" Text="800" Height="26"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,8">
+                        <TextBlock Text="Row offset"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_row_offset" Text="1500" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,8">
+                        <TextBlock Text="Label gap (graphic to text)"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_gap" Text="500" Height="26"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="1" Background="{DynamicResource BorderLight}"
+                        Margin="0,12" Opacity="0.3"/>
+
+                <TextBlock Text="LAYOUT"
+                           Foreground="{DynamicResource BrandGold}"
+                           FontSize="11" FontWeight="Bold" Margin="0,0,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Columns"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_columns" Text="1" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Column gap (mm)"
+                                   Foreground="{DynamicResource TextMuted}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="UI_txt_col_gap" Text="6000" Height="26"/>
+                    </StackPanel>
+                </Grid>
+
+                <CheckBox x:Name="UI_chk_header" Content="Add title header + date stamp"
+                          Foreground="{DynamicResource TextLight}" Margin="0,10,0,2"
+                          IsChecked="True"/>
+                <CheckBox x:Name="UI_chk_used_only" Content="Used in project only"
+                          Foreground="{DynamicResource TextLight}" Margin="0,2"
+                          IsChecked="False"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ── Footer ─────────────────────────────────────────────────── -->
+        <Border Grid.Row="2" Background="{DynamicResource DeepSlate}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" Margin="0,0,14,0">
+                <Button Content="Generate" Width="110" Margin="0,0,8,0"
+                        Style="{DynamicResource BrandPrimaryButton}"
+                        Click="UIe_btn_ok"/>
+                <Button Content="Cancel" Width="90"
+                        Style="{DynamicResource BrandSecondaryButton}"
+                        Click="UIe_btn_cancel"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
