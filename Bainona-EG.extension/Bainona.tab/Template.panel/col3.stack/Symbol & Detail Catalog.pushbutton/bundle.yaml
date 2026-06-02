@@ -1,0 +1,36 @@
+# Bainona-EG -- Symbol & Detail Catalog.pushbutton
+# bundle.yaml
+
+title: Symbol &\nDetail Catalog
+tooltip: >
+  Version = 1.0
+  Date    = 02.06.2026
+
+  Place one instance of every chosen annotation symbol, tag and detail
+  component, grouped category > family > type, each with a text label.
+  Cascades down the view with optional multi-column wrapping.
+
+  Controls:
+    * Category multi-select (tags, heads, detail components, ...)
+    * Group by category on/off
+    * Label text style (font)
+    * Columns + column gap, row offset, label gap
+    * Auto-create a Drafting view if none is active
+
+  How-To:
+    1. Open a Legend (or Drafting view for detail components).
+    2. Click the button, tick the categories, click Generate.
+    3. Pick the top-left point.
+
+  Notes:
+    * Annotation symbols generally only display on Legends. Legends
+      cannot be created by the API, so "auto-create" makes a Drafting
+      view (fine for detail components and many symbols).
+
+  Last Updates:
+    - [02.06.2026] v1.0 -- Initial release (merges pyChilizer List
+      Project Symbols + List Detail Items)
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
