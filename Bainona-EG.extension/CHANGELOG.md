@@ -8,7 +8,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 ### Added
 ### Changed
+- **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
+  merged into a single **Model & Parameter Renamer** (Shared/Project Params +
+  Families + Worksets). The three renamers (Graphics · Model & Parameter · View)
+  now share one `col1.stack` column. The legacy **Batch Renamer** moved to the
+  panel root and is retained temporarily until the split buttons are verified.
+- Standardized all renamer `bundle.yaml` files to one key set and order.
 ### Fixed
+- **Renamer Review screen crashed** on SCAN — `lib/bec_rename_ui.py` referenced
+  `DataGridHeadersVisibility` without importing it (NameError). Added the import.
+- Removed leftover debug `TaskDialog` popup and `print` spam from the renamer
+  run handler, and a stray debug `print` in View Renamer.
+- Removed literal `\n` escapes that were showing in renamer button labels.
 
 ---
 
