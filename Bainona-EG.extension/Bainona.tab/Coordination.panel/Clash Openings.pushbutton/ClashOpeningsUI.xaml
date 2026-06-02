@@ -62,72 +62,90 @@
                                Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="11"/>
                     <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
 
+                    <!-- Default clearance: applies to everything unless overridden below -->
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="10"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="160"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Rect duct / Other (mm):" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="0" Text="Default clearance (mm):" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
-                                   ToolTip="Per-side clearance for rectangular duct and cable tray"/>
-                        <Grid Grid.Row="0" Grid.Column="1">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" x:Name="UI_txt_duct_mm" Height="28" Margin="0,0,4,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
-                                     ToolTip="Rectangular duct clearance (mm)"/>
-                            <TextBox Grid.Column="1" x:Name="UI_txt_other_mm" Height="28" Margin="4,0,0,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
-                                     ToolTip="Cable tray (rectangular) clearance (mm)"/>
-                        </Grid>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Round by OD band (mm):" VerticalAlignment="Top" Margin="0,4,0,0"
-                                   Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
-                                   ToolTip="Per-side clearance for round MEP (pipe, conduit, round duct, flex), by outer diameter"/>
-                        <Grid Grid.Row="2" Grid.Column="1">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="&#8804;50"     HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="51-110"        HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="111-200"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
-                            <TextBlock Grid.Row="0" Grid.Column="3" Text="201-315"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
-                            <TextBlock Grid.Row="0" Grid.Column="4" Text="&gt;315"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
-                            <TextBox Grid.Row="1" Grid.Column="0" x:Name="UI_txt_band1" Height="28" Margin="0,2,3,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="UI_txt_band2" Height="28" Margin="3,2,3,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
-                            <TextBox Grid.Row="1" Grid.Column="2" x:Name="UI_txt_band3" Height="28" Margin="3,2,3,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
-                            <TextBox Grid.Row="1" Grid.Column="3" x:Name="UI_txt_band4" Height="28" Margin="3,2,3,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
-                            <TextBox Grid.Row="1" Grid.Column="4" x:Name="UI_txt_band5" Height="28" Margin="3,2,0,0"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
-                        </Grid>
+                                   ToolTip="Per-side gap added around every MEP element, unless overridden in Advanced"/>
+                        <TextBox Grid.Column="1" x:Name="UI_txt_default_mm" Height="28"
+                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                 BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
+                                 ToolTip="Per-side clearance applied to all MEP unless a specific override is set"/>
                     </Grid>
+
+                    <!-- Advanced: round OD bands + per-category rectangular overrides -->
+                    <Expander x:Name="UI_exp_advanced" Header="Advanced clearances" Margin="0,10,0,0"
+                              Foreground="{DynamicResource BrandNavy}" FontWeight="SemiBold" IsExpanded="False">
+                        <StackPanel Margin="0,8,0,0">
+
+                            <TextBlock Text="Round MEP — per-side clearance by outer diameter (mm)."
+                                       Foreground="{DynamicResource TextSecondary}" FontSize="10" Margin="0,0,0,4"
+                                       ToolTip="Band edges track the standard pipe/duct OD series (ISO 161 / EN 1506)"/>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="&#8804;50"     HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="51-110"        HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="111-200"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="201-315"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="4" Text="&gt;315"       HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="10"/>
+                                <TextBox Grid.Row="1" Grid.Column="0" x:Name="UI_txt_band1" Height="28" Margin="0,2,3,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="UI_txt_band2" Height="28" Margin="3,2,3,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBox Grid.Row="1" Grid.Column="2" x:Name="UI_txt_band3" Height="28" Margin="3,2,3,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBox Grid.Row="1" Grid.Column="3" x:Name="UI_txt_band4" Height="28" Margin="3,2,3,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBox Grid.Row="1" Grid.Column="4" x:Name="UI_txt_band5" Height="28" Margin="3,2,0,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="4,0"/>
+                            </Grid>
+
+                            <TextBlock Text="Rectangular overrides (mm) — leave blank to use the Default."
+                                       Foreground="{DynamicResource TextSecondary}" FontSize="10" Margin="0,12,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="8"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Rect duct:" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="UI_txt_duct_mm" Height="28"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
+                                         ToolTip="Per-side clearance for rectangular ducts (blank = Default)"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Cable tray:" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="UI_txt_other_mm" Height="28"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
+                                         ToolTip="Per-side clearance for cable trays (blank = Default)"/>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
 
                     <!-- Size parameter names -->
                     <TextBlock Text="VOID SIZE PARAMETERS" Margin="0,18,0,6"
@@ -219,6 +237,46 @@
                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                      BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
                                      ToolTip="Lintel height to stamp (mm)"/>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Merge -->
+                    <TextBlock Text="MERGE NEARBY OPENINGS" Margin="0,18,0,6"
+                               Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="11"/>
+                    <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
+
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" x:Name="UI_chk_merge"
+                                  Content="Combine close openings in the same host (same MEP kind)"
+                                  Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                  ToolTip="A bank of parallel pipes/conduits through one wall becomes one opening"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Gap / max size (mm):" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
+                                   ToolTip="Merge openings within Gap of each other; never merge into a face larger than Max (0 = no cap)"/>
+                        <Grid Grid.Row="2" Grid.Column="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" x:Name="UI_txt_merge_gap" Height="28" Margin="0,0,4,0"
+                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
+                                     ToolTip="Max edge-to-edge gap to merge (mm)"/>
+                            <TextBox Grid.Column="1" x:Name="UI_txt_merge_max" Height="28" Margin="4,0,0,0"
+                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BorderLight}" VerticalContentAlignment="Center" Padding="6,0"
+                                     ToolTip="Cap on merged opening width/height; 0 = no cap (mm)"/>
                         </Grid>
                     </Grid>
 

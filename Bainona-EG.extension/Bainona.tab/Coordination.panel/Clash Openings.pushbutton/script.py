@@ -200,8 +200,9 @@ COMMENTS_TAG = 'OA_CLASH_OPENING'
 SKIP_TOLERANCE_FT = 0.05
 
 # ---- Dialog fallback defaults (overridden by persisted config + user) -------
-DEFAULT_DUCT_CLEARANCE_MM  = 100.0    # rectangular duct, per side
-DEFAULT_OTHER_CLEARANCE_MM = 50.0     # cable tray (rect), per side
+# Flat catch-all clearance applied to every MEP element unless a more specific
+# rule fires (round OD band, or a per-category rectangular override).
+DEFAULT_CLEARANCE_MM       = 50.0     # per side, all categories by default
 
 # Round-MEP clearance by outer-diameter band. Each entry is (max_OD_mm, per-side
 # clearance_mm); the final band uses max_OD_mm = None as the catch-all.
@@ -218,6 +219,14 @@ DEFAULT_NUMBER_START       = 1
 DEFAULT_ENABLE_LINTEL      = True
 DEFAULT_LINTEL_THRESHOLD_MM = 300.0
 DEFAULT_LINTEL_HEIGHT_MM    = 200.0
+
+# Merge nearby openings: combine clashes through the SAME host and of the SAME
+# MEP kind whose openings sit within the gap (edge-to-edge, per axis) into one
+# bounding opening. The cap prevents a cluster collapsing into an oversized
+# opening (0 == no cap).
+DEFAULT_ENABLE_MERGE       = True
+DEFAULT_MERGE_GAP_MM       = 100.0
+DEFAULT_MERGE_MAX_MM       = 1500.0
 
 # Report schedule
 SCHEDULE_NAME = u'Bainona - Clash Openings'
@@ -508,13 +517,17 @@ def _round_clearance_for(od_mm, bands):
 
 
 def _clearance_for(kind, is_round, od_mm, clearances):
-    """Per-side clearance (ft). Round sections use the OD-band lookup;
-    rectangular sections use a flat duct / other clearance."""
+    """Per-side clearance (ft). Resolution order:
+      - round section  -> OD-band lookup;
+      - rectangular    -> per-category override if set, else the flat Default.
+    'duct' / 'other' are None when the user left the override blank."""
     if is_round:
         return _round_clearance_for(od_mm, clearances['round_bands'])
-    if kind == 'Duct':
+    if kind == 'Duct' and clearances.get('duct') is not None:
         return clearances['duct']
-    return clearances['other']   # Cable Tray (rectangular)
+    if kind == 'Cable Tray' and clearances.get('other') is not None:
+        return clearances['other']
+    return clearances['default']
 
 
 def _mep_size_text(w_ft, h_ft, is_round):
@@ -785,19 +798,164 @@ def _build_insulation_map(link_doc):
 
 
 # =============================================================================
+# MERGE -- combine nearby openings (same host + same MEP kind) into one box
+# =============================================================================
+
+def _box_of(cr):
+    """(cx, cy, cz, full_x, full_y, full_z) for a clash's axis-aligned box."""
+    m = cr.midpoint
+    return (m.X, m.Y, m.Z, cr.opening_w_ft, cr.depth_ft, cr.opening_h_ft)
+
+
+def _boxes_near(a, b, gap):
+    """True if two axis-aligned boxes are within `gap` edge-to-edge on EVERY
+    axis (i.e. growing each box by gap/2 would make them overlap)."""
+    if abs(a[0] - b[0]) > 0.5 * (a[3] + b[3]) + gap:
+        return False
+    if abs(a[1] - b[1]) > 0.5 * (a[4] + b[4]) + gap:
+        return False
+    if abs(a[2] - b[2]) > 0.5 * (a[5] + b[5]) + gap:
+        return False
+    return True
+
+
+def _uf_find(parent, i):
+    while parent[i] != i:
+        parent[i] = parent[parent[i]]
+        i = parent[i]
+    return i
+
+
+def _uf_union(parent, i, j):
+    ri, rj = _uf_find(parent, i), _uf_find(parent, j)
+    if ri != rj:
+        parent[ri] = rj
+
+
+def _merged_size_text(grp):
+    """Summarise member MEP sizes, e.g. '3 x Ø 110 mm' or 'Ø 50 mm, 2 x Ø 80 mm'."""
+    counts, order = {}, []
+    for c in grp:
+        s = c.MepSizeText
+        if s not in counts:
+            counts[s] = 0
+            order.append(s)
+        counts[s] += 1
+    parts = []
+    for s in order:
+        n = counts[s]
+        parts.append(u'{0} x {1}'.format(n, s) if n > 1 else s)
+    return u', '.join(parts)
+
+
+def _make_merged(grp, max_ft, levels):
+    """Build one ClashResult sized to the union AABB of `grp`. Returns None when
+    the merged in-plane face would exceed max_ft (cap > 0) -- caller keeps the
+    members separate in that case."""
+    minx = min(c.midpoint.X - 0.5 * c.opening_w_ft for c in grp)
+    maxx = max(c.midpoint.X + 0.5 * c.opening_w_ft for c in grp)
+    miny = min(c.midpoint.Y - 0.5 * c.depth_ft     for c in grp)
+    maxy = max(c.midpoint.Y + 0.5 * c.depth_ft     for c in grp)
+    minz = min(c.midpoint.Z - 0.5 * c.opening_h_ft for c in grp)
+    maxz = max(c.midpoint.Z + 0.5 * c.opening_h_ft for c in grp)
+    w, d, h = (maxx - minx), (maxy - miny), (maxz - minz)
+    if max_ft > 0 and max(w, h) > max_ft:
+        return None
+
+    cx, cy, cz = 0.5 * (minx + maxx), 0.5 * (miny + maxy), 0.5 * (minz + maxz)
+    base = grp[0]
+    cr = ClashResult()
+    cr.MepKind      = base.MepKind
+    cr.MepId        = base.MepId
+    cr.HostCategory = base.HostCategory
+    cr.HostId       = base.HostId
+    cr.HostName     = base.HostName
+    cr.LinkedFile   = base.LinkedFile
+    cr.MepSizeText  = _merged_size_text(grp)
+    cr.Shape        = 'rect'
+    cr.Width_mm     = w / MM_TO_FT
+    cr.Height_mm    = h / MM_TO_FT
+    cr.Diameter_mm  = w / MM_TO_FT
+    cr.Depth_mm     = d / MM_TO_FT
+    lv = nearest_level(doc, cz, levels)
+    cr.Level        = lv.Name if lv else u'—'
+    cr.level_id     = lv.Id if lv else ElementId.InvalidElementId
+    cr.midpoint     = XYZ(cx, cy, cz)
+    cr.mep_dir      = base.mep_dir
+    cr.host_elem    = base.host_elem
+    cr.opening_w_ft = w
+    cr.opening_h_ft = h
+    cr.depth_ft     = d
+    cr.is_merged     = True
+    cr.merged_count  = len(grp)
+    cr.merge_members = list(grp)
+    cr.set_display()
+    return cr
+
+
+def merge_clashes(clashes, gap_ft, max_ft, levels):
+    """Combine clashes through the SAME host element and of the SAME MEP kind
+    whose openings sit within gap_ft into one bounding opening. Clusters whose
+    merged face would exceed max_ft (when > 0) are left un-merged. Order within
+    a host is preserved loosely; returns a new list. (merged, source) counts are
+    logged by the caller via the is_merged flag.)"""
+    if not clashes:
+        return clashes
+
+    buckets = {}
+    for cr in clashes:
+        buckets.setdefault((cr.HostId, cr.MepKind), []).append(cr)
+
+    result = []
+    for key in buckets:
+        members = buckets[key]
+        if len(members) == 1:
+            result.append(members[0])
+            continue
+
+        boxes  = [_box_of(c) for c in members]
+        parent = list(range(len(members)))
+        for i in range(len(members)):
+            for j in range(i + 1, len(members)):
+                if _boxes_near(boxes[i], boxes[j], gap_ft):
+                    _uf_union(parent, i, j)
+
+        clusters = {}
+        for i in range(len(members)):
+            clusters.setdefault(_uf_find(parent, i), []).append(members[i])
+
+        for root in clusters:
+            grp = clusters[root]
+            if len(grp) == 1:
+                result.append(grp[0])
+            else:
+                merged = _make_merged(grp, max_ft, levels)
+                if merged is None:
+                    result.extend(grp)      # exceeds cap -> keep separate
+                else:
+                    result.append(merged)
+    return result
+
+
+# =============================================================================
 # STEP 4-A -- DETECTION (read-only; runs between the two ShowDialog calls)
 # =============================================================================
 
-def detect_clashes(link_inst, clearances, existing_locations, levels):
+def detect_clashes(link_inst, clearances, levels):
     """
     Read-only sweep: iterate every MEP run in the link, test against every
     structural element in the host, and build a ClashResult per intersection.
     No transaction is opened here -- nothing is written.
 
+    Within-pass de-duplication only (two runs hitting the same spot collapse to
+    one). Skipping clashes that match an ALREADY-PLACED void is done by the
+    caller AFTER merging, because merging shifts an opening's midpoint to the
+    cluster centre -- so the existing-void check must see the post-merge point.
+
     Performance: each structural element's bounding box and solids are
     extracted ONCE into struct_cache, not re-extracted per MEP run.
 
-    Returns (clashes, skipped_existing, errors).
+    Returns (clashes, within_pass_skipped, errors).
     """
     clashes = []
     skipped = 0
@@ -866,8 +1024,9 @@ def detect_clashes(link_inst, clearances, existing_locations, levels):
     if not mep_items or not struct_cache:
         return (clashes, skipped, errors)
 
-    # Midpoints to dedup against (existing tagged voids + ones found this pass)
-    seen = list(existing_locations)
+    # Within-pass dedup only: two runs intersecting the same spot collapse to
+    # one clash. Existing placed voids are filtered out by the caller post-merge.
+    seen = []
 
     for mep_elem, kind in mep_items:
         try:
@@ -1037,11 +1196,14 @@ def place_selected(selected, symbol, params, meta):
     meta keys: mark_prefix, start_number, enable_lintel,
                lintel_threshold_ft, lintel_height_ft.
 
-    Returns (created, failed, log, schedule).
+    Returns (created, failed, log, schedule, skip_report).
+    skip_report is a list of (mep_id, host_id, host_cat, reason) for clashes the
+    tool could NOT cut -- the "could not place/cut" bucket of the skip report.
     """
     created = 0
     failed  = 0
     log     = []
+    skip_report = []
     schedule = None
     n = meta['start_number']
 
@@ -1081,6 +1243,8 @@ def place_selected(selected, symbol, params, meta):
                     except Exception as del_err:
                         log.append('  (could not delete unsized void {0}: {1})'
                                    .format(void_inst.Id, del_err))
+                    skip_report.append((cr.MepId, cr.HostId, cr.HostCategory,
+                                        'size param failed: ' + '; '.join(fails)))
                     failed += 1
                     continue
 
@@ -1134,9 +1298,14 @@ def place_selected(selected, symbol, params, meta):
                     else:
                         log.append('WARN: struct {0} ({1}) cannot be cut with void'
                                    .format(cr.HostId, cr.HostCategory))
+                        skip_report.append((cr.MepId, cr.HostId, cr.HostCategory,
+                                            'host cannot be cut with a void '
+                                            '(void placed, cut manually)'))
                 except Exception as cut_err:
                     log.append('CUT FAIL: MEP {0} -> Struct {1}: {2}'
                                .format(cr.MepId, cr.HostId, cut_err))
+                    skip_report.append((cr.MepId, cr.HostId, cr.HostCategory,
+                                        'cut error: {0}'.format(cut_err)))
 
                 created += 1
                 n += 1
@@ -1146,6 +1315,8 @@ def place_selected(selected, symbol, params, meta):
             except Exception as place_err:
                 failed += 1
                 log.append('PLACE FAIL: {0}'.format(place_err))
+                skip_report.append((cr.MepId, cr.HostId, cr.HostCategory,
+                                    'placement error: {0}'.format(place_err)))
 
         # ---- Report schedule (idempotent, filtered + sorted) ----
         try:
@@ -1166,7 +1337,7 @@ def place_selected(selected, symbol, params, meta):
             schedule = None
 
         t.Commit()
-        return (created, failed, log, schedule)
+        return (created, failed, log, schedule, skip_report)
 
     except Exception as ex:
         if t.HasStarted():
@@ -1177,7 +1348,7 @@ def place_selected(selected, symbol, params, meta):
         output.print_md('**[ERROR] Transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         log.append('FATAL: {0}'.format(ex))
-        return (created, failed + 1, log, None)
+        return (created, failed + 1, log, None, skip_report)
 
 
 # =============================================================================
@@ -1244,8 +1415,7 @@ def main():
     # ---- Screen 1: inputs --------------------------------------------------
     output.print_md('**[3] Launching input UI...**')
     fallback = {
-        'duct_mm':              DEFAULT_DUCT_CLEARANCE_MM,
-        'other_mm':             DEFAULT_OTHER_CLEARANCE_MM,
+        'default_mm':           DEFAULT_CLEARANCE_MM,
         'bands_mm':             [b[1] for b in DEFAULT_ROUND_BANDS_MM],
         'param_w':              DEFAULT_PARAM_WIDTH,
         'param_h':              DEFAULT_PARAM_HEIGHT,
@@ -1255,6 +1425,9 @@ def main():
         'enable_lintel':        DEFAULT_ENABLE_LINTEL,
         'lintel_threshold_mm':  DEFAULT_LINTEL_THRESHOLD_MM,
         'lintel_height_mm':     DEFAULT_LINTEL_HEIGHT_MM,
+        'enable_merge':         DEFAULT_ENABLE_MERGE,
+        'merge_gap_mm':         DEFAULT_MERGE_GAP_MM,
+        'merge_max_mm':         DEFAULT_MERGE_MAX_MM,
     }
     try:
         input_win = OA_ClashOpeningsWindow(
@@ -1284,8 +1457,11 @@ def main():
     round_bands = [(band_bounds[i], input_win.result_bands_mm[i] * MM_TO_FT)
                    for i in range(len(band_bounds))]
     clearances = {
-        'duct':        float(input_win.result_duct_mm)  * MM_TO_FT,
-        'other':       float(input_win.result_other_mm) * MM_TO_FT,
+        'default':     float(input_win.result_default_mm) * MM_TO_FT,
+        'duct':        (float(input_win.result_duct_mm) * MM_TO_FT
+                        if input_win.result_duct_mm is not None else None),
+        'other':       (float(input_win.result_other_mm) * MM_TO_FT
+                        if input_win.result_other_mm is not None else None),
         'round_bands': round_bands,
     }
     params = {
@@ -1305,13 +1481,19 @@ def main():
         link_name = link_inst.Name
     except Exception:
         link_name = 'id {0}'.format(input_win.result_link_id)
+    _ovr = []
+    if input_win.result_duct_mm is not None:
+        _ovr.append('duct {0:g}'.format(input_win.result_duct_mm))
+    if input_win.result_other_mm is not None:
+        _ovr.append('tray {0:g}'.format(input_win.result_other_mm))
     output.print_md(
-        '**Inputs:** link `{0}` | void `{1}` | duct/other `{2}/{3} mm` | '
-        'round bands `{4} mm` | mark `{5}` from {6} | lintel {7}'.format(
+        '**Inputs:** link `{0}` | void `{1}` | default clearance `{2:g} mm` | '
+        'rect overrides `{3}` | round bands `{4} mm` | mark `{5}` from {6} | '
+        'lintel {7}'.format(
             link_name,
             _symbol_type_name(symbol),
-            input_win.result_duct_mm,
-            input_win.result_other_mm,
+            input_win.result_default_mm,
+            ', '.join(_ovr) if _ovr else 'none',
             '/'.join('{0:g}'.format(b) for b in input_win.result_bands_mm),
             input_win.result_mark_prefix,
             input_win.result_number_start,
@@ -1340,18 +1522,53 @@ def main():
 
     # ---- Detection ---------------------------------------------------------
     output.print_md('**[4] Detecting clashes...**')
-    clashes, skipped, det_errors = detect_clashes(
-        link_inst, clearances, existing_locations, levels)
+    clashes, within_skipped, det_errors = detect_clashes(
+        link_inst, clearances, levels)
     for e in det_errors:
         output.print_md('- DETECT ERR: {0}'.format(e))
-    output.print_md('**[4] Detected {0} new clash(es); {1} skipped (already exist)**'
-                    .format(len(clashes), skipped))
+    output.print_md('**[4] Detected {0} raw clash(es) ({1} duplicate spot(s) '
+                    'collapsed)**'.format(len(clashes), within_skipped))
+
+    # ---- Merge nearby openings (same host + same MEP kind) -----------------
+    if input_win.result_enable_merge:
+        gap_ft = float(input_win.result_merge_gap_mm) * MM_TO_FT
+        max_ft = float(input_win.result_merge_max_mm) * MM_TO_FT
+        before = len(clashes)
+        clashes = merge_clashes(clashes, gap_ft, max_ft, levels)
+        merged_groups = sum(1 for c in clashes if getattr(c, 'is_merged', False))
+        output.print_md('**[4b] Merge: {0} clash(es) -> {1} opening(s) '
+                        '({2} merged group(s), gap {3:g} mm, cap {4:g} mm)**'
+                        .format(before, len(clashes), merged_groups,
+                                input_win.result_merge_gap_mm,
+                                input_win.result_merge_max_mm))
+    else:
+        output.print_md('**[4b] Merge disabled.**')
+
+    # ---- Skip openings that coincide with an already-placed void -----------
+    # Done AFTER merge so a merged opening's centre is matched against the
+    # centre of the merged void placed on a previous run (re-run safety).
+    exist_skipped = 0
+    if existing_locations:
+        kept = []
+        for cr in clashes:
+            dup = False
+            for ep in existing_locations:
+                if cr.midpoint.DistanceTo(ep) < SKIP_TOLERANCE_FT:
+                    dup = True
+                    break
+            if dup:
+                exist_skipped += 1
+            else:
+                kept.append(cr)
+        clashes = kept
+        output.print_md('**[4c] {0} opening(s) skipped -- already placed on a '
+                        'previous run**'.format(exist_skipped))
 
     if not clashes:
         TaskDialog.Show(
             'Clash Openings',
             'No new clashes found.\n\n'
-            '{0} clash(es) skipped as already-placed openings.'.format(skipped))
+            '{0} opening(s) skipped as already-placed.'.format(exist_skipped))
         return
 
     # ---- Screen 2: preview -------------------------------------------------
@@ -1378,8 +1595,10 @@ def main():
     # ---- Placement ---------------------------------------------------------
     output.print_md('**[6] Placing {0} void(s) -- axis-aligned, no rotation...**'
                     .format(len(selected)))
-    created, failed, log, schedule = place_selected(
+    created, failed, log, schedule, skip_report = place_selected(
         selected, symbol, params, meta)
+
+    deselected = len(clashes) - len(selected)
 
     # ---- Summary -----------------------------------------------------------
     output.print_md('---')
@@ -1389,10 +1608,23 @@ def main():
         '|---|---|\n'
         '| [OK]    Created | {0} |\n'
         '| [SKIP]  Skipped (already exists) | {1} |\n'
-        '| [SKIP]  Deselected | {2} |\n'
+        '| [SKIP]  Deselected by user | {2} |\n'
         '| [ERROR] Failed  | {3} |'.format(
-            created, skipped, len(clashes) - len(selected), failed)
+            created, exist_skipped, deselected, failed)
     )
+
+    # ---- Skip report: two buckets ------------------------------------------
+    output.print_md('### Skip report')
+    output.print_md('**Bucket 1 -- unchecked by you:** {0} opening(s) were '
+                    'detected but left unticked in the preview.'.format(deselected))
+    if skip_report:
+        output.print_md('**Bucket 2 -- tool could not place/cut ({0}):** check '
+                        'these manually --'.format(len(skip_report)))
+        for mep_id, host_id, host_cat, reason in skip_report:
+            output.print_md('- MEP `{0}` vs {1} `{2}` -- {3}'
+                            .format(mep_id, host_cat, host_id, reason))
+    else:
+        output.print_md('**Bucket 2 -- tool could not place/cut:** none.')
 
     if schedule is not None:
         try:
@@ -1415,7 +1647,7 @@ def main():
         '[SKIP]  Skipped  : {1}\n'
         '[FAIL]  Failed   : {2}\n\n'
         'See the "{3}" schedule for the full opening list.'
-        .format(created, skipped, failed, SCHEDULE_NAME)
+        .format(created, exist_skipped, failed, SCHEDULE_NAME)
     )
 
 

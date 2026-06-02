@@ -12,6 +12,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.3.0] - 2026-06-02
+### Added
+- **Clash Openings v2.2** — clearer clearances + two coordination workflow tools:
+  - **Merge nearby openings**: a bank of parallel pipes/conduits passing through
+    one host now collapses into a **single bounding opening** instead of many
+    tiny adjacent voids. Merging is per host element and per MEP kind, for
+    openings within a configurable edge-to-edge **gap**, with a **max-size cap**
+    so a cluster never balloons into an oversized opening. Merged rows are
+    flagged in the preview and can be **un-merged** back to individual openings
+    before placing. Auto re-run safe (existing-void skip happens after merging).
+  - **Preview grouping + skip report**: the preview grid now **groups by
+    category pair** (e.g. `Walls ↔ Pipe`) with a per-group master check/uncheck.
+    After placement a **two-bucket skip report** lists openings you left
+    unchecked and openings the tool could not place/cut, the latter with the
+    clashing **element IDs and the reason** so you can resolve them by hand.
+### Changed
+- Clash Openings **clearance UI** reworked to a single **Default clearance**
+  plus a collapsible **Advanced** panel holding the round OD bands and optional
+  per-category rectangular overrides. The opaque "Rect duct / Other" pair is
+  gone; "Other" is now an explicit **Cable tray** override, and rectangular
+  overrides are blank by default (blank = use the Default). All new fields
+  persist via the pyRevit config store.
+- Existing-void de-duplication on re-run now runs **after** merging, so a merged
+  opening is matched against the merged void placed on a previous run.
+
+---
+
 ## [1.2.0] - 2026-06-01
 ### Added
 - **Clash Openings v2.1** — single-family rework + workflow features:
