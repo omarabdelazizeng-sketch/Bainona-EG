@@ -65,7 +65,7 @@ PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`
 ## What's Built vs What's Next
 
 See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
-Status as of 2026-05-21:
+Status as of 2026-06-02:
 
 | # | Tool | Status | Notes |
 |---|---|---|---|
@@ -82,6 +82,9 @@ Status as of 2026-05-21:
 | — | Report Bug | ✅ Done | Help.panel/col1.stack |
 | 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
 | — | Batch Renamer | ✅ Done v1.0 | Find & Replace / Prefix / Suffix across 6 categories; .txt backup + reconstruct; 3-screen WPF |
+| — | Annotation Legend | ✅ Done v1.0 | Template.panel/col3.stack; Text/Line/Filled/Dimension styles |
+| — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col3.stack; tags/symbols/detail items by cat→fam→type |
+| — | Model Type Legend | ✅ Done v1.0 | Template.panel/col3.stack; Walls/Floors/Ceilings/Roofs + build-up |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
