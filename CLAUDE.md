@@ -127,6 +127,25 @@ This is the single most important architectural rule. Do NOT break it.
 
 ---
 
+## bundle.yaml Rules
+
+Every pushbutton's `bundle.yaml` **must** use a plain space in `title:` — never `\n`.
+
+```yaml
+# ✅ CORRECT
+title: Batch Renamer
+
+# ❌ WRONG — renders as a literal backslash-n in the ribbon
+title: Batch\nRenamer
+```
+
+PyRevit does not interpret `\n` as a newline in YAML `title` values.
+Using `\n` causes the escape sequence to appear verbatim on the button label.
+If a multi-word label is too long, shorten the words instead of inserting `\n`.
+
+---
+
+
 ## DataGrid Pattern (ObservableCollection)
 
 Used in all WPF tools with a list view. Data class is a plain Python object
