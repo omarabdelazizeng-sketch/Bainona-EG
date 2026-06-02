@@ -39,7 +39,7 @@ from Autodesk.Revit.DB import (
     FilledRegionType,
     FilteredElementCollector,
     GraphicsStyleType,
-    HorizontalAlignmentStyle,
+    HorizontalAlign,
     Line,
     ModelTextType,
     Plane,
@@ -135,13 +135,21 @@ def used_type_ids(cls):
 
 
 def used_line_style_ids():
-    """IntegerValue set of line-style (GraphicsStyle) ids used by curves."""
+    """IntegerValue set of line subcategory ids used by curves in the model.
+
+    collect_line_styles() yields line *subcategories* (Category objects), so we
+    must compare against subcategory ids -- NOT the GraphicsStyle id that
+    CurveElement.LineStyle returns directly (those live in a different id
+    space, which made the 'used only' filter drop every line style).
+    """
     from Autodesk.Revit.DB import CurveElement
     ids = set()
     try:
         for ce in FilteredElementCollector(doc).OfClass(CurveElement):
             try:
-                ids.add(ce.LineStyle.Id.IntegerValue)
+                gs = ce.LineStyle  # GraphicsStyle
+                cat = gs.GraphicsStyleCategory  # the line subcategory
+                ids.add(cat.Id.IntegerValue)
             except Exception:
                 pass
     except Exception:
@@ -249,13 +257,20 @@ def main():
             # TextNote type IS the style being sampled (renders in its own font).
             place_label(doc, view.Id, point, name, tnt.Id)
         if p['mode_3d']:
-            # Horizontal sketch plane at the row's Z level.
-            plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, point)
+            # Orient the model text to face the active view so it reads
+            # correctly: it stands up in Section/Elevation views and lies
+            # in-plane in Plan views. (A fixed horizontal plane made the text
+            # lie flat everywhere -- looking 2D in plan, edge-on in elevation.)
+            try:
+                plane = Plane.CreateByOriginAndBasis(
+                    point, view.RightDirection, view.UpDirection)
+            except Exception:
+                plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, point)
             sp    = SketchPlane.Create(doc, plane)
             mtt   = doc.GetElement(p['model_text_type_id'])
             doc.Create.NewModelText(
                 name, mtt, sp, point,
-                HorizontalAlignmentStyle.Left, _depth_3d_ft)
+                HorizontalAlign.Left, _depth_3d_ft)
 
     def draw_line(point, data):
         name, subcat = data
