@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheets panel — "Sheet Layout" pulldown (Phase A)**: new pulldown grouping
+  three documentation tools.
+  - **Align Grids** (working): snaps every straight grid's per-view 2D extents
+    to the view's annotation crop. Run on the active view or a type-filterable
+    list of selected views. Edits view-specific extents only (3D untouched);
+    one transaction = one undo. Annotation-crop-off views and arc/curved grids
+    are skipped and reported.
+  - **Position Crop** and **Match Title**: inert "coming soon" placeholders
+    (implemented in a later phase).
+  - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
+    fixed-mm↔feet unit helpers).
 ### Changed
 - **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
   merged into a single **Model & Parameter Renamer** (Shared/Project Params +
