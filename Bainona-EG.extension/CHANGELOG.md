@@ -18,6 +18,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     (implemented in a later phase).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
+- **Align Grids — copy-from-reference mode (Phase B)**: new default mode copies
+  a reference view's grid 2D extents onto eligible target views (same view type
+  + orientation). Crop-mismatch targets are detected and reported; an optional
+  per-target **reach-the-crop fallback** keeps grid heads on each target's own
+  crop. Added a generic, reusable `pair_targets(reference, candidates, key_func)`
+  helper in `bec_sheet_engine.py` (consumed by Position Crop / Match Title later).
 ### Changed
 - **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
   merged into a single **Model & Parameter Renamer** (Shared/Project Params +

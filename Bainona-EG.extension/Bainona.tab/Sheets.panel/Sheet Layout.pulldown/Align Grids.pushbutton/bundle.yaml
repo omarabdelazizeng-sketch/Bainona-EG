@@ -6,17 +6,22 @@ tooltip: >
   Version = 1.0
   Date    = 05.06.2026
 
-  Snap every straight grid's 2D extents to the annotation crop of a view,
-  so grid heads sit neatly on the crop boundary.
+  Tidy grid 2D extents across views.
 
-  Run modes:
-    * Active view    -- one click, aligns grids in the current view
-    * Selected views -- tick views in a type-filterable list
+  Modes:
+    * Copy from reference (default) -- copy a reference view's grid extents
+      onto eligible target views (same view type + orientation). If a target's
+      crop differs, optionally fall back to reach-the-crop for that target.
+    * Reach the crop -- snap each view's straight grids to its own annotation
+      crop. Run on the active view or a type-filterable list of views.
 
   How-To:
     1. Click the button to open Align Grids.
-    2. Either click "Run on Active View", or tick views and click
-       "Run on Selected Views".
+    2. Pick a mode.
+       - Copy: choose a reference view, tick the targets, click
+         "Copy to Selected Views".
+       - Reach: click "Run on Active View", or tick views and click
+         "Run on Selected Views".
     3. Check the output panel for the per-view / per-grid report.
 
   Notes:
@@ -24,8 +29,10 @@ tooltip: >
       untouched. A single Ctrl+Z undoes the whole run.
     * Views with the annotation crop OFF are skipped and reported.
     * Arc / curved grids are skipped and reported (straight grids only in v1).
+    * Copy mode filters out targets of a different view type / orientation.
 
   Last Updates:
+    - [05.06.2026] v1.1 -- Copy-from-reference mode + crop-mismatch fallback
     - [05.06.2026] v1.0 -- Initial release (reach-the-crop)
 
 author: Omar Abdelaziz

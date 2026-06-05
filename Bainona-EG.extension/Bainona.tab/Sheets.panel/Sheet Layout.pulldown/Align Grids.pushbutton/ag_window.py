@@ -11,7 +11,7 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
-from System.Windows import MessageBox, MessageBoxButton
+from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 
@@ -40,25 +40,36 @@ class ViewItem(object):
 class OA_AlignGridsWindow(OABaseWindow):
     """View-scoped selection window for Align Grids.
 
-    result_mode     : 'active' / 'selected' / None (cancelled)
-    result_view_ids : list[int]  (only meaningful for 'selected')
+    result_mode         : 'copy' / 'reach_active' / 'reach_selected' / None
+    result_view_ids     : list[int]  -- target/selected views
+    result_reference_id : int / None -- reference view (copy mode only)
+    result_fallback     : bool       -- crop-mismatch reach-the-crop fallback
     """
 
     def __init__(self, view_items):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_AlignGridsWindow, self).__init__()   # injects OAStyles + chrome
 
-        self.result_mode     = None
-        self.result_view_ids = []
+        self.result_mode         = None
+        self.result_view_ids     = []
+        self.result_reference_id = None
+        self.result_fallback     = True
 
         self._all_views = list(view_items)
+        self._ref_label_to_id = {}
+        self._ui_ready = False
 
         self._collection = ObservableCollection[ViewItem]()
         self._rebuild_collection()
         self.UI_views_grid.ItemsSource = self._collection
 
         self._setup_filter_combo()
+        self._setup_reference_combo()
         self._refresh_status_label()
+
+        # Copy mode is the primary/default mode (radio IsChecked set in XAML).
+        self._ui_ready = True
+        self._apply_mode_visibility()
 
     # =========================================================================
     # SETUP
@@ -69,6 +80,16 @@ class OA_AlignGridsWindow(OABaseWindow):
         for t in types:
             self.UI_filter_combo.Items.Add(t)
         self.UI_filter_combo.SelectedIndex = 0
+
+    def _setup_reference_combo(self):
+        for v in self._all_views:
+            label = u'{0}  [{1}]'.format(v.ViewName, v.ViewType)
+            if label in self._ref_label_to_id:
+                label = u'{0}  (id {1})'.format(label, v.Id)
+            self._ref_label_to_id[label] = v.Id
+            self.UI_ref_combo.Items.Add(label)
+        if self.UI_ref_combo.Items.Count > 0:
+            self.UI_ref_combo.SelectedIndex = 0
 
     # =========================================================================
     # HELPERS
@@ -100,9 +121,28 @@ class OA_AlignGridsWindow(OABaseWindow):
         selected = sum(1 for v in self._all_views if v.IsSelected)
         self.UI_status_label.Text = '{0} view(s) - {1} selected'.format(total, selected)
 
+    def _is_copy_mode(self):
+        return bool(self.UI_rb_copy.IsChecked)
+
+    def _apply_mode_visibility(self):
+        """Show the reference picker + copy button in copy mode; the active /
+        selected reach-the-crop buttons in reach mode."""
+        if not getattr(self, '_ui_ready', False):
+            return    # Checked fires during LoadComponent, before init finishes
+        copy = self._is_copy_mode()
+        vis_copy  = Visibility.Visible if copy else Visibility.Collapsed
+        vis_reach = Visibility.Collapsed if copy else Visibility.Visible
+        self.UI_copy_panel.Visibility   = vis_copy
+        self.UI_btn_copy.Visibility     = vis_copy
+        self.UI_btn_active.Visibility   = vis_reach
+        self.UI_btn_selected.Visibility = vis_reach
+
     # =========================================================================
     # TOOLBAR HANDLERS
     # =========================================================================
+    def UIe_mode_changed(self, sender, e):
+        self._apply_mode_visibility()
+
     def UIe_filter_changed(self, sender, e):
         self._rebuild_collection()
 
@@ -125,19 +165,42 @@ class OA_AlignGridsWindow(OABaseWindow):
     # ACTION BUTTONS
     # =========================================================================
     def UIe_btn_active(self, sender, e):
-        self.result_mode     = 'active'
+        # Reach-the-crop on the active view.
+        self.result_mode     = 'reach_active'
         self.result_view_ids = []
         self.Close()
 
     def UIe_btn_selected(self, sender, e):
+        # Reach-the-crop on the ticked views.
         ids = [v.Id for v in self._all_views if v.IsSelected]
         if not ids:
             MessageBox.Show(
                 'Tick at least one view first, or use "Run on Active View".',
                 self.Title, MessageBoxButton.OK)
             return
-        self.result_mode     = 'selected'
+        self.result_mode     = 'reach_selected'
         self.result_view_ids = ids
+        self.Close()
+
+    def UIe_btn_copy(self, sender, e):
+        # Copy grid extents from the chosen reference view to the ticked targets.
+        ref_label = self.UI_ref_combo.SelectedItem
+        if ref_label is None:
+            MessageBox.Show(
+                'Pick a reference view first.', self.Title, MessageBoxButton.OK)
+            return
+        ref_id = self._ref_label_to_id.get(str(ref_label))
+        target_ids = [v.Id for v in self._all_views
+                      if v.IsSelected and v.Id != ref_id]
+        if not target_ids:
+            MessageBox.Show(
+                'Tick at least one target view (other than the reference).',
+                self.Title, MessageBoxButton.OK)
+            return
+        self.result_mode         = 'copy'
+        self.result_reference_id = ref_id
+        self.result_view_ids     = target_ids
+        self.result_fallback     = bool(self.UI_chk_fallback.IsChecked)
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):
