@@ -8,7 +8,9 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
+from System import Action
 from System.Windows import MessageBox, MessageBoxButton
+from System.Windows.Threading import DispatcherPriority
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 
@@ -25,8 +27,7 @@ MULTI_LABEL = u'Multiple'            # sheet carries more than one title block
 # =============================================================================
 # Plain object with public attributes (no INotifyPropertyChanged -- IronPython's
 # INPC is unreliable). The DataGrid reads IsSelected and TargetTitleBlock TwoWay.
-# Bulk toolbar actions change these from Python, then _rebuild_collection() forces
-# the grid to re-render.
+# Bulk edits change these from Python, then the grid is refreshed in place.
 
 class SheetData(object):
     def __init__(self, sheet_id, number, name, current_tb, available_tbs):
@@ -48,6 +49,15 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
     Data-collection window. No Revit writes happen here -- the button handlers
     only stash the user's choice into self.result_* and close the window.
     script.py does all actual Revit API calls after ShowDialog() returns.
+
+    Multi-edit model (Excel-style):
+      * Highlight a range of rows (click, then Shift/Ctrl-click).
+      * Tick ONE checkbox in that range -> every highlighted row is ticked.
+      * Change ONE row's Target dropdown -> every highlighted row retargets.
+    The trick: the highlighted selection collapses to a single row the instant
+    you click a checkbox/combo, so we snapshot the selection on mouse-DOWN
+    (PreviewMouseLeftButtonDown, which tunnels before the grid changes
+    selection) and cascade the edit across that snapshot.
     """
 
     def __init__(self, sheet_data_list, tb_name_to_id):
@@ -65,42 +75,48 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
         self.result_action  = None
         self.result_changes = {}
 
-        self._all_sheets   = list(sheet_data_list)
+        self._all_sheets    = list(sheet_data_list)
         self._tb_name_to_id = tb_name_to_id
-        self._real_labels  = sorted(tb_name_to_id.keys())
+
+        # Selection snapshot captured on mouse-down (list of SheetData), and a
+        # guard that ignores combo SelectionChanged raised by programmatic
+        # refreshes rather than by the user.
+        self._snapshot = []
+        self._suppress = False
 
         # ObservableCollection is what the DataGrid binds to
         self._collection = ObservableCollection[SheetData]()
-        self._rebuild_collection()
+        self._apply_filter()
         self.UI_sheets_grid.ItemsSource = self._collection
-
-        self._setup_target_combo()
         self._refresh_status_label()
 
-    # =========================================================================
-    # SETUP
-    # =========================================================================
-    def _setup_target_combo(self):
-        """Fill the toolbar 'bulk target' combo with the real title block types."""
-        for label in self._real_labels:
-            self.UI_target_combo.Items.Add(label)
-        if self.UI_target_combo.Items.Count > 0:
-            self.UI_target_combo.SelectedIndex = 0
+        # Suppress the burst of SelectionChanged events fired while the row
+        # combos are first generated.
+        self._suppress_then_clear()
 
     # =========================================================================
-    # HELPERS
+    # COMBO-EVENT GUARD
     # =========================================================================
-    def _refresh_status_label(self):
-        total    = len(self._all_sheets)
-        selected = sum(1 for item in self._all_sheets if item.IsSelected)
-        self.UI_status_label.Text = '{0} sheet(s) - {1} selected'.format(total, selected)
+    def _suppress_then_clear(self):
+        """Ignore combo SelectionChanged until the current render pass settles.
+        Generated-container events fire at a higher priority than Background, so
+        clearing the flag at Background priority lets them all pass first."""
+        self._suppress = True
+        try:
+            self.Dispatcher.BeginInvoke(Action(self._clear_suppress),
+                                        DispatcherPriority.Background)
+        except Exception:
+            self._suppress = False
 
-    def _rebuild_collection(self):
-        """
-        Refills the ObservableCollection from self._all_sheets, honoring the
-        current search filter. Call after any change to IsSelected or
-        TargetTitleBlock made from code (toolbar buttons) so the grid re-renders.
-        """
+    def _clear_suppress(self):
+        self._suppress = False
+
+    # =========================================================================
+    # GRID REFRESH
+    # =========================================================================
+    def _apply_filter(self):
+        """(Re)fill the ObservableCollection from self._all_sheets honoring the
+        search box. Used on search and on first load (changes which rows show)."""
         try:
             needle = (self.UI_txt_search.Text or '').strip().lower()
         except Exception:
@@ -115,25 +131,100 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
                     continue
             self._collection.Add(item)
 
-    def _selected_data(self):
-        """Rows targeted by a bulk action: every ticked checkbox, plus any rows
-        the user has Ctrl/Shift-highlighted in the grid. Either mechanism works,
-        and they combine -- so 'select many sheets and change them all' is one
-        click of 'Set target for ticked' regardless of how you selected them."""
-        chosen = set()
-        result = []
-        for item in self._all_sheets:
-            if item.IsSelected:
-                chosen.add(id(item))
-                result.append(item)
+    def _rebuild_collection(self):
+        """Re-filter the visible rows (search / select-all-none)."""
+        self._suppress = True
+        self._apply_filter()
+        self._suppress_then_clear()
+
+    def _refresh_in_place(self):
+        """Re-read every row's bindings (checkboxes + Target combos) from the
+        plain SheetData objects WITHOUT clearing the collection, so the scroll
+        position is preserved. Used after a cascade edit."""
+        self._suppress = True
         try:
-            for item in self.UI_sheets_grid.SelectedItems:
-                if id(item) not in chosen:
-                    chosen.add(id(item))
-                    result.append(item)
+            self.UI_sheets_grid.CommitEdit()
         except Exception:
             pass
-        return result
+        try:
+            self.UI_sheets_grid.Items.Refresh()
+        except Exception:
+            self._apply_filter()
+        self._suppress_then_clear()
+
+    # =========================================================================
+    # SELECTION SNAPSHOT  (captured on mouse-down, before it collapses)
+    # =========================================================================
+    def _grid_selection(self):
+        out = []
+        try:
+            for it in self.UI_sheets_grid.SelectedItems:
+                out.append(it)
+        except Exception:
+            pass
+        return out
+
+    def UIe_snapshot_selection(self, sender, e):
+        """Wired to PreviewMouseLeftButtonDown on both the checkbox and the
+        Target combo. Records the rows highlighted at the moment of the click,
+        BEFORE the click collapses the selection to a single row.
+
+        For a combo, only the click that OPENS it counts -- clicking an item
+        inside the already-open dropdown would otherwise overwrite the good
+        snapshot with the collapsed single-row selection."""
+        try:
+            if getattr(sender, 'IsDropDownOpen', False):
+                return
+        except Exception:
+            pass
+        self._snapshot = self._grid_selection()
+
+    def _cascade_rows(self, clicked):
+        """The rows a single edit should apply to: the highlighted snapshot,
+        plus the clicked row itself. Falls back to just the clicked row when
+        nothing was highlighted."""
+        rows = list(self._snapshot)
+        seen = set(id(r) for r in rows)
+        if clicked is not None and id(clicked) not in seen:
+            rows.append(clicked)
+        if not rows and clicked is not None:
+            rows = [clicked]
+        self._snapshot = []
+        return rows
+
+    # =========================================================================
+    # ROW EDIT HANDLERS  (the multi-edit cascade)
+    # =========================================================================
+    def UIe_row_check_clicked(self, sender, e):
+        """One checkbox click ticks/unticks every highlighted row to match."""
+        clicked = sender.DataContext
+        try:
+            new_state = bool(sender.IsChecked)
+        except Exception:
+            new_state = True
+        rows = self._cascade_rows(clicked)
+        for it in rows:
+            it.IsSelected = new_state
+        if len(rows) > 1:
+            self._refresh_in_place()
+        self._refresh_status_label()
+
+    def UIe_target_changed(self, sender, e):
+        """One Target dropdown change retargets every highlighted row to match."""
+        if self._suppress:
+            return
+        clicked = sender.DataContext
+        value   = sender.SelectedItem
+        if clicked is None or value is None:
+            return
+        value = str(value)
+        rows = self._cascade_rows(clicked)
+        for it in rows:
+            it.TargetTitleBlock = value
+        # The clicked row already shows the new value via its own TwoWay bind;
+        # only re-read the others when the edit actually cascaded.
+        if len(rows) > 1:
+            self._refresh_in_place()
 
     # =========================================================================
     # TOOLBAR HANDLERS
@@ -153,29 +244,13 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()
 
-    def UIe_row_check_clicked(self, sender, e):
-        """Keeps the 'X selected' count in sync when a user ticks a row checkbox."""
-        self._refresh_status_label()
-
-    def UIe_btn_set_target(self, sender, e):
-        """Apply the toolbar's chosen title block to every ticked row's Target."""
-        ticked = self._selected_data()
-        if not ticked:
-            MessageBox.Show(
-                'Select at least one sheet first -- tick its checkbox, or '
-                'highlight rows with Ctrl/Shift-click.',
-                self.Title, MessageBoxButton.OK)
-            return
-        label = self.UI_target_combo.SelectedItem
-        if label is None:
-            MessageBox.Show(
-                'Pick a title block from the dropdown first.',
-                self.Title, MessageBoxButton.OK)
-            return
-        label = str(label)
-        for item in ticked:
-            item.TargetTitleBlock = label
-        self._rebuild_collection()
+    # =========================================================================
+    # HELPERS
+    # =========================================================================
+    def _refresh_status_label(self):
+        total    = len(self._all_sheets)
+        selected = sum(1 for item in self._all_sheets if item.IsSelected)
+        self.UI_status_label.Text = '{0} sheet(s) - {1} selected'.format(total, selected)
 
     # =========================================================================
     # ACTION BUTTONS
@@ -196,8 +271,8 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
 
         if not changes:
             MessageBox.Show(
-                'No changes detected. Set a different Target on at least one '
-                'sheet first (use "Set target for ticked" or a row dropdown).',
+                'No changes detected. Highlight one or more sheets, then pick a '
+                'different title block in the Target column to change them all.',
                 self.Title, MessageBoxButton.OK)
             return
 

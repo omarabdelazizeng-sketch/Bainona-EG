@@ -53,15 +53,10 @@
                         <Button Content="Select None" Width="100" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
                     </StackPanel>
 
-                    <!-- Center: bulk target picker -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,0,0,0">
-                        <TextBlock Text="Target title block:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="UI_target_combo" Width="240" Height="26" VerticalContentAlignment="Center"
-                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
-                                  BorderBrush="{DynamicResource BorderLight}"/>
-                        <Button Content="Set target for selected" Width="170" Height="28" Margin="6,0,0,0"
-                                Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_set_target"/>
-                    </StackPanel>
+                    <!-- Center: usage hint -->
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0"
+                               Foreground="{DynamicResource TextMuted}" FontStyle="Italic" TextTrimming="CharacterEllipsis"
+                               Text="Tip: highlight rows (Shift / Ctrl-click), then pick a Target on any one row to change them all."/>
 
                     <!-- Right: search -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -117,6 +112,7 @@
                                 <DataTemplate>
                                     <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              PreviewMouseLeftButtonDown="UIe_snapshot_selection"
                                               Click="UIe_row_check_clicked"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -143,7 +139,9 @@
                                               SelectedItem="{Binding TargetTitleBlock, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                               Background="Transparent" BorderThickness="0"
                                               Foreground="{DynamicResource TextLight}"
-                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Left"/>
+                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Left"
+                                              PreviewMouseLeftButtonDown="UIe_snapshot_selection"
+                                              SelectionChanged="UIe_target_changed"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
