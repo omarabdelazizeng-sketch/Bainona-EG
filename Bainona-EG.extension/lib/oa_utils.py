@@ -11,6 +11,7 @@ from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
     CheckoutStatus,
+    Element,
     Family,
     FilteredElementCollector,
     FilteredWorksetCollector,
@@ -497,3 +498,71 @@ def get_or_create_schedule(doc, name, category_bic, field_names=None,
                     pass
 
     return vs
+
+
+# =============================================================================
+# SHEET / TITLE BLOCK UTILITIES
+# =============================================================================
+# Helpers for tools that batch-edit sheets and their title blocks. A title
+# block is a FamilyInstance of category OST_TitleBlocks hosted on a ViewSheet,
+# NOT a property of the sheet -- a sheet may carry zero, one, or several.
+# Used by Title Block Manager (and the future Sheet Batch Creator).
+
+
+def get_title_block_types(doc):
+    """
+    Returns a dict { "Family : Type": ElementId } for every loaded title block
+    type (OST_TitleBlocks element types / FamilySymbols).
+
+    The "Family : Type" string is unique per type and is what the Title Block
+    Manager grid shows in its target picker. Resolve it back to the ElementId
+    via this same map before any ChangeTypeId / NewFamilyInstance call.
+    """
+    result = {}
+    collector = (FilteredElementCollector(doc)
+                 .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                 .WhereElementIsElementType())
+    for sym in collector:
+        try:
+            fam_name = sym.Family.Name
+        except Exception:
+            fam_name = '<family?>'
+        try:
+            # Element.Name.GetValue is the IronPython-safe way to read a
+            # FamilySymbol's type name (plain .Name occasionally throws).
+            type_name = Element.Name.GetValue(sym)
+        except Exception:
+            try:
+                type_name = sym.Name
+            except Exception:
+                type_name = '<type?>'
+        result['{0} : {1}'.format(fam_name, type_name)] = sym.Id
+    return result
+
+
+def get_all_sheets(doc):
+    """
+    Returns a list of all real ViewSheet elements (placeholder sheets excluded,
+    since they cannot host a title block), sorted by sheet number.
+    """
+    from Autodesk.Revit.DB import ViewSheet
+    sheets = (FilteredElementCollector(doc)
+              .OfClass(ViewSheet)
+              .ToElements())
+    real = [s for s in sheets if not s.IsPlaceholder]
+    return sorted(real, key=lambda s: s.SheetNumber)
+
+
+def get_title_block_instances(doc, sheet_id):
+    """
+    Returns the list of title block FamilyInstances placed on the given sheet.
+    sheet_id is the ViewSheet's ElementId. Uses the view-scoped collector
+    constructor so only instances owned by that sheet are returned.
+    """
+    try:
+        collector = (FilteredElementCollector(doc, sheet_id)
+                     .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                     .WhereElementIsNotElementType())
+        return list(collector)
+    except Exception:
+        return []

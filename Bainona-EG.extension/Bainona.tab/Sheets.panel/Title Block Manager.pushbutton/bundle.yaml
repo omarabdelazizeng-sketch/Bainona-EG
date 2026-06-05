@@ -1,0 +1,39 @@
+# Bainona-EG -- Title Block Manager.pushbutton
+# bundle.yaml
+
+title: Title Block Manager
+tooltip: >
+  Version = 1.0
+  Date    = 05.06.2026
+
+  Bulk-change the title block on many sheets at once.
+
+  Features:
+    * List every sheet with its current title block (Family : Type)
+    * Per-row target picker -- send different sheets to different title blocks
+    * Bulk "Set target for ticked" to apply one title block to many sheets
+    * Sheets with no title block get one placed at the origin
+    * Search / filter by sheet number or name
+
+  How-To:
+    1. Click the button to open Title Block Manager.
+    2. Tick the sheets you want to change (or use Select All).
+    3. Pick a target in the toolbar and click "Set target for ticked",
+       or set each row's Target column individually.
+    4. Click Apply Changes.
+    5. Check the output panel for a per-sheet report.
+
+  Notes:
+    * Swapping to a different sheet size does NOT reflow viewports or
+      annotations -- they keep their position (standard Revit behaviour).
+    * Swapping families can reset title-block instance parameters to the
+      new type's defaults. Sheet number / name are sheet parameters and
+      are unaffected.
+    * Placeholder sheets are excluded -- they cannot host a title block.
+
+  Last Updates:
+    - [05.06.2026] v1.0 -- Initial release
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
