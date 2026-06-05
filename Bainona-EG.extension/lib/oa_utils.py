@@ -553,11 +553,41 @@ def get_all_sheets(doc):
     return sorted(real, key=lambda s: s.SheetNumber)
 
 
+def get_title_blocks_by_sheet(doc):
+    """
+    Returns { sheet_id_int: [title block FamilyInstances] } for the whole
+    document in a SINGLE collector pass, grouping each title block instance by
+    its OwnerViewId (the sheet it sits on).
+
+    Use this instead of calling get_title_block_instances() once per sheet:
+    the view-scoped collector forces Revit to compute per-sheet visibility
+    (effectively regenerating each sheet), which is pathologically slow across
+    a large set of sheets. One document-wide query avoids that entirely.
+    """
+    result = {}
+    instances = (FilteredElementCollector(doc)
+                 .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                 .WhereElementIsNotElementType()
+                 .ToElements())
+    for tb in instances:
+        try:
+            owner = tb.OwnerViewId.IntegerValue
+        except Exception:
+            continue
+        result.setdefault(owner, []).append(tb)
+    return result
+
+
 def get_title_block_instances(doc, sheet_id):
     """
     Returns the list of title block FamilyInstances placed on the given sheet.
     sheet_id is the ViewSheet's ElementId. Uses the view-scoped collector
     constructor so only instances owned by that sheet are returned.
+
+    NOTE: this is fine for a single sheet, but do NOT call it in a loop over
+    many sheets -- the view-scoped collector triggers per-sheet visibility
+    computation and is very slow at scale. Use get_title_blocks_by_sheet()
+    for bulk work instead.
     """
     try:
         collector = (FilteredElementCollector(doc, sheet_id)

@@ -116,7 +116,24 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
             self._collection.Add(item)
 
     def _selected_data(self):
-        return [item for item in self._all_sheets if item.IsSelected]
+        """Rows targeted by a bulk action: every ticked checkbox, plus any rows
+        the user has Ctrl/Shift-highlighted in the grid. Either mechanism works,
+        and they combine -- so 'select many sheets and change them all' is one
+        click of 'Set target for ticked' regardless of how you selected them."""
+        chosen = set()
+        result = []
+        for item in self._all_sheets:
+            if item.IsSelected:
+                chosen.add(id(item))
+                result.append(item)
+        try:
+            for item in self.UI_sheets_grid.SelectedItems:
+                if id(item) not in chosen:
+                    chosen.add(id(item))
+                    result.append(item)
+        except Exception:
+            pass
+        return result
 
     # =========================================================================
     # TOOLBAR HANDLERS
@@ -145,7 +162,9 @@ class OA_TitleBlockManagerWindow(OABaseWindow):
         ticked = self._selected_data()
         if not ticked:
             MessageBox.Show(
-                'Tick at least one sheet first.', self.Title, MessageBoxButton.OK)
+                'Select at least one sheet first -- tick its checkbox, or '
+                'highlight rows with Ctrl/Shift-click.',
+                self.Title, MessageBoxButton.OK)
             return
         label = self.UI_target_combo.SelectedItem
         if label is None:
