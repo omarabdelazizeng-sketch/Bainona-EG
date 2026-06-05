@@ -62,7 +62,7 @@ from pyrevit import script as pyscript
 from oa_utils import (
     get_title_block_types,
     get_all_sheets,
-    get_title_block_instances,
+    get_title_blocks_by_sheet,
 )
 from bainona.legend import activate_symbol
 from tbm_window import (
@@ -92,14 +92,14 @@ def _sheet_tag(sheet):
         return 'id {0}'.format(sheet.Id.IntegerValue)
 
 
-def _current_tb_label(sheet, id_to_name):
+def _current_tb_label(instances, id_to_name):
     """
-    Returns the label describing a sheet's current title block:
+    Returns the label describing a sheet's current title block, given the list
+    of title block instances already collected for that sheet:
       NONE_LABEL   -- no title block on the sheet
       MULTI_LABEL  -- more than one title block, or an unrecognised type
       "Family : Type" -- the single title block type carried by the sheet
     """
-    instances = get_title_block_instances(doc, sheet.Id)
     if not instances:
         return NONE_LABEL
 
@@ -129,9 +129,14 @@ def _build_sheet_data_list():
     real_labels = sorted(name_to_intid.keys())
     available   = [NONE_LABEL, MULTI_LABEL] + real_labels
 
+    # One document-wide pass instead of a per-sheet view-scoped collector
+    # (the latter regenerates every sheet and is catastrophically slow).
+    tb_by_sheet = get_title_blocks_by_sheet(doc)
+
     items = []
     for s in get_all_sheets(doc):
-        current = _current_tb_label(s, id_to_name)
+        instances = tb_by_sheet.get(s.Id.IntegerValue, [])
+        current   = _current_tb_label(instances, id_to_name)
         items.append(SheetData(
             s.Id.IntegerValue, s.SheetNumber, s.Name, current, available))
     return items, name_to_intid
@@ -164,6 +169,10 @@ def _do_apply(changes):
                 activate_symbol(sym)
         doc.Regenerate()
 
+        # Group existing title blocks by sheet in one pass (no per-sheet
+        # view-scoped collectors -- see get_title_blocks_by_sheet docstring).
+        tb_by_sheet = get_title_blocks_by_sheet(doc)
+
         for sheet_id, sym_id in changes.items():
             sheet = doc.GetElement(ElementId(sheet_id))
             sym   = sym_cache.get(sym_id)
@@ -176,7 +185,7 @@ def _do_apply(changes):
 
             tag = _sheet_tag(sheet)
             try:
-                instances = get_title_block_instances(doc, sheet.Id)
+                instances = tb_by_sheet.get(sheet_id, [])
                 if instances:
                     for inst in instances:
                         inst.ChangeTypeId(ElementId(sym_id))
