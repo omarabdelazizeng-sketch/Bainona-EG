@@ -46,7 +46,7 @@ from Autodesk.Revit.DB import (
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from bec_sheet_engine import align_grids_to_crop
+from bec_sheet_engine import align_grids_to_crop, copy_grid_extents
 from ag_window import ViewItem, OA_AlignGridsWindow
 
 output = pyscript.get_output()
@@ -77,6 +77,16 @@ def _vt_label(vt):
     return _TYPE_LABELS.get(vt, str(vt))
 
 
+def _resolve_views(view_ids):
+    """Map a list of int view-ids back to live View elements (drop missing)."""
+    views = []
+    for vid in view_ids:
+        v = doc.GetElement(ElementId(vid))
+        if v is not None:
+            views.append(v)
+    return views
+
+
 def _collect_views():
     """Every non-template graphical view whose type can carry alignable grids."""
     items = []
@@ -97,10 +107,10 @@ def _collect_views():
 # STEP 3 -- REPORT
 # =============================================================================
 
-def _print_report(report):
+def _print_reach_report(report):
     output.print_md('---')
     output.print_md(
-        '## Summary\n'
+        '## Summary (reach-the-crop)\n'
         '| Result | Count |\n'
         '|---|---|\n'
         '| Views processed | {0} |\n'
@@ -115,6 +125,41 @@ def _print_report(report):
     if report['views_skipped']:
         output.print_md('**Views skipped:**')
         for vname, reason in report['views_skipped']:
+            output.print_md('- {0} -- {1}'.format(vname, reason))
+
+    if report['grids_skipped']:
+        output.print_md('**Grids skipped:**')
+        for vname, gname, reason in report['grids_skipped']:
+            output.print_md('- [{0}] grid {1} -- {2}'.format(vname, gname, reason))
+
+
+def _print_copy_report(report):
+    output.print_md('---')
+    output.print_md(
+        '## Summary (copy from "{0}")\n'
+        '| Result | Count |\n'
+        '|---|---|\n'
+        '| Targets matched     | {1} |\n'
+        '| Grids copied        | {2} |\n'
+        '| Grids via fallback  | {3} |\n'
+        '| Targets skipped     | {4} |\n'
+        '| Grids skipped       | {5} |'.format(
+            report['reference_view'],
+            report['targets_matched'],
+            report['grids_copied'],
+            report['grids_fallback'],
+            len(report['targets_skipped']),
+            len(report['grids_skipped'])))
+
+    if report['crop_mismatch_views']:
+        output.print_md(
+            '**Crop mismatch (extents would not reach the target crop):**')
+        for vname in report['crop_mismatch_views']:
+            output.print_md('- {0}'.format(vname))
+
+    if report['targets_skipped']:
+        output.print_md('**Targets skipped (ineligible):**')
+        for vname, reason in report['targets_skipped']:
             output.print_md('- {0} -- {1}'.format(vname, reason))
 
     if report['grids_skipped']:
@@ -162,20 +207,53 @@ def main():
         output.print_md('**[SKIP] User cancelled.**')
         return
 
-    # [3] Resolve the view list
-    if window.result_mode == 'active':
+    # [3] Dispatch by mode
+    mode = window.result_mode
+
+    if mode == 'copy':
+        ref = doc.GetElement(ElementId(window.result_reference_id))
+        if ref is None:
+            output.print_md('**[SKIP] Reference view no longer available.**')
+            TaskDialog.Show('Align Grids', 'The reference view is no longer available.')
+            return
+        targets = _resolve_views(window.result_view_ids)
+        if not targets:
+            output.print_md('**[SKIP] Target views no longer available.**')
+            return
+        output.print_md('**[3] Copying grid extents to {0} target view(s)...**'.format(len(targets)))
+        try:
+            report = copy_grid_extents(doc, ref, targets, window.result_fallback)
+        except Exception as ex:
+            output.print_md('**[ERROR] Copy transaction rolled back:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('Align Grids', 'Failed:\n' + str(ex))
+            return
+        _print_copy_report(report)
+        TaskDialog.Show(
+            'Align Grids -- Done',
+            'Copy done.\n\n'
+            'Targets matched    : {0}\n'
+            'Grids copied       : {1}\n'
+            'Grids via fallback : {2}\n'
+            'Targets skipped    : {3}\n'
+            'Grids skipped      : {4}'.format(
+                report['targets_matched'],
+                report['grids_copied'],
+                report['grids_fallback'],
+                len(report['targets_skipped']),
+                len(report['grids_skipped'])))
+        return
+
+    # reach-the-crop modes
+    if mode == 'reach_active':
         active = uidoc.ActiveView
         if active is None:
             output.print_md('**[SKIP] No active view.**')
             TaskDialog.Show('Align Grids', 'There is no active view.')
             return
         views = [active]
-    else:
-        views = []
-        for vid in window.result_view_ids:
-            v = doc.GetElement(ElementId(vid))
-            if v is not None:
-                views.append(v)
+    else:  # 'reach_selected'
+        views = _resolve_views(window.result_view_ids)
         if not views:
             output.print_md('**[SKIP] Selected views no longer available.**')
             return
@@ -191,7 +269,7 @@ def main():
         return
 
     # [5] Report
-    _print_report(report)
+    _print_reach_report(report)
     TaskDialog.Show(
         'Align Grids -- Done',
         'Done.\n\n'
