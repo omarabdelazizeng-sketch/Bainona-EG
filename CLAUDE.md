@@ -41,6 +41,8 @@ Bainona-EG.extension/
 │   │   └── RampBuilder.pushbutton/        ✅ DONE
 │   ├── Parameters.panel/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
+│   ├── Sheets.panel/
+│   │   └── Title Block Manager.pushbutton/ ✅ DONE v1.0
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -84,6 +86,7 @@ Status as of 2026-06-02:
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col3.stack; Text/Line/Filled/Dimension styles |
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col3.stack; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col3.stack; Walls/Floors/Ceilings/Roofs + build-up |
+| — | Title Block Manager | ✅ Done v1.0 | Sheets.panel; bulk swap/place title blocks; per-row + bulk targets |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
