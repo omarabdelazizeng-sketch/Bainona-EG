@@ -82,10 +82,9 @@ Status as of 2026-06-02:
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
 | 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
-| — | Batch Renamer | ✅ Done v1.0 | Find & Replace / Prefix / Suffix across 6 categories; .txt backup + reconstruct; 3-screen WPF |
-| — | Annotation Legend | ✅ Done v1.0 | Template.panel/col3.stack; Text/Line/Filled/Dimension styles |
-| — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col3.stack; tags/symbols/detail items by cat→fam→type |
-| — | Model Type Legend | ✅ Done v1.0 | Template.panel/col3.stack; Walls/Floors/Ceilings/Roofs + build-up |
+| — | Annotation Legend | ✅ Done v1.0 | Template.panel/col2.stack; Text/Line/Filled/Dimension styles |
+| — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col2.stack; tags/symbols/detail items by cat→fam→type |
+| — | Model Type Legend | ✅ Done v1.0 | Template.panel/col2.stack; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Title Block Manager | ✅ Done v1.0 | Sheets.panel; bulk swap/place title blocks; per-row + bulk targets |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
@@ -136,10 +135,10 @@ Every pushbutton's `bundle.yaml` **must** use a plain space in `title:` — neve
 
 ```yaml
 # ✅ CORRECT
-title: Batch Renamer
+title: Title Block Manager
 
 # ❌ WRONG — renders as a literal backslash-n in the ribbon
-title: Batch\nRenamer
+title: Title Block\nManager
 ```
 
 PyRevit does not interpret `\n` as a newline in YAML `title` values.
