@@ -1,0 +1,16 @@
+# Bainona-EG -- Level Elevation.pushbutton
+# bundle.yaml
+
+title: Level Elevation
+tooltip: >
+  Append or strip a level's elevation on its name.
+
+  Add    -- rename "L1" to "L1 @ 3000" using the chosen separator and unit.
+  Remove -- strip the chosen separator + trailing number back to "L1".
+
+  Add re-strips any existing suffix first, so re-running updates instead of
+  duplicating. Remove only touches names ending with the chosen separator.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

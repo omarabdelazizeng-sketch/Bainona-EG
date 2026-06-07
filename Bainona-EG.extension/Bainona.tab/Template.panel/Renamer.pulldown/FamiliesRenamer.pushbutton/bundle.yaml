@@ -1,0 +1,10 @@
+# Bainona-EG -- Families.pushbutton
+# bundle.yaml
+
+title: Families
+tooltip: >
+  Rename Families using Find & Replace, Add Prefix, or Add Suffix.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

@@ -7,6 +7,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Template panel — "Renamer" pulldown, one button per category**: a single
+  **Renamer** dropdown with **16 buttons** grouped into 5 separator-divided
+  sections (Parameters · Graphics · Views & Sheets · Model & Data · Levels).
+  Each button runs Find & Replace / Add Prefix / Add Suffix scoped to one
+  category, so users pick exactly what to rename from the ribbon (no tabs).
+  Ordering and group separators are driven by the `layout:` key in the
+  pulldown `bundle.yaml`. Buttons:
+  - Parameters: **Shared Parameters**, **Project Parameters**
+  - Graphics: **Line Patterns**, **Fill Patterns**, **Materials**,
+    **Object Styles**, **Annotation Styles**
+  - Views & Sheets: **Views**, **Sheets**, **View Templates**, **View Filters**
+  - Model & Data: **Families**, **Family Types**, **Room Names**, **Worksets**
+  - Levels: **Level Elevation**
+- New EF-parity categories in the shared engine (`lib/bec_rename_engine.py`):
+  **Family Types** (`FamilySymbol`, intra-family uniqueness banner),
+  **Room Names** (via `ROOM_NAME` parameter; skips unplaced rooms),
+  **View Filters** (`ParameterFilterElement`), and a **Views/Sheets split**
+  (`ViewSheet` vs other views). **Level Elevation** is a standalone window
+  (append/strip a level's elevation; separator + unit mm/cm/m + decimals;
+  idempotent add).
 - **Sheets panel — "Sheet Layout" pulldown (Phase A)**: new pulldown grouping
   three documentation tools.
   - **Align Grids** (working): snaps every straight grid's per-view 2D extents
@@ -19,11 +39,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
 ### Changed
-- **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
-  merged into a single **Model & Parameter Renamer** (Shared/Project Params +
-  Families + Worksets). The three renamers (Graphics · Model & Parameter · View)
-  now share one `col1.stack` column. The legacy **Batch Renamer** moved to the
-  panel root and is retained temporarily until the split buttons are verified.
+- **Renamers restructured to one button per category** — the three bundled
+  renamer buttons (Graphics · Model & Parameter · View) were retired in favor
+  of 16 per-category buttons under one `Renamer.pulldown`. The shared engine and
+  UI already supported single-category runs, so each button is a thin entry point.
+- **Renamers moved from `col1.stack` to `Renamer.pulldown`** — the stack (capped
+  at three buttons) became a pulldown. Script paths are unchanged (the pulldown
+  sits at the same folder depth as the stack).
 - Standardized all renamer `bundle.yaml` files to one key set and order.
 ### Fixed
 - **Renamer Review screen crashed** on SCAN — `lib/bec_rename_ui.py` referenced

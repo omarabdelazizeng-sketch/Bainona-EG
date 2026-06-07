@@ -25,7 +25,7 @@ from System.Windows import Window
 
 from bec_rename_engine import (
     ALL_CATEGORIES, CATEGORY_LABELS,
-    CAT_SHARED_PARAMS, CAT_FAMILIES,
+    CAT_SHARED_PARAMS, CAT_FAMILIES, CAT_FAMILY_TYPES,
     scan_model, execute_rename,
     apply_transform,
 )
@@ -451,6 +451,15 @@ class RenameToolWindow(Window):
                 self._make_banner(
                     u"ℹ Renaming loaded families does not rename the .rfa file on disk. "
                     u"Manually rename the source file in your library after running.",
+                    "info"
+                )
+            )
+
+        if cat_key == CAT_FAMILY_TYPES:
+            panel.Children.Add(
+                self._make_banner(
+                    u"ℹ Type names must be unique within each family. "
+                    u"A rename that collides with a sibling type is skipped and reported.",
                     "info"
                 )
             )

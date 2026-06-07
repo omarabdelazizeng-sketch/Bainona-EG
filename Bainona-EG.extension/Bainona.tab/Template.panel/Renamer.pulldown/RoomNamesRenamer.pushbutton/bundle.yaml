@@ -1,0 +1,10 @@
+# Bainona-EG -- Room Names.pushbutton
+# bundle.yaml
+
+title: Room Names
+tooltip: >
+  Rename Room Names using Find & Replace, Add Prefix, or Add Suffix.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

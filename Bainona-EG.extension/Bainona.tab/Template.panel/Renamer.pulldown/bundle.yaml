@@ -1,0 +1,35 @@
+# Bainona-EG -- Renamer.pulldown
+# bundle.yaml
+#
+# One button per rename category, grouped with separators via `layout`.
+# Items not listed in `layout` are NOT created (pyRevit rule), and the
+# layout order overrides the default alphabetical order.
+
+title: Renamer
+tooltip: >
+  Rename anything by category. Each button runs Find & Replace, Add Prefix,
+  or Add Suffix scoped to one category.
+
+author: Omar Abdelaziz
+
+layout:
+  - SharedParamsRenamer
+  - ProjectParamsRenamer
+  - "---"
+  - LinePatternsRenamer
+  - FillPatternsRenamer
+  - MaterialsRenamer
+  - ObjectStylesRenamer
+  - AnnotationStylesRenamer
+  - "---"
+  - ViewsRenamer
+  - SheetsRenamer
+  - ViewTemplatesRenamer
+  - ViewFiltersRenamer
+  - "---"
+  - FamiliesRenamer
+  - FamilyTypesRenamer
+  - RoomNamesRenamer
+  - WorksetsRenamer
+  - "---"
+  - LevelElevationRenamer

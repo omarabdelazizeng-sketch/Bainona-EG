@@ -6,21 +6,15 @@ _lib = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..',
 if _lib not in sys.path:
     sys.path.insert(0, _lib)
 
-from bec_rename_engine import (
-    CAT_LINE_PATTERNS, CAT_FILL_PATTERNS, CAT_MATERIALS,
-    CAT_OBJECT_STYLES, CAT_ANNO_STYLES,
-)
+from bec_rename_engine import CAT_VIEWS
 from bec_rename_ui import RenameToolWindow
 
 doc = __revit__.ActiveUIDocument.Document  # noqa: F821
 
 window = RenameToolWindow(
     doc=doc,
-    categories=[
-        CAT_LINE_PATTERNS, CAT_FILL_PATTERNS, CAT_MATERIALS,
-        CAT_OBJECT_STYLES, CAT_ANNO_STYLES,
-    ],
-    button_title="Graphics Renamer",
+    categories=[CAT_VIEWS],
+    button_title="Views",
 )
 window.ShowDialog()
 
@@ -29,7 +23,7 @@ if window.result_action == "run":
     from bec_rename_engine import execute_rename
 
     output = script.get_output()
-    output.print_md("# Graphics Renamer — Results")
+    output.print_md("# Views — Results")
 
     errors = execute_rename(
         doc,

@@ -43,6 +43,15 @@ Bainona-EG.extension/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   ├── Sheets.panel/
 │   │   └── Title Block Manager.pushbutton/ ✅ DONE v1.0
+│   ├── Template.panel/
+│   │   ├── Renamer.pulldown/                    ✅ DONE
+│   │   │   └── 16 per-category pushbuttons (one per category, ordered +
+│   │   │       grouped via `layout:` in the pulldown bundle.yaml):
+│   │   │       SharedParams · ProjectParams | LinePatterns · FillPatterns ·
+│   │   │       Materials · ObjectStyles · AnnotationStyles | Views · Sheets ·
+│   │   │       ViewTemplates · ViewFilters | Families · FamilyTypes ·
+│   │   │       RoomNames · Worksets | LevelElevation
+│   │   └── col2.stack/  (Annotation / Model Type / Symbol & Detail legends)
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -86,10 +95,11 @@ Status as of 2026-06-02:
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col2.stack; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col2.stack; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Title Block Manager | ✅ Done v1.0 | Sheets.panel; bulk swap/place title blocks; per-row + bulk targets |
+| — | Renamer (pulldown) | ✅ Done | Template.panel/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
-| 5 | View Filter Manager | 📋 Todo | |
+| 5 | View Filter Manager | 📋 Todo | View *filter renaming* now ships in View Renamer; full manager still todo |
 | 12 | AR Room → MEP Space Bridge | 📋 Todo | Niche, high value |
 | … | (14 more) | 📋 Todo | See plugin-ideas.html |
 
@@ -144,6 +154,29 @@ title: Title Block\nManager
 PyRevit does not interpret `\n` as a newline in YAML `title` values.
 Using `\n` causes the escape sequence to appear verbatim on the button label.
 If a multi-word label is too long, shorten the words instead of inserting `\n`.
+
+### Pulldown ordering — `layout:` key
+
+A `.pulldown` (or `.stack`/`.panel`) controls child order and separators via a
+`layout:` list in its own `bundle.yaml`. List each child by its **bundle name**
+(folder name without `.pushbutton`). Confirmed pyRevit rules:
+
+```yaml
+layout:
+  - SharedParamsRenamer
+  - ProjectParamsRenamer
+  - "---"            # SEPARATOR_IDENTIFIER — draws a divider line
+  - LinePatternsRenamer
+```
+
+- **Items not listed are NOT created** — list every child you want shown.
+- `"---"` (quote it so YAML doesn't read it as a doc marker) inserts a separator;
+  repeat it to make multiple groups. A trailing separator is ignored.
+- `>>>` starts a slideout. PyRevit does not render text section headers — only
+  divider lines.
+- Default order (no `layout:`) is alphabetical by bundle name.
+
+See `Template.panel/Renamer.pulldown/bundle.yaml` for a 16-button, 5-group example.
 
 ---
 
