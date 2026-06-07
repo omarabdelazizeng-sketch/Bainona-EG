@@ -1,0 +1,10 @@
+# Bainona-EG -- Family Types.pushbutton
+# bundle.yaml
+
+title: Family Types
+tooltip: >
+  Rename Family Types using Find & Replace, Add Prefix, or Add Suffix.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

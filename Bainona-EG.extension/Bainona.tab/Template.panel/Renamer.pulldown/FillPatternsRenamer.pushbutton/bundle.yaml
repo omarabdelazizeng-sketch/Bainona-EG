@@ -1,0 +1,10 @@
+# Bainona-EG -- Fill Patterns.pushbutton
+# bundle.yaml
+
+title: Fill Patterns
+tooltip: >
+  Rename Fill Patterns using Find & Replace, Add Prefix, or Add Suffix.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

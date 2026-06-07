@@ -9,6 +9,7 @@ from Autodesk.Revit.DB import (
     Family,
     FamilySymbol,
     View,
+    ViewSheet,
     Material,
     TextNoteType,
     DimensionType,
@@ -41,7 +42,9 @@ CAT_MATERIALS       = "materials"
 CAT_OBJECT_STYLES   = "object_styles"
 CAT_ANNO_STYLES     = "anno_styles"
 CAT_VIEW_TEMPLATES  = "view_templates"
-CAT_SHEETS_VIEWS    = "sheets_views"
+CAT_SHEETS_VIEWS    = "sheets_views"   # legacy combined scan (kept for back-compat)
+CAT_VIEWS           = "views"
+CAT_SHEETS          = "sheets"
 CAT_VIEW_FILTERS    = "view_filters"
 CAT_FAMILIES        = "families"
 CAT_FAMILY_TYPES    = "family_types"
@@ -52,7 +55,7 @@ ALL_CATEGORIES = [
     CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
     CAT_LINE_PATTERNS, CAT_FILL_PATTERNS,
     CAT_MATERIALS, CAT_OBJECT_STYLES, CAT_ANNO_STYLES,
-    CAT_VIEW_TEMPLATES, CAT_SHEETS_VIEWS, CAT_VIEW_FILTERS,
+    CAT_VIEW_TEMPLATES, CAT_VIEWS, CAT_SHEETS, CAT_VIEW_FILTERS,
     CAT_FAMILIES, CAT_FAMILY_TYPES, CAT_ROOM_NAMES, CAT_WORKSETS,
 ]
 
@@ -66,6 +69,8 @@ CATEGORY_LABELS = {
     CAT_ANNO_STYLES:    "Anno Styles",
     CAT_VIEW_TEMPLATES: "View Templates",
     CAT_SHEETS_VIEWS:   "Sheets & Views",
+    CAT_VIEWS:          "Views",
+    CAT_SHEETS:         "Sheets",
     CAT_VIEW_FILTERS:   "View Filters",
     CAT_FAMILIES:       "Families",
     CAT_FAMILY_TYPES:   "Family Types",
@@ -352,6 +357,54 @@ def _scan_families(doc, config):
     return results
 
 
+def _scan_views(doc, config):
+    """Non-template graphical views (everything View-derived except sheets)."""
+    results = []
+    for v in FilteredElementCollector(doc).OfClass(View):
+        try:
+            if v.IsTemplate or isinstance(v, ViewSheet):
+                continue
+            name = v.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": v,
+                    "current": name,
+                    "new": new_name,
+                    "id": v.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+        except Exception as ex:
+            print("[BEC views] skip view id={0}: {1}".format(
+                getattr(v, "Id", "?"), ex))
+    return results
+
+
+def _scan_sheets(doc, config):
+    """Sheet names (ViewSheet)."""
+    results = []
+    for s in FilteredElementCollector(doc).OfClass(ViewSheet):
+        try:
+            if s.IsTemplate:
+                continue
+            name = s.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": s,
+                    "current": name,
+                    "new": new_name,
+                    "id": s.Id,
+                    "extra": {"number": s.SheetNumber},
+                    "selected": True,
+                })
+        except Exception as ex:
+            print("[BEC sheets] skip sheet id={0}: {1}".format(
+                getattr(s, "Id", "?"), ex))
+    return results
+
+
 def _scan_family_types(doc, config):
     results = []
     try:
@@ -478,6 +531,8 @@ _SCANNERS = {
     CAT_ANNO_STYLES:    _scan_anno_styles,
     CAT_VIEW_TEMPLATES: _scan_view_templates,
     CAT_SHEETS_VIEWS:   _scan_sheets_views,
+    CAT_VIEWS:          _scan_views,
+    CAT_SHEETS:         _scan_sheets,
     CAT_VIEW_FILTERS:   _scan_view_filters,
     CAT_FAMILIES:       _scan_families,
     CAT_FAMILY_TYPES:   _scan_family_types,
