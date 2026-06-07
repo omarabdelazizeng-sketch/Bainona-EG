@@ -1,0 +1,15 @@
+# Bainona-EG -- Renamer.pulldown
+# bundle.yaml
+#
+# Groups all renaming tools under one ribbon button.
+
+title: Renamer
+tooltip: >
+  Find & Replace / Add Prefix / Add Suffix across model, graphics, and view names.
+
+  * Graphics Renamer          -- patterns, materials, object & anno styles
+  * Model & Parameter Renamer -- params, families, family types, rooms, worksets
+  * View Renamer              -- view templates, views/sheets, view filters
+  * Level Elevation           -- append/strip elevation on level names
+
+author: Omar Abdelaziz

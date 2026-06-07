@@ -8,7 +8,7 @@ if _lib not in sys.path:
 
 from bec_rename_engine import (
     CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
-    CAT_FAMILIES, CAT_WORKSETS,
+    CAT_FAMILIES, CAT_FAMILY_TYPES, CAT_ROOM_NAMES, CAT_WORKSETS,
 )
 from bec_rename_ui import RenameToolWindow
 
@@ -18,7 +18,7 @@ window = RenameToolWindow(
     doc=doc,
     categories=[
         CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
-        CAT_FAMILIES, CAT_WORKSETS,
+        CAT_FAMILIES, CAT_FAMILY_TYPES, CAT_ROOM_NAMES, CAT_WORKSETS,
     ],
     button_title="Model & Parameter Renamer",
 )

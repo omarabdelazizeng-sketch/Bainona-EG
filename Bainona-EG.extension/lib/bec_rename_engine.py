@@ -7,14 +7,18 @@ from Autodesk.Revit.DB import (
     LinePatternElement,
     FillPatternElement,
     Family,
+    FamilySymbol,
     View,
     Material,
     TextNoteType,
     DimensionType,
     FilledRegionType,
+    ParameterFilterElement,
     WorksetTable,
     WorksetKind,
     Element,
+    BuiltInCategory,
+    BuiltInParameter,
 )
 # MultiLeaderType was removed in Revit 2022+ — import conditionally
 try:
@@ -38,15 +42,18 @@ CAT_OBJECT_STYLES   = "object_styles"
 CAT_ANNO_STYLES     = "anno_styles"
 CAT_VIEW_TEMPLATES  = "view_templates"
 CAT_SHEETS_VIEWS    = "sheets_views"
+CAT_VIEW_FILTERS    = "view_filters"
 CAT_FAMILIES        = "families"
+CAT_FAMILY_TYPES    = "family_types"
+CAT_ROOM_NAMES      = "room_names"
 CAT_WORKSETS        = "worksets"
 
 ALL_CATEGORIES = [
     CAT_SHARED_PARAMS, CAT_PROJECT_PARAMS,
     CAT_LINE_PATTERNS, CAT_FILL_PATTERNS,
     CAT_MATERIALS, CAT_OBJECT_STYLES, CAT_ANNO_STYLES,
-    CAT_VIEW_TEMPLATES, CAT_SHEETS_VIEWS,
-    CAT_FAMILIES, CAT_WORKSETS,
+    CAT_VIEW_TEMPLATES, CAT_SHEETS_VIEWS, CAT_VIEW_FILTERS,
+    CAT_FAMILIES, CAT_FAMILY_TYPES, CAT_ROOM_NAMES, CAT_WORKSETS,
 ]
 
 CATEGORY_LABELS = {
@@ -59,7 +66,10 @@ CATEGORY_LABELS = {
     CAT_ANNO_STYLES:    "Anno Styles",
     CAT_VIEW_TEMPLATES: "View Templates",
     CAT_SHEETS_VIEWS:   "Sheets & Views",
+    CAT_VIEW_FILTERS:   "View Filters",
     CAT_FAMILIES:       "Families",
+    CAT_FAMILY_TYPES:   "Family Types",
+    CAT_ROOM_NAMES:     "Room Names",
     CAT_WORKSETS:       "Worksets",
 }
 
@@ -342,6 +352,96 @@ def _scan_families(doc, config):
     return results
 
 
+def _scan_family_types(doc, config):
+    results = []
+    try:
+        for sym in FilteredElementCollector(doc).OfClass(FamilySymbol):
+            try:
+                name = Element.Name.GetValue(sym)
+            except Exception:
+                continue
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                fam_name = ""
+                try:
+                    if sym.Family is not None:
+                        fam_name = Element.Name.GetValue(sym.Family)
+                except Exception:
+                    pass
+                results.append({
+                    "element": sym,
+                    "current": name,
+                    "new": new_name,
+                    "id": sym.Id,
+                    "extra": {"family": fam_name},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_room_names(doc, config):
+    results = []
+    try:
+        rooms = (FilteredElementCollector(doc)
+                 .OfCategory(BuiltInCategory.OST_Rooms)
+                 .WhereElementIsNotElementType())
+        for room in rooms:
+            try:
+                # Skip unplaced / redundant rooms (no location → no real name to edit)
+                if room.Location is None:
+                    continue
+                p = room.get_Parameter(BuiltInParameter.ROOM_NAME)
+                if p is None:
+                    continue
+                name = p.AsString()
+                if not name:
+                    continue
+            except Exception:
+                continue
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                number = ""
+                try:
+                    np = room.get_Parameter(BuiltInParameter.ROOM_NUMBER)
+                    if np is not None:
+                        number = np.AsString() or ""
+                except Exception:
+                    pass
+                results.append({
+                    "element": room,
+                    "current": name,
+                    "new": new_name,
+                    "id": room.Id,
+                    "extra": {"number": number},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _scan_view_filters(doc, config):
+    results = []
+    try:
+        for vf in FilteredElementCollector(doc).OfClass(ParameterFilterElement):
+            name = vf.Name
+            new_name = apply_transform(name, config)
+            if new_name != name:
+                results.append({
+                    "element": vf,
+                    "current": name,
+                    "new": new_name,
+                    "id": vf.Id,
+                    "extra": {},
+                    "selected": True,
+                })
+    except Exception:
+        pass
+    return results
+
+
 def _scan_worksets(doc, config):
     results = []
     try:
@@ -378,7 +478,10 @@ _SCANNERS = {
     CAT_ANNO_STYLES:    _scan_anno_styles,
     CAT_VIEW_TEMPLATES: _scan_view_templates,
     CAT_SHEETS_VIEWS:   _scan_sheets_views,
+    CAT_VIEW_FILTERS:   _scan_view_filters,
     CAT_FAMILIES:       _scan_families,
+    CAT_FAMILY_TYPES:   _scan_family_types,
+    CAT_ROOM_NAMES:     _scan_room_names,
     CAT_WORKSETS:       _scan_worksets,
 }
 
@@ -562,6 +665,9 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                         WorksetTable.RenameWorkset(doc, item["id"], item["new"])
                     elif cat_key == CAT_OBJECT_STYLES:
                         item["extra"]["category"].Name = item["new"]
+                    elif cat_key == CAT_ROOM_NAMES:
+                        item["element"].get_Parameter(
+                            BuiltInParameter.ROOM_NAME).Set(item["new"])
                     elif item["element"] is not None:
                         item["element"].Name = item["new"]
                     log_callback(

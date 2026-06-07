@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Template panel — "Renamer" pulldown + EF-parity categories**: the three
+  renamers are now grouped under one **Renamer** pulldown, joined by a new
+  **Level Elevation** tool. Three find/replace categories were added to the
+  shared rename engine (`lib/bec_rename_engine.py`):
+  - **Family Types** (`FamilySymbol`) — added to **Model & Parameter Renamer**;
+    shows family context and warns that type names must be unique per family.
+  - **Room Names** (via `ROOM_NAME` parameter) — added to **Model & Parameter
+    Renamer**; skips unplaced rooms, writes through the parameter.
+  - **View Filters** (`ParameterFilterElement`) — added to **View Renamer**.
+  - **Level Elevation** (new standalone pushbutton in the pulldown) — append or
+    strip a level's elevation on its name, with chosen separator, unit
+    (mm/cm/m) and decimals. Add re-strips any existing suffix first (idempotent).
 - **Sheets panel — "Sheet Layout" pulldown (Phase A)**: new pulldown grouping
   three documentation tools.
   - **Align Grids** (working): snaps every straight grid's per-view 2D extents
@@ -19,10 +31,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
 ### Changed
+- **Renamers moved from `col1.stack` to `Renamer.pulldown`** — the stack (capped
+  at three buttons) became a pulldown so the new Level Elevation tool fits. Script
+  paths are unchanged (the pulldown sits at the same folder depth as the stack).
 - **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
   merged into a single **Model & Parameter Renamer** (Shared/Project Params +
   Families + Worksets). The three renamers (Graphics · Model & Parameter · View)
-  now share one `col1.stack` column. The legacy **Batch Renamer** moved to the
+  now share one `Renamer.pulldown`. The legacy **Batch Renamer** moved to the
   panel root and is retained temporarily until the split buttons are verified.
 - Standardized all renamer `bundle.yaml` files to one key set and order.
 ### Fixed

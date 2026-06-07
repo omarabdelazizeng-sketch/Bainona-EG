@@ -43,6 +43,13 @@ Bainona-EG.extension/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   ├── Sheets.panel/
 │   │   └── Title Block Manager.pushbutton/ ✅ DONE v1.0
+│   ├── Template.panel/
+│   │   ├── Renamer.pulldown/                    ✅ DONE
+│   │   │   ├── GraphicsRenamer.pushbutton/
+│   │   │   ├── ModelParameterRenamer.pushbutton/
+│   │   │   ├── ViewRenamer.pushbutton/
+│   │   │   └── LevelElevationRenamer.pushbutton/
+│   │   └── col2.stack/  (Annotation / Model Type / Symbol & Detail legends)
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -86,10 +93,11 @@ Status as of 2026-06-02:
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col2.stack; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col2.stack; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Title Block Manager | ✅ Done v1.0 | Sheets.panel; bulk swap/place title blocks; per-row + bulk targets |
+| — | Renamer (pulldown) | ✅ Done | Template.panel/Renamer.pulldown; Graphics · Model & Parameter · View renamers (shared `bec_rename_engine`) + Level Elevation. Covers Family Types, Room Names, View Filters |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
-| 5 | View Filter Manager | 📋 Todo | |
+| 5 | View Filter Manager | 📋 Todo | View *filter renaming* now ships in View Renamer; full manager still todo |
 | 12 | AR Room → MEP Space Bridge | 📋 Todo | Niche, high value |
 | … | (14 more) | 📋 Todo | See plugin-ideas.html |
 
