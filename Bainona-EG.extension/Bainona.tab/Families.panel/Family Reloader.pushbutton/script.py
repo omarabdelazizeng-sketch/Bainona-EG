@@ -81,6 +81,7 @@ from oa_utils import (
     do_sync,
     get_family_owner,
     is_family_in_doc,
+    progress_bar,
 )
 from fr_window import OA_FamilyReloaderWindow
 
@@ -319,52 +320,63 @@ def main():
             ', '.join(os.path.basename(d.PathName) if d.PathName else d.Title for d in open_docs)))
 
     total         = {'ok': 0, 'added': 0, 'skip': 0, 'locked': 0, 'error': 0, 'linked': 0, 'read_only': 0}
-    project_count = 0
+    project_count  = 0
+    total_projects = len(open_docs) + len(rvt_paths)
 
-    # [6-A] Process already-open documents ------------------------------------
-    for doc in open_docs:
-        prj_name = os.path.basename(doc.PathName) if doc.PathName else doc.Title
-        output.print_md('---')
-        output.print_md('### [Open] {0}'.format(prj_name))
-        project_count += 1
+    with progress_bar('Reloading families') as pb:
+        pb.update_progress(0, total_projects)
+        # [6-A] Process already-open documents --------------------------------
+        for doc in open_docs:
+            if pb.cancelled:
+                break
+            prj_name = os.path.basename(doc.PathName) if doc.PathName else doc.Title
+            project_count += 1
+            pb.title = 'Reloading: {0}  ({{value}} of {{max_value}})'.format(prj_name)
+            pb.update_progress(project_count, total_projects)
+            output.print_md('---')
+            output.print_md('### [Open] {0}'.format(prj_name))
 
-        results, save_method, prj_error = process_open_doc(doc, rfa_paths)
+            results, save_method, prj_error = process_open_doc(doc, rfa_paths)
 
-        if prj_error:
-            output.print_md('**[ERROR]** {0}'.format(prj_error))
-            total['error'] += 1
-            continue
-
-        sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
-        output.print_md('**Done{0}**'.format(sync_note))
-        for r in results:
-            total[r['status']] = total.get(r['status'], 0) + 1
-
-    # [6-B] Process file-based projects ---------------------------------------
-    for idx, rvt in enumerate(rvt_paths, 1):
-        prj_name = os.path.basename(rvt)
-        output.print_md('---')
-        output.print_md('### [{0}/{1}] {2}'.format(idx, len(rvt_paths), prj_name))
-        project_count += 1
-
-        results, save_method, prj_error = process_project(rvt, rfa_paths)
-
-        if prj_error:
-            if save_method == 'linked':
-                output.print_md('**[SKIP]** {0}'.format(prj_error))
-                total['linked'] += 1
-            elif save_method == 'read-only':
-                output.print_md('**[SKIP]** {0}'.format(prj_error))
-                total['read_only'] += 1
-            else:
+            if prj_error:
                 output.print_md('**[ERROR]** {0}'.format(prj_error))
                 total['error'] += 1
-            continue
+                continue
 
-        sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
-        output.print_md('**Done{0}**'.format(sync_note))
-        for r in results:
-            total[r['status']] = total.get(r['status'], 0) + 1
+            sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
+            output.print_md('**Done{0}**'.format(sync_note))
+            for r in results:
+                total[r['status']] = total.get(r['status'], 0) + 1
+
+        # [6-B] Process file-based projects -----------------------------------
+        for idx, rvt in enumerate(rvt_paths, 1):
+            if pb.cancelled:
+                break
+            prj_name = os.path.basename(rvt)
+            project_count += 1
+            pb.title = 'Reloading: {0}  ({{value}} of {{max_value}})'.format(prj_name)
+            pb.update_progress(project_count, total_projects)
+            output.print_md('---')
+            output.print_md('### [{0}/{1}] {2}'.format(idx, len(rvt_paths), prj_name))
+
+            results, save_method, prj_error = process_project(rvt, rfa_paths)
+
+            if prj_error:
+                if save_method == 'linked':
+                    output.print_md('**[SKIP]** {0}'.format(prj_error))
+                    total['linked'] += 1
+                elif save_method == 'read-only':
+                    output.print_md('**[SKIP]** {0}'.format(prj_error))
+                    total['read_only'] += 1
+                else:
+                    output.print_md('**[ERROR]** {0}'.format(prj_error))
+                    total['error'] += 1
+                continue
+
+            sync_note = ' (synced to central)' if save_method == 'sync' else ' (saved locally)'
+            output.print_md('**Done{0}**'.format(sync_note))
+            for r in results:
+                total[r['status']] = total.get(r['status'], 0) + 1
 
     # [6-C] Summary -----------------------------------------------------------
     output.print_md('---')

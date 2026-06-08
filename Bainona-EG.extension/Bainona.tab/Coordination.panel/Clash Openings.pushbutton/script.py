@@ -144,7 +144,8 @@ from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from oa_utils import get_all_levels, nearest_level, get_or_create_schedule
+from oa_utils import (get_all_levels, nearest_level, get_or_create_schedule,
+                      iter_with_progress)
 from bainona.params import set_param
 from co_window import (
     LinkChoice, FamilyChoice, ClashResult,
@@ -1215,7 +1216,7 @@ def place_selected(selected, symbol, params, meta):
             symbol.Activate()
             doc.Regenerate()
 
-        for cr in selected:
+        for cr in iter_with_progress(selected, 'Placing clash openings'):
             try:
                 void_inst = place_void(cr.midpoint, symbol)
                 doc.Regenerate()

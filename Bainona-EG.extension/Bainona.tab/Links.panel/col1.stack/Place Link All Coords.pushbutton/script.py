@@ -68,7 +68,7 @@ from Autodesk.Revit.DB import (
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
-from oa_utils import transforms_are_distinct
+from oa_utils import transforms_are_distinct, iter_with_progress
 
 from plac_window import OA_PlaceLinkAllCoordsWindow
 
@@ -270,7 +270,8 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     linked_doc = _get_linked_doc(link_type)
     created_pairs = []  # list of (ElementId, site_name)
 
-    for i, target_transform in enumerate(site_transforms):
+    for i, target_transform in iter_with_progress(
+            list(enumerate(site_transforms)), 'Placing link instances'):
         site_name = site_names[i] if i < len(site_names) else '(site {0})'.format(i + 1)
         try:
             new_inst = RevitLinkInstance.Create(doc, link_type_id)

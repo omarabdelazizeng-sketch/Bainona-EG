@@ -59,6 +59,7 @@ from vfl_window import OA_ViewsFromLevelsWindow, NO_TEMPLATE_LABEL, _save_preset
 from oa_utils import (
     get_plan_view_types,
     get_view_templates,
+    iter_with_progress,
     make_unique_view_name,
 )
 
@@ -81,11 +82,11 @@ def _run_generation(tasks, plan_types, template_dict):
     Runs in main() -- guaranteed proper Revit API context.
     Returns (created_count, error_count).
     """
-    total   = len(tasks)
     created = 0
     errors  = 0
 
-    for i, (level, disc, family, label) in enumerate(tasks):
+    for (level, disc, family, label) in iter_with_progress(
+            tasks, 'Creating views from levels'):
         vft          = plan_types[family]
         desired_name = '{0}{1}{2}'.format(disc['Prefix'], level.Name, disc['Suffix'])
 
@@ -116,8 +117,6 @@ def _run_generation(tasks, plan_types, template_dict):
             errors += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} ({1}): {2}'.format(
                 desired_name, label, str(ex)))
-
-        output.update_progress(i + 1, total)
 
     return created, errors
 

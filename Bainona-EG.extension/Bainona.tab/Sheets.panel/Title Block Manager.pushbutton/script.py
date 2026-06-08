@@ -63,6 +63,7 @@ from oa_utils import (
     get_title_block_types,
     get_all_sheets,
     get_title_blocks_by_sheet,
+    iter_with_progress,
 )
 from bainona.legend import activate_symbol
 from tbm_window import (
@@ -173,7 +174,8 @@ def _do_apply(changes):
         # view-scoped collectors -- see get_title_blocks_by_sheet docstring).
         tb_by_sheet = get_title_blocks_by_sheet(doc)
 
-        for sheet_id, sym_id in changes.items():
+        for sheet_id, sym_id in iter_with_progress(
+                list(changes.items()), 'Updating title blocks'):
             sheet = doc.GetElement(ElementId(sheet_id))
             sym   = sym_cache.get(sym_id)
 
