@@ -24,7 +24,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   per-target **reach-the-crop fallback** keeps grid heads on each target's own
   crop. Added a generic, reusable `pair_targets(reference, candidates, key_func)`
   helper in `bec_sheet_engine.py` (consumed by Position Crop / Match Title later).
+- **Position Crop & Match Title (Phase C)** — the two placeholders are now fully
+  implemented, sharing one dumb sheet-scoped window (`lib/bec_sheet_ui.py`).
+  - **Position Crop** moves the viewport on a sheet: *copy from reference*
+    (viewport position relative to its title block) or *center in title block*
+    with an X/Y mm offset. Single-main-viewport only; no/multiple title blocks
+    or multiple matching viewports → skipped + reported.
+  - **Match Title** copies a reference viewport's `LabelOffset`/`LabelLineLength`
+    onto all matching-type viewports per sheet, with horizontal length
+    compensation (via `GetLabelOutline()`) so titles align regardless of
+    view-name length.
+  - Both reuse the Phase B `pair_targets` helper for view-type eligibility.
+  - New engine ops: `center_in_titleblock`, `copy_crop_from_reference`,
+    `match_titles_from_reference`.
 ### Changed
+- **Sheets panel layout**: Title Block Manager and the new Sheet Layout pulldown
+  are now grouped in a single `col1.stack` column.
+- `bainona.wpf.OABaseWindow` OAStyles walk depth raised (6 → 9 levels) to cover
+  the deeper pulldown-in-stack nesting introduced by the Sheets panel.
 - **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
   merged into a single **Model & Parameter Renamer** (Shared/Project Params +
   Families + Worksets). The three renamers (Graphics · Model & Parameter · View)

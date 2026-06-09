@@ -1,0 +1,27 @@
+# Bainona-EG -- Match Title.pushbutton
+# bundle.yaml
+
+title: Match Title
+tooltip: >
+  Version = 1.0
+  Date    = 05.06.2026
+
+  Copy a reference viewport's title position onto every matching-type viewport
+  across the chosen sheets, so viewport titles line up consistently.
+
+  Scope: Selected sheets / All sheets / Reference-match.
+
+  Notes:
+    * Operates on ALL viewports of the reference's view type on each sheet
+      (the title offset is per-viewport, so there is no collision).
+    * Horizontal length compensation keeps the title centreline at the
+      reference's relative position regardless of view-name length
+      (measured via GetLabelOutline()).
+    * All changes run in one transaction (single Ctrl+Z).
+
+  Last Updates:
+    - [05.06.2026] v1.0 -- Initial release
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

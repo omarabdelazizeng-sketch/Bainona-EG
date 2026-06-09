@@ -29,6 +29,7 @@ from Autodesk.Revit.DB import (
     Transaction,
     UnitTypeId,
     UnitUtils,
+    XYZ,
 )
 
 # Tolerances in internal units (feet).
@@ -517,4 +518,265 @@ def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=Tr
                 pass
         raise
 
+    return report
+
+
+# =============================================================================
+# SHEET / VIEWPORT HELPERS  (Phase C)
+# =============================================================================
+
+def _sheet_label(sheet):
+    try:
+        return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
+    except Exception:
+        return 'id {0}'.format(sheet.Id.IntegerValue)
+
+
+def _sheet_title_block(doc, sheet):
+    """Return (title_block_instance, reason). reason is set (and the instance
+    None) when the sheet has zero or more than one title block."""
+    tbs = (FilteredElementCollector(doc, sheet.Id)
+           .OfCategory(BuiltInCategory.OST_TitleBlocks)
+           .WhereElementIsNotElementType()
+           .ToElements())
+    if not tbs:
+        return None, 'no title block on sheet'
+    if len(tbs) > 1:
+        return None, 'multiple title blocks on sheet'
+    return tbs[0], None
+
+
+def _title_block_center(title_block, sheet):
+    """Centre of the title block bounding box in sheet coordinates, or None."""
+    bb = title_block.get_BoundingBox(sheet)
+    if bb is None:
+        return None
+    return (bb.Min + bb.Max).Multiply(0.5)
+
+
+def _sheet_viewports(doc, sheet):
+    vps = []
+    for vid in sheet.GetAllViewports():
+        vp = doc.GetElement(vid)
+        if vp is not None:
+            vps.append(vp)
+    return vps
+
+
+def _viewport_type(doc, viewport):
+    """View-type string of the view a viewport hosts (pairing key)."""
+    v = doc.GetElement(viewport.ViewId)
+    try:
+        return str(v.ViewType)
+    except Exception:
+        return None
+
+
+def _label_width(viewport):
+    """Rendered title width on the sheet via GetLabelOutline(), or None."""
+    try:
+        ol = viewport.GetLabelOutline()
+        if ol is None:
+            return None
+        w = ol.MaximumPoint.X - ol.MinimumPoint.X
+        if w < 0:
+            return None
+        return w
+    except Exception:
+        return None
+
+
+# =============================================================================
+# PUBLIC OP -- Position Crop (moves the VIEWPORT, not the crop region)
+# =============================================================================
+
+def center_in_titleblock(doc, sheets, offset_x_mm, offset_y_mm):
+    """Centre each sheet's single viewport in its title block bounding box,
+    plus an (x, y) mm offset that compensates for the title strip.
+
+    Single-main-viewport only: sheets with zero or more than one viewport are
+    skipped + reported (never stack viewports). No / multiple title blocks are
+    also skipped + reported.
+
+    Returns: {op, moved, skipped:[(sheet_label, reason)], committed}
+    """
+    report = {'op': 'center', 'moved': 0, 'skipped': [], 'committed': False}
+    dx = mm_to_internal(offset_x_mm)
+    dy = mm_to_internal(offset_y_mm)
+
+    t = Transaction(doc, 'Position Crop -- Center in Title Block')
+    try:
+        t.Start()
+        for sheet in sheets:
+            label = _sheet_label(sheet)
+            tb, reason = _sheet_title_block(doc, sheet)
+            if tb is None:
+                report['skipped'].append((label, reason))
+                continue
+            center = _title_block_center(tb, sheet)
+            if center is None:
+                report['skipped'].append((label, 'title block has no bounding box'))
+                continue
+            vps = _sheet_viewports(doc, sheet)
+            if len(vps) == 0:
+                report['skipped'].append((label, 'no viewport on sheet'))
+                continue
+            if len(vps) > 1:
+                report['skipped'].append((label, 'multiple viewports -- ambiguous'))
+                continue
+            try:
+                vps[0].SetBoxCenter(XYZ(center.X + dx, center.Y + dy, 0.0))
+                report['moved'] += 1
+            except Exception as ex:
+                report['skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
+    return report
+
+
+def copy_crop_from_reference(doc, reference_sheet, target_sheets):
+    """Copy the reference viewport's box centre (relative to its title block)
+    onto eligible target viewports.
+
+    Eligibility is by viewport view type via the shared pair_targets helper.
+    A target is skipped + reported when it has no / multiple title blocks, or
+    zero / more than one viewport of the reference's view type.
+
+    Returns: {op, reference_sheet, moved, skipped:[(label, reason)], committed}
+    """
+    report = {'op': 'copy', 'reference_sheet': _sheet_label(reference_sheet),
+              'moved': 0, 'skipped': [], 'committed': False}
+
+    tb_ref, r = _sheet_title_block(doc, reference_sheet)
+    if tb_ref is None:
+        report['skipped'].append((report['reference_sheet'], 'reference: ' + r))
+        report['committed'] = True
+        return report
+    ref_center = _title_block_center(tb_ref, reference_sheet)
+    ref_vps = _sheet_viewports(doc, reference_sheet)
+    if len(ref_vps) != 1:
+        report['skipped'].append(
+            (report['reference_sheet'], 'reference must have exactly one viewport'))
+        report['committed'] = True
+        return report
+    vp_ref = ref_vps[0]
+    if ref_center is None:
+        report['skipped'].append(
+            (report['reference_sheet'], 'reference title block has no bounding box'))
+        report['committed'] = True
+        return report
+    ref_offset = vp_ref.GetBoxCenter() - ref_center
+    key_func = lambda v: _viewport_type(doc, v)
+
+    t = Transaction(doc, 'Position Crop -- Copy From Reference')
+    try:
+        t.Start()
+        for sheet in target_sheets:
+            label = _sheet_label(sheet)
+            tb, reason = _sheet_title_block(doc, sheet)
+            if tb is None:
+                report['skipped'].append((label, reason))
+                continue
+            center = _title_block_center(tb, sheet)
+            if center is None:
+                report['skipped'].append((label, 'title block has no bounding box'))
+                continue
+            vps = _sheet_viewports(doc, sheet)
+            matched, _unmatched = pair_targets(vp_ref, vps, key_func)
+            if len(matched) == 0:
+                report['skipped'].append((label, 'no viewport of matching type'))
+                continue
+            if len(matched) > 1:
+                report['skipped'].append((label, 'multiple viewports of matching type'))
+                continue
+            try:
+                matched[0].SetBoxCenter(center + ref_offset)
+                report['moved'] += 1
+            except Exception as ex:
+                report['skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
+    return report
+
+
+# =============================================================================
+# PUBLIC OP -- Match Title (moves the viewport TITLE offset)
+# =============================================================================
+
+def match_titles_from_reference(doc, reference_sheet, target_sheets):
+    """Copy the reference viewport's LabelOffset / LabelLineLength onto every
+    matching-type viewport on each target sheet.
+
+    Horizontal length compensation (v1): the title's centreline is kept at the
+    reference's relative position regardless of view-name length -- the X offset
+    is shifted by half the difference between the reference's and this title's
+    rendered widths (measured via GetLabelOutline()).
+
+    Returns: {reference_sheet, titles_matched, sheets_skipped:[(label, reason)],
+              committed}
+    """
+    report = {'reference_sheet': _sheet_label(reference_sheet),
+              'titles_matched': 0, 'sheets_skipped': [], 'committed': False}
+
+    ref_vps = _sheet_viewports(doc, reference_sheet)
+    if len(ref_vps) != 1:
+        report['sheets_skipped'].append(
+            (report['reference_sheet'], 'reference must have exactly one viewport'))
+        report['committed'] = True
+        return report
+    vp_ref = ref_vps[0]
+    ref_offset = vp_ref.LabelOffset
+    ref_len = vp_ref.LabelLineLength
+    ref_width = _label_width(vp_ref)
+    key_func = lambda v: _viewport_type(doc, v)
+
+    t = Transaction(doc, 'Match Title')
+    try:
+        t.Start()
+        for sheet in target_sheets:
+            label = _sheet_label(sheet)
+            vps = _sheet_viewports(doc, sheet)
+            matched, _unmatched = pair_targets(vp_ref, vps, key_func)
+            if not matched:
+                report['sheets_skipped'].append((label, 'no viewport of matching type'))
+                continue
+            for vp in matched:
+                try:
+                    this_width = _label_width(vp)
+                    if ref_width is not None and this_width is not None:
+                        # keep title centreline at the reference's relative X
+                        new_x = ref_offset.X + 0.5 * (ref_width - this_width)
+                    else:
+                        new_x = ref_offset.X
+                    vp.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
+                    try:
+                        vp.LabelLineLength = ref_len
+                    except Exception:
+                        pass   # some viewports reject line-length edits; offset still applies
+                    report['titles_matched'] += 1
+                except Exception as ex:
+                    report['sheets_skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
     return report
