@@ -1,0 +1,10 @@
+# Bainona-EG -- View Templates.pushbutton
+# bundle.yaml
+
+title: View Templates
+tooltip: >
+  Rename View Templates using Find & Replace, Add Prefix, or Add Suffix.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

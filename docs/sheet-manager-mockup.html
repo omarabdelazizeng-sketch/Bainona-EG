@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sheet Manager — UI Mockup</title>
+<style>
+  /* ===== Brand tokens (from lib/OAStyles.xaml — the real, LIGHT theme) ===== */
+  :root{
+    --navy:#1A3A6B; --navy-hover:#152E58; --navy-light:#2A5298;
+    --gold:#C9A227; --gold-hover:#B8911A;
+    --warn:#DC2626; --success:#16A34A;
+    --page:#F5F7FA; --card:#FFFFFF; --alt:#EEF1F6; --hover:#E2EAF6; --selected:#D3E0F5;
+    --border:#D1D9E6; --border-med:#B0BECF;
+    --text:#1A2433; --text2:#4A5568; --muted:#6B7A90;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:#cdd5e0;font-family:"Century Gothic","Trebuchet MS","Segoe UI",sans-serif;
+       color:var(--text);display:flex;flex-direction:column;align-items:center;padding:24px 12px;min-height:100vh;}
+  .caption{color:#3a4760;font-size:13px;margin-bottom:14px;text-align:center;max-width:1000px;line-height:1.5;}
+  .caption b{color:var(--navy);}
+
+  /* ===== window chrome ===== */
+  .win{width:1040px;max-width:98vw;background:var(--card);border:1.5px solid var(--navy);
+       border-radius:2px;box-shadow:0 18px 50px rgba(20,46,88,.35);overflow:hidden;}
+  .titlebar{height:48px;background:var(--navy);display:flex;align-items:center;padding:0 0 0 10px;}
+  .badge{background:#fff;color:var(--navy);font-weight:bold;font-size:14px;border-radius:4px;padding:4px 10px;}
+  .title{flex:1;text-align:center;color:#fff;font-weight:bold;font-size:15px;letter-spacing:.3px;}
+  /* flat, full-height caption buttons — Revit/Windows style */
+  .winbtns{display:flex;gap:0;align-self:stretch;}
+  .winbtns button{width:46px;height:48px;border:0;background:transparent;color:#dce6f5;font-size:14px;
+                  cursor:pointer;border-radius:0;display:flex;align-items:center;justify-content:center;}
+  .winbtns button:hover{background:var(--navy-light);}
+  .winbtns button.close:hover{background:var(--warn);color:#fff;}
+
+  /* ===== tabs ===== */
+  .tabs{display:flex;background:var(--alt);border-bottom:1px solid var(--border);padding:0 12px;gap:2px;}
+  .tab{padding:11px 22px;cursor:pointer;font-size:13.5px;color:var(--text2);border:1px solid transparent;border-bottom:0;
+       border-radius:6px 6px 0 0;margin-top:6px;font-weight:600;}
+  .tab:hover{background:var(--hover);}
+  .tab.active{background:var(--card);color:var(--navy);border-color:var(--border);position:relative;top:1px;}
+
+  .body{height:470px;position:relative;}
+  .pane{display:none;position:absolute;inset:0;padding:16px 20px;overflow:auto;}
+  .pane.active{display:block;}
+
+  /* ===== generic controls ===== */
+  .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+  .spacer{flex:1;}
+  input[type=text]{height:30px;border:1px solid var(--border);border-radius:4px;padding:0 9px;font-size:13px;background:#fff;color:var(--text);}
+  input[type=text]:focus{outline:none;border-color:var(--navy-light);}
+  .lbl{color:var(--muted);font-size:12.5px;}
+  select{height:30px;border:1px solid var(--border);border-radius:4px;padding:0 8px;background:#fff;font-size:13px;color:var(--text);}
+
+  .btn{height:30px;border-radius:5px;border:1px solid var(--border-med);background:#fff;color:var(--navy);
+       font-size:12.5px;font-weight:600;padding:0 14px;cursor:pointer;}
+  .btn:hover{background:var(--hover);}
+  .btn.primary{background:var(--navy);color:#fff;border-color:var(--navy);}
+  .btn.primary:hover{background:var(--navy-hover);}
+  .btn.gold{background:var(--navy-light);color:#fff;border-color:var(--navy-light);}
+  .btn.gold:hover{background:var(--navy);}
+
+  /* ===== tab1 datagrid ===== */
+  table{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--border);}
+  th{background:var(--alt);color:var(--text);font-weight:600;padding:8px;border:1px solid var(--border);text-align:left;}
+  td{padding:7px 8px;border:1px solid var(--border);}
+  tr:nth-child(even) td{background:var(--alt);}
+  .center{text-align:center;}
+  td select{height:26px;width:100%;}
+
+  /* ===== tab2 ===== */
+  .views-layout{display:flex;gap:14px;height:100%;}
+  .views-col{width:280px;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--page);}
+  .views-col h4{margin:0 0 8px;color:var(--navy);font-size:13px;}
+  .viewlist{flex:1;overflow:auto;border:1px solid var(--border);border-radius:6px;background:#fff;padding:4px;}
+  .vrow{display:flex;align-items:center;gap:7px;padding:6px 7px;border-radius:5px;cursor:grab;font-size:12.5px;}
+  .vrow:hover{background:var(--hover);}
+  .vrow.used{opacity:.35;text-decoration:line-through;cursor:default;}
+  .vtype{color:var(--gold-hover);font-weight:600;}
+  .cards-col{flex:1;display:flex;flex-direction:column;}
+  .cards-toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;}
+  .cards-grid{flex:1;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start;}
+  .card{border:1px solid var(--border);border-radius:10px;background:var(--alt);padding:10px;}
+  .card .row{display:flex;gap:6px;margin-bottom:8px;}
+  .card .row input{flex:1;width:0;height:26px;font-size:12px;}
+  .dropzone{min-height:120px;border:2px dashed var(--border-med);border-radius:8px;background:#fff;padding:8px;}
+  .dropzone.over{border-color:var(--gold);background:#fdf8e8;}
+  .chip{display:flex;justify-content:space-between;align-items:center;background:var(--selected);border:1px solid var(--navy-light);
+        border-radius:6px;padding:5px 8px;margin-bottom:5px;font-size:12px;cursor:grab;}
+  .chip .x{color:var(--warn);font-weight:bold;cursor:pointer;padding:0 4px;}
+  .dz-hint{color:var(--muted);font-size:11.5px;font-style:italic;text-align:center;padding-top:32px;}
+  .add-card{border:2px dashed var(--border-med);border-radius:10px;display:flex;align-items:center;justify-content:center;
+            min-height:160px;cursor:pointer;color:var(--muted);font-size:54px;background:rgba(255,255,255,.4);}
+  .add-card:hover{border-color:var(--gold);color:var(--gold-hover);background:#fdf8e8;}
+
+  /* ===== tab3 ===== */
+  .csv-form{max-width:680px;}
+  .csv-form .field{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+  .csv-form .field input[type=text]{flex:1;}
+  .hint{color:var(--muted);font-size:12px;margin:-4px 0 16px;}
+  .hint code{background:var(--alt);padding:1px 6px;border-radius:3px;color:var(--navy);}
+  .preview{border:1px solid var(--border);border-radius:6px;overflow:hidden;}
+  .preview .ph{background:var(--alt);padding:7px 10px;font-size:12px;font-weight:600;color:var(--navy);border-bottom:1px solid var(--border);}
+
+  /* ===== footer ===== */
+  .footer{height:50px;background:var(--alt);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 20px;}
+  .status{flex:1;color:var(--muted);font-size:12.5px;}
+  .pane-actions{display:flex;justify-content:flex-end;margin-top:14px;}
+
+  .legend{margin-top:14px;font-size:12px;color:#3a4760;max-width:1040px;line-height:1.6;}
+  .legend b{color:var(--navy);}
+</style>
+</head>
+<body>
+  <div class="caption">
+    <b>Sheet Manager</b> — interactive mockup (real light theme from <b>OAStyles.xaml</b>: navy header, gold accent).
+    Click the tabs. On <b>From Views</b>, drag view rows into cards, use <b>➕</b> / <b>⚡</b>, and ✕ a chip to remove it.
+    This is a visual prototype only — no Revit logic.
+  </div>
+
+  <div class="win">
+    <!-- title bar -->
+    <div class="titlebar">
+      <div class="badge">BEC</div>
+      <div class="title">Sheet Manager</div>
+      <div class="winbtns">
+        <button title="Minimize"><svg width="11" height="11" viewBox="0 0 11 11"><line x1="1" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1"/></svg></button>
+        <button title="Maximize"><svg width="11" height="11" viewBox="0 0 11 11"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+        <button class="close" title="Close"><svg width="11" height="11" viewBox="0 0 11 11"><line x1="1.2" y1="1.2" x2="9.8" y2="9.8" stroke="currentColor" stroke-width="1"/><line x1="9.8" y1="1.2" x2="1.2" y2="9.8" stroke="currentColor" stroke-width="1"/></svg></button>
+      </div>
+    </div>
+
+    <!-- tabs -->
+    <div class="tabs">
+      <div class="tab active" data-tab="t1">Title Blocks</div>
+      <div class="tab" data-tab="t2">From Views</div>
+      <div class="tab" data-tab="t3">From CSV</div>
+    </div>
+
+    <div class="body">
+      <!-- ============ TAB 1 ============ -->
+      <div class="pane active" id="t1">
+        <div class="toolbar">
+          <button class="btn">Select All</button>
+          <button class="btn">Select None</button>
+          <span class="lbl">Tip: highlight rows (Shift / Ctrl-click), then pick a Target on any row to change them all.</span>
+          <span class="spacer"></span>
+          <span class="lbl">Search:</span><input type="text" placeholder="" style="width:180px">
+        </div>
+        <table>
+          <thead><tr>
+            <th class="center" style="width:54px">Select</th><th style="width:120px">Sheet No.</th>
+            <th>Sheet Name</th><th style="width:200px">Current Title Block</th><th style="width:220px">Target Title Block</th>
+          </tr></thead>
+          <tbody>
+            <tr><td class="center"><input type="checkbox" checked></td><td>A-101</td><td>Ground Floor Plan</td><td>A1 : Standard</td>
+                <td><select><option>A0 : Large</option><option>A1 : Standard</option></select></td></tr>
+            <tr><td class="center"><input type="checkbox" checked></td><td>A-102</td><td>First Floor Plan</td><td>A1 : Standard</td>
+                <td><select><option>A0 : Large</option><option>A1 : Standard</option></select></td></tr>
+            <tr><td class="center"><input type="checkbox"></td><td>A-201</td><td>South Elevation</td><td>— none —</td>
+                <td><select><option>A1 : Standard</option><option>A0 : Large</option></select></td></tr>
+            <tr><td class="center"><input type="checkbox"></td><td>A-301</td><td>Section A-A</td><td>A1 : Standard</td>
+                <td><select><option selected>A1 : Standard</option><option>A0 : Large</option></select></td></tr>
+          </tbody>
+        </table>
+        <div class="pane-actions"><button class="btn primary">Apply Title Block Changes</button></div>
+      </div>
+
+      <!-- ============ TAB 2 ============ -->
+      <div class="pane" id="t2">
+        <div class="views-layout">
+          <!-- views list -->
+          <div class="views-col">
+            <h4>Views (unplaced)</h4>
+            <div class="toolbar" style="margin-bottom:8px">
+              <span class="lbl">🔍</span><input type="text" id="vfilter" placeholder="Filter…" style="flex:1;width:0">
+            </div>
+            <div class="viewlist" id="viewlist">
+              <!-- filled by JS -->
+            </div>
+          </div>
+          <!-- cards -->
+          <div class="cards-col">
+            <div class="cards-toolbar">
+              <button class="btn" id="addCardBtn">➕ Add Card</button>
+              <button class="btn gold" id="fastBtn">⚡ One sheet per ticked view</button>
+              <span class="spacer"></span>
+              <span class="lbl">TitleBlock:</span>
+              <select><option>A1 : Standard</option><option>A0 : Large</option></select>
+            </div>
+            <div class="cards-grid" id="cardsGrid"><!-- filled by JS --></div>
+          </div>
+        </div>
+        <div class="pane-actions"><button class="btn primary">Generate Sheets</button></div>
+      </div>
+
+      <!-- ============ TAB 3 ============ -->
+      <div class="pane" id="t3">
+        <div class="csv-form">
+          <div class="field">
+            <span class="lbl" style="width:70px">CSV file</span>
+            <input type="text" id="csvpath" placeholder="No file selected…" readonly>
+            <button class="btn" id="browseBtn">Browse…</button>
+          </div>
+          <div class="hint">Expected columns (header row required): <code>SheetNumber</code> , <code>SheetName</code></div>
+          <div class="field">
+            <span class="lbl" style="width:70px">TitleBlock</span>
+            <select style="flex:1"><option>A1 : Standard</option><option>A0 : Large</option></select>
+          </div>
+          <div class="preview">
+            <div class="ph">Preview</div>
+            <table style="border:0">
+              <thead><tr><th style="width:140px">SheetNumber</th><th>SheetName</th></tr></thead>
+              <tbody id="csvbody">
+                <tr><td colspan="2" style="color:var(--muted);font-style:italic">Pick a CSV to preview rows…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pane-actions"><button class="btn primary">Create Sheets from CSV</button></div>
+      </div>
+    </div>
+
+    <!-- footer -->
+    <div class="footer">
+      <div class="status" id="status">12 sheet(s) · 2 selected</div>
+      <button class="btn">Close</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <b>How the build maps to this mockup:</b> &nbsp; Tab 1 = today's tool unchanged ·
+    Tab 2 drag-drop + ⚡ fast path → <code>result_cards</code> · Tab 3 → <code>result_csv_rows</code>.
+    All sheet/viewport creation runs in <code>script.py</code> after the window closes (no Revit writes in the window).
+  </div>
+
+<script>
+  // ---- tab switching ----
+  const tabs=document.querySelectorAll('.tab');
+  tabs.forEach(t=>t.onclick=()=>{
+    tabs.forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById(t.dataset.tab).classList.add('active');
+  });
+
+  // ---- Tab 2 data ----
+  const VIEWS=[
+    {t:'Floor',n:'Level 1'},{t:'Floor',n:'Level 2'},{t:'Floor',n:'Level 3 - Roof'},
+    {t:'Ceiling',n:'Level 1 - RCP'},{t:'Section',n:'Section A-A'},{t:'Section',n:'Section B-B'},
+    {t:'Elevation',n:'North'},{t:'Elevation',n:'South'},{t:'3D',n:'{3D - Omar}'},{t:'Legend',n:'Symbols'}
+  ];
+  let used=new Set();        // view names placed on a card
+  let cards=[];              // {number,name,views:[name]}
+  let cardSeq=0;
+
+  const viewlist=document.getElementById('viewlist');
+  const cardsGrid=document.getElementById('cardsGrid');
+
+  function renderViews(){
+    const f=(document.getElementById('vfilter').value||'').toLowerCase();
+    viewlist.innerHTML='';
+    VIEWS.forEach(v=>{
+      const label='['+v.t+'] '+v.n;
+      if(f && !label.toLowerCase().includes(f)) return;
+      const isUsed=used.has(v.n) && v.t!=='Legend';
+      const row=document.createElement('div');
+      row.className='vrow'+(isUsed?' used':'');
+      row.innerHTML='<input type="checkbox" '+(isUsed?'disabled':'')+'><span class="vtype">['+v.t+']</span> '+v.n;
+      if(!isUsed){
+        row.draggable=true;
+        row.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({src:'list',name:v.n,t:v.t}));
+      }
+      viewlist.appendChild(row);
+    });
+  }
+  document.getElementById('vfilter').oninput=renderViews;
+
+  function renderCards(){
+    cardsGrid.innerHTML='';
+    cards.forEach((c,ci)=>{
+      const el=document.createElement('div');el.className='card';
+      el.innerHTML=
+        '<div class="row"><input type="text" placeholder="SheetNumber" value="'+(c.number||'')+'">'+
+        '<input type="text" placeholder="SheetName" value="'+(c.name||'')+'"></div>'+
+        '<div class="dropzone" data-ci="'+ci+'">'+
+          (c.views.length? c.views.map(n=>'<div class="chip" draggable="true" data-name="'+n+'" data-ci="'+ci+'">'+n+'<span class="x" data-name="'+n+'" data-ci="'+ci+'">✕</span></div>').join('')
+            : '<div class="dz-hint">drag views here</div>')+
+        '</div>';
+      cardsGrid.appendChild(el);
+    });
+    // add-card tile
+    const add=document.createElement('div');add.className='add-card';add.textContent='+';
+    add.onclick=addCard;cardsGrid.appendChild(add);
+    wireDrops();
+  }
+
+  function addCard(){cardSeq++;cards.push({number:'',name:'',views:[]});renderCards();}
+  document.getElementById('addCardBtn').onclick=addCard;
+
+  document.getElementById('fastBtn').onclick=()=>{
+    const ticked=[...viewlist.querySelectorAll('.vrow')].filter(r=>{const cb=r.querySelector('input');return cb&&cb.checked&&!cb.disabled;});
+    ticked.forEach(r=>{
+      const name=r.textContent.replace(/^\s*\[[^\]]*\]\s*/,'').trim();
+      cards.push({number:'',name:name,views:[name]});
+      used.add(name);
+    });
+    renderViews();renderCards();updateStatus();
+  };
+
+  function removeChip(ci,name){
+    cards[ci].views=cards[ci].views.filter(n=>n!==name);
+    used.delete(name);
+    renderViews();renderCards();updateStatus();
+  }
+
+  function wireDrops(){
+    cardsGrid.querySelectorAll('.dropzone').forEach(dz=>{
+      dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};
+      dz.ondragleave=()=>dz.classList.remove('over');
+      dz.ondrop=e=>{
+        e.preventDefault();dz.classList.remove('over');
+        const data=JSON.parse(e.dataTransfer.getData('text/plain'));
+        const ci=+dz.dataset.ci;
+        if(data.src==='card' && data.ci===ci) return;
+        if(data.src==='card'){cards[data.ci].views=cards[data.ci].views.filter(n=>n!==data.name);}
+        if(!cards[ci].views.includes(data.name)) cards[ci].views.push(data.name);
+        if(data.t!=='Legend') used.add(data.name);
+        renderViews();renderCards();updateStatus();
+      };
+    });
+    cardsGrid.querySelectorAll('.chip').forEach(ch=>{
+      ch.ondragstart=e=>e.dataTransfer.setData('text/plain',JSON.stringify({src:'card',name:ch.dataset.name,ci:+ch.dataset.ci,t:''}));
+    });
+    cardsGrid.querySelectorAll('.chip .x').forEach(x=>{
+      x.onclick=e=>{e.stopPropagation();removeChip(+x.dataset.ci,x.dataset.name);};
+    });
+  }
+
+  function updateStatus(){
+    const nViews=cards.reduce((a,c)=>a+c.views.length,0);
+    document.getElementById('status').textContent=cards.length+' card(s) · '+nViews+' view(s) placed';
+  }
+
+  // seed: two example cards
+  cards=[{number:'A-201',name:'Plan L1',views:['Level 1']},{number:'A-202',name:'Plan L2',views:[]}];
+  used.add('Level 1');
+  renderViews();renderCards();
+
+  // ---- Tab 3 ----
+  document.getElementById('browseBtn').onclick=()=>{
+    document.getElementById('csvpath').value='C:\\\\Projects\\\\KSAB\\\\sheets.csv';
+    const rows=[['A-301','Roof Plan'],['A-302','Site Plan'],['A-303','Door Schedule'],['A-401','Detail Sheet 1']];
+    document.getElementById('csvbody').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
+  };
+</script>
+</body>
+</html>

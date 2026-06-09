@@ -703,4 +703,95 @@ for placement that never fails. (Confirmed working in Revit 2025.)
 
 ---
 
-*Last updated: 2026-06-01 — Clash Openings v2.1: readback-after-regen for geometry params, axis-aligned voids (Revit refuses to tilt instances)*
+---
+
+## Revit API — Collectors & Performance
+
+### Never call the view-scoped `FilteredElementCollector(doc, viewId)` once per view in a loop
+**Button:** Title Block Manager
+**Revit version:** 2025
+
+To read the title block on each sheet, the first version did this per sheet:
+
+```python
+for sheet in all_sheets:
+    instances = FilteredElementCollector(doc, sheet.Id) \
+        .OfCategory(BuiltInCategory.OST_TitleBlocks) \
+        .WhereElementIsNotElementType()
+```
+
+On a 111-sheet project the window took **10+ minutes** to open. The view-scoped
+collector constructor `FilteredElementCollector(doc, viewId)` does not just
+filter — it asks Revit *"what is visible in this view?"*, which forces Revit to
+**regenerate that view**. Calling it once per sheet regenerates every sheet in
+the project, sequentially. It is an O(N-views) regeneration loop disguised as a
+cheap query.
+
+**Fix:** one document-wide collector, grouped in Python by each element's
+`OwnerViewId` (the view it belongs to). Milliseconds instead of minutes.
+
+```python
+def get_title_blocks_by_sheet(doc):
+    result = {}
+    for tb in (FilteredElementCollector(doc)
+               .OfCategory(BuiltInCategory.OST_TitleBlocks)
+               .WhereElementIsNotElementType()
+               .ToElements()):
+        owner = tb.OwnerViewId.IntegerValue      # the sheet it sits on
+        result.setdefault(owner, []).append(tb)
+    return result
+```
+
+**Rule:** view-specific elements (title blocks, tags, detail items, dimensions)
+carry `OwnerViewId`. To bucket them per view, collect once document-wide and
+group by `OwnerViewId` — never construct a view-scoped collector inside a loop.
+
+---
+
+## WPF / XAML — DataGrid Multi-Edit Cascade
+
+### Snapshot the row selection on `PreviewMouseLeftButtonDown`, not in the Click/SelectionChanged handler
+**Button:** Title Block Manager
+
+Goal: highlight a range of rows, then **one** checkbox click (or **one** Target
+combo change) applies to **every** highlighted row. The naive approach — read
+`grid.SelectedItems` inside the `Click` / `SelectionChanged` handler — only ever
+sees a **single** row, because a plain left-click on a cell collapses the
+multi-selection to that one row *before* the handler runs.
+
+**Fix:** capture the highlighted set on `PreviewMouseLeftButtonDown` (a tunnelling
+event that fires *before* the grid changes selection), then cascade the edit
+across that snapshot in the Click/SelectionChanged handler:
+
+```xml
+<CheckBox ... PreviewMouseLeftButtonDown="UIe_snapshot_selection" Click="UIe_row_check_clicked"/>
+<ComboBox ... PreviewMouseLeftButtonDown="UIe_snapshot_selection" SelectionChanged="UIe_target_changed"/>
+```
+
+```python
+def UIe_snapshot_selection(self, sender, e):
+    # Combo: only snapshot on the click that OPENS it. Clicking an item inside
+    # the already-open dropdown would re-fire this and overwrite the good
+    # snapshot with the collapsed single-row selection.
+    if getattr(sender, 'IsDropDownOpen', False):
+        return
+    self._snapshot = list(self.UI_sheets_grid.SelectedItems)
+```
+
+**Gotchas:**
+- The combo's dropdown items re-fire `PreviewMouseLeftButtonDown` — guard with
+  `IsDropDownOpen` so only the opening click snapshots.
+- After cascading values onto the plain (non-INPC) data objects, call
+  `grid.Items.Refresh()` to repaint in place (preserves scroll), and wrap it in
+  a `self._suppress` flag cleared at `DispatcherPriority.Background` so the
+  `SelectionChanged` events fired by combo regeneration don't recurse.
+- Only refresh when the edit actually cascaded (`len(rows) > 1`); a single-row
+  edit already shows via its own TwoWay binding.
+
+This supersedes the older "multi-row checkbox toggling" note (Place Link All
+Coords) for the case where the selection must survive the very click that edits
+a cell.
+
+---
+
+*Last updated: 2026-06-05 — Title Block Manager v1.0: avoid per-view collectors in loops (group by OwnerViewId); snapshot grid selection on PreviewMouseLeftButtonDown for multi-edit cascade*

@@ -7,6 +7,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheets panel — "Sheet Manager" (was Title Block Manager) v2.0**: the
+  single-purpose title-block tool grew into a 3-tab sheet manager.
+  - **Title Blocks** tab — the original bulk swap/place tool, unchanged.
+  - **From Views** tab — drag unplaced project views onto sheet cards (many
+    views per sheet), "**+ Add Card**" for a new sheet, drag chips between
+    cards, right-click a chip to remove it. Plus a "**One sheet per ticked
+    view**" fast path that creates one pre-filled card per ticked view (e.g.
+    every floor plan on its own sheet in two clicks). Pick one title block,
+    **Generate Sheets** creates the sheets and places the viewports.
+  - **From CSV** tab — browse to a CSV (`SheetNumber`, `SheetName` columns,
+    header row), preview the rows, pick a title block, create one blank sheet
+    per row.
+  - All sheet/viewport creation runs after the window closes inside a single
+    transaction with per-item error capture; existing sheet numbers are made
+    unique automatically.
+  - New shared helper `bainona.views.get_placeable_views(doc)` — non-template,
+    non-`Undefined` views not already on a sheet (legends kept, since one legend
+    can sit on many sheets).
+- **Template panel — "Renamer" pulldown, one button per category**: a single
+  **Renamer** dropdown with **16 buttons** grouped into 5 separator-divided
+  sections (Parameters · Graphics · Views & Sheets · Model & Data · Levels).
+  Each button runs Find & Replace / Add Prefix / Add Suffix scoped to one
+  category, so users pick exactly what to rename from the ribbon (no tabs).
+  Ordering and group separators are driven by the `layout:` key in the
+  pulldown `bundle.yaml`. Buttons:
+  - Parameters: **Shared Parameters**, **Project Parameters**
+  - Graphics: **Line Patterns**, **Fill Patterns**, **Materials**,
+    **Object Styles**, **Annotation Styles**
+  - Views & Sheets: **Views**, **Sheets**, **View Templates**, **View Filters**
+  - Model & Data: **Families**, **Family Types**, **Room Names**, **Worksets**
+  - Levels: **Level Elevation**
+- New EF-parity categories in the shared engine (`lib/bec_rename_engine.py`):
+  **Family Types** (`FamilySymbol`, intra-family uniqueness banner),
+  **Room Names** (via `ROOM_NAME` parameter; skips unplaced rooms),
+  **View Filters** (`ParameterFilterElement`), and a **Views/Sheets split**
+  (`ViewSheet` vs other views). **Level Elevation** is a standalone window
+  (append/strip a level's elevation; separator + unit mm/cm/m + decimals;
+  idempotent add).
 - **Sheets panel — "Sheet Layout" pulldown (Phase A)**: new pulldown grouping
   three documentation tools.
   - **Align Grids** (working): snaps every straight grid's per-view 2D extents
@@ -38,15 +76,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New engine ops: `center_in_titleblock`, `copy_crop_from_reference`,
     `match_titles_from_reference`.
 ### Changed
-- **Sheets panel layout**: Title Block Manager and the new Sheet Layout pulldown
-  are now grouped in a single `col1.stack` column.
+- **Sheets panel layout**: Sheet Manager and the new Sheet Layout pulldown are
+  grouped in a single `col1.stack` column (all Sheets-panel buttons stacked).
 - `bainona.wpf.OABaseWindow` OAStyles walk depth raised (6 → 9 levels) to cover
   the deeper pulldown-in-stack nesting introduced by the Sheets panel.
-- **Template panel renamers consolidated** — Model Renamer and Parameter Renamer
-  merged into a single **Model & Parameter Renamer** (Shared/Project Params +
-  Families + Worksets). The three renamers (Graphics · Model & Parameter · View)
-  now share one `col1.stack` column. The legacy **Batch Renamer** moved to the
-  panel root and is retained temporarily until the split buttons are verified.
+- **Title Block Manager renamed to "Sheet Manager"** — the pushbutton folder
+  (`Sheets.panel/col1.stack/Sheet Manager.pushbutton/`) and its files
+  (`sm_window.py`, `SheetManagerUI.xaml`) were renamed; the old title-block
+  workflow is now the first of three tabs. The window class is
+  `OA_SheetManagerWindow`; the action result is dispatched on `result_action`
+  (`apply_titleblocks` / `create_from_views` / `create_from_csv`).
+- **Renamers restructured to one button per category** — the three bundled
+  renamer buttons (Graphics · Model & Parameter · View) were retired in favor
+  of 16 per-category buttons under one `Renamer.pulldown`. The shared engine and
+  UI already supported single-category runs, so each button is a thin entry point.
+- **Renamers moved from `col1.stack` to `Renamer.pulldown`** — the stack (capped
+  at three buttons) became a pulldown. Script paths are unchanged (the pulldown
+  sits at the same folder depth as the stack).
 - Standardized all renamer `bundle.yaml` files to one key set and order.
 ### Fixed
 - **Renamer Review screen crashed** on SCAN — `lib/bec_rename_ui.py` referenced
