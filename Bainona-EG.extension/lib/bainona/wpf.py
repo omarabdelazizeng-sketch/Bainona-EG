@@ -121,7 +121,7 @@ class OABaseWindow(Window):
             current = os.path.dirname(os.path.abspath(subclass_file))
             style_path = None
 
-            for _ in range(6):                                  # max 6 levels up
+            for _ in range(9):                                  # max levels up (covers pulldown-in-stack nesting)
                 candidate = os.path.join(current, 'lib', 'OAStyles.xaml')
                 if os.path.exists(candidate):
                     style_path = candidate

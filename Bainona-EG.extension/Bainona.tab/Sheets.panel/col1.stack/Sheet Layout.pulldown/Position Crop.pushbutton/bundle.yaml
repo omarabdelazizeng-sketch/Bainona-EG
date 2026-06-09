@@ -1,0 +1,31 @@
+# Bainona-EG -- Position Crop.pushbutton
+# bundle.yaml
+
+title: Position Crop
+tooltip: >
+  Version = 1.0
+  Date    = 05.06.2026
+
+  Move the main viewport on sheets (this moves the viewport, not the view's
+  crop region).
+
+  Modes:
+    * Copy from reference -- copy a reference sheet's viewport position
+      (relative to its title block) onto eligible target sheets.
+    * Center in title block -- centre each sheet's single viewport in its
+      title block, plus an X/Y mm offset for the title strip.
+
+  Scope: Selected sheets / All sheets / Reference-match.
+
+  Notes:
+    * Single-main-viewport only -- sheets with more than one viewport of the
+      matching type are skipped + reported (never stacks viewports).
+    * Sheets with no / multiple title blocks are skipped + reported.
+    * All changes run in one transaction (single Ctrl+Z).
+
+  Last Updates:
+    - [05.06.2026] v1.0 -- Initial release
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

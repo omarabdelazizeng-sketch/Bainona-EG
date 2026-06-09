@@ -16,6 +16,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="60"/>
             </Grid.RowDefinitions>
@@ -64,8 +65,30 @@
                 </Grid>
             </Border>
 
+            <!-- ================= MODE BAR ================= -->
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <StackPanel Orientation="Horizontal" Margin="20,8" VerticalAlignment="Center">
+                    <TextBlock Text="Mode:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <RadioButton x:Name="UI_rb_copy" Content="Copy from reference" GroupName="Mode" IsChecked="True"
+                                 Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                 Checked="UIe_mode_changed"/>
+                    <RadioButton x:Name="UI_rb_reach" Content="Reach the crop" GroupName="Mode"
+                                 Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="0,0,24,0"
+                                 Checked="UIe_mode_changed"/>
+                    <!-- Copy-mode controls: reference picker + crop-mismatch fallback -->
+                    <StackPanel x:Name="UI_copy_panel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Reference view:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="UI_ref_combo" Width="280" Height="26" VerticalContentAlignment="Center"
+                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                  BorderBrush="{DynamicResource BorderLight}"/>
+                        <CheckBox x:Name="UI_chk_fallback" Content="Fall back to reach-the-crop on crop mismatch" IsChecked="True"
+                                  Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- ================= DATAGRID ================= -->
-            <Grid Grid.Row="2" Margin="20,15,20,15">
+            <Grid Grid.Row="3" Margin="20,15,20,15">
                 <DataGrid x:Name="UI_views_grid"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
@@ -127,13 +150,14 @@
             </Grid>
 
             <!-- ================= ACTION BAR ================= -->
-            <Border Grid.Row="3" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+            <Border Grid.Row="4" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Run on Active View" Width="150" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_active"/>
-                        <Button Content="Run on Selected Views" Width="170" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_selected"/>
+                        <Button x:Name="UI_btn_active" Content="Run on Active View" Width="150" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_active"/>
+                        <Button x:Name="UI_btn_selected" Content="Run on Selected Views" Width="170" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_selected"/>
+                        <Button x:Name="UI_btn_copy" Content="Copy to Selected Views" Width="180" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_copy"/>
                     </StackPanel>
                 </Grid>
             </Border>

@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+# Match Title -- match viewport title offsets across sheets.
+# Author: Omar Abdelaziz
+
+__title__  = 'Match\nTitle'
+__author__ = 'Omar Abdelaziz'
+__doc__ = """Version = 1.0
+Date    = 05.06.2026
+_____________________________________________________________________
+Description:
+
+Copy a reference viewport's title position (LabelOffset / LabelLineLength)
+onto every matching-type viewport across the chosen sheets, so viewport
+titles line up consistently.
+
+_____________________________________________________________________
+How-To:
+
+1. Pick a Scope (Selected / All / Reference-match).
+2. Choose a reference sheet (its single viewport's title is the template).
+3. Click Apply, then read the per-sheet report.
+
+_____________________________________________________________________
+Notes:
+
+- Operates on ALL viewports of the reference's view type on each target
+  sheet (the title offset is per-viewport, so there is no collision).
+- Horizontal length compensation: each title's real width is measured via
+  GetLabelOutline() and the X offset is adjusted so the title centreline sits
+  at the reference's relative position, regardless of view-name length.
+- All changes run in one transaction (single Ctrl+Z).
+_____________________________________________________________________
+"""
+
+import traceback
+
+from Autodesk.Revit.DB import ElementId
+from Autodesk.Revit.UI import TaskDialog
+from pyrevit import script as pyscript
+
+from oa_utils import get_all_sheets, get_title_block_instances
+from bec_sheet_engine import match_titles_from_reference
+from bec_sheet_ui import SheetItem, OA_SheetToolWindow, TOOL_MATCH_TITLE
+
+output = pyscript.get_output()
+uidoc  = __revit__.ActiveUIDocument  # noqa: F821
+doc    = uidoc.Document
+
+
+def _collect_sheets():
+    items = []
+    for s in get_all_sheets(doc):
+        vpc = s.GetAllViewports().Count
+        n = len(get_title_block_instances(doc, s.Id))
+        tb_status = 'None' if n == 0 else ('Multiple' if n > 1 else '1')
+        items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
+    items.sort(key=lambda it: (it.SheetNumber or ''))
+    return items
+
+
+def _resolve_targets(window, all_ids):
+    if window.result_scope == 'selected':
+        ids = list(window.result_selected_ids)
+    else:
+        ids = list(all_ids)
+    if window.result_reference_id is not None:
+        ids = [i for i in ids if i != window.result_reference_id]
+    targets = []
+    for i in ids:
+        el = doc.GetElement(ElementId(i))
+        if el is not None:
+            targets.append(el)
+    return targets
+
+
+def _print_report(report):
+    output.print_md('---')
+    output.print_md(
+        '## Summary (match titles from "{0}")\n'
+        '| Result | Count |\n|---|---|\n'
+        '| Titles matched | {1} |\n| Sheets skipped | {2} |'.format(
+            report['reference_sheet'],
+            report['titles_matched'],
+            len(report['sheets_skipped'])))
+    if report['sheets_skipped']:
+        output.print_md('**Sheets skipped:**')
+        for label, reason in report['sheets_skipped']:
+            output.print_md('- {0} -- {1}'.format(label, reason))
+
+
+def main():
+    output.print_md('## Match Title')
+
+    try:
+        items = _collect_sheets()
+    except Exception as ex:
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Match Title', 'Failed to collect sheets:\n' + str(ex))
+        return
+
+    if not items:
+        TaskDialog.Show('Match Title', 'No sheets found in this document.')
+        return
+
+    try:
+        window = OA_SheetToolWindow(TOOL_MATCH_TITLE, items)
+        window.ShowDialog()
+    except Exception as ex:
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Match Title', 'UI failed:\n' + str(ex))
+        return
+
+    if window.result_action is None:
+        output.print_md('**[SKIP] User cancelled.**')
+        return
+
+    ref = doc.GetElement(ElementId(window.result_reference_id)) \
+        if window.result_reference_id is not None else None
+    if ref is None:
+        output.print_md('**[SKIP] Reference sheet unavailable.**')
+        TaskDialog.Show('Match Title', 'The reference sheet is no longer available.')
+        return
+
+    all_ids = [it.Id for it in items]
+    targets = _resolve_targets(window, all_ids)
+    if not targets:
+        output.print_md('**[SKIP] No target sheets.**')
+        return
+
+    output.print_md('**Matching titles on {0} sheet(s)...**'.format(len(targets)))
+    try:
+        report = match_titles_from_reference(doc, ref, targets)
+    except Exception as ex:
+        output.print_md('**[ERROR] Transaction rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Match Title', 'Failed:\n' + str(ex))
+        return
+
+    _print_report(report)
+    TaskDialog.Show('Match Title -- Done',
+                    'Titles matched : {0}\nSheets skipped : {1}'.format(
+                        report['titles_matched'], len(report['sheets_skipped'])))
+
+
+if __name__ == '__main__':
+    from bainona.errors import run_tool
+    run_tool(main, __title__)

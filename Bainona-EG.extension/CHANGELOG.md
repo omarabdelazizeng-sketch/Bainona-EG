@@ -56,12 +56,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     (implemented in a later phase).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
+- **Align Grids — copy-from-reference mode (Phase B)**: new default mode copies
+  a reference view's grid 2D extents onto eligible target views (same view type
+  + orientation). Crop-mismatch targets are detected and reported; an optional
+  per-target **reach-the-crop fallback** keeps grid heads on each target's own
+  crop. Added a generic, reusable `pair_targets(reference, candidates, key_func)`
+  helper in `bec_sheet_engine.py` (consumed by Position Crop / Match Title later).
+- **Position Crop & Match Title (Phase C)** — the two placeholders are now fully
+  implemented, sharing one dumb sheet-scoped window (`lib/bec_sheet_ui.py`).
+  - **Position Crop** moves the viewport on a sheet: *copy from reference*
+    (viewport position relative to its title block) or *center in title block*
+    with an X/Y mm offset. Single-main-viewport only; no/multiple title blocks
+    or multiple matching viewports → skipped + reported.
+  - **Match Title** copies a reference viewport's `LabelOffset`/`LabelLineLength`
+    onto all matching-type viewports per sheet, with horizontal length
+    compensation (via `GetLabelOutline()`) so titles align regardless of
+    view-name length.
+  - Both reuse the Phase B `pair_targets` helper for view-type eligibility.
+  - New engine ops: `center_in_titleblock`, `copy_crop_from_reference`,
+    `match_titles_from_reference`.
 ### Changed
+- **Sheets panel layout**: Sheet Manager and the new Sheet Layout pulldown are
+  grouped in a single `col1.stack` column (all Sheets-panel buttons stacked).
+- `bainona.wpf.OABaseWindow` OAStyles walk depth raised (6 → 9 levels) to cover
+  the deeper pulldown-in-stack nesting introduced by the Sheets panel.
 - **Title Block Manager renamed to "Sheet Manager"** — the pushbutton folder
-  (`Sheets.panel/Sheet Manager.pushbutton/`) and its files (`sm_window.py`,
-  `SheetManagerUI.xaml`) were renamed; the old title-block workflow is now the
-  first of three tabs. The window class is `OA_SheetManagerWindow`; the action
-  result is dispatched on `result_action`
+  (`Sheets.panel/col1.stack/Sheet Manager.pushbutton/`) and its files
+  (`sm_window.py`, `SheetManagerUI.xaml`) were renamed; the old title-block
+  workflow is now the first of three tabs. The window class is
+  `OA_SheetManagerWindow`; the action result is dispatched on `result_action`
   (`apply_titleblocks` / `create_from_views` / `create_from_csv`).
 - **Renamers restructured to one button per category** — the three bundled
   renamer buttons (Graphics · Model & Parameter · View) were retired in favor

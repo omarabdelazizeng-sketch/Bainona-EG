@@ -21,6 +21,7 @@ from Autodesk.Revit.DB import (
     DatumEnds,
     DatumExtentType,
     Element,
+    ElementId,
     FilteredElementCollector,
     IntersectionResultArray,
     Line,
@@ -28,6 +29,7 @@ from Autodesk.Revit.DB import (
     Transaction,
     UnitTypeId,
     UnitUtils,
+    XYZ,
 )
 
 # Tolerances in internal units (feet).
@@ -181,6 +183,60 @@ def _align_one_grid(grid, view, edges):
 
 
 # =============================================================================
+# SHARED PAIRING HELPER  (reference element -> target elements)
+# =============================================================================
+# Generic over "reference -> targets": a candidate is eligible when its
+# signature (computed by key_func) equals the reference's signature. Not
+# grid-specific -- Position Crop and Match Title reuse this in Phase C with
+# their own key_func (e.g. over a sheet's main viewport's view type).
+
+def pair_targets(reference, candidates, key_func):
+    """Filter `candidates` to those whose key_func signature matches `reference`.
+
+    key_func(element) -> hashable signature.
+
+    Returns (matched, unmatched) where:
+        matched   = list of candidates with key == reference key
+        unmatched = list of (candidate, reason) for the rest
+    """
+    ref_key = key_func(reference)
+    matched = []
+    unmatched = []
+    for c in candidates:
+        try:
+            k = key_func(c)
+        except Exception as ex:
+            unmatched.append((c, 'eligibility check failed: {0}'.format(ex)))
+            continue
+        if k == ref_key:
+            matched.append(c)
+        else:
+            unmatched.append((c, 'does not match reference type/orientation'))
+    return matched, unmatched
+
+
+def view_type_orientation_key(view):
+    """Eligibility signature for grid-extent copy: view type + orientation.
+
+    Plans share an orientation (look-down), so all plans of the same ViewType
+    pair together; sections/elevations pair only with same-direction views.
+    """
+    try:
+        vt = str(view.ViewType)
+    except Exception:
+        vt = '?'
+    return (vt, _view_orientation_key(view))
+
+
+def _view_orientation_key(view):
+    try:
+        d = view.ViewDirection
+        return (round(d.X, 3), round(d.Y, 3), round(d.Z, 3))
+    except Exception:
+        return (0.0, 0.0, 0.0)
+
+
+# =============================================================================
 # PUBLIC OP -- Phase A: reach-the-crop
 # =============================================================================
 
@@ -251,4 +307,476 @@ def align_grids_to_crop(doc, views):
                 pass
         raise
 
+    return report
+
+
+# =============================================================================
+# COPY MODE HELPERS  (Phase B)
+# =============================================================================
+
+def _project_point_to_line(p, origin, unit_dir):
+    """Closest point on the infinite line (origin, unit_dir) to point p."""
+    t = (p - origin).DotProduct(unit_dir)
+    return origin + unit_dir.Multiply(t)
+
+
+def _grid_curve_map(view, doc):
+    """{grid_id_int: Line} for every straight grid with a 2D curve in `view`.
+
+    Returns (curve_map, skipped) where skipped is [(grid_name, reason)] for
+    grids present but unusable (curved, or no curve in this view)."""
+    curve_map = {}
+    skipped = []
+    grids = (FilteredElementCollector(doc, view.Id)
+             .OfCategory(BuiltInCategory.OST_Grids)
+             .WhereElementIsNotElementType()
+             .ToElements())
+    for g in grids:
+        gname = _grid_name(g)
+        curves = g.GetCurvesInView(DatumExtentType.ViewSpecific, view)
+        if curves is None or curves.Count == 0:
+            skipped.append((gname, 'no curve in reference view'))
+            continue
+        crv = curves[0]
+        if not isinstance(crv, Line):
+            skipped.append((gname, 'curved grid (arc/spline) -- not supported in v1'))
+            continue
+        curve_map[g.Id.IntegerValue] = crv
+    return curve_map, skipped
+
+
+def _crop_size(edges):
+    """Rough (sorted) bounding-box dimensions of a crop CurveLoop, or None."""
+    if not edges:
+        return None
+    xs, ys, zs = [], [], []
+    try:
+        for c in edges:
+            for i in (0, 1):
+                p = c.GetEndPoint(i)
+                xs.append(p.X)
+                ys.append(p.Y)
+                zs.append(p.Z)
+    except Exception:
+        return None
+    if not xs:
+        return None
+    dims = [max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)]
+    return tuple(sorted(round(d, 6) for d in dims))
+
+
+def _crops_match(ref_edges, tv_edges, tol=1e-3):
+    """True if the two annotation crops are the same size (within tol)."""
+    rs = _crop_size(ref_edges)
+    ts = _crop_size(tv_edges)
+    if rs is None or ts is None:
+        return False
+    return all(abs(a - b) < tol for a, b in zip(rs, ts))
+
+
+def _copy_one_grid(grid, ref_line, target_view):
+    """Apply the reference grid's extent endpoints to the same grid in
+    `target_view`. Endpoints are projected onto the target grid's own axis, so
+    the result is coincidence-safe even across differing view planes.
+
+    Returns (copied_bool, reason_or_None)."""
+    tcurves = grid.GetCurvesInView(DatumExtentType.ViewSpecific, target_view)
+    if tcurves is None or tcurves.Count == 0:
+        return False, 'grid not shown in target view'
+    tcrv = tcurves[0]
+    if not isinstance(tcrv, Line):
+        return False, 'curved grid (arc/spline) -- not supported in v1'
+
+    a0 = tcrv.GetEndPoint(0)
+    d = tcrv.GetEndPoint(1) - a0
+    if d.GetLength() < _LENGTH_TOL:
+        return False, 'degenerate grid line in target'
+    d = d.Normalize()
+
+    p0 = _project_point_to_line(ref_line.GetEndPoint(0), a0, d)
+    p1 = _project_point_to_line(ref_line.GetEndPoint(1), a0, d)
+    if p0.DistanceTo(p1) < _LENGTH_TOL:
+        return False, 'copied extent collapsed to a point'
+
+    new_line = Line.CreateBound(p0, p1)
+    grid.SetDatumExtentType(DatumEnds.End0, target_view, DatumExtentType.ViewSpecific)
+    grid.SetDatumExtentType(DatumEnds.End1, target_view, DatumExtentType.ViewSpecific)
+    grid.SetCurveInView(DatumExtentType.ViewSpecific, target_view, new_line)
+    return True, None
+
+
+# =============================================================================
+# PUBLIC OP -- Phase B: copy-from-reference
+# =============================================================================
+
+def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=True):
+    """Copy each grid's per-view 2D extents from `reference_view` to every
+    eligible target view.
+
+    Eligibility (view type + orientation) is enforced via pair_targets;
+    ineligible targets are reported, never edited. Because each grid is the
+    same model element in every view, copied endpoints lie on the target grid's
+    axis (coincidence-safe).
+
+    Crop-mismatch guardrail: if a target's annotation crop differs in size from
+    the reference's, the copied extents would not reach the target's own crop.
+    Such targets are reported; when fallback_on_mismatch is True and the target
+    has a usable crop, the reach-the-crop op (Phase A) is applied to that target
+    instead of the copy.
+
+    Returns a report dict:
+        reference_view      : str
+        targets_matched     : int
+        targets_skipped     : list[(view_name, reason)]   -- ineligible
+        grids_copied        : int
+        grids_fallback      : int   -- reach-the-crop applied due to mismatch
+        grids_skipped       : list[(view_name, grid_name, reason)]
+        crop_mismatch_views : list[view_name]
+        committed           : bool
+    """
+    report = {
+        'reference_view': _view_name(reference_view),
+        'targets_matched': 0,
+        'targets_skipped': [],
+        'grids_copied': 0,
+        'grids_fallback': 0,
+        'grids_skipped': [],
+        'crop_mismatch_views': [],
+        'committed': False,
+    }
+
+    matched, unmatched = pair_targets(
+        reference_view, target_views, view_type_orientation_key)
+    for v, reason in unmatched:
+        report['targets_skipped'].append((_view_name(v), reason))
+
+    if not matched:
+        report['committed'] = True   # nothing to do, but not an error
+        return report
+
+    ref_curves, ref_skipped = _grid_curve_map(reference_view, doc)
+    ref_name = _view_name(reference_view)
+    for gname, reason in ref_skipped:
+        report['grids_skipped'].append((ref_name, gname, 'reference: ' + reason))
+
+    t = Transaction(doc, 'Copy Grid Extents')
+    try:
+        t.Start()
+        ref_edges = _annotation_crop_edges(reference_view)
+
+        for tv in matched:
+            report['targets_matched'] += 1
+            tvname = _view_name(tv)
+            tv_edges = _annotation_crop_edges(tv)
+            mismatch = not _crops_match(ref_edges, tv_edges)
+
+            if mismatch and fallback_on_mismatch and tv_edges:
+                # reach-the-crop fallback for this target
+                report['crop_mismatch_views'].append(tvname)
+                grids = (FilteredElementCollector(doc, tv.Id)
+                         .OfCategory(BuiltInCategory.OST_Grids)
+                         .WhereElementIsNotElementType()
+                         .ToElements())
+                for grid in grids:
+                    gname = _grid_name(grid)
+                    try:
+                        ok, reason = _align_one_grid(grid, tv, tv_edges)
+                        if ok:
+                            report['grids_fallback'] += 1
+                        else:
+                            report['grids_skipped'].append((tvname, gname, reason))
+                    except Exception as ex:
+                        report['grids_skipped'].append((tvname, gname, str(ex)))
+                continue
+
+            if mismatch:
+                # warn only -- copy anyway (no usable crop, or fallback off)
+                report['crop_mismatch_views'].append(tvname)
+
+            for grid_id, ref_line in ref_curves.items():
+                grid = doc.GetElement(ElementId(grid_id))
+                gname = _grid_name(grid) if grid is not None else 'id {0}'.format(grid_id)
+                if grid is None:
+                    report['grids_skipped'].append((tvname, gname, 'grid no longer exists'))
+                    continue
+                try:
+                    ok, reason = _copy_one_grid(grid, ref_line, tv)
+                    if ok:
+                        report['grids_copied'] += 1
+                    else:
+                        report['grids_skipped'].append((tvname, gname, reason))
+                except Exception as ex:
+                    report['grids_skipped'].append((tvname, gname, str(ex)))
+
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
+
+    return report
+
+
+# =============================================================================
+# SHEET / VIEWPORT HELPERS  (Phase C)
+# =============================================================================
+
+def _sheet_label(sheet):
+    try:
+        return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
+    except Exception:
+        return 'id {0}'.format(sheet.Id.IntegerValue)
+
+
+def _sheet_title_block(doc, sheet):
+    """Return (title_block_instance, reason). reason is set (and the instance
+    None) when the sheet has zero or more than one title block."""
+    tbs = (FilteredElementCollector(doc, sheet.Id)
+           .OfCategory(BuiltInCategory.OST_TitleBlocks)
+           .WhereElementIsNotElementType()
+           .ToElements())
+    if not tbs:
+        return None, 'no title block on sheet'
+    if len(tbs) > 1:
+        return None, 'multiple title blocks on sheet'
+    return tbs[0], None
+
+
+def _title_block_center(title_block, sheet):
+    """Centre of the title block bounding box in sheet coordinates, or None."""
+    bb = title_block.get_BoundingBox(sheet)
+    if bb is None:
+        return None
+    return (bb.Min + bb.Max).Multiply(0.5)
+
+
+def _sheet_viewports(doc, sheet):
+    vps = []
+    for vid in sheet.GetAllViewports():
+        vp = doc.GetElement(vid)
+        if vp is not None:
+            vps.append(vp)
+    return vps
+
+
+def _viewport_type(doc, viewport):
+    """View-type string of the view a viewport hosts (pairing key)."""
+    v = doc.GetElement(viewport.ViewId)
+    try:
+        return str(v.ViewType)
+    except Exception:
+        return None
+
+
+def _label_width(viewport):
+    """Rendered title width on the sheet via GetLabelOutline(), or None."""
+    try:
+        ol = viewport.GetLabelOutline()
+        if ol is None:
+            return None
+        w = ol.MaximumPoint.X - ol.MinimumPoint.X
+        if w < 0:
+            return None
+        return w
+    except Exception:
+        return None
+
+
+# =============================================================================
+# PUBLIC OP -- Position Crop (moves the VIEWPORT, not the crop region)
+# =============================================================================
+
+def center_in_titleblock(doc, sheets, offset_x_mm, offset_y_mm):
+    """Centre each sheet's single viewport in its title block bounding box,
+    plus an (x, y) mm offset that compensates for the title strip.
+
+    Single-main-viewport only: sheets with zero or more than one viewport are
+    skipped + reported (never stack viewports). No / multiple title blocks are
+    also skipped + reported.
+
+    Returns: {op, moved, skipped:[(sheet_label, reason)], committed}
+    """
+    report = {'op': 'center', 'moved': 0, 'skipped': [], 'committed': False}
+    dx = mm_to_internal(offset_x_mm)
+    dy = mm_to_internal(offset_y_mm)
+
+    t = Transaction(doc, 'Position Crop -- Center in Title Block')
+    try:
+        t.Start()
+        for sheet in sheets:
+            label = _sheet_label(sheet)
+            tb, reason = _sheet_title_block(doc, sheet)
+            if tb is None:
+                report['skipped'].append((label, reason))
+                continue
+            center = _title_block_center(tb, sheet)
+            if center is None:
+                report['skipped'].append((label, 'title block has no bounding box'))
+                continue
+            vps = _sheet_viewports(doc, sheet)
+            if len(vps) == 0:
+                report['skipped'].append((label, 'no viewport on sheet'))
+                continue
+            if len(vps) > 1:
+                report['skipped'].append((label, 'multiple viewports -- ambiguous'))
+                continue
+            try:
+                vps[0].SetBoxCenter(XYZ(center.X + dx, center.Y + dy, 0.0))
+                report['moved'] += 1
+            except Exception as ex:
+                report['skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
+    return report
+
+
+def copy_crop_from_reference(doc, reference_sheet, target_sheets):
+    """Copy the reference viewport's box centre (relative to its title block)
+    onto eligible target viewports.
+
+    Eligibility is by viewport view type via the shared pair_targets helper.
+    A target is skipped + reported when it has no / multiple title blocks, or
+    zero / more than one viewport of the reference's view type.
+
+    Returns: {op, reference_sheet, moved, skipped:[(label, reason)], committed}
+    """
+    report = {'op': 'copy', 'reference_sheet': _sheet_label(reference_sheet),
+              'moved': 0, 'skipped': [], 'committed': False}
+
+    tb_ref, r = _sheet_title_block(doc, reference_sheet)
+    if tb_ref is None:
+        report['skipped'].append((report['reference_sheet'], 'reference: ' + r))
+        report['committed'] = True
+        return report
+    ref_center = _title_block_center(tb_ref, reference_sheet)
+    ref_vps = _sheet_viewports(doc, reference_sheet)
+    if len(ref_vps) != 1:
+        report['skipped'].append(
+            (report['reference_sheet'], 'reference must have exactly one viewport'))
+        report['committed'] = True
+        return report
+    vp_ref = ref_vps[0]
+    if ref_center is None:
+        report['skipped'].append(
+            (report['reference_sheet'], 'reference title block has no bounding box'))
+        report['committed'] = True
+        return report
+    ref_offset = vp_ref.GetBoxCenter() - ref_center
+    key_func = lambda v: _viewport_type(doc, v)
+
+    t = Transaction(doc, 'Position Crop -- Copy From Reference')
+    try:
+        t.Start()
+        for sheet in target_sheets:
+            label = _sheet_label(sheet)
+            tb, reason = _sheet_title_block(doc, sheet)
+            if tb is None:
+                report['skipped'].append((label, reason))
+                continue
+            center = _title_block_center(tb, sheet)
+            if center is None:
+                report['skipped'].append((label, 'title block has no bounding box'))
+                continue
+            vps = _sheet_viewports(doc, sheet)
+            matched, _unmatched = pair_targets(vp_ref, vps, key_func)
+            if len(matched) == 0:
+                report['skipped'].append((label, 'no viewport of matching type'))
+                continue
+            if len(matched) > 1:
+                report['skipped'].append((label, 'multiple viewports of matching type'))
+                continue
+            try:
+                matched[0].SetBoxCenter(center + ref_offset)
+                report['moved'] += 1
+            except Exception as ex:
+                report['skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
+    return report
+
+
+# =============================================================================
+# PUBLIC OP -- Match Title (moves the viewport TITLE offset)
+# =============================================================================
+
+def match_titles_from_reference(doc, reference_sheet, target_sheets):
+    """Copy the reference viewport's LabelOffset / LabelLineLength onto every
+    matching-type viewport on each target sheet.
+
+    Horizontal length compensation (v1): the title's centreline is kept at the
+    reference's relative position regardless of view-name length -- the X offset
+    is shifted by half the difference between the reference's and this title's
+    rendered widths (measured via GetLabelOutline()).
+
+    Returns: {reference_sheet, titles_matched, sheets_skipped:[(label, reason)],
+              committed}
+    """
+    report = {'reference_sheet': _sheet_label(reference_sheet),
+              'titles_matched': 0, 'sheets_skipped': [], 'committed': False}
+
+    ref_vps = _sheet_viewports(doc, reference_sheet)
+    if len(ref_vps) != 1:
+        report['sheets_skipped'].append(
+            (report['reference_sheet'], 'reference must have exactly one viewport'))
+        report['committed'] = True
+        return report
+    vp_ref = ref_vps[0]
+    ref_offset = vp_ref.LabelOffset
+    ref_len = vp_ref.LabelLineLength
+    ref_width = _label_width(vp_ref)
+    key_func = lambda v: _viewport_type(doc, v)
+
+    t = Transaction(doc, 'Match Title')
+    try:
+        t.Start()
+        for sheet in target_sheets:
+            label = _sheet_label(sheet)
+            vps = _sheet_viewports(doc, sheet)
+            matched, _unmatched = pair_targets(vp_ref, vps, key_func)
+            if not matched:
+                report['sheets_skipped'].append((label, 'no viewport of matching type'))
+                continue
+            for vp in matched:
+                try:
+                    this_width = _label_width(vp)
+                    if ref_width is not None and this_width is not None:
+                        # keep title centreline at the reference's relative X
+                        new_x = ref_offset.X + 0.5 * (ref_width - this_width)
+                    else:
+                        new_x = ref_offset.X
+                    vp.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
+                    try:
+                        vp.LabelLineLength = ref_len
+                    except Exception:
+                        pass   # some viewports reject line-length edits; offset still applies
+                    report['titles_matched'] += 1
+                except Exception as ex:
+                    report['sheets_skipped'].append((label, str(ex)))
+        t.Commit()
+        report['committed'] = True
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        raise
     return report
