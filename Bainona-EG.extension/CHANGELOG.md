@@ -7,6 +7,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheets panel — "Sheet Manager" (was Title Block Manager) v2.0**: the
+  single-purpose title-block tool grew into a 3-tab sheet manager.
+  - **Title Blocks** tab — the original bulk swap/place tool, unchanged.
+  - **From Views** tab — drag unplaced project views onto sheet cards (many
+    views per sheet), "**+ Add Card**" for a new sheet, drag chips between
+    cards, right-click a chip to remove it. Plus a "**One sheet per ticked
+    view**" fast path that creates one pre-filled card per ticked view (e.g.
+    every floor plan on its own sheet in two clicks). Pick one title block,
+    **Generate Sheets** creates the sheets and places the viewports.
+  - **From CSV** tab — browse to a CSV (`SheetNumber`, `SheetName` columns,
+    header row), preview the rows, pick a title block, create one blank sheet
+    per row.
+  - All sheet/viewport creation runs after the window closes inside a single
+    transaction with per-item error capture; existing sheet numbers are made
+    unique automatically.
+  - New shared helper `bainona.views.get_placeable_views(doc)` — non-template,
+    non-`Undefined` views not already on a sheet (legends kept, since one legend
+    can sit on many sheets).
 - **Template panel — "Renamer" pulldown, one button per category**: a single
   **Renamer** dropdown with **16 buttons** grouped into 5 separator-divided
   sections (Parameters · Graphics · Views & Sheets · Model & Data · Levels).
@@ -39,6 +57,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
 ### Changed
+- **Title Block Manager renamed to "Sheet Manager"** — the pushbutton folder
+  (`Sheets.panel/Sheet Manager.pushbutton/`) and its files (`sm_window.py`,
+  `SheetManagerUI.xaml`) were renamed; the old title-block workflow is now the
+  first of three tabs. The window class is `OA_SheetManagerWindow`; the action
+  result is dispatched on `result_action`
+  (`apply_titleblocks` / `create_from_views` / `create_from_csv`).
 - **Renamers restructured to one button per category** — the three bundled
   renamer buttons (Graphics · Model & Parameter · View) were retired in favor
   of 16 per-category buttons under one `Renamer.pulldown`. The shared engine and
