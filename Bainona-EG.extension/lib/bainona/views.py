@@ -4,6 +4,7 @@
 
 from Autodesk.Revit.DB import (
     BuiltInCategory,
+    BuiltInParameter,
     FilteredElementCollector,
     Level,
     View,
@@ -26,6 +27,35 @@ def get_all_views(doc):
         if v.ViewType == ViewType.Undefined:
             continue
         result.append(v)
+    return result
+
+
+def get_placeable_views(doc):
+    """
+    Returns the list of views that can still be dropped onto a new sheet:
+    non-template, non-Undefined, and NOT already placed on a sheet.
+
+    "Already placed" is detected via the VIEWPORT_SHEET_NUMBER parameter -- a
+    view that sits on a sheet reports that sheet's number there; an unplaced
+    view reports an empty string. Sheets themselves (ViewType.DrawingSheet) are
+    excluded. Legends are intentionally kept even when placed, since the same
+    legend can be reused on many sheets.
+    """
+    result = []
+    for v in get_all_views(doc):
+        if v.ViewType in (ViewType.DrawingSheet, ViewType.SystemBrowser,
+                           ViewType.ProjectBrowser, ViewType.Internal):
+            continue
+        if v.ViewType == ViewType.Legend:
+            result.append(v)
+            continue
+        try:
+            param = v.get_Parameter(BuiltInParameter.VIEWPORT_SHEET_NUMBER)
+            placed = bool(param and param.AsString())
+        except Exception:
+            placed = False
+        if not placed:
+            result.append(v)
     return result
 
 
