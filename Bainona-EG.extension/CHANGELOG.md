@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager — "Revisions" tab (v2.1)**: assign project revisions per
+  sheet. Tick sheets, pick a revision from the dropdown, and **Add to ticked**
+  / **Remove from ticked**; an "Assigned Revisions" column shows each sheet's
+  current additional revisions. **Apply Revisions** writes the per-sheet set via
+  `ViewSheet.SetAdditionalRevisionIds()` in one transaction with per-sheet error
+  capture. Revisions and per-sheet additional-revision ids are collected up
+  front (`Revision.GetAllRevisionIds` / `ViewSheet.GetAdditionalRevisionIds`)
+  and passed into the window; the window only stashes
+  `result_revisions = {sheet_id: [rev_ids]}` (no Revit writes in the window).
 - **Sheets panel — "Sheet Manager" (was Title Block Manager) v2.0**: the
   single-purpose title-block tool grew into a 3-tab sheet manager.
   - **Title Blocks** tab — the original bulk swap/place tool, unchanged.

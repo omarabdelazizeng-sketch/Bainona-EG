@@ -323,6 +323,99 @@
                         </StackPanel>
                     </Grid>
                 </TabItem>
+
+                <!-- ============================================================= -->
+                <!-- TAB 4 : REVISIONS -->
+                <!-- ============================================================= -->
+                <TabItem Header="Revisions">
+                    <Grid Background="{DynamicResource CyberBlack}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- toolbar -->
+                        <Border Grid.Row="0" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                            <Grid Margin="20,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="Select All"  Width="84" Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rev_select_all"/>
+                                <Button Grid.Column="1" Content="Select None" Width="92" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rev_select_none"/>
+                                <ComboBox Grid.Column="2" x:Name="UI_combo_revision" Width="250" Height="28" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                    <Button Content="Add to ticked"      Width="110" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_rev_add"/>
+                                    <Button Content="Remove from ticked" Width="140" Height="28"                  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rev_remove"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="UI_rev_search" Width="160" Height="26" VerticalContentAlignment="Center"
+                                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                             BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_rev_search_changed"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- datagrid -->
+                        <Grid Grid.Row="1" Margin="20,15,20,10">
+                            <DataGrid x:Name="UI_rev_grid"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserSortColumns="False"
+                                      SelectionMode="Extended"
+                                      Background="{DynamicResource CyberBlack}"
+                                      RowBackground="{DynamicResource CyberBlack}"
+                                      AlternatingRowBackground="{DynamicResource DeepSlate}"
+                                      HeadersVisibility="Column"
+                                      GridLinesVisibility="None"
+                                      BorderBrush="{DynamicResource BorderLight}"
+                                      BorderThickness="1"
+                                      Foreground="{DynamicResource TextLight}">
+                                <DataGrid.Resources>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
+                                        <Setter Property="Foreground"                 Value="{DynamicResource TextLight}"/>
+                                        <Setter Property="FontWeight"                 Value="SemiBold"/>
+                                        <Setter Property="Padding"                    Value="8,6"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                        <Setter Property="BorderBrush"                Value="{DynamicResource BorderLight}"/>
+                                        <Setter Property="BorderThickness"            Value="0,0,1,1"/>
+                                    </Style>
+                                    <Style x:Key="RevCellLeft" TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Left"/>
+                                        <Setter Property="VerticalAlignment"   Value="Center"/>
+                                        <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+                                    </Style>
+                                </DataGrid.Resources>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Select" Width="60" CanUserReorder="False" CanUserResize="False">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Sheet Number" Binding="{Binding SheetNumber}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                    <DataGridTextColumn Header="Sheet Name"   Binding="{Binding SheetName}"   Width="*"   IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                    <DataGridTextColumn Header="Assigned Revisions" Binding="{Binding RevisionsLabel}" Width="340" IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <!-- tab action -->
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
+                            <Button Content="Apply Revisions" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_apply_revisions"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
             </TabControl>
 
             <!-- ================= FOOTER ================= -->
