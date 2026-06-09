@@ -76,7 +76,7 @@
                 </TabControl.Resources>
 
                 <!-- ============================================================= -->
-                <!-- TAB 1 -- TITLE BLOCKS                                          -->
+                <!-- TAB 1 : TITLE BLOCKS -->
                 <!-- ============================================================= -->
                 <TabItem Header="Title Blocks">
                     <Grid Background="{DynamicResource CyberBlack}">
@@ -186,7 +186,7 @@
                 </TabItem>
 
                 <!-- ============================================================= -->
-                <!-- TAB 2 -- FROM VIEWS                                            -->
+                <!-- TAB 2 : FROM VIEWS -->
                 <!-- ============================================================= -->
                 <TabItem Header="From Views">
                     <Grid Background="{DynamicResource CyberBlack}">
@@ -256,7 +256,7 @@
                 </TabItem>
 
                 <!-- ============================================================= -->
-                <!-- TAB 3 -- FROM CSV                                              -->
+                <!-- TAB 3 : FROM CSV -->
                 <!-- ============================================================= -->
                 <TabItem Header="From CSV">
                     <Grid Background="{DynamicResource CyberBlack}" Margin="20,16,20,12">
