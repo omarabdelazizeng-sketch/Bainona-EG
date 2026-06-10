@@ -111,6 +111,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   robocopy exit-code check (success only when code < 8).
 - **`.gitignore`** — replaced the blanket `*.txt` rule with named scratch
   patterns so future tracked `.txt` deliverables are not silently ignored.
+- **Sheet Manager** — all four apply operations (Title Blocks, From Views,
+  From CSV, Revisions) now show a cancellable progress bar (restores the bar
+  lost in the Title Block Manager -> Sheet Manager rename).
+- Routed `bec_rename_engine` and `lib/ramp_standards` diagnostics through a
+  pyRevit logger instead of `print()`.
 ### Fixed
 - **Renamer Review screen crashed** on SCAN — `lib/bec_rename_ui.py` referenced
   `DataGridHeadersVisibility` without importing it (NameError). Added the import.
