@@ -30,6 +30,12 @@ import re
 import os
 import shutil
 
+from pyrevit import script as _pyscript
+
+# Module logger -- diagnostics surface only when pyRevit debug mode is on,
+# instead of spamming the output panel via print().
+_logger = _pyscript.get_logger()
+
 # =============================================================================
 # CATEGORY KEYS
 # =============================================================================
@@ -295,9 +301,9 @@ def _scan_view_templates(doc, config):
                     "selected": True,
                 })
         except Exception as ex:
-            print("[BEC view_templates] skip view id={0}: {1}".format(
+            _logger.debug("[BEC view_templates] skip view id={0}: {1}".format(
                 getattr(v, "Id", "?"), ex))
-    print("[BEC view_templates] raw views={0}, templates={1}, matches={2}".format(
+    _logger.debug("[BEC view_templates] raw views={0}, templates={1}, matches={2}".format(
         raw, templates, len(results)))
     return results
 
@@ -324,9 +330,9 @@ def _scan_sheets_views(doc, config):
                     "selected": True,
                 })
         except Exception as ex:
-            print("[BEC sheets_views] skip view id={0}: {1}".format(
+            _logger.debug("[BEC sheets_views] skip view id={0}: {1}".format(
                 getattr(v, "Id", "?"), ex))
-    print("[BEC sheets_views] raw views={0}, non_templates={1}, matches={2}".format(
+    _logger.debug("[BEC sheets_views] raw views={0}, non_templates={1}, matches={2}".format(
         raw, non_templates, len(results)))
     return results
 
@@ -376,7 +382,7 @@ def _scan_views(doc, config):
                     "selected": True,
                 })
         except Exception as ex:
-            print("[BEC views] skip view id={0}: {1}".format(
+            _logger.debug("[BEC views] skip view id={0}: {1}".format(
                 getattr(v, "Id", "?"), ex))
     return results
 
@@ -400,7 +406,7 @@ def _scan_sheets(doc, config):
                     "selected": True,
                 })
         except Exception as ex:
-            print("[BEC sheets] skip sheet id={0}: {1}".format(
+            _logger.debug("[BEC sheets] skip sheet id={0}: {1}".format(
                 getattr(s, "Id", "?"), ex))
     return results
 
@@ -550,20 +556,20 @@ def scan_model(doc, categories, config):
     Returns:    { cat_key: [item_dict, ...] } — only non-empty categories included.
     """
     import traceback
-    print("[BEC scan] config: {0}".format(config))
-    print("[BEC scan] categories: {0}".format(categories))
+    _logger.debug("[BEC scan] config: {0}".format(config))
+    _logger.debug("[BEC scan] categories: {0}".format(categories))
     results = {}
     for cat in categories:
         scanner = _SCANNERS.get(cat)
         if scanner is None:
-            print("[BEC scan] {0}: no scanner registered (skipped)".format(cat))
+            _logger.debug("[BEC scan] {0}: no scanner registered (skipped)".format(cat))
             continue
         try:
             items = scanner(doc, config)
         except Exception:
-            print("[BEC scan] {0}: scanner crashed:\n{1}".format(cat, traceback.format_exc()))
+            _logger.error("[BEC scan] {0}: scanner crashed:\n{1}".format(cat, traceback.format_exc()))
             continue
-        print("[BEC scan] {0}: {1} matches".format(cat, len(items)))
+        _logger.debug("[BEC scan] {0}: {1} matches".format(cat, len(items)))
         if items:
             results[cat] = items
     return results
