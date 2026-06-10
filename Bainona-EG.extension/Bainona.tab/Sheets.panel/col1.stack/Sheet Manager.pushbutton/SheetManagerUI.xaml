@@ -16,15 +16,18 @@
             <!-- ===== Tab styling (light theme, navy active) ===== -->
             <Style x:Key="SheetTabItem" TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="FontSize"   Value="13.5"/>
                 <Setter Property="FontFamily" Value="Century Gothic, Trebuchet MS, Segoe UI"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
+                            <!-- FontWeight/FontSize live on the header border only.
+                                 Setting them on the TabItem itself would inherit into
+                                 the tab CONTENT (DataGrid rows etc.) and make all text
+                                 bold/larger, which is the issue this avoids. -->
                             <Border x:Name="TabBorder" Margin="2,6,0,0" Padding="22,10"
                                     Background="Transparent" BorderThickness="1,1,1,0"
-                                    BorderBrush="Transparent" CornerRadius="6,6,0,0">
+                                    BorderBrush="Transparent" CornerRadius="6,6,0,0"
+                                    TextElement.FontWeight="SemiBold" TextElement.FontSize="13.5">
                                 <ContentPresenter ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -47,23 +50,25 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="60"/>
+                <RowDefinition Height="48"/>
             </Grid.RowDefinitions>
 
             <!-- ================= HEADER ================= -->
-            <Grid Grid.Row="0" Background="{DynamicResource BrandNavy}" MouseLeftButtonDown="UIe_header_drag">
+            <!-- Matches Clash Openings: light DeepSlate bar with a navy (BrandEmerald)
+                 BEC badge and navy title text. -->
+            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BgCard}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
                 </Border>
-                <TextBlock Grid.Column="1" Text="Sheet Manager" Foreground="White" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                <TextBlock Grid.Column="1" Text="Sheet Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
-                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
                 </StackPanel>
             </Grid>
@@ -323,13 +328,105 @@
                         </StackPanel>
                     </Grid>
                 </TabItem>
+
+                <!-- ============================================================= -->
+                <!-- TAB 4 : REVISIONS -->
+                <!-- ============================================================= -->
+                <TabItem Header="Revisions">
+                    <Grid Background="{DynamicResource CyberBlack}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- toolbar -->
+                        <Border Grid.Row="0" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                            <Grid Margin="20,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="Select All"  Width="84" Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rev_select_all"/>
+                                <Button Grid.Column="1" Content="Select None" Width="92" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rev_select_none"/>
+                                <ComboBox Grid.Column="2" x:Name="UI_combo_revision" Width="250" Height="28" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                    <Button Content="Add to ticked"      Width="110" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_rev_add"/>
+                                    <Button Content="Remove from ticked" Width="140" Height="28"                  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rev_remove"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="UI_rev_search" Width="160" Height="26" VerticalContentAlignment="Center"
+                                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                             BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_rev_search_changed"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- datagrid -->
+                        <Grid Grid.Row="1" Margin="20,15,20,10">
+                            <DataGrid x:Name="UI_rev_grid"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserSortColumns="False"
+                                      SelectionMode="Extended"
+                                      Background="{DynamicResource CyberBlack}"
+                                      RowBackground="{DynamicResource CyberBlack}"
+                                      AlternatingRowBackground="{DynamicResource DeepSlate}"
+                                      HeadersVisibility="Column"
+                                      GridLinesVisibility="None"
+                                      BorderBrush="{DynamicResource BorderLight}"
+                                      BorderThickness="1"
+                                      Foreground="{DynamicResource TextLight}">
+                                <DataGrid.Resources>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
+                                        <Setter Property="Foreground"                 Value="{DynamicResource TextLight}"/>
+                                        <Setter Property="FontWeight"                 Value="SemiBold"/>
+                                        <Setter Property="Padding"                    Value="8,6"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                        <Setter Property="BorderBrush"                Value="{DynamicResource BorderLight}"/>
+                                        <Setter Property="BorderThickness"            Value="0,0,1,1"/>
+                                    </Style>
+                                    <Style x:Key="RevCellLeft" TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Left"/>
+                                        <Setter Property="VerticalAlignment"   Value="Center"/>
+                                        <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+                                    </Style>
+                                </DataGrid.Resources>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Select" Width="60" CanUserReorder="False" CanUserResize="False">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Sheet Number" Binding="{Binding SheetNumber}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                    <DataGridTextColumn Header="Sheet Name"   Binding="{Binding SheetName}"   Width="*"   IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                    <DataGridTextColumn Header="Assigned Revisions" Binding="{Binding RevisionsLabel}" Width="340" IsReadOnly="True" ElementStyle="{StaticResource RevCellLeft}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <!-- tab action -->
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
+                            <Button Content="Apply Revisions" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_apply_revisions"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
             </TabControl>
 
             <!-- ================= FOOTER ================= -->
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                    <Button Content="Close" Width="90" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                 </Grid>
             </Border>
         </Grid>

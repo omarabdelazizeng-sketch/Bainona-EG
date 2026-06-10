@@ -79,6 +79,42 @@ class CsvRow(object):
         self.Name   = name
 
 
+class RevSheetData(object):
+    """One row of the Revisions tab. Tracks the set of *additional* revision
+    ids assigned to a sheet (the ones SetAdditionalRevisionIds controls)."""
+    def __init__(self, sheet_id, number, name, rev_ids, label_by_id):
+        self.Id          = sheet_id          # ViewSheet ElementId.IntegerValue
+        self.SheetNumber = number
+        self.SheetName   = name
+        self.IsSelected  = False
+        self._label_by_id = label_by_id       # {rev_id_int: label}
+        self._rev_ids = set(rev_ids)          # current (editable) set
+        self._orig    = set(rev_ids)          # for change detection
+        self.RevisionsLabel = u''
+        self.recompute_label()
+
+    def recompute_label(self):
+        if not self._rev_ids:
+            self.RevisionsLabel = u'—'   # em dash = none
+            return
+        labels = [self._label_by_id.get(rid, str(rid)) for rid in self._rev_ids]
+        self.RevisionsLabel = u' · '.join(sorted(labels))
+
+    def add(self, rev_id):
+        self._rev_ids.add(rev_id)
+        self.recompute_label()
+
+    def remove(self, rev_id):
+        self._rev_ids.discard(rev_id)
+        self.recompute_label()
+
+    def is_changed(self):
+        return self._rev_ids != self._orig
+
+    def id_list(self):
+        return sorted(self._rev_ids)
+
+
 # =============================================================================
 # WINDOW CLASS
 # =============================================================================
@@ -96,10 +132,15 @@ class OA_SheetManagerWindow(OABaseWindow):
       result_action == 'create_from_csv'
           result_csv_rows      = [ {number, name} ]
           result_csv_tb_id     = title block symbol id (int)
+      result_action == 'assign_revisions'
+          result_revisions     = { sheet_id_int: [revision_id_int, ...] }
+                                 (the full desired additional-revision set per
+                                  changed sheet)
       result_action is None    -> user cancelled
     """
 
-    def __init__(self, sheet_data_list, tb_name_to_id, placeable_views):
+    def __init__(self, sheet_data_list, tb_name_to_id, placeable_views,
+                 revisions=None, sheet_rev_map=None):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetManagerWindow, self).__init__()   # injects OAStyles
 
@@ -110,6 +151,7 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.result_views_tb_id = None
         self.result_csv_rows    = []
         self.result_csv_tb_id   = None
+        self.result_revisions   = {}
 
         # ---- shared data ---------------------------------------------------
         self._tb_name_to_id = tb_name_to_id
@@ -147,6 +189,27 @@ class OA_SheetManagerWindow(OABaseWindow):
         self._csv_rows       = []
         self._csv_collection = ObservableCollection[CsvRow]()
         self.UI_csv_preview.ItemsSource = self._csv_collection
+
+        # ---- Tab 4 (Revisions) --------------------------------------------
+        revisions     = revisions or []        # [ {id, label} ] ordered
+        sheet_rev_map = sheet_rev_map or {}     # {sheet_id_int: [rev_id_int]}
+        self._rev_label_by_id = {}              # rev_id_int -> label
+        self._rev_id_by_label = {}              # label -> rev_id_int
+        for r in revisions:
+            self._rev_label_by_id[r['id']]    = r['label']
+            self._rev_id_by_label[r['label']] = r['id']
+            self.UI_combo_revision.Items.Add(r['label'])
+        if revisions:
+            self.UI_combo_revision.SelectedIndex = 0
+
+        self._rev_rows = [
+            RevSheetData(sd.Id, sd.SheetNumber, sd.SheetName,
+                         sheet_rev_map.get(sd.Id, []), self._rev_label_by_id)
+            for sd in self._all_sheets
+        ]
+        self._rev_collection = ObservableCollection[RevSheetData]()
+        self._apply_rev_filter()
+        self.UI_rev_grid.ItemsSource = self._rev_collection
 
         self._refresh_status_label()
 
@@ -736,6 +799,96 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.result_action   = 'create_from_csv'
         self.result_csv_rows  = [{'number': n, 'name': m} for (n, m) in self._csv_rows]
         self.result_csv_tb_id = tb_id
+        self.Close()
+
+    # =========================================================================
+    # ============ TAB 4 -- REVISIONS ========================================
+    # =========================================================================
+    def _apply_rev_filter(self):
+        try:
+            needle = (self.UI_rev_search.Text or '').strip().lower()
+        except Exception:
+            needle = ''
+        self._rev_collection.Clear()
+        for row in self._rev_rows:
+            if needle:
+                hay_num  = (row.SheetNumber or '').lower()
+                hay_name = (row.SheetName or '').lower()
+                if needle not in hay_num and needle not in hay_name:
+                    continue
+            self._rev_collection.Add(row)
+
+    def _rebuild_rev_collection(self):
+        self._apply_rev_filter()
+
+    def UIe_rev_search_changed(self, sender, e):
+        self._apply_rev_filter()
+
+    def UIe_rev_select_all(self, sender, e):
+        for row in self._rev_rows:
+            row.IsSelected = True
+        self._rebuild_rev_collection()
+
+    def UIe_rev_select_none(self, sender, e):
+        for row in self._rev_rows:
+            row.IsSelected = False
+        self._rebuild_rev_collection()
+
+    def _selected_revision_id(self):
+        label = self.UI_combo_revision.SelectedItem
+        if label is None:
+            return None
+        return self._rev_id_by_label.get(str(label))
+
+    def _ticked_rev_rows(self):
+        return [r for r in self._rev_rows if r.IsSelected]
+
+    def UIe_btn_rev_add(self, sender, e):
+        self._rev_change(add=True)
+
+    def UIe_btn_rev_remove(self, sender, e):
+        self._rev_change(add=False)
+
+    def _rev_change(self, add):
+        if not self._rev_id_by_label:
+            MessageBox.Show(
+                'This project has no revisions yet. Create one in Revit '
+                '(Manage > Revisions), then reopen Sheet Manager.',
+                self.Title, MessageBoxButton.OK)
+            return
+        rev_id = self._selected_revision_id()
+        if rev_id is None:
+            MessageBox.Show('Pick a revision in the dropdown first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        rows = self._ticked_rev_rows()
+        if not rows:
+            MessageBox.Show('Tick one or more sheets first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        for r in rows:
+            if add:
+                r.add(rev_id)
+            else:
+                r.remove(rev_id)
+        try:
+            self.UI_rev_grid.Items.Refresh()
+        except Exception:
+            self._apply_rev_filter()
+
+    def UIe_btn_apply_revisions(self, sender, e):
+        changes = {}
+        for r in self._rev_rows:
+            if r.is_changed():
+                changes[r.Id] = r.id_list()
+        if not changes:
+            MessageBox.Show(
+                'No revision changes. Tick sheets, pick a revision, then use '
+                '"Add to ticked" / "Remove from ticked" before applying.',
+                self.Title, MessageBoxButton.OK)
+            return
+        self.result_action   = 'assign_revisions'
+        self.result_revisions = changes
         self.Close()
 
     # =========================================================================

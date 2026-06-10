@@ -56,8 +56,11 @@ _____________________________________________________________________
 
 import traceback
 
+from System.Collections.Generic import List
+
 from Autodesk.Revit.DB import (
     ElementId,
+    Revision,
     Transaction,
     Viewport,
     ViewSheet,
@@ -170,6 +173,56 @@ def _activate_and_regen(sym_id):
         activate_symbol(sym)
     doc.Regenerate()
     return sym
+
+
+def _revision_label(rev):
+    """Short, sortable label for a Revision element, e.g.
+    'Seq 2 | 2026-06-09 | Tender issue [Issued]'."""
+    try:
+        seq = rev.SequenceNumber
+    except Exception:
+        seq = '?'
+    parts = ['Seq {0}'.format(seq)]
+    try:
+        if rev.RevisionDate:
+            parts.append(rev.RevisionDate)
+    except Exception:
+        pass
+    try:
+        if rev.Description:
+            parts.append(rev.Description)
+    except Exception:
+        pass
+    label = ' | '.join(parts)
+    try:
+        if rev.Issued:
+            label += ' [Issued]'
+    except Exception:
+        pass
+    return label
+
+
+def _collect_revisions():
+    """Returns ([ {id, label} ] ordered by sequence, {sheet_id_int: [rev_id_int]})."""
+    revisions = []
+    try:
+        for rid in Revision.GetAllRevisionIds(doc):
+            rev = doc.GetElement(rid)
+            if rev is None:
+                continue
+            revisions.append({'id': rid.IntegerValue, 'label': _revision_label(rev)})
+    except Exception:
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not read revisions:')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+    sheet_rev_map = {}
+    for s in get_all_sheets(doc):
+        try:
+            sheet_rev_map[s.Id.IntegerValue] = [
+                eid.IntegerValue for eid in s.GetAdditionalRevisionIds()]
+        except Exception:
+            sheet_rev_map[s.Id.IntegerValue] = []
+    return revisions, sheet_rev_map
 
 
 # =============================================================================
@@ -352,6 +405,51 @@ def _create_from_csv(rows, tb_id):
 
 
 # =============================================================================
+# STEP 3d -- ASSIGN REVISIONS TO SHEETS
+# =============================================================================
+
+def _assign_revisions(changes):
+    """changes: { sheet_id_int: [revision_id_int, ...] } -- the full desired
+    set of *additional* revisions for each changed sheet."""
+    updated, failed = 0, 0
+    errors = []
+
+    t = Transaction(doc, 'Sheet Manager -- Assign Revisions')
+    try:
+        t.Start()
+        for sheet_id, rev_ids in changes.items():
+            sheet = doc.GetElement(ElementId(sheet_id))
+            if sheet is None:
+                failed += 1
+                errors.append('sheet id {0}: not found'.format(sheet_id))
+                continue
+            tag = _sheet_tag(sheet)
+            try:
+                id_list = List[ElementId]()
+                for r in rev_ids:
+                    id_list.Add(ElementId(r))
+                sheet.SetAdditionalRevisionIds(id_list)
+                updated += 1
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} -- {1} revision(s)'.format(
+                    tag, len(rev_ids)))
+            except Exception as ex:
+                failed += 1
+                errors.append('{0}: {1}'.format(tag, str(ex)))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
+
+        t.Commit()
+        return updated, failed, errors
+
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Assign-Revisions rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(changes), [str(ex)]
+
+
+# =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
 
@@ -370,6 +468,7 @@ def main():
     try:
         sheet_data, name_to_intid = _build_sheet_data_list()
         placeable = get_placeable_views(doc)
+        revisions, sheet_rev_map = _collect_revisions()
     except Exception as ex:
         output.print_md('**[ERROR] [1] Collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -385,13 +484,14 @@ def main():
         return
 
     output.print_md(
-        '&nbsp;&nbsp;&nbsp;[OK] {0} sheet(s), {1} title block type(s), {2} placeable view(s)'.format(
-            len(sheet_data), len(name_to_intid), len(placeable)))
+        '&nbsp;&nbsp;&nbsp;[OK] {0} sheet(s), {1} title block type(s), {2} placeable view(s), {3} revision(s)'.format(
+            len(sheet_data), len(name_to_intid), len(placeable), len(revisions)))
 
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
     try:
-        window = OA_SheetManagerWindow(sheet_data, name_to_intid, placeable)
+        window = OA_SheetManagerWindow(
+            sheet_data, name_to_intid, placeable, revisions, sheet_rev_map)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -446,6 +546,18 @@ def main():
         _dump_errors(errors)
         TaskDialog.Show('Sheet Manager -- Done',
                         'Sheets created from CSV.\n\nSheets: {0}\nFailed: {1}'.format(created, failed))
+
+    elif action == 'assign_revisions':
+        changes = dict(window.result_revisions)
+        output.print_md('**[3] Assigning revisions on {0} sheet(s)...**'.format(len(changes)))
+        updated, failed, errors = _assign_revisions(changes)
+        output.print_md('---')
+        output.print_md(
+            '## Summary\n| Result | Count |\n|---|---|\n'
+            '| [OK] Sheets updated | {0} |\n| [ERROR] Failed | {1} |'.format(updated, failed))
+        _dump_errors(errors)
+        TaskDialog.Show('Sheet Manager -- Done',
+                        'Sheet revisions updated.\n\nSheets: {0}\nFailed: {1}'.format(updated, failed))
 
 
 if __name__ == '__main__':
