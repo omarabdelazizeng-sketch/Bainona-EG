@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Title Block Manager" Height="640" Width="1040"
+        Title="Align Grids" Height="600" Width="860"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen">
@@ -15,6 +15,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="60"/>
@@ -30,7 +31,7 @@
                 <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
                     <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
                 </Border>
-                <TextBlock Grid.Column="1" Text="Title Block Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="Align Grids" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -53,24 +54,42 @@
                         <Button Content="Select None" Width="100" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
                     </StackPanel>
 
-                    <!-- Center: usage hint -->
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0"
-                               Foreground="{DynamicResource TextMuted}" FontStyle="Italic" TextTrimming="CharacterEllipsis"
-                               Text="Tip: highlight rows (Shift / Ctrl-click), then pick a Target on any one row to change them all."/>
-
-                    <!-- Right: search -->
+                    <!-- Right: view-type filter -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="UI_txt_search" Width="200" Height="26" VerticalContentAlignment="Center"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
-                                 BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_search_changed"/>
+                        <TextBlock Text="View type:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="UI_filter_combo" Width="200" Height="26" VerticalContentAlignment="Center"
+                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                  BorderBrush="{DynamicResource BorderLight}"
+                                  SelectionChanged="UIe_filter_changed"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
+            <!-- ================= MODE BAR ================= -->
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <StackPanel Orientation="Horizontal" Margin="20,8" VerticalAlignment="Center">
+                    <TextBlock Text="Mode:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <RadioButton x:Name="UI_rb_copy" Content="Copy from reference" GroupName="Mode" IsChecked="True"
+                                 Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                 Checked="UIe_mode_changed"/>
+                    <RadioButton x:Name="UI_rb_reach" Content="Reach the crop" GroupName="Mode"
+                                 Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="0,0,24,0"
+                                 Checked="UIe_mode_changed"/>
+                    <!-- Copy-mode controls: reference picker + crop-mismatch fallback -->
+                    <StackPanel x:Name="UI_copy_panel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Reference view:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="UI_ref_combo" Width="280" Height="26" VerticalContentAlignment="Center"
+                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                  BorderBrush="{DynamicResource BorderLight}"/>
+                        <CheckBox x:Name="UI_chk_fallback" Content="Fall back to reach-the-crop on crop mismatch" IsChecked="True"
+                                  Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- ================= DATAGRID ================= -->
-            <Grid Grid.Row="2" Margin="20,15,20,15">
-                <DataGrid x:Name="UI_sheets_grid"
+            <Grid Grid.Row="3" Margin="20,15,20,15">
+                <DataGrid x:Name="UI_views_grid"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
                           CanUserSortColumns="False"
@@ -112,50 +131,33 @@
                                 <DataTemplate>
                                     <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              PreviewMouseLeftButtonDown="UIe_snapshot_selection"
                                               Click="UIe_row_check_clicked"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Sheet Number"
-                                            Binding="{Binding SheetNumber}"
-                                            Width="130"
-                                            IsReadOnly="True"
-                                            ElementStyle="{StaticResource CellLeftTooltip}"/>
-                        <DataGridTextColumn Header="Sheet Name"
-                                            Binding="{Binding SheetName}"
+                        <DataGridTextColumn Header="View Name"
+                                            Binding="{Binding ViewName}"
                                             Width="*"
                                             IsReadOnly="True"
                                             ElementStyle="{StaticResource CellLeftTooltip}"/>
-                        <DataGridTextColumn Header="Current Title Block"
-                                            Binding="{Binding CurrentTitleBlock}"
-                                            Width="260"
+                        <DataGridTextColumn Header="View Type"
+                                            Binding="{Binding ViewType}"
+                                            Width="220"
                                             IsReadOnly="True"
-                                            ElementStyle="{StaticResource CellLeftTooltip}"/>
-                        <DataGridTemplateColumn Header="Target Title Block" Width="280">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <ComboBox ItemsSource="{Binding AvailableTitleBlocks}"
-                                              SelectedItem="{Binding TargetTitleBlock, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
-                                              Background="Transparent" BorderThickness="0"
-                                              Foreground="{DynamicResource TextLight}"
-                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Left"
-                                              PreviewMouseLeftButtonDown="UIe_snapshot_selection"
-                                              SelectionChanged="UIe_target_changed"/>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
+                                            ElementStyle="{StaticResource CellCenter}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
 
             <!-- ================= ACTION BAR ================= -->
-            <Border Grid.Row="3" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+            <Border Grid.Row="4" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Apply Changes" Width="140" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_apply"/>
+                        <Button x:Name="UI_btn_active" Content="Run on Active View" Width="150" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_active"/>
+                        <Button x:Name="UI_btn_selected" Content="Run on Selected Views" Width="170" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_selected"/>
+                        <Button x:Name="UI_btn_copy" Content="Copy to Selected Views" Width="180" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_copy"/>
                     </StackPanel>
                 </Grid>
             </Border>

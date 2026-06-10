@@ -7,6 +7,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager — "Revisions" tab (v2.1)**: assign project revisions per
+  sheet. Tick sheets, pick a revision from the dropdown, and **Add to ticked**
+  / **Remove from ticked**; an "Assigned Revisions" column shows each sheet's
+  current additional revisions. **Apply Revisions** writes the per-sheet set via
+  `ViewSheet.SetAdditionalRevisionIds()` in one transaction with per-sheet error
+  capture. Revisions and per-sheet additional-revision ids are collected up
+  front (`Revision.GetAllRevisionIds` / `ViewSheet.GetAdditionalRevisionIds`)
+  and passed into the window; the window only stashes
+  `result_revisions = {sheet_id: [rev_ids]}` (no Revit writes in the window).
+- **Sheets panel — "Sheet Manager" (was Title Block Manager) v2.0**: the
+  single-purpose title-block tool grew into a 3-tab sheet manager.
+  - **Title Blocks** tab — the original bulk swap/place tool, unchanged.
+  - **From Views** tab — drag unplaced project views onto sheet cards (many
+    views per sheet), "**+ Add Card**" for a new sheet, drag chips between
+    cards, right-click a chip to remove it. Plus a "**One sheet per ticked
+    view**" fast path that creates one pre-filled card per ticked view (e.g.
+    every floor plan on its own sheet in two clicks). Pick one title block,
+    **Generate Sheets** creates the sheets and places the viewports.
+  - **From CSV** tab — browse to a CSV (`SheetNumber`, `SheetName` columns,
+    header row), preview the rows, pick a title block, create one blank sheet
+    per row.
+  - All sheet/viewport creation runs after the window closes inside a single
+    transaction with per-item error capture; existing sheet numbers are made
+    unique automatically.
+  - New shared helper `bainona.views.get_placeable_views(doc)` — non-template,
+    non-`Undefined` views not already on a sheet (legends kept, since one legend
+    can sit on many sheets).
 - **Template panel — "Renamer" pulldown, one button per category**: a single
   **Renamer** dropdown with **16 buttons** grouped into 5 separator-divided
   sections (Parameters · Graphics · Views & Sheets · Model & Data · Levels).
@@ -38,7 +65,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     (implemented in a later phase).
   - New shared engine `lib/bec_sheet_engine.py` (`align_grids_to_crop` plus
     fixed-mm↔feet unit helpers).
+- **Align Grids — copy-from-reference mode (Phase B)**: new default mode copies
+  a reference view's grid 2D extents onto eligible target views (same view type
+  + orientation). Crop-mismatch targets are detected and reported; an optional
+  per-target **reach-the-crop fallback** keeps grid heads on each target's own
+  crop. Added a generic, reusable `pair_targets(reference, candidates, key_func)`
+  helper in `bec_sheet_engine.py` (consumed by Position Crop / Match Title later).
+- **Position Crop & Match Title (Phase C)** — the two placeholders are now fully
+  implemented, sharing one dumb sheet-scoped window (`lib/bec_sheet_ui.py`).
+  - **Position Crop** moves the viewport on a sheet: *copy from reference*
+    (viewport position relative to its title block) or *center in title block*
+    with an X/Y mm offset. Single-main-viewport only; no/multiple title blocks
+    or multiple matching viewports → skipped + reported.
+  - **Match Title** copies a reference viewport's `LabelOffset`/`LabelLineLength`
+    onto all matching-type viewports per sheet, with horizontal length
+    compensation (via `GetLabelOutline()`) so titles align regardless of
+    view-name length.
+  - Both reuse the Phase B `pair_targets` helper for view-type eligibility.
+  - New engine ops: `center_in_titleblock`, `copy_crop_from_reference`,
+    `match_titles_from_reference`.
 ### Changed
+- **Sheets panel layout**: Sheet Manager and the new Sheet Layout pulldown are
+  grouped in a single `col1.stack` column (all Sheets-panel buttons stacked).
+- `bainona.wpf.OABaseWindow` OAStyles walk depth raised (6 → 9 levels) to cover
+  the deeper pulldown-in-stack nesting introduced by the Sheets panel.
+- **Title Block Manager renamed to "Sheet Manager"** — the pushbutton folder
+  (`Sheets.panel/col1.stack/Sheet Manager.pushbutton/`) and its files
+  (`sm_window.py`, `SheetManagerUI.xaml`) were renamed; the old title-block
+  workflow is now the first of three tabs. The window class is
+  `OA_SheetManagerWindow`; the action result is dispatched on `result_action`
+  (`apply_titleblocks` / `create_from_views` / `create_from_csv`).
 - **Renamers restructured to one button per category** — the three bundled
   renamer buttons (Graphics · Model & Parameter · View) were retired in favor
   of 16 per-category buttons under one `Renamer.pulldown`. The shared engine and
