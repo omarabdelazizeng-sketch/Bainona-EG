@@ -73,6 +73,7 @@ from oa_utils import (
     get_title_block_types,
     get_all_sheets,
     get_title_blocks_by_sheet,
+    iter_with_progress,
 )
 from bainona.views import get_placeable_views
 from bainona.legend import activate_symbol
@@ -248,7 +249,8 @@ def _do_apply(changes):
 
         tb_by_sheet = get_title_blocks_by_sheet(doc)
 
-        for sheet_id, sym_id in changes.items():
+        for sheet_id, sym_id in iter_with_progress(
+                list(changes.items()), 'Applying title blocks'):
             sheet = doc.GetElement(ElementId(sheet_id))
             sym   = sym_cache.get(sym_id)
             if sheet is None or sym is None:
@@ -323,7 +325,7 @@ def _create_from_views(cards, tb_id):
         _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
 
-        for card in cards:
+        for card in iter_with_progress(list(cards), 'Creating sheets from views'):
             try:
                 sheet = _new_sheet(tb_id, card.get('number', ''), card.get('name', ''), taken)
                 created += 1
@@ -381,7 +383,7 @@ def _create_from_csv(rows, tb_id):
         _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
 
-        for r in rows:
+        for r in iter_with_progress(list(rows), 'Creating sheets from CSV'):
             try:
                 sheet = _new_sheet(tb_id, r.get('number', ''), r.get('name', ''), taken)
                 created += 1
@@ -417,7 +419,8 @@ def _assign_revisions(changes):
     t = Transaction(doc, 'Sheet Manager -- Assign Revisions')
     try:
         t.Start()
-        for sheet_id, rev_ids in changes.items():
+        for sheet_id, rev_ids in iter_with_progress(
+                list(changes.items()), 'Assigning revisions'):
             sheet = doc.GetElement(ElementId(sheet_id))
             if sheet is None:
                 failed += 1
