@@ -50,7 +50,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="60"/>
+                <RowDefinition Height="48"/>
             </Grid.RowDefinitions>
 
             <!-- ================= HEADER ================= -->
@@ -427,7 +427,6 @@
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                    <Button Content="Close" Width="90" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                 </Grid>
             </Border>
         </Grid>
