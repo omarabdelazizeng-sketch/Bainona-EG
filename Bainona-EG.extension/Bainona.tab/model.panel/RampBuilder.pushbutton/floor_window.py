@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # floor_window.py -- WPF settings window for Floor From Line. NO Revit writes here.
 
 import os

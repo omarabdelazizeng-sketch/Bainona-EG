@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # report_window.py -- WPF compliance report window for Ramp Builder.
 
 import os

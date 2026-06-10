@@ -1,6 +1,11 @@
+# -*- coding: utf-8 -*-
 import os
 import json
 import shutil
+
+from pyrevit import script as _pyscript
+
+_logger = _pyscript.get_logger()
 
 class RampStandard:
     def __init__(self, file_path):
@@ -24,7 +29,7 @@ class RampStandard:
                 self.min_width = data.get("MinWidth", 1.5)
                 self.max_run_length = data.get("MaxRampRunLength", 9.0)
         except Exception as e:
-            print("Error loading standard file: {}".format(e))
+            _logger.error("Error loading standard file: {0}".format(e))
             
     @property
     def Name(self):

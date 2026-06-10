@@ -1,7 +1,7 @@
 # Bainona-EG Extension — CLAUDE.md
 
 Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
-Last updated: 2026-06-02
+Last updated: 2026-06-10
 
 This file is read automatically by Claude Code at the start of every session.
 It captures architecture, patterns, rules, and project state so work can
@@ -42,7 +42,9 @@ Bainona-EG.extension/
 │   ├── Parameters.panel/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   ├── Sheets.panel/
-│   │   └── Sheet Manager.pushbutton/      ✅ DONE v2.1  (4 tabs: Title Blocks · From Views · From CSV · Revisions)
+│   │   └── col1.stack/
+│   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
+│   │       └── Sheet Manager.pushbutton/       ✅ DONE v2.1  (4 tabs: Title Blocks · From Views · From CSV · Revisions)
 │   ├── Template.panel/
 │   │   ├── Renamer.pulldown/                    ✅ DONE
 │   │   │   └── 16 per-category pushbuttons (one per category, ordered +
@@ -75,7 +77,7 @@ PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`
 ## What's Built vs What's Next
 
 See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
-Status as of 2026-06-02:
+Status as of 2026-06-10:
 
 | # | Tool | Status | Notes |
 |---|---|---|---|
@@ -95,6 +97,7 @@ Status as of 2026-06-02:
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col2.stack; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col2.stack; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Sheet Manager | ✅ Done v2.1 | Sheets.panel; renamed from Title Block Manager. 4 tabs: **Title Blocks** (bulk swap/place), **From Views** (drag-drop cards + one-sheet-per-ticked-view), **From CSV** (one sheet per row), **Revisions** (assign/remove project revisions per sheet via `SetAdditionalRevisionIds`). Files: `script.py` · `sm_window.py` · `SheetManagerUI.xaml`. Dispatches on `result_action` |
+| — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
@@ -145,10 +148,10 @@ Every pushbutton's `bundle.yaml` **must** use a plain space in `title:` — neve
 
 ```yaml
 # ✅ CORRECT
-title: Title Block Manager
+title: Sheet Manager
 
 # ❌ WRONG — renders as a literal backslash-n in the ribbon
-title: Title Block\nManager
+title: Sheet\nManager
 ```
 
 PyRevit does not interpret `\n` as a newline in YAML `title` values.

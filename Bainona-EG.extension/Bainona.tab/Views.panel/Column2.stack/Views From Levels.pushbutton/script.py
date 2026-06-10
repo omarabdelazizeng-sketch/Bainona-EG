@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Views From Levels -- generate plan views per level per discipline
 # Author: Omar Abdelaziz
 
@@ -59,6 +59,7 @@ from vfl_window import OA_ViewsFromLevelsWindow, NO_TEMPLATE_LABEL, _save_preset
 from oa_utils import (
     get_plan_view_types,
     get_view_templates,
+    iter_with_progress,
     make_unique_view_name,
 )
 
@@ -81,11 +82,11 @@ def _run_generation(tasks, plan_types, template_dict):
     Runs in main() -- guaranteed proper Revit API context.
     Returns (created_count, error_count).
     """
-    total   = len(tasks)
     created = 0
     errors  = 0
 
-    for i, (level, disc, family, label) in enumerate(tasks):
+    for (level, disc, family, label) in iter_with_progress(
+            tasks, 'Creating views from levels'):
         vft          = plan_types[family]
         desired_name = '{0}{1}{2}'.format(disc['Prefix'], level.Name, disc['Suffix'])
 
@@ -117,8 +118,6 @@ def _run_generation(tasks, plan_types, template_dict):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} ({1}): {2}'.format(
                 desired_name, label, str(ex)))
 
-        output.update_progress(i + 1, total)
-
     return created, errors
 
 
@@ -142,7 +141,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-A] Failed to load model data:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-A]', str(ex))
+        TaskDialog.Show('BEC Error [3-A]', str(ex))
         return
 
     # [3-B] Show window -- collects user input only, no Revit writes inside
@@ -152,7 +151,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-B] Could not create window:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-B]', str(ex))
+        TaskDialog.Show('BEC Error [3-B]', str(ex))
         return
 
     window.ShowDialog()
@@ -171,7 +170,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-C] Generation failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-C]', str(ex))
+        TaskDialog.Show('BEC Error [3-C]', str(ex))
         return
 
     # [3-D] Summary
@@ -180,7 +179,7 @@ def main():
         '## Generation Summary\n| | |\n|---|---|\n'
         '| Created | {0} |\n| Errors  | {1} |'.format(created, errors))
 
-    dlg = TaskDialog('OA-Tools | Views From Levels')
+    dlg = TaskDialog('BEC | Views From Levels')
     dlg.MainInstruction = '{0} view(s) created{1}'.format(
         created,
         ' ({0} error(s) -- see output panel)'.format(errors) if errors else '')

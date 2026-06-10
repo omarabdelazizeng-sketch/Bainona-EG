@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- small modal dialogs (Rename)
 # Author: Omar Abdelaziz
 

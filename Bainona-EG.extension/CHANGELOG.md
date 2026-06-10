@@ -84,6 +84,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - Both reuse the Phase B `pair_targets` helper for view-type eligibility.
   - New engine ops: `center_in_titleblock`, `copy_crop_from_reference`,
     `match_titles_from_reference`.
+- Root `README.md` with install, update, and developer pointers.
 ### Changed
 - **Sheets panel layout**: Sheet Manager and the new Sheet Layout pulldown are
   grouped in a single `col1.stack` column (all Sheets-panel buttons stacked).
@@ -103,12 +104,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   at three buttons) became a pulldown. Script paths are unchanged (the pulldown
   sits at the same folder depth as the stack).
 - Standardized all renamer `bundle.yaml` files to one key set and order.
+- **User-facing dialogs rebranded** `OA-Tools` -> `BEC` in 16 TaskDialog /
+  MessageBox titles and bodies (class names and undo labels left unchanged).
+- **`sync-to-server.bat` hardened** — SOURCE self-locates via `%~dp0`, with
+  guards that abort before `robocopy /MIR` on a missing/empty source, plus a
+  robocopy exit-code check (success only when code < 8).
+- **`.gitignore`** — replaced the blanket `*.txt` rule with named scratch
+  patterns so future tracked `.txt` deliverables are not silently ignored.
+- **Sheet Manager** — all four apply operations (Title Blocks, From Views,
+  From CSV, Revisions) now show a cancellable progress bar (restores the bar
+  lost in the Title Block Manager -> Sheet Manager rename).
+- Routed `bec_rename_engine` and `lib/ramp_standards` diagnostics through a
+  pyRevit logger instead of `print()`.
 ### Fixed
 - **Renamer Review screen crashed** on SCAN — `lib/bec_rename_ui.py` referenced
   `DataGridHeadersVisibility` without importing it (NameError). Added the import.
 - Removed leftover debug `TaskDialog` popup and `print` spam from the renamer
   run handler, and a stray debug `print` in View Renamer.
 - Removed literal `\n` escapes that were showing in renamer button labels.
+- **RampBuilder load-crash fix** — three RampBuilder files declared
+  `# -*- coding: ascii -*-` while containing non-ASCII characters, which
+  crashes IronPython 2.7 at load time. Declared `utf-8` and standardized the
+  encoding header across all first-party source files.
+### Removed
+- Committed `_clash_backups/` snapshot (history remains in git; now gitignored).
+- Third-party `lib/Samples/TemplatePyRevit.py` tutorial file (sat on `sys.path`).
 
 ---
 

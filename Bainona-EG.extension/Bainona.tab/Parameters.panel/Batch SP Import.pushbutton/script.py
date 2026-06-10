@@ -15,9 +15,8 @@ import clr
 from pyrevit import forms, script, DB
 from Autodesk.Revit.DB import Transaction
 
-from oa_utils import get_save_method, do_save, do_sync
+from oa_utils import get_save_method, do_save, do_sync, progress_bar
 from bsi_window   import OA_BatchSPImportWindow
-from bsi_progress import OA_BSIProgressWindow
 
 app   = __revit__.Application         # noqa: F821
 uidoc = __revit__.ActiveUIDocument    # noqa: F821
@@ -60,7 +59,8 @@ def _open_target(file_path):
     return target_doc, None
 
 
-def _process_file(file_path, param_specs, output, progress):
+def _process_file(file_path, param_specs, output, pb, state, total_steps,
+                  file_label):
     """Open file, insert shared parameters, save. Returns added_count.
 
     Each spec in `param_specs` carries its own `categories` list (resolved
@@ -105,12 +105,13 @@ def _process_file(file_path, param_specs, output, progress):
         t = Transaction(target_doc, 'Batch Import Shared Parameters')
         try:
             t.Start()
-            for i, spec in enumerate(param_specs):
-                if progress is not None:
-                    progress.set_param(i, spec['definition'].Name)
-                    progress.pump()
-                    if progress.is_cancelled:
-                        break
+            for spec in param_specs:
+                if pb.cancelled:
+                    break
+                state['done'] += 1
+                pb.title = 'Importing: {0}  |  {1}  ({{value}} of {{max_value}})'.format(
+                    file_label, spec['definition'].Name)
+                pb.update_progress(state['done'], total_steps)
 
                 sp_def     = spec['definition']
                 group_name = spec.get('mapping_group', '?')
@@ -157,10 +158,8 @@ def _process_file(file_path, param_specs, output, progress):
         if added_count > 0:
             save_method = get_save_method(target_doc)
             if save_method == 'sync':
-                if progress is not None: progress.set_status('Syncing to central...')
                 do_sync(target_doc, output)
             else:
-                if progress is not None: progress.set_status('Saving...')
                 do_save(target_doc)
                 output.print_md('[OK] Saved local model.')
         else:
@@ -226,10 +225,12 @@ def main():
             gname, group_count[gname], cats_str))
     output.print_md('---')
 
-    # ----- progress window ------------------------------------------------
-    progress = OA_BSIProgressWindow(n_files=len(rvt_files), n_params=len(param_specs))
-    progress.Show()
-    progress.pump()
+    # ----- progress bar ---------------------------------------------------
+    # One flat bar across files x parameters; the title shows the current file
+    # and parameter, the bar advances 1..(files * params).
+    n_params    = max(1, len(param_specs))
+    total_steps = len(rvt_files) * n_params
+    cancelled   = False
 
     # app.SharedParametersFilename was set inside the wizard's _load_sp_file.
     # Save and restore so other tools are not affected.
@@ -237,16 +238,26 @@ def main():
     try:
         app.SharedParametersFilename = sp_file_path
 
-        for i, file_path in enumerate(rvt_files):
-            progress.set_file(i, os.path.basename(file_path))
-            progress.pump()
-            if progress.is_cancelled:
-                output.print_md('### Cancelled before processing `{0}`.'.format(
-                    os.path.basename(file_path)))
-                break
-            _process_file(file_path, param_specs, output, progress)
+        with progress_bar('Importing shared parameters') as pb:
+            pb.update_progress(0, total_steps)
+            state = {'done': 0}
+            for i, file_path in enumerate(rvt_files):
+                if pb.cancelled:
+                    cancelled = True
+                    output.print_md('### Cancelled before processing `{0}`.'.format(
+                        os.path.basename(file_path)))
+                    break
+                _process_file(file_path, param_specs, output, pb, state,
+                              total_steps, os.path.basename(file_path))
+                # Realign the counter to this file's boundary so skipped files
+                # or an early break inside a file don't desync the bar.
+                state['done'] = (i + 1) * n_params
+                pb.update_progress(state['done'], total_steps)
+                if pb.cancelled:
+                    cancelled = True
+                    break
 
-        if progress.is_cancelled:
+        if cancelled:
             output.print_md('### Batch process cancelled by user.')
         else:
             output.print_md('### Batch Process Complete!')
@@ -256,7 +267,6 @@ def main():
             app.SharedParametersFilename = original_sp_file or ''
         except Exception:
             pass
-        progress.close_window()
 
 
 if __name__ == '__main__':

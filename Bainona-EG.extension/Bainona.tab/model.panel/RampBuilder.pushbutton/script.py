@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 5.0

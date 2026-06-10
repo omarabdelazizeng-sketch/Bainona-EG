@@ -74,7 +74,7 @@ from Autodesk.Revit.DB import (
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
-from oa_utils import transforms_are_distinct
+from oa_utils import transforms_are_distinct, iter_with_progress
 
 from slc_window import OA_SyncLinkCoordsWindow
 
@@ -276,7 +276,8 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep):
     deleted     = 0
     synced_pairs = []  # (ElementId, site_name) for PublishCoordinates
 
-    for i, target_transform in enumerate(ar_transforms):
+    for i, target_transform in iter_with_progress(
+            list(enumerate(ar_transforms)), 'Syncing link coordinates'):
         site_name = ar_site_names[i] if i < len(ar_site_names) else '(site {0})'.format(i + 1)
 
         if i < len(existing_mep):

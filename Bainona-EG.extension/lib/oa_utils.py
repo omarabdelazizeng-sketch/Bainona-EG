@@ -1,11 +1,13 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Shared utilities for Bainona-EG tools.
 # Author: Omar Abdelaziz
-# Last updated: 22.04.2026  [push/pull test]
+# Last updated: 22.04.2026
 
 import clr
 clr.AddReference('System.Windows.Forms')
 from System.Windows.Forms import OpenFileDialog, DialogResult
+
+from pyrevit import forms
 
 from Autodesk.Revit.DB import (
     BuiltInCategory,
@@ -596,3 +598,78 @@ def get_title_block_instances(doc, sheet_id):
         return list(collector)
     except Exception:
         return []
+
+
+# =============================================================================
+# PROGRESS UTILITIES
+# =============================================================================
+# Thin wrappers around pyRevit's built-in forms.ProgressBar so every Bainona
+# tool shows the same Revit-header "loading bar" with one line of code.
+#
+# Two entry points:
+#   - iter_with_progress(...): a generator for the common single-loop case.
+#       for item in oa_utils.iter_with_progress(items, 'Placing links'):
+#           ...work on item...
+#   - progress_bar(...): returns a configured forms.ProgressBar for nested
+#       loops or when the caller must react to cancellation explicitly.
+#       with oa_utils.progress_bar('Importing', max_value=total) as pb:
+#           for i, item in enumerate(items):
+#               if pb.cancelled:
+#                   break
+#               ...work...
+#               pb.update_progress(i + 1, total)
+#
+# The bar is cancellable by default. When a loop is cancelled mid-run the items
+# already processed are kept -- callers that wrap work in a single Transaction
+# should still Commit, and report the actual processed count, not the requested
+# count.
+
+# pyRevit substitutes {value}/{max_value} into the title as the bar advances.
+_PROGRESS_TITLE_SUFFIX = '  ({value} of {max_value})'
+
+
+def progress_bar(title='Working...', cancellable=True, show_count=True):
+    """
+    Return a configured pyRevit forms.ProgressBar context manager with the
+    shared Bainona defaults. Use this directly for nested loops or when you
+    need to inspect pb.cancelled yourself.
+
+    Drive it by calling pb.update_progress(current, total) inside the loop --
+    pyRevit's ProgressBar takes the max via update_progress, not the
+    constructor.
+
+    title       -- text shown on the bar. {value}/{max_value} placeholders are
+                   substituted by pyRevit as the bar advances.
+    cancellable -- show a Cancel button (default True).
+    show_count  -- append '(x of y)' to the title automatically (default True).
+                   Set False, or put your own {value}/{max_value} in `title`,
+                   to control the count display yourself.
+    """
+    bar_title = title
+    if show_count and '{value}' not in title:
+        bar_title = title + _PROGRESS_TITLE_SUFFIX
+    return forms.ProgressBar(title=bar_title, cancellable=cancellable)
+
+
+def iter_with_progress(items, title='Working...', cancellable=True):
+    """
+    Yield each item in `items` while showing a pyRevit progress bar that
+    advances 1..N. Materializes `items` to a list so len() is known upfront.
+    If the user clicks Cancel, iteration stops cleanly (the caller's loop ends
+    early, keeping whatever was already processed).
+
+    Usage:
+        for item in iter_with_progress(my_list, 'Placing links'):
+            ...work on item...
+    """
+    items = list(items)
+    total = len(items)
+    if total == 0:
+        return
+    with progress_bar(title, cancellable=cancellable) as pb:
+        pb.update_progress(0, total)
+        for i, item in enumerate(items):
+            if cancellable and pb.cancelled:
+                break
+            yield item
+            pb.update_progress(i + 1, total)

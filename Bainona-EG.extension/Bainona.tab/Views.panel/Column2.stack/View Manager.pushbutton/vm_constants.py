@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- constants, display maps, and static lists
 # Author: Omar Abdelaziz
 

@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # ramp_standards.py -- Load/save ramp design standards from JSON files.
 
 import os

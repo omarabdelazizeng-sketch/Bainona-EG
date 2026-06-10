@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- Batch-edit view properties across the entire model
 # Author: Omar Abdelaziz
 
@@ -84,7 +84,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [2-A] Could not create window:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error', str(ex))
+        TaskDialog.Show('BEC Error', str(ex))
         return
 
     output.print_md('**[2-A] Window created -- OK**')

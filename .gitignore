@@ -29,11 +29,15 @@ GEMINI.md
 # Obsidian vault used during development
 Claude Code/
 
-# Plain-text scratch notes (Note.txt, sync-log.txt, README.md.txt, etc.)
-*.txt
+# Tool backup snapshots — history lives in git, never re-commit these
+_clash_backups/
 
-# ...but Revit shared-parameter files are real deliverables and must ship.
-!**/*SharedParameters.txt
+# Plain-text scratch notes. Named explicitly so a future tracked .txt
+# deliverable is NOT silently swallowed by a blanket *.txt rule.
+# For ad-hoc scratch you never want committed, use a *.scratch.txt suffix.
+Note.txt
+README.md.txt
+*.scratch.txt
 
 
 # =============================================================================
