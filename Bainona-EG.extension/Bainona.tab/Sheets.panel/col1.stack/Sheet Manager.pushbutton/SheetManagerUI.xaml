@@ -16,15 +16,18 @@
             <!-- ===== Tab styling (light theme, navy active) ===== -->
             <Style x:Key="SheetTabItem" TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="FontSize"   Value="13.5"/>
                 <Setter Property="FontFamily" Value="Century Gothic, Trebuchet MS, Segoe UI"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
+                            <!-- FontWeight/FontSize live on the header border only.
+                                 Setting them on the TabItem itself would inherit into
+                                 the tab CONTENT (DataGrid rows etc.) and make all text
+                                 bold/larger, which is the issue this avoids. -->
                             <Border x:Name="TabBorder" Margin="2,6,0,0" Padding="22,10"
                                     Background="Transparent" BorderThickness="1,1,1,0"
-                                    BorderBrush="Transparent" CornerRadius="6,6,0,0">
+                                    BorderBrush="Transparent" CornerRadius="6,6,0,0"
+                                    TextElement.FontWeight="SemiBold" TextElement.FontSize="13.5">
                                 <ContentPresenter ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -51,19 +54,21 @@
             </Grid.RowDefinitions>
 
             <!-- ================= HEADER ================= -->
-            <Grid Grid.Row="0" Background="{DynamicResource BrandNavy}" MouseLeftButtonDown="UIe_header_drag">
+            <!-- Matches Clash Openings: light DeepSlate bar with a navy (BrandEmerald)
+                 BEC badge and navy title text. -->
+            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BgCard}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
                 </Border>
-                <TextBlock Grid.Column="1" Text="Sheet Manager" Foreground="White" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                <TextBlock Grid.Column="1" Text="Sheet Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
-                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
                 </StackPanel>
             </Grid>
