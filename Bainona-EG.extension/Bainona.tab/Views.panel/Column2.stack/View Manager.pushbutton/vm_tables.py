@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- DataTable builders for Views and Templates grids
 # Author: Omar Abdelaziz
 

@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # View Manager -- property writers (one function per view property)
 # Author: Omar Abdelaziz
 

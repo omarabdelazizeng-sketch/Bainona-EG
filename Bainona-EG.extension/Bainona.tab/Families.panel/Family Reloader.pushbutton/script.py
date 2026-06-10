@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Family Reloader
 # Author: Omar Abdelaziz
 
