@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # Views From Levels -- generate plan views per level per discipline
 # Author: Omar Abdelaziz
 
@@ -141,7 +141,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-A] Failed to load model data:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-A]', str(ex))
+        TaskDialog.Show('BEC Error [3-A]', str(ex))
         return
 
     # [3-B] Show window -- collects user input only, no Revit writes inside
@@ -151,7 +151,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-B] Could not create window:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-B]', str(ex))
+        TaskDialog.Show('BEC Error [3-B]', str(ex))
         return
 
     window.ShowDialog()
@@ -170,7 +170,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] [3-C] Generation failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('OA-Tools Error [3-C]', str(ex))
+        TaskDialog.Show('BEC Error [3-C]', str(ex))
         return
 
     # [3-D] Summary
@@ -179,7 +179,7 @@ def main():
         '## Generation Summary\n| | |\n|---|---|\n'
         '| Created | {0} |\n| Errors  | {1} |'.format(created, errors))
 
-    dlg = TaskDialog('OA-Tools | Views From Levels')
+    dlg = TaskDialog('BEC | Views From Levels')
     dlg.MainInstruction = '{0} view(s) created{1}'.format(
         created,
         ' ({0} error(s) -- see output panel)'.format(errors) if errors else '')

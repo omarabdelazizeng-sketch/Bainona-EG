@@ -124,7 +124,7 @@ def report_error(step_label, exception, output, tool_name=None):
 
     try:
         from Autodesk.Revit.UI import TaskDialog
-        title = 'OA-Tools Error'
+        title = 'BEC Error'
         if tool_name:
             title = '{0} -- {1}'.format(title, tool_name)
         TaskDialog.Show(title, '{0}\n\n{1}'.format(step_label, str(exception)))
@@ -189,7 +189,7 @@ def run_tool(main_func, tool_name):
         try:
             from Autodesk.Revit.UI import TaskDialog
             TaskDialog.Show(
-                'OA-Tools -- Unexpected Error',
+                'BEC -- Unexpected Error',
                 'Tool: {0}\n\n'
                 'An unexpected error occurred and the tool was stopped.\n\n'
                 'Error: {1}\n\n'

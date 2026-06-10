@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
@@ -414,7 +414,7 @@ class OA_ViewManagerWindow(OABaseWindow):
                 output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
             output.print_md('**[ERROR] [6-G]:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('OA-Tools Error [Rename]', str(ex))
+            TaskDialog.Show('BEC Error [Rename]', str(ex))
             return
 
         self._rebuild_views_grid()
@@ -625,7 +625,7 @@ class OA_ViewManagerWindow(OABaseWindow):
                 output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))
             output.print_md('**[ERROR] [6-K] Bulk apply failed:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('OA-Tools Error [View Manager]', str(ex))
+            TaskDialog.Show('BEC Error [View Manager]', str(ex))
             return False
 
         self._dirty_ids.clear()
@@ -685,7 +685,7 @@ class OA_ViewManagerWindow(OABaseWindow):
                 output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))
             output.print_md('**[ERROR] [6-L] Template apply failed:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('OA-Tools Error [View Manager]', str(ex))
+            TaskDialog.Show('BEC Error [View Manager]', str(ex))
             return
 
         self._rebuild_views_grid()

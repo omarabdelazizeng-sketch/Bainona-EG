@@ -72,13 +72,13 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         arch_type = self.UI_combo_arch.SelectedItem
 
         if not mep_type or not arch_type:
-            MessageBox.Show("Please select both an MEP Link and an Arch Link.", "OA-Tools", MessageBoxButton.OK)
+            MessageBox.Show("Please select both an MEP Link and an Arch Link.", "BEC", MessageBoxButton.OK)
             return
 
         selected_instances = [item for item in self._instance_collection if item.IsSelected]
         
         if not selected_instances:
-            MessageBox.Show("Please select at least one shared coordinate instance to sync.", "OA-Tools", MessageBoxButton.OK)
+            MessageBox.Show("Please select at least one shared coordinate instance to sync.", "BEC", MessageBoxButton.OK)
             return
 
         # Pass the data back to script.py for the actual Revit API transaction

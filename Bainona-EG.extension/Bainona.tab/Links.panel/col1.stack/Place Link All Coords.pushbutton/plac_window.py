@@ -226,14 +226,14 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
     def UIe_btn_place(self, sender, e):
         selected_type = self.UI_combo_link.SelectedItem
         if not selected_type:
-            MessageBox.Show('Please select a link.', 'OA-Tools', MessageBoxButton.OK)
+            MessageBox.Show('Please select a link.', 'BEC', MessageBoxButton.OK)
             return
 
         selected_sites = [item for item in self._all_sites if item.IsSelected]
         if not selected_sites:
             MessageBox.Show(
                 'Please select at least one site to place.',
-                'OA-Tools', MessageBoxButton.OK
+                'BEC', MessageBoxButton.OK
             )
             return
 

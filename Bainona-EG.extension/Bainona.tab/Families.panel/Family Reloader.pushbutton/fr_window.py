@@ -107,11 +107,11 @@ class OA_FamilyReloaderWindow(OABaseWindow):
     # =========================================================================
     def UIe_btn_reload(self, sender, e):
         if self.rfa_collection.Count == 0:
-            MessageBox.Show("Please add at least one Family file (.rfa).", "OA-Tools", MessageBoxButton.OK)
+            MessageBox.Show("Please add at least one Family file (.rfa).", "BEC", MessageBoxButton.OK)
             return
 
         if self.prj_collection.Count == 0:
-            MessageBox.Show("Please add at least one project (.rvt file or open project).", "OA-Tools", MessageBoxButton.OK)
+            MessageBox.Show("Please add at least one project (.rvt file or open project).", "BEC", MessageBoxButton.OK)
             return
 
         self.result_params = {
