@@ -26,6 +26,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   picked instead. Window stashes options only; all placement runs after
   `ShowDialog()` in one transaction with a cancellable progress bar. Files:
   `script.py` · `tn_window.py` · `TreadNumberUI.xaml` · `families/FAMILY_SPEC.md`.
+  - **Per-scale families + auto-pick**: ships one family per documentation scale
+    (`Bainona_TreadNumber_1-20/-25/-50/-100/-150`, circle/label sized so each
+    mark reads as one tread at that scale). The tool loads every `.rfa` in
+    `families/` and pre-selects the one whose `_1-<scale>` tag matches the active
+    view scale (nearest otherwise), overridable in the dialog.
+  - **Leading-zero numbering**: a "Digits" field zero-pads the number
+    (e.g. 2 → 01, 02, …); the typed start width is honoured so a start of `01`
+    is never truncated.
+  - Added `*.[0-9][0-9][0-9][0-9].rfa` to `.gitignore` so Revit family backups
+    aren't committed.
 - **Sheet Manager — "Revisions" tab (v2.1)**: assign project revisions per
   sheet. Tick sheets, pick a revision from the dropdown, and **Add to ticked**
   / **Remove from ticked**; an "Assigned Revisions" column shows each sheet's
