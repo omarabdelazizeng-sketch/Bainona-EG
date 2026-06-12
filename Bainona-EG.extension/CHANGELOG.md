@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **model panel — "Tread Numbers" (v1.0)**: number stair treads with a
+  fully-styled, optionally-circled annotation — the graphic control Revit's
+  native Tread Number tool refuses to give (no font/colour/line control, no
+  circle). Pick stair(s) in a plan view; the tool reads each run's
+  `GetStairsPath()`, divides it into `StairsRun.ActualTreadsNumber` equal
+  segments (verified against real stairs: path length = treads × tread depth),
+  and places one instance of a bundled **Generic Annotation** family (`Number`
+  label + toggleable `Show Circle`) at each tread midpoint, numbered
+  **continuously up through every run** of the stair. **Host *and* linked stairs
+  (auto-detected)**: if the open model owns stairs it numbers those; otherwise
+  you pick stairs inside links (`ObjectType.LinkedElement`) and each point is
+  mapped to the host view by the link transform — e.g. annotating structural-link
+  stairs on an architectural plan. Font/size/colour come from the family's label
+  text type; circle weight/colour/pattern from its "Circle" subcategory. The
+  bundled `Bainona_TreadNumber.rfa` auto-loads from `families/` (Clash-Openings
+  `IFamilyLoadOptions` pattern); any other numbered annotation family can be
+  picked instead. Window stashes options only; all placement runs after
+  `ShowDialog()` in one transaction with a cancellable progress bar. Files:
+  `script.py` · `tn_window.py` · `TreadNumberUI.xaml` · `families/FAMILY_SPEC.md`.
 - **Sheet Manager — "Revisions" tab (v2.1)**: assign project revisions per
   sheet. Tick sheets, pick a revision from the dropdown, and **Add to ticked**
   / **Remove from ticked**; an "Assigned Revisions" column shows each sheet's
