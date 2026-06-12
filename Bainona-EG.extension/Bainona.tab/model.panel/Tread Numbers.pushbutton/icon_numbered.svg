@@ -1,0 +1,26 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- Tread Numbers button icon: staircase with every step numbered.
+       Transparent background. Edit colours / step count here, then re-export to PNG. -->
+  <polyline points="28,226 56,226 56,198 84,198 84,170 112,170 112,142 140,142 140,114 168,114 168,86 196,86 196,58 224,58 224,30"
+            fill="none" stroke="#16181c" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="18" cy="226" r="3.6" fill="#16181c"/>
+  <circle cx="7"  cy="226" r="3.6" fill="#16181c"/>
+  <circle cx="234" cy="20" r="3.6" fill="#16181c"/>
+  <circle cx="245" cy="10" r="3.6" fill="#16181c"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="15" text-anchor="middle">
+    <circle cx="42"  cy="216" r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="42"  y="216" dy="0.34em" fill="#2f6aa3">1</text>
+    <circle cx="70"  cy="188" r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="70"  y="188" dy="0.34em" fill="#2f6aa3">2</text>
+    <circle cx="98"  cy="160" r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="98"  y="160" dy="0.34em" fill="#2f6aa3">3</text>
+    <circle cx="126" cy="132" r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="126" y="132" dy="0.34em" fill="#2f6aa3">4</text>
+    <circle cx="154" cy="104" r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="154" y="104" dy="0.34em" fill="#2f6aa3">5</text>
+    <circle cx="182" cy="76"  r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="182" y="76"  dy="0.34em" fill="#2f6aa3">6</text>
+    <circle cx="210" cy="48"  r="12" fill="#ffffff" stroke="#5b9bd5" stroke-width="2.6"/>
+    <text x="210" y="48"  dy="0.34em" fill="#2f6aa3">7</text>
+  </g>
+</svg>
