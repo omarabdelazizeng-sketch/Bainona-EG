@@ -1,9 +1,36 @@
 # Bainona Tread Number — Authoring Walkthrough
 
-The Tread Numbers tool **auto-loads** one Generic Annotation family from this `families/`
-folder if it isn't already in the project, so end users never pre-load anything. You author
-this single `.rfa` **once** in the Revit family editor and drop it here as
-`Bainona_TreadNumber.rfa`.
+The Tread Numbers tool **auto-loads every `.rfa`** in this `families/` folder, so end users
+never pre-load anything. You author the family **once** in the Revit family editor, then
+Save-As one **per documentation scale** and drop them here.
+
+## Per-scale family set (size table)
+
+Because a Generic Annotation is constant paper-size, and we want each circle to read like
+**one tread (≈ tread depth) at every scale**, the circle + label sizes scale by
+**k = 100 ÷ scale**. Author one family per scale, named `Bainona_TreadNumber_1-<scale>`, and
+the tool **auto-selects the one matching the active view scale** (nearest match otherwise;
+the untagged `Bainona_TreadNumber` is the fallback). All sizes below are **paper mm**:
+
+| File | Circle **radius** | Label size |
+|---|---|---|
+| `Bainona_TreadNumber_1-20.rfa`  | 7.0 mm  | 7.5 mm |
+| `Bainona_TreadNumber_1-25.rfa`  | 5.6 mm  | 6.0 mm |
+| `Bainona_TreadNumber_1-50.rfa`  | 2.8 mm  | 3.0 mm |
+| `Bainona_TreadNumber_1-100.rfa` | 1.4 mm  | 1.5 mm |
+| `Bainona_TreadNumber_1-150.rfa` | 0.93 mm | 1.0 mm |
+
+Fastest authoring: finish the 1:100 family, then **Save-As** for each other scale and change
+only the circle radius + label text size per the table. (Text height can't be a family
+parameter in Revit — that's why these are separate families, not types.) `1:150` is near the
+legibility limit; many offices reuse the 1:100 size there or skip tread-numbering at 1:150.
+
+> Graceful fallback: if a folder has no matching family, the tool lets the user pick any
+> loaded Generic Annotation family in the dialog. The circle toggle only works if the chosen
+> family carries `Show Circle`, and the number only appears with a `Number` parameter — so the
+> bundled families are the intended path.
+
+Each family must satisfy the same **contract** below (only the circle/label sizes differ).
 
 > Graceful fallback: if the `.rfa` is missing, the tool just lets the user pick any other
 > loaded Generic Annotation family in the dialog. But the circle toggle only works if the
@@ -21,9 +48,13 @@ tool depends on and must match exactly.
 The tool finds the family **by name**, places one instance per tread **at the origin point**
 of each tread (upright, never rotated), and writes **by parameter name**:
 
-| File (exact) | Family name (exact) | Category |
+| File | Family name | Category |
 |---|---|---|
-| `Bainona_TreadNumber.rfa` | `Bainona_TreadNumber` | **Generic Annotation** |
+| `Bainona_TreadNumber.rfa` (+ `_1-<scale>` variants) | matches the file name | **Generic Annotation** |
+
+The tool reads the `_1-<scale>` suffix from the **family name** to match the view scale, so
+keep the family's internal name in sync with its file name (e.g. file
+`Bainona_TreadNumber_1-50.rfa` → family name `Bainona_TreadNumber_1-50`).
 
 ### Parameters (written by the tool)
 

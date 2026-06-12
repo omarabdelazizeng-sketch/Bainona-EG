@@ -31,7 +31,9 @@ How-To:
 
 1. Open a plan view (floor / ceiling / structural / area).
 2. Click the button, pick the stair(s) -- host or linked -- then Finish.
-3. Choose the family, start number, circle on/off and path offset.
+3. The family is pre-picked to match the view scale (1-20 / 1-50 / 1-100 ...).
+   Set start number, digits (leading zeros, e.g. 2 -> 01, 02), circle on/off
+   and path offset.
 4. Click Place. Review the report.
 
 _____________________________________________________________________
@@ -58,6 +60,7 @@ _____________________________________________________________________
 # =============================================================================
 
 import os
+import re
 import traceback
 
 import clr
@@ -96,8 +99,12 @@ doc   = uidoc.Document
 # =============================================================================
 
 FAMILIES_DIR        = os.path.join(os.path.dirname(__file__), 'families')
+# Base (fallback) family name; scale variants are named "<base>_1-<scale>",
+# e.g. Bainona_TreadNumber_1-50. All .rfa in families/ are auto-loaded.
 BUNDLED_FAMILY_NAME = 'Bainona_TreadNumber'
-BUNDLED_FAMILY_FILE = 'Bainona_TreadNumber.rfa'
+
+# Trailing "_1-<scale>" tag on a family name -> the view scale it is sized for.
+_SCALE_RE = re.compile(r'_1-(\d+)$')
 
 PARAM_NUMBER      = 'Number'        # instance Text  -- the visible number
 PARAM_SHOW_CIRCLE = 'Show Circle'   # instance Yes/No -- circle visibility
@@ -242,42 +249,40 @@ def _symbol_type_name(sym):
             return '<unnamed>'
 
 
-def _find_bundled_symbol_id():
-    """First FamilySymbol id of the bundled family, or None."""
-    syms = (FilteredElementCollector(doc)
-            .OfClass(FamilySymbol)
-            .OfCategory(BuiltInCategory.OST_GenericAnnotation)
-            .ToElements())
-    for s in syms:
-        try:
-            if s.Family and s.Family.Name == BUNDLED_FAMILY_NAME:
-                return s.Id.IntegerValue
-        except Exception:
-            continue
-    return None
+def _parse_scale(family_name):
+    """Return the view scale a family is sized for from its '_1-<scale>' tag,
+    e.g. 'Bainona_TreadNumber_1-50' -> 50. None if the name carries no tag."""
+    if not family_name:
+        return None
+    m = _SCALE_RE.search(family_name)
+    return int(m.group(1)) if m else None
 
 
-def _ensure_bundled_family():
-    """Load -- and force-reload -- the bundled family if the .rfa is present, so
-    the latest authored version is always used. Returns the bundled symbol id to
-    pre-select, or None. A missing .rfa falls back to whatever is already loaded
-    (or lets the user pick another annotation family). LoadFamily is a Revit
+def _ensure_bundled_families():
+    """Load -- and force-reload -- EVERY .rfa in families/ so the latest authored
+    versions (the per-scale variants) are in the project. LoadFamily is a Revit
     write, so it runs in its own transaction here (never inside ShowDialog)."""
-    path = os.path.join(FAMILIES_DIR, BUNDLED_FAMILY_FILE)
-    if not os.path.exists(path):
-        return _find_bundled_symbol_id()
+    if not os.path.isdir(FAMILIES_DIR):
+        return
+    rfas = [f for f in os.listdir(FAMILIES_DIR) if f.lower().endswith('.rfa')]
+    if not rfas:
+        return
 
-    t = Transaction(doc, 'Tread Numbers -- Load family')
+    t = Transaction(doc, 'Tread Numbers -- Load families')
     try:
         t.Start()
-        try:
-            doc.LoadFamily(path, _OverwriteLoadOptions())
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated bundled family '
-                            '`{0}` from families/'.format(BUNDLED_FAMILY_NAME))
-        except Exception as ex:
-            output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
-                            '`{0}`: {1}'.format(BUNDLED_FAMILY_NAME, ex))
+        loaded = 0
+        for fname in rfas:
+            try:
+                doc.LoadFamily(os.path.join(FAMILIES_DIR, fname),
+                               _OverwriteLoadOptions())
+                loaded += 1
+            except Exception as ex:
+                output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
+                                '`{0}`: {1}'.format(fname, ex))
         t.Commit()
+        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated {0} '
+                        'family file(s) from families/'.format(loaded))
     except Exception:
         if t.HasStarted():
             try:
@@ -285,13 +290,11 @@ def _ensure_bundled_family():
             except Exception:
                 pass
 
-    return _find_bundled_symbol_id()
-
 
 def _list_annotation_symbols():
     """FamilyChoice list for every Generic Annotation FamilySymbol in the doc,
-    sorted by label. The user can use the bundled family or any other numbered
-    annotation family they already have loaded."""
+    sorted by label. Each choice carries its family name so the dialog can be
+    pre-pointed at the variant matching the active view scale."""
     out = []
     symbols = (FilteredElementCollector(doc)
                .OfClass(FamilySymbol)
@@ -303,9 +306,30 @@ def _list_annotation_symbols():
         except Exception:
             fam_name = '<unknown family>'
         label = '{0} : {1}'.format(fam_name, _symbol_type_name(sym))
-        out.append(FamilyChoice(label, sym.Id.IntegerValue))
+        out.append(FamilyChoice(label, sym.Id.IntegerValue, fam_name))
     out.sort(key=lambda c: c.Name.lower())
     return out
+
+
+def _preselect_for_scale(choices, view_scale):
+    """Pick the symbol id to pre-select in the dialog for the active view scale:
+    the family tagged '_1-<view_scale>' if present, else the nearest-scale
+    variant, else the untagged base family, else None. The user can override."""
+    scale_map = {}     # scale int -> symbol id
+    base_id   = None
+    for ch in choices:
+        s = _parse_scale(ch.FamilyName)
+        if s is not None:
+            scale_map.setdefault(s, ch.SymbolId)
+        elif ch.FamilyName == BUNDLED_FAMILY_NAME and base_id is None:
+            base_id = ch.SymbolId
+
+    if view_scale in scale_map:
+        return scale_map[view_scale]
+    if scale_map:
+        nearest = min(scale_map.keys(), key=lambda s: abs(s - view_scale))
+        return scale_map[nearest]
+    return base_id
 
 
 # =============================================================================
@@ -465,22 +489,27 @@ def main():
         return
     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} stair(s)'.format(len(picks)))
 
-    # [3] Ensure bundled family + collect annotation choices
-    preselect = _ensure_bundled_family()
+    # [3] Load every bundled family + collect annotation choices, then point the
+    # dialog at the variant sized for the active view scale.
+    _ensure_bundled_families()
     choices = _list_annotation_symbols()
     if not choices:
         output.print_md('**[SKIP] No Generic Annotation family available.**')
         TaskDialog.Show(__title__,
                         'No Generic Annotation family is available.\n\n'
-                        'Author families/Bainona_TreadNumber.rfa (see '
+                        'Author the families in families/ (see '
                         'families/FAMILY_SPEC.md) or load a numbered annotation '
                         'family, then run again.')
         return
 
+    view_scale = view.Scale
+    preselect  = _preselect_for_scale(choices, view_scale)
+    scale_label = 'Active view scale: 1:{0}'.format(view_scale)
+
     # [4] Options dialog (no Revit writes inside)
     output.print_md('**[2] Launching options...**')
     try:
-        window = OA_TreadNumberWindow(choices, preselect)
+        window = OA_TreadNumberWindow(choices, preselect, scale_label)
         window.ShowDialog()
     except Exception:
         output.print_md('**[ERROR] UI failed to load:**')
@@ -500,6 +529,7 @@ def main():
     offset_ft   = p['offset_mm'] * MM_TO_FT
     show_circle = p['show_circle']
     start       = p['start_number']
+    digits      = p['digits']
 
     # View plane elevation -- placed annotations are flattened onto it.
     view_z = 0.0
@@ -552,7 +582,7 @@ def main():
                 inst = doc.Create.NewFamilyInstance(pt, symbol, view)
             except Exception:
                 continue
-            set_param(inst, PARAM_NUMBER, str(num))
+            set_param(inst, PARAM_NUMBER, str(num).zfill(digits))
             set_param(inst, PARAM_SHOW_CIRCLE, 1 if show_circle else 0)
             placed += 1
         t.Commit()
