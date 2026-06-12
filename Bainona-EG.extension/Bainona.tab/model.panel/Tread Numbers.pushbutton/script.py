@@ -76,6 +76,7 @@ from Autodesk.Revit.DB import (
     ViewType,
     XYZ,
 )
+from Autodesk.Revit.DB.Architecture import Stairs, StairsRun
 from Autodesk.Revit.UI import TaskDialog
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import script as pyscript
@@ -116,14 +117,63 @@ PLAN_VIEW_TYPES = (
 # SELECTION FILTER
 # =============================================================================
 
-def _is_stairs(element):
-    """True if element is a Stairs assembly (category OST_Stairs)."""
+OST_STAIRS_INT = -2000120   # BuiltInCategory.OST_Stairs
+
+
+def _type_name(element):
+    if element is None:
+        return 'None'
+    try:
+        return element.GetType().Name
+    except Exception:
+        return '<?>'
+
+
+def _cat_name(element):
     try:
         cat = element.Category
-        return (cat is not None and
-                cat.Id.IntegerValue == int(BuiltInCategory.OST_Stairs))
+        return cat.Name if cat is not None else 'no category'
+    except Exception:
+        return 'no category'
+
+
+def _elem_name(element):
+    try:
+        return Element.Name.GetValue(element)
+    except Exception:
+        return '<?>'
+
+
+def _is_stairs(element):
+    """True if element is a Stairs assembly. Type check first (most reliable
+    across host/linked docs); category id as a fallback. Avoids depending on
+    int(BuiltInCategory.OST_Stairs), which is unreliable in IronPython 2.7."""
+    if element is None:
+        return False
+    try:
+        if isinstance(element, Stairs):
+            return True
+    except Exception:
+        pass
+    try:
+        cat = element.Category
+        return cat is not None and cat.Id.IntegerValue == OST_STAIRS_INT
     except Exception:
         return False
+
+
+def _resolve_stairs(element):
+    """Return the Stairs assembly for a picked element: the element itself if it
+    is a Stairs, or its parent Stairs if a StairsRun/landing was picked. None if
+    neither."""
+    if _is_stairs(element):
+        return element
+    try:
+        if isinstance(element, StairsRun):
+            return element.GetStairs()   # returns the parent Stairs directly
+    except Exception:
+        pass
+    return None
 
 
 class _StairFilter(ISelectionFilter):
@@ -379,27 +429,39 @@ def main():
 
     # Resolve picks into (stair_element, host_transform) pairs. For linked picks
     # the stair lives in the link document and is mapped by the link transform.
-    picks = []   # (Stairs, Transform)
+    picks = []    # (Stairs, Transform)
+    drops = []    # human-readable reasons a reference was dropped (diagnostics)
     for r in refs:
         if link_mode:
             link_inst = doc.GetElement(r.ElementId)
             if not isinstance(link_inst, RevitLinkInstance):
+                drops.append('host elem {0} is {1}, not a link'.format(
+                    r.ElementId, _type_name(link_inst)))
                 continue
             ldoc = link_inst.GetLinkDocument()
             if ldoc is None:
+                drops.append('link "{0}" not loaded'.format(_elem_name(link_inst)))
                 continue
-            stair = ldoc.GetElement(r.LinkedElementId)
-            if stair is None or not _is_stairs(stair):
+            linked = ldoc.GetElement(r.LinkedElementId)
+            stair = _resolve_stairs(linked)
+            if stair is None:
+                drops.append('linked elem is {0} ({1}), not a stair'.format(
+                    _type_name(linked), _cat_name(linked)))
                 continue
             picks.append((stair, link_inst.GetTotalTransform()))
         else:
-            stair = doc.GetElement(r.ElementId)
-            if stair is None or not _is_stairs(stair):
+            stair = _resolve_stairs(doc.GetElement(r.ElementId))
+            if stair is None:
+                drops.append('host elem {0} is not a stair'.format(r.ElementId))
                 continue
             picks.append((stair, Transform.Identity))
 
     if not picks:
-        output.print_md('**[SKIP] No stairs selected.**')
+        detail = '\n'.join('- ' + d for d in drops[:8]) if drops else '- (no references returned)'
+        msg = ('Picked {0} reference(s) in {1} mode, but none resolved to a '
+               'stair:\n\n{2}'.format(len(refs), 'LINKED' if link_mode else 'HOST', detail))
+        output.print_md('**[SKIP] No stairs resolved.**\n\n{0}'.format(detail))
+        TaskDialog.Show(__title__, msg)
         return
     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} stair(s)'.format(len(picks)))
 
