@@ -38,7 +38,8 @@ Bainona-EG.extension/
 │   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
 │   │       └── Place Link All Coords.pushbutton/ ✅ DONE
 │   ├── model.panel/
-│   │   └── RampBuilder.pushbutton/        ✅ DONE
+│   │   ├── RampBuilder.pushbutton/        ✅ DONE
+│   │   └── Tread Numbers.pushbutton/      ✅ DONE v1.0  (styled stair tread numbering + optional circle)
 │   ├── Parameters.panel/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   ├── Sheets.panel/
@@ -77,7 +78,7 @@ PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`
 ## What's Built vs What's Next
 
 See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
-Status as of 2026-06-10:
+Status as of 2026-06-12:
 
 | # | Tool | Status | Notes |
 |---|---|---|---|
@@ -87,6 +88,7 @@ Status as of 2026-06-10:
 | — | Place Link All Coords | ✅ Done | |
 | — | Family Reloader | ✅ Done | |
 | — | RampBuilder | ✅ Done | model.panel |
+| — | Tread Numbers | ✅ Done v1.0 | model.panel; styled stair tread numbering. Pick **host or linked** stairs → places a bundled Generic Annotation (`Number` + toggleable `Show Circle`) per tread from `GetStairsPath()` (count = `StairsRun.ActualTreadsNumber`), continuous across runs; linked stairs mapped by the link transform. Geometry verified live via Revit MCP; placement still needs an in-Revit run (MCP is read-only). Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml` · `families/FAMILY_SPEC.md` |
 | — | Batch SP Import | ✅ Done | Parameters.panel |
 | — | Clash Openings | ✅ Done v1.0 | Coordination.panel |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
