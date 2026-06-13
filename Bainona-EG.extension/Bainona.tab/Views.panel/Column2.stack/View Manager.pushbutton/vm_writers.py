@@ -12,7 +12,6 @@ from vm_constants import (
     DISCIPLINE_MAP_INV,
     VISUAL_STYLE_MAP_INV,
     NO_TEMPLATE_LABEL,
-    NO_WORKSET_LABEL,
     NO_SCOPE_BOX_LABEL,
 )
 
@@ -63,24 +62,6 @@ def write_visual_style(view, style_str):
             view.DisplayStyle = VISUAL_STYLE_MAP_INV[style_str]
         except Exception:
             pass  # some view types do not support DisplayStyle changes
-
-
-def write_workset(view, workset_name, workset_dict):
-    """
-    Moves the view to a different workset via ELEM_PARTITION_PARAM.
-    Silently skips if the parameter is read-only or workset not found.
-    """
-    if workset_name == NO_WORKSET_LABEL:
-        return
-    if workset_name not in workset_dict:
-        return
-    try:
-        param = view.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
-        if param and not param.IsReadOnly:
-            ws_id = workset_dict[workset_name]
-            param.Set(ws_id.IntegerValue)
-    except Exception:
-        pass
 
 
 def write_title_on_sheet(view, title):
@@ -156,7 +137,7 @@ def write_far_clipping(view, yn_str):
         pass
 
 
-def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dict):
+def apply_row_to_view(view, data_row, template_dict, scope_box_dict):
     """
     Master writer -- applies every editable DataTable column value to the view.
     Must be called inside an open Transaction.
@@ -167,7 +148,6 @@ def apply_row_to_view(view, data_row, template_dict, workset_dict, scope_box_dic
     write_scale(view,           str(data_row['ScaleStr']))
     write_view_template(view,   str(data_row['ViewTemplateName']), template_dict)
     write_visual_style(view,    str(data_row['VisualStyleStr']))
-    write_workset(view,         str(data_row['WorksetName']), workset_dict)
     write_title_on_sheet(view,  str(data_row['TitleOnSheet']))
     write_annotation_crop(view, str(data_row['AnnotationCrop']))
     write_crop_view(view,       str(data_row['CropView']))

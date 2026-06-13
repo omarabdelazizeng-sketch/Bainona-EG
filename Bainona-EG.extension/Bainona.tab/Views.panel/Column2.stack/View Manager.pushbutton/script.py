@@ -4,39 +4,40 @@
 
 __title__   = 'View\nManager'
 __author__  = 'Omar Abdelaziz'
-__doc__     = """Version = 1.2
-Date    = 11.04.2026
+__doc__     = """Version = 1.3
+Date    = 13.06.2026
 
 _____________________________________________________________________
 Description:
 
 Batch-edit view properties across the entire model in a
 spreadsheet-style DataGrid. Every editable property (Detail Level,
-Discipline, Scale, View Template, Visual Style, Workset, Title on
-Sheet, Crop View, Crop Region Visible, Section Box) is exposed as a
-column. All changes are committed in one bulk undo-able Transaction.
+Discipline, Scale, View Template, Visual Style, Title on Sheet,
+Crop View, Crop Region Visible, Section Box, Far Clipping) is exposed
+as a column. All changes are committed in one bulk undo-able
+Transaction.
 
 _____________________________________________________________________
 How-To:
 
 1. Click the button -- the View Manager window opens.
 2. Edit any cell (ComboBox, TextBox, or CheckBox).
-3. The status bar tracks how many rows have pending changes.
+3. A gold dot marks each row with pending changes; the status bar
+   tracks the total count.
 4. Click Apply Changes to commit everything in a single transaction.
-5. Use the View Templates tab to batch-assign or clear templates.
+5. Assign a View Template directly in the View Template column.
 
 _____________________________________________________________________
 TODO:
-- [FEATURE] Phase 2: Sun Path, Far Clipping, Orientation columns
-- [FEATURE] Phase 2: Project info read-only columns (Author, Edited By, etc.)
-- [FEATURE] Phase 2: Per-row modified indicator (dot) via INotifyPropertyChanged
-- [FEATURE] Phase 2: Full dark ComboBox ControlTemplate
-- [FEATURE] Phase 2: ResizeMode=CanResize with custom grip
-- [FEATURE] Phase 3: Export / Import CSV
-- [FEATURE] Phase 3: Save / Load V/S Sets
+- [FEATURE] Save / Load V/S Sets
 
 _____________________________________________________________________
 Last Updates:
+- [13.06.2026] v1.3 -- Removed the separate View Templates tab (the View
+                       Template column already covers it), dropped the
+                       Workset / Author / Edited By columns, added a
+                       per-row "modified" dot, and restyled the type-filter
+                       pills + rename dialog to the light UI theme.
 - [11.04.2026] v1.2 -- Split into focused modules (vm_constants, vm_readers,
                        vm_writers, vm_operations, vm_tables, vm_window, vm_dialogs).
                        Fixed double collector call in _load_templates_grid.

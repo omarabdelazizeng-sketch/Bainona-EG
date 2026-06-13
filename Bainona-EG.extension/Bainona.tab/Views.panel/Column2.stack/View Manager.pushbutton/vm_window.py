@@ -28,18 +28,16 @@ from oa_utils import (
     get_all_views,
     get_view_templates,
     get_scope_boxes,
-    get_user_worksets,
 )
 from vm_constants import (
     NO_TEMPLATE_LABEL,
-    NO_WORKSET_LABEL,
     NO_SCOPE_BOX_LABEL,
     VIEW_SCALES,
     YES_NO,
 )
-from vm_writers import apply_row_to_view, write_view_template
+from vm_writers import apply_row_to_view
 from vm_operations import rename_views
-from vm_tables import build_views_datatable, build_templates_datatable
+from vm_tables import build_views_datatable
 from vm_dialogs import OA_RenameDialog
 from bainona.wpf import OABaseWindow
 
@@ -51,16 +49,15 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'ViewManagerUI.xaml')
 # Columns exported to / imported from CSV (ordered)
 _EXPORT_COLS = [
     'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
-    'ScaleStr', 'ViewTemplateName', 'VisualStyleStr', 'WorksetName',
+    'ScaleStr', 'ViewTemplateName', 'VisualStyleStr',
     'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
     'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
-    'Author', 'EditedBy',
 ]
 
 # Columns that can be updated by CSV import (read-only columns excluded)
 _IMPORT_EDITABLE = {
     'DetailLevelStr', 'DisciplineStr', 'ScaleStr', 'ViewTemplateName',
-    'VisualStyleStr', 'WorksetName', 'TitleOnSheet', 'AnnotationCrop',
+    'VisualStyleStr', 'TitleOnSheet', 'AnnotationCrop',
     'CropView', 'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
 }
 
@@ -90,11 +87,9 @@ class OA_ViewManagerWindow(OABaseWindow):
         self._dirty_ids          = set()   # int ElementIds with pending changes
         self._is_loading         = False   # True while populating DataTable (suppresses events)
         self._template_dict      = {}      # { name: ElementId }  -- loaded once
-        self._workset_dict       = {}      # { name: WorksetId }  -- loaded once
         self._scope_box_dict     = {}      # { name: ElementId }  -- loaded once
-        self._all_views          = []      # cached view list -- shared between both grids
-        self._dt_views           = None    # DataTable for Views tab
-        self._dt_templates       = None    # DataTable for Templates tab
+        self._all_views          = []      # cached view list
+        self._dt_views           = None    # DataTable for Views grid
         self._active_type_filter = ''      # '' = All; otherwise a ViewTypeName string
         self._search_text        = ''      # current search box text
 
@@ -117,32 +112,24 @@ class OA_ViewManagerWindow(OABaseWindow):
         except Exception:
             output.print_md('**[ERROR] [6-A] Views grid load failed:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        try:
-            self._load_templates_grid()
-        except Exception:
-            output.print_md('**[ERROR] [6-A] Templates grid load failed:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         self._update_status()
         output.print_md('**[6-A] View Manager -- ready.**')
 
     def _load_supporting_data(self):
         """
-        Reads templates, worksets, scope boxes.
+        Reads templates and scope boxes.
         Sets ItemsSource on all dynamic combo columns in the views grid.
         """
         self._template_dict  = get_view_templates(doc)
-        self._workset_dict   = get_user_worksets(doc, output)
         self._scope_box_dict = get_scope_boxes(doc, output)
 
         template_names  = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
-        workset_names   = sorted(self._workset_dict.keys()) if self._workset_dict else [NO_WORKSET_LABEL]
         scope_box_names = [NO_SCOPE_BOX_LABEL] + sorted(self._scope_box_dict.keys())
 
         # Dynamic combo columns -- accessed by Header string.
         # (x:Name on DataGridColumn is unreliable in IronPython; use _get_column instead)
         col_scale        = self._get_column(self.UI_views_grid, 'View Scale')
         col_template     = self._get_column(self.UI_views_grid, 'View Template')
-        col_workset      = self._get_column(self.UI_views_grid, 'Workset')
         col_scope_box    = self._get_column(self.UI_views_grid, 'Scope Box')
         col_annot_crop   = self._get_column(self.UI_views_grid, 'Annotation Crop')
         col_crop_view    = self._get_column(self.UI_views_grid, 'Crop View')
@@ -152,7 +139,6 @@ class OA_ViewManagerWindow(OABaseWindow):
 
         if col_scale:        col_scale.ItemsSource        = VIEW_SCALES
         if col_template:     col_template.ItemsSource     = template_names
-        if col_workset:      col_workset.ItemsSource      = workset_names
         if col_scope_box:    col_scope_box.ItemsSource    = scope_box_names
         if col_annot_crop:   col_annot_crop.ItemsSource   = YES_NO
         if col_crop_view:    col_crop_view.ItemsSource    = YES_NO
@@ -160,13 +146,13 @@ class OA_ViewManagerWindow(OABaseWindow):
         if col_section_box:  col_section_box.ItemsSource  = YES_NO
         if col_far_clip:     col_far_clip.ItemsSource     = YES_NO
 
-        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Worksets: {1} | Scope Boxes: {2}'.format(
-            len(self._template_dict), len(self._workset_dict), len(self._scope_box_dict)))
+        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Templates: {0} | Scope Boxes: {1}'.format(
+            len(self._template_dict), len(self._scope_box_dict)))
 
     def _load_views_grid(self):
         """
-        Builds and binds the views DataTable. Caches view list in self._all_views
-        so _load_templates_grid can reuse it without a second collector sweep.
+        Builds and binds the views DataTable. Caches the view list in
+        self._all_views for reuse.
         """
         self._is_loading = True
         try:
@@ -177,22 +163,14 @@ class OA_ViewManagerWindow(OABaseWindow):
         finally:
             self._is_loading = False
 
-    def _load_templates_grid(self):
-        """Builds and binds the templates DataTable. Reuses cached self._all_views."""
-        self._dt_templates = build_templates_datatable(doc, self._template_dict, self._all_views)
-        self.UI_templates_grid.ItemsSource = self._dt_templates.DefaultView
-        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded {0} templates'.format(
-            self._dt_templates.Rows.Count))
-
     def _rebuild_views_grid(self):
         """
-        Rebuilds both DataTables from the current model state.
+        Rebuilds the views DataTable from the current model state.
         Called after any transaction that modifies views.
         Resets dirty tracking.
         """
         self._dirty_ids.clear()
         self._load_views_grid()
-        self._load_templates_grid()
         self._update_status()
 
     # =========================================================================
@@ -249,9 +227,6 @@ class OA_ViewManagerWindow(OABaseWindow):
             except Exception:
                 pass
 
-    def UIe_tab_changed(self, sender, e):
-        self._update_status()
-
     # =========================================================================
     # [E] TOOLBAR -- Views tab
     # =========================================================================
@@ -294,7 +269,8 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._active_type_filter = tag
             for child in self.UI_type_filter_bar.Children:
                 is_active = (str(child.Tag) if child.Tag is not None else '') == tag
-                child.Background = self.Resources['accent'] if is_active else self.Resources['bg2']
+                child.Background = self.Resources['filterActiveBg'] if is_active else self.Resources['filterIdleBg']
+                child.Foreground = self.Resources['filterActiveFg'] if is_active else self.Resources['filterIdleFg']
             self._apply_grid_filter()
         except Exception as ex:
             output.print_md('**[WARN] Type filter error: {0}**'.format(str(ex)))
@@ -313,52 +289,6 @@ class OA_ViewManagerWindow(OABaseWindow):
             safe = self._search_text.replace("'", "''")
             parts.append("ViewName LIKE '%{0}%'".format(safe))
         self._dt_views.DefaultView.RowFilter = ' AND '.join(parts)
-
-    # =========================================================================
-    # [F] TOOLBAR -- View Templates tab
-    # =========================================================================
-
-    def UIe_template_search_changed(self, sender, e):
-        """Filters the templates grid by template name."""
-        try:
-            text = self.UI_template_search.Text.strip().replace("'", "''")
-            if text:
-                self._dt_templates.DefaultView.RowFilter = "TemplateName LIKE '%{0}%'".format(text)
-            else:
-                self._dt_templates.DefaultView.RowFilter = ''
-        except Exception as ex:
-            output.print_md('**[WARN] Template search error: {0}**'.format(str(ex)))
-
-    def UIe_btn_apply_template_click(self, sender, e):
-        """Applies the highlighted template to every selected row in the Views tab."""
-        selected_template_row = self.UI_templates_grid.SelectedItem
-        if selected_template_row is None:
-            self._alert('Select a template in the list first.')
-            return
-        selected_view_rows = list(self.UI_views_grid.SelectedItems)
-        if not selected_view_rows:
-            self._alert('Select one or more views in the Views tab first.')
-            return
-        template_name = str(selected_template_row['TemplateName'])
-        if self._dirty_ids:
-            if not self._confirm(
-                'Applying a template will refresh the grid and discard '
-                '{0} pending change(s).\nContinue?'.format(len(self._dirty_ids))):
-                return
-        self._apply_template_to_selected(template_name, selected_view_rows)
-
-    def UIe_btn_clear_template_click(self, sender, e):
-        """Removes the view template from every selected view."""
-        selected_view_rows = list(self.UI_views_grid.SelectedItems)
-        if not selected_view_rows:
-            self._alert('Select one or more views in the Views tab first.')
-            return
-        if self._dirty_ids:
-            if not self._confirm(
-                'Clearing templates will refresh the grid and discard '
-                '{0} pending change(s).\nContinue?'.format(len(self._dirty_ids))):
-                return
-        self._apply_template_to_selected(NO_TEMPLATE_LABEL, selected_view_rows)
 
     # =========================================================================
     # [G] RENAME VIEWS
@@ -604,7 +534,6 @@ class OA_ViewManagerWindow(OABaseWindow):
                     apply_row_to_view(
                         view_elem, dr,
                         self._template_dict,
-                        self._workset_dict,
                         self._scope_box_dict
                     )
                     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
@@ -637,62 +566,3 @@ class OA_ViewManagerWindow(OABaseWindow):
             '| Errors / skipped | {1} |'.format(success_count, error_count)
         )
         return True
-
-    # =========================================================================
-    # [L] TRANSACTION -- template apply (separate from bulk apply)
-    # =========================================================================
-
-    def _apply_template_to_selected(self, template_name, selected_data_rows):
-        """
-        Dedicated Transaction to assign (or clear) a view template on selected views.
-        Kept separate from bulk apply so both workflows coexist cleanly on the undo stack.
-        """
-        count = len(selected_data_rows)
-        output.print_md('**[6-L] Applying template "{0}" to {1} view(s)...**'.format(
-            template_name, count))
-
-        success_count = 0
-        error_count   = 0
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Apply Template')
-        try:
-            t.Start()
-            output.print_md('**[6-L] Transaction started -- OK**')
-
-            for dr in selected_data_rows:
-                try:
-                    eid       = int(dr['ElementId'])
-                    view_elem = doc.GetElement(ElementId(eid))
-                    if view_elem is None:
-                        error_count += 1
-                        continue
-                    write_view_template(view_elem, template_name, self._template_dict)
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
-                    success_count += 1
-                except Exception as row_ex:
-                    output.print_md('**[WARN] {0} -- {1}**'.format(
-                        str(dr['ViewName']), str(row_ex)))
-                    error_count += 1
-
-            t.Commit()
-            output.print_md('**[6-L] Transaction committed -- OK**')
-
-        except Exception as ex:
-            try:
-                t.RollBack()
-                output.print_md('**[6-L] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-L] Template apply failed:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('BEC Error [View Manager]', str(ex))
-            return
-
-        self._rebuild_views_grid()
-        output.print_md('---')
-        output.print_md(
-            '## Template Summary\n'
-            '| | |\n|---|---|\n'
-            '| Applied OK       | {0} |\n'
-            '| Errors / skipped | {1} |'.format(success_count, error_count)
-        )
