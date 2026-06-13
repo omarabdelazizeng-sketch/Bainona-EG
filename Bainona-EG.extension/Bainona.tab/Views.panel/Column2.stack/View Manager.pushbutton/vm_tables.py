@@ -15,7 +15,6 @@ from vm_readers import (
     read_scale,
     read_view_template_name,
     read_visual_style,
-    read_workset_name,
     read_title_on_sheet,
     read_associated_level,
     read_annotation_crop,
@@ -24,8 +23,6 @@ from vm_readers import (
     read_section_box,
     read_scope_box_name,
     read_far_clipping,
-    read_author,
-    read_edited_by,
 )
 
 output = pyscript.get_output()
@@ -42,7 +39,6 @@ def build_views_datatable(views):
       ScaleStr                       -- combo (dynamic)
       ViewTemplateName               -- combo (dynamic)
       VisualStyleStr                 -- combo (static list)
-      WorksetName                    -- combo (dynamic)
       TitleOnSheet                   -- text editable
       AssociatedLevel                -- read-only
       AnnotationCrop                 -- combo Yes/No
@@ -64,7 +60,6 @@ def build_views_datatable(views):
     dt.Columns.Add(DataColumn('ScaleStr',         str))
     dt.Columns.Add(DataColumn('ViewTemplateName', str))
     dt.Columns.Add(DataColumn('VisualStyleStr',   str))
-    dt.Columns.Add(DataColumn('WorksetName',      str))
     dt.Columns.Add(DataColumn('TitleOnSheet',     str))
 
     # Project-info read-only
@@ -82,10 +77,6 @@ def build_views_datatable(views):
     # Far Clipping Yes/No combo
     dt.Columns.Add(DataColumn('FarClipping',      str))
 
-    # Read-only info columns
-    dt.Columns.Add(DataColumn('Author',           str))
-    dt.Columns.Add(DataColumn('EditedBy',         str))
-
     # Dirty tracking (True = row has uncommitted changes)
     dt.Columns.Add(DataColumn('_IsDirty',         bool))
 
@@ -100,7 +91,6 @@ def build_views_datatable(views):
             row['ScaleStr']          = read_scale(view)
             row['ViewTemplateName']  = read_view_template_name(view)
             row['VisualStyleStr']    = read_visual_style(view)
-            row['WorksetName']       = read_workset_name(view)
             row['TitleOnSheet']      = read_title_on_sheet(view)
             row['AssociatedLevel']   = read_associated_level(view)
             row['AnnotationCrop']    = read_annotation_crop(view)
@@ -109,43 +99,10 @@ def build_views_datatable(views):
             row['SectionBox']        = read_section_box(view)
             row['ScopeBoxName']      = read_scope_box_name(view)
             row['FarClipping']       = read_far_clipping(view)
-            row['Author']            = read_author(view)
-            row['EditedBy']          = read_edited_by(view)
             row['_IsDirty']          = False
             dt.Rows.Add(row)
         except Exception as ex:
             view_name = getattr(view, 'Name', '?')
             output.print_md('**[WARN] Skipped view "{0}": {1}**'.format(view_name, str(ex)))
-
-    return dt
-
-
-def build_templates_datatable(doc, template_dict, all_views):
-    """
-    Constructs the DataTable that backs the View Templates DataGrid.
-    Calculates how many views currently use each template.
-    """
-    dt = DataTable('Templates')
-    dt.Columns.Add(DataColumn('TemplateId',   int))
-    dt.Columns.Add(DataColumn('TemplateName', str))
-    dt.Columns.Add(DataColumn('Discipline',   str))
-    dt.Columns.Add(DataColumn('UsedByCount',  int))
-
-    for name in sorted(template_dict.keys()):
-        try:
-            eid  = template_dict[name]
-            tmpl = doc.GetElement(eid)
-            if tmpl is None:
-                continue
-            disc_str = read_discipline(tmpl)
-            used     = sum(1 for v in all_views if v.ViewTemplateId == eid)
-            row = dt.NewRow()
-            row['TemplateId']   = eid.IntegerValue
-            row['TemplateName'] = name
-            row['Discipline']   = disc_str
-            row['UsedByCount']  = used
-            dt.Rows.Add(row)
-        except Exception as ex:
-            output.print_md('**[WARN] Skipped template "{0}": {1}**'.format(name, str(ex)))
 
     return dt

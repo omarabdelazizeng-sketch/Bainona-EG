@@ -32,6 +32,12 @@
         <SolidColorBrush x:Key="bg2"        Color="#2B2B2B"/>
         <SolidColorBrush x:Key="bg_header"  Color="#2C2C2C"/>
 
+        <!-- Type-filter pill states (light UI) -->
+        <SolidColorBrush x:Key="filterActiveBg" Color="#1A3A6B"/>
+        <SolidColorBrush x:Key="filterActiveFg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="filterIdleBg"   Color="#F0F4FA"/>
+        <SolidColorBrush x:Key="filterIdleFg"   Color="#6B7A90"/>
+
         <!-- ═══════════════════════════════════════════════════════ -->
         <!--  STATIC COMBO ARRAYS                                    -->
         <!-- ═══════════════════════════════════════════════════════ -->
@@ -139,7 +145,7 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="0" Padding="{TemplateBinding Padding}">
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextBlock.Foreground="{TemplateBinding Foreground}"
                                               TextBlock.FontSize="{TemplateBinding FontSize}"/>
@@ -147,7 +153,6 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="BorderBrush" Value="#1A3A6B"/>
-                                <Setter Property="Foreground"  Value="#1A3A6B"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -425,20 +430,20 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding [_IsDirty]}" Value="True">
-                    <Setter Property="Background" Value="#2A1A0A"/>
+                    <Setter Property="Background" Value="#FBF3D9"/>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#F5F7FA"/>
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#2A1E10"/>
+                    <Setter Property="Background" Value="#D1D9E6"/>
                 </Trigger>
                 <MultiTrigger>
                     <MultiTrigger.Conditions>
                         <Condition Property="IsSelected"  Value="True"/>
                         <Condition Property="IsMouseOver" Value="True"/>
                     </MultiTrigger.Conditions>
-                    <Setter Property="Background" Value="#352410"/>
+                    <Setter Property="Background" Value="#C5CFDD"/>
                 </MultiTrigger>
             </Style.Triggers>
         </Style>
@@ -527,18 +532,15 @@
             <!-- ══════════════════════════════════════════════════ -->
             <!--  ROW 1 — TABCONTROL                                -->
             <!-- ══════════════════════════════════════════════════ -->
-            <TabControl Grid.Row="1" x:Name="UI_tabs" SelectionChanged="UIe_tab_changed">
-
-                <!-- ─────────────────────────────────────── -->
-                <!--  TAB 1 — VIEWS                          -->
-                <!-- ─────────────────────────────────────── -->
-                <TabItem Header="Views">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="42"/>   <!-- Toolbar row 1: actions -->
-                            <RowDefinition Height="34"/>   <!-- Toolbar row 2: type filter -->
-                            <RowDefinition Height="*"/>    <!-- Grid -->
-                        </Grid.RowDefinitions>
+            <!-- ─────────────────────────────────────── -->
+            <!--  VIEWS GRID                             -->
+            <!-- ─────────────────────────────────────── -->
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="42"/>   <!-- Toolbar row 1: actions -->
+                    <RowDefinition Height="34"/>   <!-- Toolbar row 2: type filter -->
+                    <RowDefinition Height="*"/>    <!-- Grid -->
+                </Grid.RowDefinitions>
 
                         <!-- TOOLBAR ROW 1: action buttons -->
                         <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
@@ -600,7 +602,7 @@
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
                                         Margin="8,0">
-                                <Button Content="All"         Tag=""             Style="{StaticResource FilterBtn}" Background="#FF9A2E" Foreground="#FFFFFF" Click="UIe_type_filter_click"/>
+                                <Button Content="All"         Tag=""             Style="{StaticResource FilterBtn}" Background="{StaticResource filterActiveBg}" Foreground="{StaticResource filterActiveFg}" Click="UIe_type_filter_click"/>
                                 <Button Content="3D"          Tag="3D"           Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
                                 <Button Content="Floor Plan"  Tag="Floor Plan"   Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
                                 <Button Content="Ceiling Plan" Tag="Ceiling Plan" Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
@@ -621,12 +623,35 @@
                         -->
                         <DataGrid Grid.Row="2"
                                   x:Name="UI_views_grid"
-                                  FrozenColumnCount="2"
+                                  FrozenColumnCount="3"
                                   SelectionChanged="UIe_views_selection_changed"
                                   CellEditEnding="UIe_views_cell_edit_ending">
                             <DataGrid.Columns>
 
                                 <!-- FROZEN -->
+                                <!-- Modified indicator: gold dot when the row has uncommitted edits -->
+                                <DataGridTemplateColumn Header="" Width="22" IsReadOnly="True"
+                                                        CanUserResize="False" CanUserReorder="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Ellipse Width="7" Height="7" Fill="#C9A227"
+                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     ToolTip="Unsaved changes">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding [_IsDirty]}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
                                 <DataGridTextColumn Header="View Name"
                                     Binding="{Binding ViewName, Mode=OneWay}"
                                     Width="185" IsReadOnly="True"
@@ -711,90 +736,15 @@
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <DataGridComboBoxColumn Header="Workset"
-                                    SelectedItemBinding="{Binding WorksetName, Mode=TwoWay}"
-                                    Width="100"
-                                    ElementStyle="{StaticResource ComboDisplay}"
-                                    EditingElementStyle="{StaticResource ComboEditing}"/>
-
                                 <DataGridComboBoxColumn Header="Far Clipping"
                                     SelectedItemBinding="{Binding FarClipping, Mode=TwoWay}"
                                     Width="90"
                                     ElementStyle="{StaticResource ComboDisplay}"
                                     EditingElementStyle="{StaticResource ComboEditing}"/>
 
-                                <DataGridTextColumn Header="Author"
-                                    Binding="{Binding Author, Mode=OneWay}"
-                                    Width="100" IsReadOnly="True"
-                                    ElementStyle="{StaticResource ReadOnlyCell}"/>
-
-                                <DataGridTextColumn Header="Edited By"
-                                    Binding="{Binding EditedBy, Mode=OneWay}"
-                                    Width="100" IsReadOnly="True"
-                                    ElementStyle="{StaticResource ReadOnlyCell}"/>
-
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
-                </TabItem>
-
-
-                <!-- ─────────────────────────────────────── -->
-                <!--  TAB 2 — VIEW TEMPLATES                 -->
-                <!-- ─────────────────────────────────────── -->
-                <TabItem Header="View Templates">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="42"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
-                                BorderBrush="#EEF1F6" BorderThickness="0,0,0,1">
-                            <Grid Margin="8,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="▶ Apply to Selected Views"
-                                            Style="{StaticResource AccentBtn}" Margin="0,0,8,0"
-                                            ToolTip="Apply highlighted template to all selected rows in the Views tab"
-                                            Click="UIe_btn_apply_template_click"/>
-                                    <Button Content="✗ Clear Template from Selected"
-                                            Style="{StaticResource ToolbarBtn}" Margin="0,0,8,0"
-                                            ToolTip="Remove view template from all selected views"
-                                            Click="UIe_btn_clear_template_click"/>
-                                </StackPanel>
-                                <TextBox Grid.Column="1"
-                                         x:Name="UI_template_search"
-                                         Width="180" Height="26" Margin="0,0,4,0"
-                                         Style="{StaticResource SearchBox}"
-                                         ToolTip="Filter templates by name"
-                                         TextChanged="UIe_template_search_changed"/>
-                            </Grid>
-                        </Border>
-
-                        <DataGrid Grid.Row="1"
-                                  x:Name="UI_templates_grid"
-                                  IsReadOnly="True"
-                                  SelectionMode="Single">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Template Name"
-                                    Binding="{Binding TemplateName, Mode=OneWay}"
-                                    Width="*" ElementStyle="{StaticResource EditableCell}"/>
-                                <DataGridTextColumn Header="Discipline"
-                                    Binding="{Binding Discipline, Mode=OneWay}"
-                                    Width="120" ElementStyle="{StaticResource ReadOnlyCell}"/>
-                                <DataGridTextColumn Header="Used By (views)"
-                                    Binding="{Binding UsedByCount, Mode=OneWay}"
-                                    Width="115" ElementStyle="{StaticResource ReadOnlyCell}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </TabItem>
-
-            </TabControl>
 
 
             <!-- ══════════════════════════════════════════════════ -->
@@ -823,12 +773,6 @@
                             <Run x:Name="UI_lbl_pending_count" Text="0" Foreground="{DynamicResource BrandEmerald}"/>
                         </TextBlock>
                     </StackPanel>
-                    <Border Grid.Column="1"
-                            Background="#FF9A2E18" BorderBrush="#D1D9E6"
-                            BorderThickness="1" CornerRadius="3"
-                            Padding="8,2" VerticalAlignment="Center">
-                        <TextBlock Text="Phase 3" Foreground="#6B7A90" FontSize="9"/>
-                    </Border>
                 </Grid>
             </Border>
 

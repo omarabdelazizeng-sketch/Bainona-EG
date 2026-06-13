@@ -69,14 +69,14 @@
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground"   Value="#B0BECF"/>
                     <Setter Property="BorderBrush"  Value="#EEF1F6"/>
-                    <Setter Property="Background"   Value="#1A1A1A"/>
+                    <Setter Property="Background"   Value="#EEF1F6"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
     </Window.Resources>
 
     <Border CornerRadius="0"
-            Background="{DynamicResource CyberBlack}"
+            Background="#F5F7FA"
             BorderBrush="{DynamicResource BrandEmerald}"
             BorderThickness="1.5"
             ClipToBounds="True">
@@ -162,14 +162,14 @@
 
                 <!-- Preview -->
                 <Border Grid.Row="6"
-                        Background="#F5F7FA"
-                        BorderBrush="#EEF1F6"
+                        Background="#FFFFFF"
+                        BorderBrush="#D1D9E6"
                         BorderThickness="1"
                         CornerRadius="4"
                         Padding="10,8">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Preview: "
-                                   Foreground="#B0BECF" FontSize="10"
+                                   Foreground="#6B7A90" FontSize="10"
                                    VerticalAlignment="Center"/>
                         <TextBlock x:Name="UI_rename_preview"
                                    Text=""
