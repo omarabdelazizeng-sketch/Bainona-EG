@@ -794,4 +794,93 @@ a cell.
 
 ---
 
-*Last updated: 2026-06-05 — Title Block Manager v1.0: avoid per-view collectors in loops (group by OwnerViewId); snapshot grid selection on PreviewMouseLeftButtonDown for multi-edit cascade*
+## Deployment — Server Sync & Shell Scripts
+
+### Windows `.bat` files must be saved with CRLF line endings
+**Script:** `sync-to-server.bat`
+
+A batch file with LF-only (Unix) line endings makes `cmd.exe` mis-parse it: the
+window opens and **closes instantly with no error message**, doing nothing. This
+is easy to introduce when a tool/editor writes the file with `\n` endings.
+
+- Fix: save shell scripts as **CRLF**.
+- Guard permanently via `.gitattributes` at the repo root:
+
+```gitattributes
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+```
+
+This forces CRLF on checkout regardless of the committer's platform or
+`core.autocrlf`, so the script can never silently revert to LF.
+
+---
+
+### No parentheses in `echo` text inside `if (...)` blocks
+**Script:** `sync-to-server.bat`
+
+Inside a parenthesised block, an unescaped `)` ends the block early:
+
+```bat
+if %RC% GEQ 8 (
+    echo  Sync FAILED  (robocopy code %RC%)   ::  <-- the ) closes the if-block
+    echo  locked a family .rfa file            ::      -> ": was unexpected at this time"
+)
+```
+
+The error is `": was unexpected at this time"`. Two safe options: escape the
+parens (`^(` `^)`), or — cleaner — **avoid parenthesised `if` blocks entirely and
+use `goto` labels**:
+
+```bat
+if %RC% GEQ 8 goto :failed
+... success ...
+goto :end
+:failed
+echo  Sync FAILED.  robocopy code %RC%
+goto :end
+:end
+```
+
+The `goto` form sidesteps the whole class of paren/quote-in-block traps.
+
+---
+
+### Always sync with `robocopy /MIR`, never a manual copy
+**Script:** `sync-to-server.bat`  ·  **Symptom button:** any stacked panel (e.g. `model.panel`)
+
+A manual copy only **adds** files; it never removes ones you deleted/moved. So
+after a restructure (e.g. moving `RampBuilder.pushbutton` into a `.stack`), a
+hand copy leaves the **old** `model.panel\RampBuilder.pushbutton` next to the new
+`col1.stack\RampBuilder.pushbutton`. On the next pyRevit reload the button name
+exists twice and the stack build throws:
+
+> `Autodesk.Revit.Exceptions.ArgumentException: The name already exists:RampBuilder`
+> `… at RibbonPanel.AddStackedItems(...)`
+
+`robocopy "%SOURCE%" "%TARGET%" /MIR` mirrors (adds *and* purges), so old
+locations are removed automatically and the duplicate can't occur. Other notes:
+
+- Target the **UNC path** (`\\server\share\...`), not a mapped drive letter — a
+  freshly launched `cmd` window often reports a mapped drive as "disconnected"
+  and the reachability guard false-fails with "cannot reach the server".
+- **Close Revit before syncing** — it can lock the bundled `.rfa` families, which
+  makes robocopy fail mid-sync (exit code ≥ 8).
+
+---
+
+### A `.stack` that renders side-by-side is usually a stale pyRevit build
+**Symptom button:** `model.panel` (RampBuilder + Tread Numbers)
+
+`model.panel\col1.stack` with 2 pushbuttons should render as a small vertical
+stack, not two large side-by-side buttons. If the folder structure is correct
+(2–3 bundles, no stray files, matches a working stack like `Sheets.panel`) and
+the pyRevit log shows `UI created for extension: Bainona-EG` with no error, the
+side-by-side rendering is a **cached/stale UI**, not a config bug — moving bundles
+into a `.stack` often needs a full cache rebuild, not a soft Reload. Close **all**
+Revit instances, open one, Reload; if it persists, clear the pyRevit cache.
+
+---
+
+*Last updated: 2026-06-16 — Deployment lessons: .bat needs CRLF (+ .gitattributes), no parens in echo inside if-blocks (use goto), sync with robocopy /MIR not manual copy (duplicate bundle -> "name already exists" stack error)*
