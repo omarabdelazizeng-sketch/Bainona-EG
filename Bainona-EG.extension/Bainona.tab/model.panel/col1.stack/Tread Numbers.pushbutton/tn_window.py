@@ -41,8 +41,9 @@ class OA_TreadNumberWindow(OABaseWindow):
     """Options-only window for the Tread Numbers tool.
 
     result_action : 'place' or None
-    result_params : dict(symbol_id:int, start_number:int, digits:int,
-                         show_circle:bool, offset_mm:float)
+    result_params : dict(symbol_id, start_number, digits, show_circle,
+                         tag_type, display_rule, nth, offset_ref_mm,
+                         justify, justify_offset_mm, orientation)
     """
 
     def __init__(self, family_choices, preselect_id=None, scale_label=''):
@@ -73,6 +74,16 @@ class OA_TreadNumberWindow(OABaseWindow):
         if i < 0 or i >= len(self._choices):
             return None
         return self._choices[i].SymbolId
+
+    def _combo_text(self, combo):
+        """Selected ComboBoxItem's text, or '' if nothing selected."""
+        it = combo.SelectedItem
+        if it is None:
+            return ''
+        try:
+            return str(it.Content)
+        except Exception:
+            return str(it)
 
     # =========================================================================
     # CHROME -- header close acts as Cancel (resets result_action)
@@ -116,19 +127,37 @@ class OA_TreadNumberWindow(OABaseWindow):
             digits = 1
         digits = max(digits, len(start_text))   # never truncate the typed start
 
+        # Placement: along-run offset + justify (across width) offset, both mm.
         try:
-            offset = float(str(self.UI_offset.Text).strip() or '0')
+            offset_ref     = float(str(self.UI_offset_ref.Text).strip() or '0')
+            justify_offset = float(str(self.UI_justify_offset.Text).strip() or '0')
         except Exception:
-            MessageBox.Show('Offset must be a number (mm).',
+            MessageBox.Show('Offset fields must be numbers (mm).',
+                            self.Title, MessageBoxButton.OK)
+            return
+        try:
+            nth = int(str(self.UI_nth.Text).strip() or '2')
+        except Exception:
+            MessageBox.Show('"N (every Nth)" must be a whole number.',
                             self.Title, MessageBoxButton.OK)
             return
 
+        dr_map = {'All': 'all', 'Bottom': 'bottom', 'Top': 'top',
+                  'Both ends': 'ends', 'Every Nth': 'nth'}
+        ju_map = {'Center': 'center', 'Back': 'back', 'Front': 'front'}
+
         self.result_params = {
-            'symbol_id':    sym_id,
-            'start_number': start,
-            'digits':       digits,
-            'show_circle':  bool(self.UI_show_circle.IsChecked),
-            'offset_mm':    offset,
+            'symbol_id':         sym_id,
+            'start_number':      start,
+            'digits':            digits,
+            'show_circle':       bool(self.UI_show_circle.IsChecked),
+            'tag_type':          'riser' if self._combo_text(self.UI_tag_type) == 'Riser' else 'tread',
+            'display_rule':      dr_map.get(self._combo_text(self.UI_display_rule), 'all'),
+            'nth':               max(1, nth),
+            'offset_ref_mm':     offset_ref,
+            'justify':           ju_map.get(self._combo_text(self.UI_justify), 'center'),
+            'justify_offset_mm': justify_offset,
+            'orientation':       'aligned' if self._combo_text(self.UI_orientation) == 'Aligned to run' else 'horizontal',
         }
         self.result_action = 'place'
         self.Close()

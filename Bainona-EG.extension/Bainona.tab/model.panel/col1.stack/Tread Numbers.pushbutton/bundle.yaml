@@ -3,8 +3,8 @@
 
 title: Tread Numbers
 tooltip: >
-  Version = 1.0
-  Date    = 12.06.2026
+  Version = 1.2
+  Date    = 16.06.2026
 
   Numbers stair treads with a fully-styled, optionally-circled annotation
   -- the styling control Revit's native Tread Number tool refuses to give.
@@ -30,16 +30,21 @@ tooltip: >
     author it. You can also pick any other numbered annotation family in the
     dialog.
 
+  Placement controls (mirror Revit's native Tread Number Graphics):
+    Tag type (Tread / Riser), Display rule (All / Bottom / Top / Both ends /
+    Every Nth), Offset from reference (along the run), Justify (Back / Center /
+    Front) + Justify offset (across the run width), Orientation (Horizontal /
+    Aligned to run). Number Size stays family/scale-driven.
+
   How-To:
     1. Open a plan view and click the button.
     2. Pick the stair(s) to number, then click Finish.
-    3. Choose the family, start number, circle on/off and path offset.
+    3. Set the family, start number, digits, circle, and Placement controls.
     4. Click Place. Review the report.
 
   Notes:
-    * Treads per run come from StairsRun.ActualTreadsNumber (verified: the
-      stairs-path divides into exactly that many tread-depth segments).
-    * Annotations are placed once; re-run after editing the stair to refresh.
+    * Treads per run come from StairsRun.ActualTreadsNumber; risers from
+      ActualRisersNumber. Annotations are placed once; re-run to refresh.
 
 author: Omar Abdelaziz
 min_revit_ver: 2024

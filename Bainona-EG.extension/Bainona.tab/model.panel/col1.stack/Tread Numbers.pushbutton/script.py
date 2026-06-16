@@ -6,8 +6,8 @@ from __future__ import division
 
 __title__  = 'Tread Numbers'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 12.06.2026
+__doc__ = """Version = 1.2
+Date    = 16.06.2026
 _____________________________________________________________________
 Description:
 
@@ -32,8 +32,11 @@ How-To:
 1. Open a plan view (floor / ceiling / structural / area).
 2. Click the button, pick the stair(s) -- host or linked -- then Finish.
 3. The family is pre-picked to match the view scale (1-20 / 1-50 / 1-100 ...).
-   Set start number, digits (leading zeros, e.g. 2 -> 01, 02), circle on/off
-   and path offset.
+   Set start number, digits (leading zeros, e.g. 2 -> 01, 02), circle on/off,
+   and the Placement controls (mirroring Revit's native Tread Number Graphics):
+   Tag type (Tread/Riser), Display rule (All / Bottom / Top / Both ends /
+   Every Nth), Offset from reference (along run), Justify (Back/Center/Front)
+   + offset (across width), Orientation (Horizontal / Aligned to run).
 4. Click Place. Review the report.
 
 _____________________________________________________________________
@@ -59,6 +62,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+import math
 import os
 import re
 import traceback
@@ -69,10 +73,12 @@ from Autodesk.Revit.DB import (
     BuiltInCategory,
     Element,
     ElementId,
+    ElementTransformUtils,
     FamilySource,
     FamilySymbol,
     FilteredElementCollector,
     IFamilyLoadOptions,
+    Line,
     RevitLinkInstance,
     Transaction,
     Transform,
@@ -357,15 +363,6 @@ def _runs_bottom_to_top(stair):
     return runs
 
 
-def _tread_count(run):
-    """Number of treads to label in this run. StairsRun.ActualTreadsNumber gives
-    it directly -- verified against real stairs: the stairs-path length divides
-    into exactly ActualTreadsNumber tread-depth segments, so midpoints land on
-    tread centres. This already accounts for whether the run begins/ends with a
-    riser, so no +/-1 fudge is needed."""
-    return max(1, int(run.ActualTreadsNumber))
-
-
 def _eval_at_distance(curves, dist):
     """(point, unit_tangent) at arc-length `dist` along an ordered curve list.
     Works for single-line straight runs and multi-curve (L / winder) paths."""
@@ -386,39 +383,85 @@ def _eval_at_distance(curves, dist):
     return None, None
 
 
-def _tread_points(run, offset_ft, transform, view_z):
-    """List of host-space placement points (one per tread) along the run's
-    stairs-path. Each raw path point/tangent is mapped to host coordinates by
-    `transform` (identity for host stairs, the link transform for linked
-    stairs), optionally pushed sideways by offset_ft along the host-space path
-    normal, and flattened to the view plane (Z = view_z) so the annotation sits
-    on the active plan regardless of the stair's real elevation."""
+def _display_indices(rule, nth, count):
+    """Which 0-based item indices (out of `count`) get a number, per Display Rule.
+    The number shown is still the item's own index+base, so a filtered set keeps
+    its true sequence (e.g. 'every 2nd' -> 1, 3, 5 ...)."""
+    if count <= 0:
+        return []
+    idx = list(range(count))
+    if rule == 'bottom':
+        return idx[:1]
+    if rule == 'top':
+        return idx[-1:]
+    if rule == 'ends':
+        return sorted(set([idx[0], idx[-1]]))
+    if rule == 'nth':
+        n = max(1, int(nth))
+        return idx[::n]
+    return idx   # 'all'
+
+
+def _placement_points(run, p, transform, view_z):
+    """Return (items, full_count) for one run, where items is a list of
+    (host XYZ point, rotation_radians, item_index) for the numbers to place and
+    full_count is the run's total tread/riser count (so the continuous counter
+    advances correctly even when a Display Rule hides some).
+
+    Honors the placement params dict `p`: tag_type ('tread'/'riser'), display_rule,
+    nth, offset_ref_ft (along the run), justify ('back'/'center'/'front') +
+    justify_offset_ft (across the run width), orientation ('horizontal'/'aligned').
+    Points are mapped to host space by `transform` (identity for host stairs, the
+    link transform for linked) and flattened to the view plane (Z = view_z)."""
     loop = run.GetStairsPath()
     curves = [c for c in loop]
-    if not curves:
-        return []
+    total = sum(c.Length for c in curves) if curves else 0.0
+    if total <= 1e-9:
+        return [], 0
 
-    total = sum(c.Length for c in curves)
-    n = _tread_count(run)
-    if n <= 0 or total <= 1e-9:
-        return []
+    # Base parameter (0..1 along the path) per item.
+    if p['tag_type'] == 'riser':
+        n = max(1, int(run.ActualRisersNumber))
+        n_treads = max(1, int(run.ActualTreadsNumber))
+        params = [i / float(n_treads) for i in range(n)]   # riser lines, bottom->top
+    else:
+        n = max(1, int(run.ActualTreadsNumber))
+        params = [(i + 0.5) / n for i in range(n)]          # tread centres
 
-    seg = total / n
-    pts = []
-    for i in range(n):
-        raw_pt, raw_tan = _eval_at_distance(curves, (i + 0.5) * seg)
+    keep = _display_indices(p['display_rule'], p.get('nth', 2), n)
+
+    width_ft = 0.0
+    try:
+        width_ft = float(run.ActualRunWidth)
+    except Exception:
+        pass
+    sign     = {'back': 1.0, 'front': -1.0, 'center': 0.0}.get(p['justify'], 0.0)
+    across   = sign * (width_ft / 2.0) + p['justify_offset_ft']
+    along    = p['offset_ref_ft']
+    aligned  = (p['orientation'] == 'aligned')
+
+    items = []
+    for i in keep:
+        raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
         if raw_pt is None:
             continue
         pt = transform.OfPoint(raw_pt)
-        if offset_ft and raw_tan is not None:
+        angle = 0.0
+        tan = None
+        if raw_tan is not None:
             try:
                 tan = transform.OfVector(raw_tan).Normalize()
-                normal = XYZ(-tan.Y, tan.X, 0.0)
-                pt = pt.Add(normal.Multiply(offset_ft))
             except Exception:
-                pass
-        pts.append(XYZ(pt.X, pt.Y, view_z))
-    return pts
+                tan = None
+        if tan is not None:
+            if along:
+                pt = pt.Add(tan.Multiply(along))
+            if across:
+                pt = pt.Add(XYZ(-tan.Y, tan.X, 0.0).Multiply(across))
+            if aligned:
+                angle = math.atan2(tan.Y, tan.X)
+        items.append((XYZ(pt.X, pt.Y, view_z), angle, i))
+    return items, n
 
 
 # =============================================================================
@@ -526,10 +569,18 @@ def main():
     if symbol is None:
         output.print_md('**[SKIP] Chosen family no longer available.**')
         return
-    offset_ft   = p['offset_mm'] * MM_TO_FT
     show_circle = p['show_circle']
     start       = p['start_number']
     digits      = p['digits']
+    geo = {
+        'tag_type':          p['tag_type'],
+        'display_rule':      p['display_rule'],
+        'nth':               p.get('nth', 2),
+        'offset_ref_ft':     p['offset_ref_mm'] * MM_TO_FT,
+        'justify':           p['justify'],
+        'justify_offset_ft': p['justify_offset_mm'] * MM_TO_FT,
+        'orientation':       p['orientation'],
+    }
 
     # View plane elevation -- placed annotations are flattened onto it.
     view_z = 0.0
@@ -540,8 +591,10 @@ def main():
     except Exception:
         pass
 
-    # [5] Build placement tasks (pure reads, before the transaction)
-    tasks   = []   # (XYZ point, int number)
+    # [5] Build placement tasks (pure reads, before the transaction). The counter
+    # advances by each run's FULL count so numbers stay correct even when a
+    # Display Rule hides some items.
+    tasks   = []   # (XYZ point, float angle, int number)
     skipped = []   # (stair label, reason)
     for stair, transform in picks:
         try:
@@ -555,13 +608,13 @@ def main():
         counter = start
         for run in runs:
             try:
-                pts = _tread_points(run, offset_ft, transform, view_z)
+                items, full_count = _placement_points(run, geo, transform, view_z)
             except Exception as ex:
                 skipped.append((_stair_label(stair), 'run failed ({0})'.format(ex)))
                 continue
-            for pt in pts:
-                tasks.append((pt, counter))
-                counter += 1
+            for pt, angle, idx in items:
+                tasks.append((pt, angle, counter + idx))
+            counter += full_count
 
     if not tasks:
         output.print_md('**[SKIP] No treads computed on the selected stair(s).**')
@@ -577,11 +630,17 @@ def main():
         if not symbol.IsActive:
             symbol.Activate()
             doc.Regenerate()
-        for pt, num in iter_with_progress(tasks, 'Placing tread numbers'):
+        for pt, angle, num in iter_with_progress(tasks, 'Placing tread numbers'):
             try:
                 inst = doc.Create.NewFamilyInstance(pt, symbol, view)
             except Exception:
                 continue
+            if angle:
+                try:
+                    axis = Line.CreateBound(pt, XYZ(pt.X, pt.Y, pt.Z + 1.0))
+                    ElementTransformUtils.RotateElement(doc, inst.Id, axis, angle)
+                except Exception:
+                    pass
             set_param(inst, PARAM_NUMBER, str(num).zfill(digits))
             set_param(inst, PARAM_SHOW_CIRCLE, 1 if show_circle else 0)
             placed += 1
