@@ -5,7 +5,7 @@
 # Items not listed in `layout` are NOT created (pyRevit rule), and the
 # layout order overrides the default alphabetical order.
 
-title: Legends
+title: Legend Manager
 tooltip: >
   Generate standards legends for the active view: annotation styles,
   model system types, and an annotation symbol / detail component catalog.
