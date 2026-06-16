@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Tread Numbers — native-style placement controls (v1.2)**: the dialog's
+  single "Offset from stair path" grew into a **Placement** section mirroring
+  Revit's native Tread Number *Graphics*: **Tag type** (Tread / Riser),
+  **Display rule** (All / Bottom / Top / Both ends / Every Nth), **Offset from
+  reference** (slides numbers along the run), **Justify** (Back / Center / Front)
+  + **Justify offset** (across the run width), and **Orientation** (Horizontal /
+  Aligned to run, via `ElementTransformUtils.RotateElement`). `Number Size`
+  stays family/scale-driven. `_tread_points` became `_placement_points`
+  (returns `(items, full_count)` so the continuous counter stays correct when a
+  Display Rule hides items — a filtered set keeps its true sequence, e.g.
+  1, 3, 5). Riser positions come from `ActualRisersNumber`; Justify uses
+  `ActualRunWidth`. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`.
 - **model panel — "Tread Numbers" (v1.0)**: number stair treads with a
   fully-styled, optionally-circled annotation — the graphic control Revit's
   native Tread Number tool refuses to give (no font/colour/line control, no

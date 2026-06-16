@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Tread Numbers" Height="460" Width="520"
+        Title="Tread Numbers" Height="588" Width="540"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen">
@@ -73,17 +73,55 @@
                              BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- Offset -->
-                <Grid Margin="0,14,0,0">
+                <!-- Placement (mirrors Revit's native Tread Number Graphics) -->
+                <TextBlock Text="Placement" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
+                <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="120"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="120"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Offset from stair path (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                    <TextBox x:Name="UI_offset" Grid.Column="1" Text="0" Width="90" Height="28"
-                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
-                             BorderBrush="{DynamicResource BorderLight}"/>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Tag type" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <ComboBox x:Name="UI_tag_type" Grid.Row="0" Grid.Column="1" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                        <ComboBoxItem Content="Tread"/><ComboBoxItem Content="Riser"/>
+                    </ComboBox>
+                    <TextBlock Grid.Row="0" Grid.Column="3" Text="Orientation" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <ComboBox x:Name="UI_orientation" Grid.Row="0" Grid.Column="4" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                        <ComboBoxItem Content="Horizontal"/><ComboBoxItem Content="Aligned to run"/>
+                    </ComboBox>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Display rule" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <ComboBox x:Name="UI_display_rule" Grid.Row="1" Grid.Column="1" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                        <ComboBoxItem Content="All"/><ComboBoxItem Content="Bottom"/><ComboBoxItem Content="Top"/><ComboBoxItem Content="Both ends"/><ComboBoxItem Content="Every Nth"/>
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="N (every Nth)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <TextBox x:Name="UI_nth" Grid.Row="1" Grid.Column="4" Text="2" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Justify" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <ComboBox x:Name="UI_justify" Grid.Row="2" Grid.Column="1" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                        <ComboBoxItem Content="Center"/><ComboBoxItem Content="Back"/><ComboBoxItem Content="Front"/>
+                    </ComboBox>
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="Justify offset (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <TextBox x:Name="UI_justify_offset" Grid.Row="2" Grid.Column="4" Text="0" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Offset from ref (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                    <TextBox x:Name="UI_offset_ref" Grid.Row="3" Grid.Column="1" Text="0" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
                 <!-- Circle toggle -->
