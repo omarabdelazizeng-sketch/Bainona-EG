@@ -127,14 +127,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     `match_titles_from_reference`.
 - Root `README.md` with install, update, and developer pointers.
 ### Changed
-- **Template panel layout**: the three legend generators (Annotation Legend,
-  Model Type Legend, Symbol & Detail Catalog) are now grouped under a single
-  **Legends** pulldown (mirrors the Renamer pulldown), and both the Renamer and
-  Legends pulldowns are stacked in one `col1.stack` column. Replaces the old
-  `col2.stack` (now removed) and the panel-level Renamer button. Button scripts,
-  XAML and icons were moved unchanged via `git mv`; the deeper pulldown-in-stack
-  nesting is already covered by the `bainona.wpf.OABaseWindow` 9-level OAStyles
-  walk.
+- **Template panel layout**: the three legend generators are grouped under a
+  single **Legend Manager** pulldown (mirrors the Renamer pulldown), and both
+  the Renamer and Legend Manager pulldowns are stacked in one `col1.stack`
+  column. Replaces the old `col2.stack` (now removed) and the panel-level
+  Renamer button. The buttons are titled **List Annotations**, **List Model
+  Type** and **List Symbols & Detail Catalog** (folder names unchanged). Button
+  scripts, XAML and icons were moved unchanged via `git mv`; the deeper
+  pulldown-in-stack nesting is already covered by the `bainona.wpf.OABaseWindow`
+  9-level OAStyles walk.
 - **Sheets panel layout**: Sheet Manager and the new Sheet Layout pulldown are
   grouped in a single `col1.stack` column (all Sheets-panel buttons stacked).
 - `bainona.wpf.OABaseWindow` OAStyles walk depth raised (6 → 9 levels) to cover
