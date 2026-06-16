@@ -47,14 +47,16 @@ Bainona-EG.extension/
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
 │   │       └── Sheet Manager.pushbutton/       ✅ DONE v2.1  (4 tabs: Title Blocks · From Views · From CSV · Revisions)
 │   ├── Template.panel/
-│   │   ├── Renamer.pulldown/                    ✅ DONE
-│   │   │   └── 16 per-category pushbuttons (one per category, ordered +
-│   │   │       grouped via `layout:` in the pulldown bundle.yaml):
-│   │   │       SharedParams · ProjectParams | LinePatterns · FillPatterns ·
-│   │   │       Materials · ObjectStyles · AnnotationStyles | Views · Sheets ·
-│   │   │       ViewTemplates · ViewFilters | Families · FamilyTypes ·
-│   │   │       RoomNames · Worksets | LevelElevation
-│   │   └── col2.stack/  (Annotation / Model Type / Symbol & Detail legends)
+│   │   └── col1.stack/  (two pulldowns stacked: Renamer · Legends)
+│   │       ├── Renamer.pulldown/                ✅ DONE
+│   │       │   └── 16 per-category pushbuttons (one per category, ordered +
+│   │       │       grouped via `layout:` in the pulldown bundle.yaml):
+│   │       │       SharedParams · ProjectParams | LinePatterns · FillPatterns ·
+│   │       │       Materials · ObjectStyles · AnnotationStyles | Views · Sheets ·
+│   │       │       ViewTemplates · ViewFilters | Families · FamilyTypes ·
+│   │       │       RoomNames · Worksets | LevelElevation
+│   │       └── Legends.pulldown/                ✅ DONE
+│   │           └── Annotation Legend · Model Type Legend · Symbol & Detail Catalog
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -95,12 +97,13 @@ Status as of 2026-06-12:
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
 | 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
-| — | Annotation Legend | ✅ Done v1.0 | Template.panel/col2.stack; Text/Line/Filled/Dimension styles |
-| — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col2.stack; tags/symbols/detail items by cat→fam→type |
-| — | Model Type Legend | ✅ Done v1.0 | Template.panel/col2.stack; Walls/Floors/Ceilings/Roofs + build-up |
+| — | Annotation Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
+| — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
+| — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
+| — | Legends (pulldown) | ✅ Done | Template.panel/col1.stack/Legends.pulldown; groups the 3 legend generators above; stacked with Renamer in `col1.stack` |
 | — | Sheet Manager | ✅ Done v2.1 | Sheets.panel; renamed from Title Block Manager. 4 tabs: **Title Blocks** (bulk swap/place), **From Views** (drag-drop cards + one-sheet-per-ticked-view), **From CSV** (one sheet per row), **Revisions** (assign/remove project revisions per sheet via `SetAdditionalRevisionIds`). Files: `script.py` · `sm_window.py` · `SheetManagerUI.xaml`. Dispatches on `result_action` |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
-| — | Renamer (pulldown) | ✅ Done | Template.panel/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
+| — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
@@ -181,7 +184,7 @@ layout:
   divider lines.
 - Default order (no `layout:`) is alphabetical by bundle name.
 
-See `Template.panel/Renamer.pulldown/bundle.yaml` for a 16-button, 5-group example.
+See `Template.panel/col1.stack/Renamer.pulldown/bundle.yaml` for a 16-button, 5-group example.
 
 ---
 
