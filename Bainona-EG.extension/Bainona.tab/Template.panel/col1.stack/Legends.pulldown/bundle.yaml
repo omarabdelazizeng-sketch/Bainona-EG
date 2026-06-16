@@ -1,0 +1,18 @@
+# Bainona-EG -- Legends.pulldown
+# bundle.yaml
+#
+# Groups the three legend / catalog generators under one pulldown.
+# Items not listed in `layout` are NOT created (pyRevit rule), and the
+# layout order overrides the default alphabetical order.
+
+title: Legends
+tooltip: >
+  Generate standards legends for the active view: annotation styles,
+  model system types, and an annotation symbol / detail component catalog.
+
+author: Omar Abdelaziz
+
+layout:
+  - "Annotation Legend"
+  - "Model Type Legend"
+  - "Symbol & Detail Catalog"
