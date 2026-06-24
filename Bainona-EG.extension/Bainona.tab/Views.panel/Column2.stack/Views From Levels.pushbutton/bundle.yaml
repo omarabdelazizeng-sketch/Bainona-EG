@@ -1,0 +1,44 @@
+# Bainona-EG -- Views From Levels.pushbutton
+# bundle.yaml
+
+title: "Views From\nLevels"
+tooltip: |
+  Version = 1.1
+  Date    = 12.04.2026
+
+  _____________________________________________________________________
+  Description:
+
+  Automates the creation of Floor Plan and Ceiling Plan views for each
+  level in the model. Configure a discipline table with names,
+  prefixes/suffixes, plan types, and separate view templates per type -- then Generate.
+
+  All views are created after the window closes, in the proper Revit
+  API context. Save the discipline setup as a preset to reuse on future
+  projects.
+
+  _____________________________________________________________________
+  How-To:
+
+  1. Click the button -- the Views From Levels window opens.
+  2. Check the levels you want views for (left panel).
+  3. Configure the discipline table (right panel):
+     - Tick the disciplines you need.
+     - Set Prefix / Suffix for the view name: {Prefix}{Level}{Suffix}
+     - Tick FP / CP for Floor Plan / Ceiling Plan.
+     - Assign a View Template per type (FP Template / CP Template).
+  4. Click Generate and confirm.
+  5. Views are created. Optionally save the discipline setup as a preset.
+
+  _____________________________________________________________________
+  TODO:
+  - [FEATURE] Discipline column to set view discipline per row
+  - [FEATURE] Phase 2: Support Area Plans & Structural Plans
+
+  _____________________________________________________________________
+  Last Updates:
+  - [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
+  - [11.04.2026] v1.0 -- Initial release
+
+  _____________________________________________________________________
+author: Omar Abdelaziz
