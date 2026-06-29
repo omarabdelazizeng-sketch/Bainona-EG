@@ -1,0 +1,12 @@
+# Bainona-EG -- Batch SP Import.pushbutton
+# bundle.yaml
+
+title: "Batch SP\nImport"
+tooltip: |
+  Batch Import Shared Parameters to Multiple Revit Projects.
+
+  Automates the process of importing shared parameters into multiple Revit
+  projects (central or not) at once. Each parameter row carries its own UI
+  Group and Binding Type (Instance/Type), so a single run can mix bindings
+  and groups across many projects.
+author: Omar Abdelaziz

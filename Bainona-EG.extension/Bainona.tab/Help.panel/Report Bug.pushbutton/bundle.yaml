@@ -1,0 +1,10 @@
+# Bainona-EG -- Report Bug.pushbutton
+# bundle.yaml
+
+title: Report Bug
+tooltip: |
+  Version = 1.0
+  Date    = 25.05.2026
+
+  Opens a dialog with the last log entries and a direct link to the
+  GitHub Issues page so you can report a bug with full context.

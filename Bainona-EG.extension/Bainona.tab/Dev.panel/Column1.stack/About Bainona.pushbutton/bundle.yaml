@@ -1,0 +1,10 @@
+# Bainona-EG -- About Bainona.pushbutton
+# bundle.yaml
+
+title: About
+tooltip: |
+  Version = 1.0
+  Date    = 25.05.2026
+
+  Shows the current extension version, Revit version, and PyRevit version.
+author: Omar Abdelaziz
