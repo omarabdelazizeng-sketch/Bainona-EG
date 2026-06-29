@@ -1,0 +1,17 @@
+# Bainona-EG -- Standards Manager.pulldown
+# bundle.yaml
+#
+# Groups office-standard batch tools under one pulldown. Each child pushes one
+# project standard out to many target .rvt files at once.
+# Items not listed in `layout` are NOT created (pyRevit rule); the layout order
+# overrides the default alphabetical order.
+
+title: Standards Manager
+tooltip: >
+  Batch-propagate office standards to many project files at once.
+  Currently: Update Line Weights (via Transfer Project Standards).
+
+author: Omar Abdelaziz
+
+layout:
+  - "Update Line Weights"
