@@ -279,7 +279,14 @@ class LineWeightsHandler(IExternalEventHandler):
         self._activate_source(uiapp)        # so the target is no longer active
         try:
             if get_save_method(doc) == 'sync':
-                do_sync(doc, output)
+                try:
+                    do_sync(doc, output)
+                except Exception as ex_sync:
+                    # Central unreachable (e.g. a detached model): fall back to a
+                    # plain local save so the batch doesn't hard-error.
+                    output.print_md('&nbsp;&nbsp;[save] sync failed ({0}); '
+                                    'saving locally instead.'.format(_short(ex_sync)))
+                    do_save(doc)
             else:
                 do_save(doc)
         except Exception as ex:

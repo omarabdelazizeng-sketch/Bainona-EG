@@ -6,6 +6,11 @@
     ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource CyberBlack}">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" GlassFrameThickness="0"
+                      ResizeBorderThickness="6" CornerRadius="0"/>
+    </WindowChrome.WindowChrome>
+
     <Border Background="{DynamicResource CyberBlack}"
             BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
         <Grid>
