@@ -1,10 +1,18 @@
 # -*- coding: utf-8 -*-
 # lw_handler.py -- IExternalEventHandler for Update Line Weights.
 #
-# This is where ALL Revit work happens (open / activate / save-sync / close /
-# PostCommand). It runs in a valid Revit API context, raised by the modeless
-# window via ExternalEvent.Raise(). NEVER do Revit writes in the window's WPF
-# event handlers -- they only set self.pending_action and raise the event.
+# All Revit work happens here (open / activate / save-sync / close / PostCommand),
+# in a valid API context raised by the modeless window OR by the automation
+# watcher. NEVER do Revit writes in WPF event handlers.
+#
+# Action state machine (self.pending_action):
+#   start           -- begin: ensure source open, advance to first target
+#   transfer_done   -- (watcher) save/close current, advance
+#   manual_needed   -- (watcher) auto-fill failed -> switch UI to manual, pause
+#   repost_tps      -- (manual) re-open the Transfer dialog for hand-completion
+#   manual_continue -- (manual) user finished the dialog -> save/close, advance
+#   manual_skip     -- (manual) skip this file (no save), advance
+#   stop            -- finalize after discarding the current file
 #
 # Author: Omar Abdelaziz
 
@@ -16,6 +24,7 @@ import traceback
 from Autodesk.Revit.DB import (
     BasicFileInfo,
     ModelPathUtils,
+    OpenOptions,
     WorksharingUtils,
 )
 from Autodesk.Revit.UI import (
@@ -27,41 +36,34 @@ from Autodesk.Revit.UI import (
 from pyrevit import script as pyscript
 
 from oa_utils import get_save_method, do_save, do_sync
+from lw_automation import TPSWatcher
 
 output = pyscript.get_output()
 
 
 def _short(ex):
-    """First line of an exception message, for compact status text."""
     return str(ex).split('\n')[0]
 
 
 class LineWeightsHandler(IExternalEventHandler):
-    """Drives the batch loop one step per ExternalEvent.Raise().
 
-    State carried across raises:
-        self.window        -- the modeless OA_LineWeightsWindow (set after Show)
-        self.template_path -- office-standard source .rvt (kept open all batch)
-        self.template_name -- display name for the Transfer dialog hint
-        self.rows          -- list of TargetRow (Index/Name/Path/Status)
-        self.current_doc   -- the target currently open & active (or None)
-        self.active_row    -- its TargetRow (or None)
-    """
+    def __init__(self):
+        self.window     = None
+        self.ext_event  = None       # set by script.py
+        self._watcher   = None
 
-    def __init__(self, template_path, rows):
-        self.window        = None
-        self.template_path = template_path
-        self.template_name = os.path.basename(template_path)
-        self.rows          = rows
-        self.current_doc   = None
-        self.active_row    = None
-        self.finished      = False
+        self.current_doc = None      # the target currently open & active
+        self.active_row  = None
+        self.source_open = False
+        self.finished    = False
+        self.stop_requested = False
 
-        self.pending_action = None   # 'next' | 'skip' | 'finish'
+        self.pending_action = None
+        self.last_log       = None   # filled by the watcher thread; flushed here
 
-        self.done    = 0
+        self.done = 0
         self.skipped = 0
-        self.errors  = 0
+        self.errors = 0
 
     # =========================================================================
     # IExternalEventHandler
@@ -71,16 +73,26 @@ class LineWeightsHandler(IExternalEventHandler):
         return 'Bainona-EG -- Update Line Weights'
 
     def Execute(self, uiapp):
+        self._flush_log()
         if self.finished:
             return
         try:
             action = self.pending_action
-            if action == 'next':
-                self._do_next(uiapp)
-            elif action == 'skip':
-                self._do_skip(uiapp)
-            elif action == 'finish':
-                self._do_finish(uiapp)
+            if action == 'start':
+                self._start(uiapp)
+            elif action == 'transfer_done':
+                self._on_transfer_done(uiapp)
+            elif action == 'manual_needed':
+                self._on_manual_needed()
+            elif action == 'repost_tps':
+                self._post_tps(uiapp)
+            elif action == 'manual_continue':
+                self._on_transfer_done(uiapp)
+            elif action == 'manual_skip':
+                self._discard_current(uiapp)
+                self._advance(uiapp)
+            elif action == 'stop':
+                self._on_stop(uiapp)
         except Exception as ex:
             output.print_md('**[ERROR]** {0}'.format(_short(ex)))
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -92,90 +104,133 @@ class LineWeightsHandler(IExternalEventHandler):
     # ACTIONS
     # =========================================================================
 
-    def _do_next(self, uiapp):
-        """Save+close the current target (if any) and open the next one,
-        then pop the Transfer Project Standards dialog on it."""
-        prev_doc, prev_row = self.current_doc, self.active_row
+    def _start(self, uiapp):
+        self.done = self.skipped = self.errors = 0
+        self.stop_requested = False
+        for row in self.window.targets:
+            row.State = 'pending'
+            row.Status = 'Pending'
+        self._refresh()
 
-        nxt_doc, nxt_row = self._open_next_openable(uiapp)
+        if not self._ensure_source_open(uiapp):
+            self._finalize('Could not open the source file.')
+            return
+        self._advance(uiapp)
 
-        if nxt_doc is not None:
-            # The new target is now active, so the previous one is inactive
-            # and safe to save + close.
-            if prev_doc is not None:
-                self._save_and_close(prev_doc, prev_row)
-
-            self.current_doc, self.active_row = nxt_doc, nxt_row
-            nxt_row.Status = 'OPEN -- transfer now, then Save & Next'
+    def _on_transfer_done(self, uiapp):
+        if self.active_row is not None:
+            self.active_row.State = 'done'
+            self.active_row.Status = 'Done -- line weights updated'
+            self.done += 1
             self._refresh()
-            self._instruct(
-                "Target open: '{0}'.\n"
-                "In the Transfer Project Standards dialog: set 'Copy from' = "
-                "'{1}', tick ONLY 'Line Weights', click OK. Then come back here "
-                "and click 'Start / Save & Next'.".format(
-                    nxt_row.Name, self.template_name))
-            self._status('{0} done, {1} skipped, {2} errors.'.format(
-                self.done, self.skipped, self.errors))
-            self._post_tps(uiapp)
+        self._save_and_close_current(uiapp)
+        if self.stop_requested:
+            self._finalize('Stopped by user.')
         else:
-            # Queue exhausted -- close the final target then finalize.
-            if prev_doc is not None:
-                self._activate_template(uiapp)
-                self._save_and_close(prev_doc, prev_row)
-                self.current_doc, self.active_row = None, None
-            self._finalize('All target files processed.')
+            self._advance(uiapp)
 
-    def _do_skip(self, uiapp):
-        """Discard the current target (no save) and advance."""
-        self._discard_current(uiapp)
-        self._do_next(uiapp)
+    def _on_manual_needed(self):
+        if self.active_row is not None:
+            self.active_row.Status = 'Needs manual transfer'
+        self._refresh()
+        self._mode('manual')
+        name = self.active_row.Name if self.active_row else 'this file'
+        self._instruct(
+            "Auto-fill could not complete for '{0}'. Click 'Open Transfer "
+            "Dialog', set Copy from = '{1}', tick ONLY 'Line Weights', click OK; "
+            "then click 'Continue'. Or 'Skip File'.".format(
+                name, os.path.basename(self.window.source_path)))
+        self._status('Manual step needed for {0}.'.format(name))
 
-    def _do_finish(self, uiapp):
-        """Stop the batch. Save+close the current target, mark the rest
-        'Not processed', leave the template open."""
+    def _on_stop(self, uiapp):
+        self.stop_requested = True
+        # If a file is open and paused (not mid-transfer), discard it unsaved.
         if self.current_doc is not None:
-            self._activate_template(uiapp)
-            self._save_and_close(self.current_doc, self.active_row)
-            self.current_doc, self.active_row = None, None
-        for row in self.rows:
-            if row.Status == 'Pending':
+            self._discard_current(uiapp)
+        for row in self.window.targets:
+            if row.State == 'pending':
+                row.State = 'skipped'
                 row.Status = 'Not processed'
         self._finalize('Stopped by user.')
 
     # =========================================================================
-    # HELPERS -- document lifecycle
+    # CORE LOOP
     # =========================================================================
 
-    def _open_next_openable(self, uiapp):
-        """Open the next Pending target as the active document, skipping any
-        that cannot be processed. Returns (doc, row) or (None, None)."""
+    def _advance(self, uiapp):
+        """Open the next pending target active, post the Transfer dialog, and
+        start the automation watcher. Skips unopenable files. Finalizes when
+        the queue is empty."""
+        if self.stop_requested:
+            self._finalize('Stopped by user.')
+            return
+
         while True:
             row = self._next_pending_row()
             if row is None:
-                return None, None
+                self._activate_source(uiapp)
+                self._finalize('All target files processed.')
+                return
 
             self._status('Opening: {0} ...'.format(row.Name))
             doc, skip = self._open_target(uiapp, row.Path)
             if skip is not None:
+                row.State = 'skipped'
                 row.Status = 'Skipped -- {0}'.format(skip)
                 self.skipped += 1
                 self._refresh()
                 continue
-            return doc, row
+
+            self.current_doc = doc
+            self.active_row  = row
+            row.State  = 'active'
+            row.Status = 'Transferring Line Weights...'
+            self._refresh()
+            self._mode('running')
+            self._status('{0} done / {1} skipped / {2} errors  --  working on {3}'
+                         .format(self.done, self.skipped, self.errors, row.Name))
+            self._post_tps(uiapp)
+            self._start_watcher()
+            return
+
+    # =========================================================================
+    # DOCUMENT LIFECYCLE
+    # =========================================================================
+
+    def _ensure_source_open(self, uiapp):
+        app  = uiapp.Application
+        path = self.window.source_path
+        if self._find_open_doc(app, path) is not None:
+            self.source_open = True
+            return True
+        try:
+            mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(path)
+            app.OpenDocumentFile(mp, OpenOptions())
+            self.source_open = True
+            return True
+        except Exception as ex:
+            output.print_md('**[ERROR opening source]** {0}'.format(_short(ex)))
+            return False
+
+    def _find_open_doc(self, app, path):
+        target = os.path.normcase(os.path.abspath(path))
+        for d in app.Documents:
+            try:
+                if d.PathName and os.path.normcase(os.path.abspath(d.PathName)) == target:
+                    return d
+            except Exception:
+                pass
+        return None
 
     def _open_target(self, uiapp, path):
-        """Open one target active. Returns (doc, None) or (None, skip_reason)."""
         if not os.path.exists(path):
             return None, 'file not found'
         if not os.access(path, os.W_OK):
             return None, 'read-only'
 
-        # Workshared central models: create a fresh local first, then open it,
-        # so syncing propagates back to central rather than editing it directly.
         is_workshared = False
         try:
-            bfi = BasicFileInfo.Extract(path)
-            is_workshared = bool(bfi.IsWorkshared)
+            is_workshared = bool(BasicFileInfo.Extract(path).IsWorkshared)
         except Exception:
             is_workshared = False
 
@@ -184,10 +239,8 @@ class LineWeightsHandler(IExternalEventHandler):
             try:
                 open_path = self._create_local(path)
             except Exception as ex:
-                # Fall back to opening the file directly (e.g. already a local).
-                output.print_md(
-                    '&nbsp;&nbsp;[local] CreateNewLocal failed, opening directly: '
-                    '{0}'.format(_short(ex)))
+                output.print_md('&nbsp;&nbsp;[local] CreateNewLocal failed, '
+                                'opening directly: {0}'.format(_short(ex)))
                 open_path = path
 
         try:
@@ -207,7 +260,6 @@ class LineWeightsHandler(IExternalEventHandler):
         return doc, None
 
     def _create_local(self, central_path):
-        """CreateNewLocal in a temp dir; returns the local file path."""
         stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         base  = os.path.join(tempfile.gettempdir(), 'Bainona-EG-LW-locals')
         if not os.path.isdir(base):
@@ -215,25 +267,24 @@ class LineWeightsHandler(IExternalEventHandler):
         name = '{0}_LW_{1}.rvt'.format(
             os.path.splitext(os.path.basename(central_path))[0], stamp)
         local_path = os.path.join(base, name)
-
         central_mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(central_path)
         local_mp   = ModelPathUtils.ConvertUserVisiblePathToModelPath(local_path)
         WorksharingUtils.CreateNewLocal(central_mp, local_mp)
         return local_path
 
-    def _save_and_close(self, doc, row):
-        """Save (or sync) then close a non-active document; update its row."""
+    def _save_and_close_current(self, uiapp):
+        if self.current_doc is None:
+            return
+        doc, row = self.current_doc, self.active_row
+        self._activate_source(uiapp)        # so the target is no longer active
         try:
-            method = get_save_method(doc)
-            if method == 'sync':
+            if get_save_method(doc) == 'sync':
                 do_sync(doc, output)
             else:
                 do_save(doc)
-            if row is not None:
-                row.Status = 'Done -- line weights updated'
-            self.done += 1
         except Exception as ex:
             if row is not None:
+                row.State = 'error'
                 row.Status = 'Error saving -- {0}'.format(_short(ex))
             self.errors += 1
             output.print_md('**[ERROR saving {0}]** {1}'.format(
@@ -243,58 +294,68 @@ class LineWeightsHandler(IExternalEventHandler):
                 doc.Close(False)
             except Exception:
                 pass
+            self.current_doc, self.active_row = None, None
             self._refresh()
 
     def _discard_current(self, uiapp):
-        """Close the current target without saving and mark it skipped."""
         if self.current_doc is None:
             return
-        self._activate_template(uiapp)
+        self._activate_source(uiapp)
         try:
             self.current_doc.Close(False)
         except Exception:
             pass
-        if self.active_row is not None:
+        if self.active_row is not None and self.active_row.State != 'done':
+            self.active_row.State = 'skipped'
             self.active_row.Status = 'Skipped by user'
-        self.skipped += 1
+            self.skipped += 1
         self.current_doc, self.active_row = None, None
         self._refresh()
 
-    def _activate_template(self, uiapp):
-        """Bring the (already-open) template to front so the active target can
-        be closed. Activating an open file does not reopen it."""
+    def _activate_source(self, uiapp):
         try:
-            uiapp.OpenAndActivateDocument(self.template_path)
+            uiapp.OpenAndActivateDocument(self.window.source_path)
         except Exception as ex:
-            output.print_md('&nbsp;&nbsp;[template] activate failed: {0}'.format(
+            output.print_md('&nbsp;&nbsp;[source] activate failed: {0}'.format(
                 _short(ex)))
 
     def _post_tps(self, uiapp):
-        """Pop the Transfer Project Standards dialog on the active document."""
         try:
             cid = RevitCommandId.LookupPostableCommandId(
                 PostableCommand.TransferProjectStandards)
             if cid is not None and uiapp.CanPostCommand(cid):
                 uiapp.PostCommand(cid)
             else:
-                self._instruct(
-                    "Open Manage -> Transfer Project Standards manually for "
-                    "'{0}', tick ONLY 'Line Weights', then click "
-                    "'Start / Save & Next'.".format(
-                        self.active_row.Name if self.active_row else ''))
+                self._instruct('Open Manage -> Transfer Project Standards '
+                               'manually, tick ONLY Line Weights, then Continue.')
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;[tps] PostCommand failed: {0}'.format(
                 _short(ex)))
 
     # =========================================================================
-    # HELPERS -- queue + window
+    # WATCHER + WINDOW
     # =========================================================================
 
+    def _start_watcher(self):
+        if self._watcher is None:
+            self._watcher = TPSWatcher(self, self.ext_event)
+        src_noext = os.path.splitext(os.path.basename(self.window.source_path))[0]
+        self._watcher.start(src_noext)
+
     def _next_pending_row(self):
-        for row in self.rows:
-            if row.Status == 'Pending':
+        for row in self.window.targets:
+            if row.State == 'pending':
                 return row
         return None
+
+    def _flush_log(self):
+        if self.last_log:
+            for line in self.last_log:
+                try:
+                    output.print_md(line)
+                except Exception:
+                    pass
+            self.last_log = None
 
     def _finalize(self, message):
         self.finished = True
@@ -303,35 +364,28 @@ class LineWeightsHandler(IExternalEventHandler):
         output.print_md('- Updated : **{0}**'.format(self.done))
         output.print_md('- Skipped : **{0}**'.format(self.skipped))
         output.print_md('- Errors  : **{0}**'.format(self.errors))
-        output.print_md(
-            '\nThe source template is still open. You can close it now.')
-        self._instruct('{0} The template is still open -- close it when ready.'
-                       .format(message))
-        self._status('Finished: {0} updated, {1} skipped, {2} errors.'.format(
-            self.done, self.skipped, self.errors))
-        if self.window is not None:
-            try:
-                self.window.set_finished()
-            except Exception:
-                pass
+        output.print_md('\nThe source file is still open -- you can close it now.')
+        self._mode('done')
+        self._instruct(None)
+        self._status('Finished: {0} updated / {1} skipped / {2} errors. {3}'.format(
+            self.done, self.skipped, self.errors, message))
 
     def _refresh(self):
-        if self.window is not None:
-            try:
-                self.window.refresh_rows()
-            except Exception:
-                pass
+        self._safe(lambda: self.window.refresh_rows())
 
     def _instruct(self, text):
-        if self.window is not None:
-            try:
-                self.window.set_instruction(text)
-            except Exception:
-                pass
+        self._safe(lambda: self.window.set_instruction(text))
 
     def _status(self, text):
-        if self.window is not None:
-            try:
-                self.window.set_status(text)
-            except Exception:
-                pass
+        self._safe(lambda: self.window.set_status(text))
+
+    def _mode(self, mode):
+        self._safe(lambda: self.window.set_mode(mode))
+
+    def _safe(self, fn):
+        if self.window is None:
+            return
+        try:
+            fn()
+        except Exception:
+            pass
