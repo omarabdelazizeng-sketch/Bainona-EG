@@ -7,23 +7,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
-- **Template panel — "Standards Manager" pulldown → "Update Line Weights" (v1.0)**:
+- **Template panel — "Standards Manager" pulldown → "Update Line Weights" (v2.0)**:
   batch-push one office-standard **Line Weights** table out to many project files
   at once. The global Line Weights table (16 pens × scale grid) has **no Revit
   API** (Autodesk change request CF-3772 — `Category.SetLineWeight` only assigns
   a pen *number*, never the mm widths), so this drives the only robust route:
-  **Transfer Project Standards**, exposed as
-  `PostableCommand.TransferProjectStandards`. New pattern for this codebase — the
-  first tool using a **modeless window + `IExternalEventHandler`** (all Revit
-  work in `Execute`, never in WPF handlers) plus `PostCommand` /
-  `OpenAndActivateDocument`. Flow: pick a source `.rvt` + target files → the tool
-  opens each target active, pops the Transfer dialog (you tick **Line Weights** +
-  OK), then saves/syncs and closes it. Workshared centrals are opened as a fresh
-  local first (`WorksharingUtils.CreateNewLocal`); read-only / family / linked
-  files are skipped with a status note. New pulldown is stacked under Template →
-  `col1.stack` alongside Renamer + Legend Manager, leaving room for future
-  Update-XXX standards tools. Files: `script.py` · `lw_window.py` ·
-  `lw_handler.py` · `LineWeightsUI.xaml`.
+  **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`).
+  **One window** (house-styled like Link/Sheet Manager): pick a **source** `.rvt`
+  + add **target** files/folder, click **Run once**. The tool opens each target,
+  then a **background UI-automation watcher** (`System.Windows.Automation`) drives
+  the Transfer dialog hands-off — *Check None → tick only Line Weights → verify →
+  OK* — and the tool saves/syncs/closes each file. **Fail-safe:** the watcher only
+  clicks OK after confirming *exactly* Line Weights is checked; otherwise it
+  cancels and the file drops to a **manual fallback** (finish that one dialog by
+  hand → Continue), so wrong standards can never be pushed. New patterns for this
+  codebase: **modeless window + `IExternalEventHandler`** (all Revit work in
+  `Execute`) + `PostCommand` / `OpenAndActivateDocument` + a worker thread that
+  re-raises the ExternalEvent. Workshared centrals open as a fresh local first
+  (`WorksharingUtils.CreateNewLocal`); read-only / family / linked files skipped
+  with a status note. Stacked under Template → `col1.stack` with Renamer + Legend
+  Manager. Files: `script.py` · `lw_window.py` · `lw_handler.py` ·
+  `lw_automation.py` · `LineWeightsUI.xaml`.
 - **Tread Numbers — native-style placement controls (v1.2)**: the dialog's
   single "Offset from stair path" grew into a **Placement** section mirroring
   Revit's native Tread Number *Graphics*: **Tag type** (Tread / Riser),
