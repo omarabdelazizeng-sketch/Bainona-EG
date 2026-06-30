@@ -617,7 +617,7 @@
                         </Border>
 
                         <!-- VIEWS DATAGRID
-                             FrozenColumnCount=2 keeps View Name + Type pinned.
+                             FrozenColumnCount=3 keeps the modified dot + View Name + Type pinned.
                              Header strings must match _get_column() lookups in script.py.
                              Binding paths must match DataTable column names exactly.
                         -->

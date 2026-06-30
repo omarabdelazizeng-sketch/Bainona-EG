@@ -13,7 +13,6 @@ clr.AddReference('System.Windows.Forms')
 
 import wpf
 from System import Action
-from System.Windows import MessageBox, MessageBoxButton
 from System.Windows.Forms import (
     SaveFileDialog,
     OpenFileDialog,
@@ -168,9 +167,14 @@ class OA_ViewManagerWindow(OABaseWindow):
         Rebuilds the views DataTable from the current model state.
         Called after any transaction that modifies views.
         Resets dirty tracking.
+
+        Re-applies the active type filter + search text: _load_views_grid builds
+        a fresh DataTable whose DefaultView.RowFilter is empty, so without this the
+        grid would show all rows while a filter pill still looks active.
         """
         self._dirty_ids.clear()
         self._load_views_grid()
+        self._apply_grid_filter()
         self._update_status()
 
     # =========================================================================

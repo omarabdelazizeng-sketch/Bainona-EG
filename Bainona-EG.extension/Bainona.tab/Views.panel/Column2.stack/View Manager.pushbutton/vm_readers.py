@@ -6,7 +6,6 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     ElementId,
     ViewType,
-    WorksetId,
 )
 from vm_constants import (
     DETAIL_LEVEL_MAP,
@@ -14,7 +13,6 @@ from vm_constants import (
     VISUAL_STYLE_MAP,
     VIEW_TYPE_LABELS,
     NO_TEMPLATE_LABEL,
-    NO_WORKSET_LABEL,
     NO_SCOPE_BOX_LABEL,
     NO_LEVEL_LABEL,
 )
@@ -81,20 +79,6 @@ def read_visual_style(view):
     except Exception:
         pass
     return 'Wireframe'
-
-
-def read_workset_name(view):
-    """Returns the name of the workset the view belongs to, or NO_WORKSET_LABEL."""
-    try:
-        param = view.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
-        if param:
-            wid_int  = param.AsInteger()
-            ws_table = view.Document.GetWorksetTable()
-            ws       = ws_table.GetWorkset(WorksetId(wid_int))
-            return ws.Name
-    except Exception:
-        pass
-    return NO_WORKSET_LABEL
 
 
 def read_title_on_sheet(view):
@@ -182,27 +166,3 @@ def read_far_clipping(view):
     except Exception:
         pass
     return 'No'
-
-
-def read_author(view):
-    """Returns the Author parameter value, or empty string."""
-    try:
-        param = view.LookupParameter('Author')
-        if param:
-            val = param.AsString()
-            return val if val is not None else ''
-    except Exception:
-        pass
-    return ''
-
-
-def read_edited_by(view):
-    """Returns the EDITED_BY built-in parameter value, or empty string."""
-    try:
-        param = view.get_Parameter(BuiltInParameter.EDITED_BY)
-        if param:
-            val = param.AsString()
-            return val if val is not None else ''
-    except Exception:
-        pass
-    return ''
