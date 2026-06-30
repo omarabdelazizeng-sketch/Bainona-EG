@@ -1,0 +1,219 @@
+# -*- coding: utf-8 -*-
+# lw_window.py -- modeless WPF window for Update Line Weights.
+#
+# NO Revit writes here. Buttons only set handler.pending_action and raise the
+# ExternalEvent; all Revit work runs in lw_handler.LineWeightsHandler.Execute.
+#
+# Author: Omar Abdelaziz
+
+import os
+import re
+
+import clr
+clr.AddReference('System.Windows.Forms')
+
+import wpf
+from System.Collections.ObjectModel import ObservableCollection
+from System.Windows import Visibility
+from System.Windows.Forms import FolderBrowserDialog, DialogResult
+
+from bainona.wpf import OABaseWindow
+from oa_utils import pick_files
+
+PATH_XAML  = os.path.join(os.path.dirname(__file__), 'LineWeightsUI.xaml')
+_BACKUP_RE = re.compile(r'\.\d{4}\.rvt$', re.IGNORECASE)
+_RVT_FILTER = 'Revit Project Files (*.rvt)|*.rvt'
+
+
+class TargetRow(object):
+    """One row in the targets grid. Plain Python object (IronPython INPC is
+    unreliable) -- the window rebuilds the collection to refresh the grid."""
+
+    def __init__(self, index, path):
+        self.Index      = index
+        self.Path       = path
+        self.Name       = os.path.basename(path)
+        self.Status     = 'Pending'
+        self.State      = 'pending'   # pending | active | done | error | skipped
+        self.IsSelected = False
+
+
+class OA_LineWeightsWindow(OABaseWindow):
+    """Single-window batch UI. Pick a source + targets, click Run; the handler
+    drives the Transfer Project Standards dialog for every file."""
+
+    def __init__(self, handler, ext_event):
+        wpf.LoadComponent(self, PATH_XAML)
+        super(OA_LineWeightsWindow, self).__init__()   # injects OAStyles
+
+        self.handler   = handler
+        self.ext_event = ext_event
+
+        self.source_path = None
+        self.targets     = []           # list[TargetRow]
+        self.mode        = 'idle'       # idle | running | manual | done
+
+        self._collection = ObservableCollection[TargetRow]()
+        self.UI_grid.ItemsSource = self._collection
+
+    # =========================================================================
+    # CALLED BY THE HANDLER (runs on the Revit UI thread -- direct updates OK)
+    # =========================================================================
+
+    def refresh_rows(self):
+        self._collection.Clear()
+        for row in self.targets:
+            self._collection.Add(row)
+        self.UI_count.Text = '{0} targets'.format(len(self.targets))
+
+    def set_status(self, text):
+        self.UI_status.Text = text
+
+    def set_instruction(self, text):
+        if text:
+            self.UI_instruction.Text = text
+            self.UI_instruction_panel.Visibility = Visibility.Visible
+        else:
+            self.UI_instruction_panel.Visibility = Visibility.Collapsed
+
+    def set_mode(self, mode):
+        """idle | running | manual | done -- toggles footer buttons."""
+        self.mode = mode
+        auto_vis   = Visibility.Visible if mode in ('idle', 'running', 'done') else Visibility.Collapsed
+        manual_vis = Visibility.Visible if mode == 'manual' else Visibility.Collapsed
+        self.UI_panel_auto.Visibility   = auto_vis
+        self.UI_panel_manual.Visibility = manual_vis
+
+        self.UI_btn_run.IsEnabled  = (mode == 'idle')
+        self.UI_btn_stop.IsEnabled = (mode in ('running', 'manual'))
+        if mode in ('idle', 'done'):
+            self.set_instruction(None)
+
+    # =========================================================================
+    # EDITING EVENTS (only allowed while idle)
+    # =========================================================================
+
+    def UIe_btn_browse_source(self, sender, e):
+        if self.mode != 'idle':
+            return
+        picked = pick_files('Select the office-standard source file', _RVT_FILTER)
+        if picked:
+            self.source_path = picked[0]
+            self.UI_source_path.Text = picked[0]
+
+    def UIe_btn_add_files(self, sender, e):
+        if self.mode != 'idle':
+            return
+        self._add_paths(pick_files('Select target project files', _RVT_FILTER))
+
+    def UIe_btn_add_folder(self, sender, e):
+        if self.mode != 'idle':
+            return
+        dlg = FolderBrowserDialog()
+        dlg.Description = 'Select a folder of .rvt project files'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        folder = dlg.SelectedPath
+        try:
+            found = [os.path.join(folder, f) for f in os.listdir(folder)
+                     if f.lower().endswith('.rvt')]
+        except Exception:
+            found = []
+        self._add_paths(found)
+
+    def UIe_btn_remove(self, sender, e):
+        if self.mode != 'idle':
+            return
+        self.targets = [r for r in self.targets if not r.IsSelected]
+        self._reindex()
+        self.refresh_rows()
+
+    def UIe_btn_clear(self, sender, e):
+        if self.mode != 'idle':
+            return
+        self.targets = []
+        self.refresh_rows()
+
+    # =========================================================================
+    # RUN / STOP / CLOSE
+    # =========================================================================
+
+    def UIe_btn_run(self, sender, e):
+        if self.mode != 'idle':
+            return
+        if not self.source_path:
+            self._alert('Pick a source standard file first.')
+            return
+        if not self.targets:
+            self._alert('Add at least one target project file.')
+            return
+        if not self._confirm(
+                'Update Line Weights in {0} file(s) from:\n{1}\n\n'
+                'The tool will open each file and transfer Line Weights '
+                'automatically. Continue?'.format(
+                    len(self.targets), os.path.basename(self.source_path))):
+            return
+        self.set_mode('running')
+        self._raise('start')
+
+    def UIe_btn_stop(self, sender, e):
+        if self.mode not in ('running', 'manual'):
+            return
+        if not self._confirm('Stop after the current file? Remaining files '
+                             'will be left untouched.'):
+            return
+        self._raise('stop')
+
+    def UIe_btn_close(self, sender, e):
+        self.UIe_header_btn_close(sender, e)
+
+    def UIe_header_btn_close(self, sender, e):
+        if self.mode in ('running', 'manual'):
+            if not self._confirm('A batch is in progress. Close anyway? Any file '
+                                 'left open will NOT be saved by the tool.'):
+                return
+        self.Close()
+
+    # =========================================================================
+    # MANUAL-MODE EVENTS
+    # =========================================================================
+
+    def UIe_btn_open_dialog(self, sender, e):
+        self._raise('repost_tps')
+
+    def UIe_btn_skip_manual(self, sender, e):
+        self._raise('manual_skip')
+
+    def UIe_btn_continue(self, sender, e):
+        self._raise('manual_continue')
+
+    # =========================================================================
+    # INTERNAL
+    # =========================================================================
+
+    def _raise(self, action):
+        self.handler.pending_action = action
+        self.ext_event.Raise()
+
+    def _add_paths(self, paths):
+        if not paths:
+            return
+        src_norm = (os.path.normcase(os.path.abspath(self.source_path))
+                    if self.source_path else None)
+        existing = set(os.path.normcase(os.path.abspath(r.Path)) for r in self.targets)
+        for p in paths:
+            norm = os.path.normcase(os.path.abspath(p))
+            if _BACKUP_RE.search(p):
+                continue
+            if norm == src_norm:
+                continue
+            if norm in existing:
+                continue
+            existing.add(norm)
+            self.targets.append(TargetRow(len(self.targets) + 1, p))
+        self._reindex()
+        self.refresh_rows()
+
+    def _reindex(self):
+        for i, row in enumerate(self.targets):
+            row.Index = i + 1

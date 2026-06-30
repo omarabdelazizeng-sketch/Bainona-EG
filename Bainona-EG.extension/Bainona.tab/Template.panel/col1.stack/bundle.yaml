@@ -1,9 +1,10 @@
 # Bainona-EG -- Template.panel / col1.stack
 # bundle.yaml
 #
-# Stacks the two pulldowns (Renamer + Legends) vertically in one column.
+# Stacks the pulldowns (Renamer + Legends + Standards Manager) vertically in one column.
 # Order overrides the default alphabetical order.
 
 layout:
   - Renamer
   - Legends
+  - "Standards Manager"

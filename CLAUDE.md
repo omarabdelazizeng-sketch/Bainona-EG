@@ -47,7 +47,7 @@ Bainona-EG.extension/
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
 │   │       └── Sheet Manager.pushbutton/       ✅ DONE v2.1  (4 tabs: Title Blocks · From Views · From CSV · Revisions)
 │   ├── Template.panel/
-│   │   └── col1.stack/  (two pulldowns stacked: Renamer · Legends)
+│   │   └── col1.stack/  (three pulldowns stacked: Renamer · Legends · Standards Manager)
 │   │       ├── Renamer.pulldown/                ✅ DONE
 │   │       │   └── 16 per-category pushbuttons (one per category, ordered +
 │   │       │       grouped via `layout:` in the pulldown bundle.yaml):
@@ -55,8 +55,12 @@ Bainona-EG.extension/
 │   │       │       Materials · ObjectStyles · AnnotationStyles | Views · Sheets ·
 │   │       │       ViewTemplates · ViewFilters | Families · FamilyTypes ·
 │   │       │       RoomNames · Worksets | LevelElevation
-│   │       └── Legends.pulldown/                ✅ DONE
-│   │           └── Annotation Legend · Model Type Legend · Symbol & Detail Catalog
+│   │       ├── Legends.pulldown/                ✅ DONE
+│   │       │   └── Annotation Legend · Model Type Legend · Symbol & Detail Catalog
+│   │       └── Standards Manager.pulldown/      ✅ DONE
+│   │           └── Update Line Weights.pushbutton/  ✅ DONE v1.0
+│   │               (batch Line Weights via Transfer Project Standards;
+│   │                modeless window + ExternalEvent + PostCommand)
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -104,6 +108,8 @@ Status as of 2026-06-12:
 | — | Sheet Manager | ✅ Done v2.1 | Sheets.panel; renamed from Title Block Manager. 4 tabs: **Title Blocks** (bulk swap/place), **From Views** (drag-drop cards + one-sheet-per-ticked-view), **From CSV** (one sheet per row), **Revisions** (assign/remove project revisions per sheet via `SetAdditionalRevisionIds`). Files: `script.py` · `sm_window.py` · `SheetManagerUI.xaml`. Dispatches on `result_action` |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
+| — | Update Line Weights | ✅ Done v1.0 | Template.panel/col1.stack/**Standards Manager.pulldown**; batch-pushes one office Line Weights table to many files. No API for the table (CF-3772), so uses **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`). Files: `script.py` · `lw_window.py` · `lw_handler.py` · `LineWeightsUI.xaml` |
+| — | Standards Manager (pulldown) | ✅ Done | Template.panel/col1.stack/Standards Manager.pulldown; houses batch office-standard tools (currently Update Line Weights). Stacked third under `col1.stack` after Renamer + Legends |
 | 1 | Sheet Batch Creator | 📋 Todo | High priority |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
