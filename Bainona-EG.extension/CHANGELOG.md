@@ -203,6 +203,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.12.1] - 2026-06-29
+### Changed
+- **View Manager**: after Apply, Reload, or Rename, the grid now re-applies the
+  active view-type filter and name search, so the visible rows always match the
+  highlighted filter pill instead of silently showing every view.
+- **View Manager**: refreshed `TEST_CASES.md` to the v1.3 layout (removed the
+  obsolete View Templates tab and Workset test rows; added a filter-persistence check).
+
+### Fixed
+- **View Manager**: button tooltip no longer advertises a "Workset" column that
+  was removed in v1.3.
+
+### Removed
+- **View Manager**: deleted unused code surfaced by an audit — the dead
+  `read_workset_name` / `read_author` / `read_edited_by` reader functions, the
+  unused `VIEW_TYPE_FILTER_OPTIONS` and `NO_WORKSET_LABEL` constants, an unused
+  `MessageBox` import, and the orphaned `GenerateViewsUI.xaml` file (never wired up).
+
+---
+
 ## [1.4.0] - 2026-06-02
 ### Added
 - **Annotation Legend — 3D model text output** (`feature/annotation-legend-3d-text`):

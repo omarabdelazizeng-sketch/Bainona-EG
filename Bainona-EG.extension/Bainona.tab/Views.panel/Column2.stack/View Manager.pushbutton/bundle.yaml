@@ -2,7 +2,7 @@ title: "View\nManager"
 tooltip: >+
   Batch-edit view properties across the entire model in a
   spreadsheet-style grid. Edit Detail Level, Discipline, Scale,
-  View Template, Visual Style, Workset, Title on Sheet, Crop settings,
+  View Template, Visual Style, Title on Sheet, Crop settings,
   and Section Box — all committed in a single undo-able transaction.
 
   Author: Omar Abdelaziz

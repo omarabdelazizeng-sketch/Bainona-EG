@@ -9,26 +9,9 @@ from Autodesk.Revit.DB import (
 )
 
 
-# View types for the type-filter bar (label --> ViewTypeName column value)
-# "All" means no filter. Order controls button order in the UI.
-VIEW_TYPE_FILTER_OPTIONS = [
-    ('All',           ''),
-    ('3D',            '3D'),
-    ('Floor Plan',    'Floor Plan'),
-    ('Ceiling Plan',  'Ceiling Plan'),
-    ('Section',       'Section'),
-    ('Elevation',     'Elevation'),
-    ('Detail',        'Detail'),
-    ('Drafting',      'Drafting'),
-    ('Legend',        'Legend'),
-    ('Schedule',      'Schedule'),
-    ('Sheet',         'Sheet'),
-]
-
 # --- Display labels ---
 NO_TEMPLATE_LABEL  = '<None>'
 NO_SCOPE_BOX_LABEL = '<None>'
-NO_WORKSET_LABEL   = u'\u2014'   # em dash
 NO_LEVEL_LABEL     = u'\u2014'   # em dash (for views with no associated level)
 
 # --- Yes / No list for boolean columns ---

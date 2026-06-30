@@ -3,12 +3,11 @@
 Run these manually before every version bump. Tick each as verified.
 Add new rows when a user reports a bug (before fixing it).
 
-## v1.2 baseline
+## v1.3 baseline
 
 ### Window launch
 - [ ] Window opens without Python errors in output panel
 - [ ] All views load in the main grid (correct row count vs. Project Browser)
-- [ ] View Templates tab populates correctly
 
 ### Filtering / search
 - [ ] Filter by view type (Plan, Section, Elevation, 3D, Sheet, Legend)
@@ -20,7 +19,6 @@ Add new rows when a user reports a bug (before fixing it).
 - [ ] Change Discipline — value committed
 - [ ] Change Scale — value committed
 - [ ] Change View Template (assign + clear to None)
-- [ ] Change Workset — value committed (workshared model only)
 - [ ] Toggle Crop View on/off
 - [ ] Toggle Crop Region Visible on/off
 - [ ] Toggle Section Box (3D views only)
@@ -32,16 +30,11 @@ Add new rows when a user reports a bug (before fixing it).
 ### Apply Changes
 - [ ] Apply Changes commits all pending edits in one transaction
 - [ ] Undo (Ctrl+Z in Revit) reverts ALL changes from that apply, not just one
-
-### View Templates tab
-- [ ] Lists all templates
-- [ ] Assign template to selected views — committed correctly
-- [ ] Clear template from selected views
+- [ ] After Apply / Reload, the grid still respects the active type-filter pill + search (filter is re-applied, not silently dropped)
 
 ### Edge cases
 - [ ] 0 views in model (empty project) — window opens, grid empty, no crash
 - [ ] View with no template — shows `<None>` without error
-- [ ] Non-workshared model — Workset column hidden or shows '-'
 - [ ] Model with 200+ views — loads in reasonable time (< 5s)
 - [ ] Read-only parameter — graceful skip, not crash
 
