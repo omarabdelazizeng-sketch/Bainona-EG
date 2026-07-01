@@ -25,7 +25,8 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 
 class LinkData(object):
     def __init__(self, link_type_id, name, status, path_status, path,
-                 instance_count, level, workset, available_levels):
+                 instance_count, level, workset, attachment, pinned,
+                 source_size, source_modified, available_levels):
         self.Id              = link_type_id
         self.Name            = name
         self.Status          = status
@@ -35,6 +36,10 @@ class LinkData(object):
         self.Level           = level    # str: level name, "Multiple", or "—"
         self.OriginalLevel   = level
         self.Workset         = workset  # str: workset name, "Multiple", or "—"
+        self.Attachment      = attachment       # str: "Attach" / "Overlay" / "—"
+        self.Pinned          = pinned           # str: "Y" / "N" / "Multiple" / "—"
+        self.SourceSize      = source_size      # str: human-readable size or "—"
+        self.SourceModified  = source_modified  # str: "YYYY-MM-DD HH:MM" or "—"
         self.IsSelected      = False
         self.AvailableLevels = available_levels
 
@@ -60,7 +65,8 @@ class OA_LinkManagerWindow(OABaseWindow):
         super(OA_LinkManagerWindow, self).__init__()   # injects OAStyles
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
-        #                 'reload_all' / 'apply_levels' / None (cancelled)
+        #                 'reload_all' / 'apply_levels' / 'pin' / 'unpin' /
+        #                 'repath' / 'export' / None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
@@ -155,6 +161,20 @@ class OA_LinkManagerWindow(OABaseWindow):
         self.result_ids    = self._all_ids()
         self.Close()
 
+    def UIe_btn_export(self, sender, e):
+        """Export the full audit table (read-only; script.py writes the file)."""
+        self.result_action = 'export'
+        self.result_ids    = self._all_ids()
+        self.Close()
+
+    def UIe_btn_pin_all(self, sender, e):
+        """Pin every instance of the selected links (script.py does the write)."""
+        self._commit_action('pin')
+
+    def UIe_btn_unpin_all(self, sender, e):
+        """Unpin every instance of the selected links (script.py does the write)."""
+        self._commit_action('unpin')
+
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()
 
@@ -207,6 +227,10 @@ class OA_LinkManagerWindow(OABaseWindow):
 
     def UIe_btn_remove(self, sender, e):
         self._commit_action('remove')
+
+    def UIe_btn_repath(self, sender, e):
+        """Open the Bulk Repath sub-dialog for the ticked links (script.py drives it)."""
+        self._commit_action('repath')
 
     def UIe_btn_apply_levels(self, sender, e):
         """Identifies any rows where Level has been changed and packs them for script.py."""

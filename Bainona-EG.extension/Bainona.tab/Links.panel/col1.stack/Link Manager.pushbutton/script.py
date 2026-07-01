@@ -4,42 +4,47 @@
 
 __title__  = 'Link\nManager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.1
-Date    = 26.04.2026
+__doc__ = """Version = 1.2
+Date    = 01.07.2026
 _____________________________________________________________________
 Description:
 
 One panel to rule all Revit links. Lists every RevitLinkType in the
-project with its load status, path, level, and workset. Lets you
-Reload / Unload / Remove them in batch and reassign their workset --
-no more click-per-link in Revit's modal Manage Links dialog.
+project with its load status, attachment, path, level, workset, pinned
+state, and source file size + date. Lets you Reload / Unload / Remove
+in batch, reassign workset, apply levels, pin/unpin, bulk-repath, and
+export -- no more click-per-link in Revit's modal Manage Links dialog.
 
 _____________________________________________________________________
 How-To:
 
 1. Click the button.
 2. Tick the links you want to act on (or use Select All / Only Missing).
-3. Click one of: Reload | Reload All | Unload | Remove | Set Workset.
+3. Click one of: Reload | Reload All | Unload | Remove | Set Workset |
+   Apply Levels | Pin All | Unpin All | Repath, or Export the table.
 4. Check the output panel for a per-link report.
 
 _____________________________________________________________________
 Notes:
 
-- v1.1 adds Level column, Workset column, Set Workset action, and
-  Reload All button.
-- v1 handles RVT links only. CAD / IFC / PDF / Image support is on
-  the backlog (same API shape, different collector pass).
+- v1.2 adds Attachment / Pinned / Size / Modified columns, Pin All /
+  Unpin All, Bulk Repath (dry-run preview), and Export (CSV / HTML).
+- v1.1 added Level column, Workset column, Set Workset, and Reload All.
+- Handles RVT links only. CAD / IFC / PDF / Image support is on the
+  backlog (same API shape, different collector pass).
 - Reload and Unload run one transaction per link, so a single failing
-  link does not abort the rest.
+  link does not abort the rest. Repath is likewise per-link.
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
-- Set Workset runs one transaction across all selected links' instances.
+- Set Workset, Apply Levels, and Pin/Unpin each run one transaction
+  across all selected links' instances.
+- Repath previews every change and only writes paths that resolve on
+  disk; cloud / BIM 360 links are skipped.
 
 _____________________________________________________________________
 TODO:
 [FEATURE] - Add CAD / IFC / PDF / Image links
-[FEATURE] - "Reload from..." with file picker (LoadFrom)
-[FEATURE] - Bulk path find-and-replace for relocated servers
+[FEATURE] - Path Type column (Absolute / Relative / Server)
 
 _____________________________________________________________________
 """
@@ -50,9 +55,16 @@ _____________________________________________________________________
 # =============================================================================
 
 import os
+import clr
+import codecs
 import traceback
+from datetime import datetime
 
+clr.AddReference('PresentationFramework')
+
+from Microsoft.Win32 import SaveFileDialog
 from Autodesk.Revit.DB import (
+    AttachmentType,
     BuiltInParameter,
     ElementId,
     FilteredElementCollector,
@@ -68,6 +80,7 @@ from pyrevit import script as pyscript
 
 from oa_utils import get_link_type_name_map, get_user_worksets
 from lm_window import LinkData, OA_LinkManagerWindow
+from rp_window import OA_RepathWindow
 
 output = pyscript.get_output()
 
@@ -216,6 +229,74 @@ def _read_workset(instances):
     return 'Multiple'
 
 
+def _read_attachment(link_type):
+    """Returns 'Attach' or 'Overlay' for a RevitLinkType, or u'—' on failure."""
+    try:
+        if link_type.AttachmentType == AttachmentType.Attachment:
+            return 'Attach'
+        return 'Overlay'
+    except Exception:
+        return u'—'
+
+
+def _read_pinned(instances):
+    """
+    Returns 'Y' / 'N' shared by all instances, 'Multiple' if they differ,
+    or u'—' when there are no instances.
+    """
+    states = set()
+    for inst in instances:
+        try:
+            states.add(bool(inst.Pinned))
+        except Exception:
+            pass
+    if not states:
+        return u'—'
+    if len(states) == 1:
+        return 'Y' if next(iter(states)) else 'N'
+    return 'Multiple'
+
+
+def _human_size(num_bytes):
+    """Formats a byte count as a short human-readable string (B/KB/MB/GB/TB)."""
+    size = float(num_bytes)
+    for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
+        if size < 1024.0:
+            if unit == 'B':
+                return '{0} B'.format(int(size))
+            return '{0:.1f} {1}'.format(size, unit)
+        size /= 1024.0
+    return '{0:.1f} PB'.format(size)
+
+
+def _read_source_size(path, path_status):
+    """
+    File size of the resolved path, or u'—'. Only paths that resolved 'OK'
+    on disk are stat'd -- cloud/RSN/BIM360 ('Unknown') and 'Missing' skip to
+    u'—' and never touch os.path.
+    """
+    if path_status != 'OK' or not path:
+        return u'—'
+    try:
+        return _human_size(os.path.getsize(path))
+    except Exception:
+        return u'—'
+
+
+def _read_source_modified(path, path_status):
+    """
+    Last-modified date (YYYY-MM-DD HH:MM) of the resolved path, or u'—'.
+    Same OK-only guard as _read_source_size -- cloud/missing never stat.
+    """
+    if path_status != 'OK' or not path:
+        return u'—'
+    try:
+        ts = os.path.getmtime(path)
+        return datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M')
+    except Exception:
+        return u'—'
+
+
 def _build_link_data_list():
     """
     Collects every non-nested RevitLinkType and wraps each in a LinkData.
@@ -248,9 +329,14 @@ def _build_link_data_list():
         count    = len(instances)
         level    = _read_level(instances)
         workset  = _read_workset(instances)
+        attachment      = _read_attachment(lt)
+        pinned          = _read_pinned(instances)
+        source_size     = _read_source_size(path, path_status)
+        source_modified = _read_source_modified(path, path_status)
 
         items.append(LinkData(id_val, name, status, path_status, path,
-                              count, level, workset, display_levels))
+                              count, level, workset, attachment, pinned,
+                              source_size, source_modified, display_levels))
 
     # Sort: missing first, then by name
     items.sort(key=lambda it: (it.PathStatus != 'Missing', it.Name.lower()))
@@ -512,6 +598,249 @@ def _do_change_workset(link_ids, target_workset_id):
         return 0, len(inst_pairs), [str(ex)]
 
 
+def _do_set_pinned(link_ids, pin_state):
+    """
+    Sets Pinned = pin_state (bool) on every instance of the selected link
+    types. Runs as a single bulk transaction -- toggling the Pinned flag is
+    cheap and there is no partial-failure state worth preserving per link.
+    Returns (ok_count, fail_count, error_lines).
+    """
+    verb = 'Pin' if pin_state else 'Unpin'
+
+    # Collect (instance, link_name) pairs up-front for logging
+    inst_pairs = []
+    for raw_id in link_ids:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail_line = 'id {0}: not found in document'.format(raw_id)
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(fail_line))
+            continue
+        try:
+            name = lt.Name
+        except Exception:
+            name = 'id {0}'.format(raw_id)
+        for inst in _instances_for_type(eid):
+            inst_pairs.append((inst, name))
+
+    if not inst_pairs:
+        return 0, 0, []
+
+    ok, fail, errors = 0, 0, []
+    t = Transaction(doc, 'Link Manager -- {0} Links'.format(verb))
+    try:
+        t.Start()
+        for inst, name in inst_pairs:
+            try:
+                if inst.Pinned != pin_state:
+                    inst.Pinned = pin_state
+                ok += 1
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
+            except Exception as ex:
+                fail += 1
+                errors.append('{0}: {1}'.format(name, str(ex)))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} failed: {1} -- {2}'.format(verb, name, str(ex)))
+        t.Commit()
+        return ok, fail, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] {0} transaction rolled back:**'.format(verb))
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(inst_pairs), [str(ex)]
+
+
+def _do_repath(changes):
+    """
+    Repoints selected link types at a new resolved path via
+    RevitLinkType.LoadFrom. One transaction per link so a single bad path
+    does not abort the batch.
+
+    changes : list of (link_type_id_int, new_user_visible_path). Every entry
+              was preview-verified to resolve on disk in the Repath dialog.
+
+    Returns (ok_count, fail_count, error_lines).
+
+    FLAG (unverified against a live model -- Revit was disconnected):
+      * LoadFrom(ModelPath, WorksetConfiguration) signature + LinkLoadResult
+        return shape. Result parsing mirrors _do_reload (tries .Result then
+        .LoadResult). WorksetConfiguration is passed as None (use default).
+      * Whether LoadFrom must run inside/outside a Transaction. This mirrors
+        the existing _do_reload/_do_unload pattern (wrapped in a Transaction),
+        which ships and works in this codebase, so we follow it for consistency.
+      Verify on a real model before trusting the write path.
+    """
+    ok, fail, errors = 0, 0, []
+
+    for raw_id, new_path in changes:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail += 1
+            errors.append('id {0}: not found in document'.format(raw_id))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
+            continue
+
+        try:
+            name = lt.Name
+        except Exception:
+            name = 'id {0}'.format(raw_id)
+
+        t      = Transaction(doc, 'Link Manager -- Repath {0}'.format(name))
+        result = None
+        try:
+            t.Start()
+            model_path = ModelPathUtils.ConvertUserVisiblePathToModelPath(new_path)
+            result = lt.LoadFrom(model_path, None)   # WorksetConfiguration=None -> default
+            t.Commit()
+        except Exception as ex:
+            if t.HasStarted():
+                try: t.RollBack()
+                except Exception: pass
+            fail += 1
+            errors.append('{0}: {1}'.format(name, str(ex)))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Repath failed: {0} -- {1}'.format(name, str(ex)))
+            continue
+
+        load_state = 'Unknown'
+        if result is not None:
+            for attr in ('Result', 'LoadResult'):
+                try:
+                    load_state = str(getattr(result, attr))
+                    break
+                except Exception:
+                    continue
+
+        if load_state in ('LinkLoaded', 'LinkAlreadyLoaded'):
+            ok += 1
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Repathed: {0} -> {1}'.format(name, new_path))
+        else:
+            fail += 1
+            errors.append('{0}: {1}'.format(name, load_state))
+            output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Repath returned {0}: {1}'.format(load_state, name))
+
+    return ok, fail, errors
+
+
+# =============================================================================
+# STEP 3b -- EXPORT (read-only, no transactions)
+# =============================================================================
+
+# Column order shared by every export target (output panel / CSV / HTML).
+_EXPORT_COLS = ['Name', 'Status', 'Attachment', 'Path Status', 'Instances',
+                'Level', 'Workset', 'Pinned', 'Source Size', 'Source Modified', 'Path']
+
+
+def _export_cells(ld):
+    """Row values for one LinkData, in _EXPORT_COLS order (all as unicode)."""
+    vals = [ld.Name, ld.Status, ld.Attachment, ld.PathStatus, ld.InstanceCount,
+            ld.Level, ld.Workset, ld.Pinned, ld.SourceSize, ld.SourceModified, ld.Path]
+    return [u'{0}'.format(v) for v in vals]
+
+
+def _csv_field(val):
+    """Quotes/escapes one CSV field (RFC-4180 style)."""
+    s = u'{0}'.format(val).replace(u'"', u'""')
+    return u'"' + s + u'"'
+
+
+def _write_csv(path, link_data):
+    lines = [u','.join(_csv_field(c) for c in _EXPORT_COLS)]
+    for ld in link_data:
+        lines.append(u','.join(_csv_field(v) for v in _export_cells(ld)))
+    # utf-8-sig so Excel renders the em dash / unicode names correctly.
+    with codecs.open(path, 'w', 'utf-8-sig') as f:
+        f.write(u'\r\n'.join(lines))
+
+
+def _html_escape(val):
+    return (u'{0}'.format(val)
+            .replace(u'&', u'&amp;').replace(u'<', u'&lt;')
+            .replace(u'>', u'&gt;').replace(u'"', u'&quot;'))
+
+
+def _write_html(path, link_data):
+    head_cells = u''.join(u'<th>{0}</th>'.format(_html_escape(c)) for c in _EXPORT_COLS)
+    body_rows = []
+    for ld in link_data:
+        row_cls = u' class="missing"' if ld.PathStatus == 'Missing' else u''
+        cells = u''.join(u'<td>{0}</td>'.format(_html_escape(v)) for v in _export_cells(ld))
+        body_rows.append(u'<tr{0}>{1}</tr>'.format(row_cls, cells))
+    html = _HTML_TEMPLATE.format(
+        count=len(link_data),
+        generated=datetime.now().strftime('%Y-%m-%d %H:%M'),
+        head=head_cells,
+        rows=u''.join(body_rows))
+    with codecs.open(path, 'w', 'utf-8') as f:
+        f.write(html)
+
+
+_HTML_TEMPLATE = u"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Link Audit</title>
+<style>
+  body {{ font-family: 'Segoe UI', Arial, sans-serif; background: #F0F4FA; color: #1A3A6B; margin: 0; padding: 30px; }}
+  h1 {{ color: #1A3A6B; margin: 0 0 4px 0; font-size: 22px; }}
+  .meta {{ color: #6B7A90; font-size: 13px; margin-bottom: 20px; }}
+  table {{ border-collapse: collapse; width: 100%; background: #fff; box-shadow: 0 1px 4px rgba(26,58,107,0.12); }}
+  th {{ background: #1A3A6B; color: #fff; text-align: left; padding: 9px 12px; font-size: 13px; }}
+  th:first-child {{ border-left: 4px solid #C9A227; }}
+  td {{ padding: 8px 12px; border-bottom: 1px solid #D1D9E6; font-size: 13px; }}
+  tr:nth-child(even) td {{ background: #F7F9FC; }}
+  tr.missing td {{ background: #FDECEC; color: #DC2626; }}
+  .foot {{ margin-top: 16px; color: #6B7A90; font-size: 12px; }}
+</style>
+</head>
+<body>
+  <h1>Link Audit</h1>
+  <div class="meta">{count} link(s) &middot; generated {generated}</div>
+  <table>
+    <thead><tr>{head}</tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+  <div class="foot">Bainona-EG &middot; Link Manager</div>
+</body>
+</html>"""
+
+
+def _export_report(link_data):
+    """
+    Read-only export of the full link table (all columns). Always prints a
+    summary to the pyRevit output panel, then offers a Save dialog (CSV or
+    branded HTML, chosen by the file filter). No Revit writes.
+    """
+    # [a] Output-panel summary (always shown, even if the save is cancelled)
+    output.print_md('---')
+    output.print_md('## Link Audit -- {0} link(s)'.format(len(link_data)))
+    output.print_md(u'| ' + u' | '.join(_EXPORT_COLS) + u' |')
+    output.print_md(u'|' + u'---|' * len(_EXPORT_COLS))
+    for ld in link_data:
+        output.print_md(u'| ' + u' | '.join(_export_cells(ld)) + u' |')
+
+    # [b] Save dialog -- CSV or HTML
+    try:
+        dlg = SaveFileDialog()
+        dlg.Title = 'Export Link Audit'
+        dlg.Filter = 'CSV file (*.csv)|*.csv|HTML report (*.html)|*.html'
+        dlg.FileName = 'link_audit'
+        if not dlg.ShowDialog():
+            output.print_md('**[SKIP] Export not saved (dialog cancelled).**')
+            return
+        out_path = dlg.FileName
+        if out_path.lower().endswith('.html'):
+            _write_html(out_path, link_data)
+        else:
+            _write_csv(out_path, link_data)
+        output.print_md('**[OK] Exported to:** `{0}`'.format(out_path))
+        TaskDialog.Show('Link Manager -- Export', 'Saved:\n' + out_path)
+    except Exception:
+        output.print_md('**[ERROR] Export failed:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+
 # =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
@@ -565,6 +894,23 @@ def main():
     if action == 'apply_levels':
         level_changes = window.result_level_changes
         output.print_md('**[3] Action:** `apply_levels` on **{1}** link(s)'.format(action, len(level_changes)))
+
+        # Apply Levels re-hosts link instances vertically (moves geometry), so
+        # confirm before writing -- mirrors the Remove gate. It runs as one
+        # transaction, so a single Undo reverts every change.
+        target_levels = sorted(set(level_changes.values()))
+        confirm = TaskDialog.Show(
+            'Link Manager -- Confirm Apply Levels',
+            'Change the associated level for {0} link(s)?\n\n'
+            'Target level(s): {1}\n\n'
+            'This re-hosts the links\' instances vertically (moves geometry).\n'
+            'It runs as one transaction, so a single Undo reverts all changes.'.format(
+                len(level_changes), ', '.join(target_levels)),
+            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
+        )
+        if confirm != TaskDialogResult.Yes:
+            output.print_md('**[SKIP] Apply Levels cancelled at confirm dialog.**')
+            return
         ok, fail, errors = _do_change_levels(level_changes)
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
@@ -595,6 +941,37 @@ def main():
             return
         output.print_md('**Target workset:** `{0}`'.format(ws_name))
         ok, fail, errors = _do_change_workset(ids, ws_id)
+    elif action in ('pin', 'unpin'):
+        ok, fail, errors = _do_set_pinned(ids, action == 'pin')
+    elif action == 'repath':
+        # Open the Bulk Repath sub-dialog seeded with the ticked links. The
+        # dialog does all path find/replace + resolve checks in pure Python
+        # (no Revit writes); only resolvable changes come back to be written.
+        id_set = set(ids)
+        rp_specs = [(ld.Id, ld.Name, ld.Path, ld.PathStatus)
+                    for ld in link_data if ld.Id in id_set]
+        try:
+            rp_win = OA_RepathWindow(rp_specs)
+            rp_win.ShowDialog()
+        except Exception:
+            output.print_md('**[ERROR] Repath dialog failed to load:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            return
+
+        if not rp_win.result_apply:
+            output.print_md('**[SKIP] Repath cancelled (no changes applied).**')
+            return
+        changes = list(rp_win.result_changes)
+        if not changes:
+            output.print_md('**[SKIP] Repath -- nothing resolvable to apply.**')
+            return
+        output.print_md('**Repath:** applying **{0}** resolved path change(s)'.format(len(changes)))
+        ok, fail, errors = _do_repath(changes)
+    elif action == 'export':
+        # Read-only: prints its own summary + writes the chosen file, then
+        # returns so the ok/fail summary block below is skipped.
+        _export_report(link_data)
+        return
     elif action == 'apply_levels':
         pass # already handled above for logging convenience
     else:

@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Link Manager" Height="640" Width="1150"
+        Title="Link Manager" Height="640" Width="1500"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen">
@@ -52,7 +52,10 @@
                         <Button Content="Select All"   Width="92"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
                         <Button Content="Select None"  Width="100" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
                         <Button Content="Only Missing" Width="102" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_missing"/>
-                        <Button Content="Reload All"   Width="92"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
+                        <Button Content="Reload All"   Width="92"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
+                        <Button Content="Pin All"      Width="80"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_pin_all"/>
+                        <Button Content="Unpin All"    Width="88"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unpin_all"/>
+                        <Button Content="Export"       Width="80"  Height="28" Style="{DynamicResource BrandGoldButton}" Click="UIe_btn_export"/>
                     </StackPanel>
 
                     <!-- Right: workset picker + search -->
@@ -176,6 +179,27 @@
                                             Width="130"
                                             IsReadOnly="True"
                                             ElementStyle="{StaticResource CellCenter}"/>
+                        <!-- Phase A read-only audit columns: pure reads, no sorting -->
+                        <DataGridTextColumn Header="Attachment"
+                                            Binding="{Binding Attachment}"
+                                            Width="95"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Pinned"
+                                            Binding="{Binding Pinned}"
+                                            Width="70"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Size"
+                                            Binding="{Binding SourceSize}"
+                                            Width="85"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <DataGridTextColumn Header="Modified"
+                                            Binding="{Binding SourceModified}"
+                                            Width="120"
+                                            IsReadOnly="True"
+                                            ElementStyle="{StaticResource CellCenter}"/>
                         <!-- Path: left-aligned with tooltip so the full path shows on hover -->
                         <DataGridTextColumn Header="Path"
                                             Binding="{Binding Path}"
@@ -194,6 +218,7 @@
                         <Button Content="Cancel" Width="80"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button Content="Unload" Width="90"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unload"/>
                         <Button Content="Remove" Width="90"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove"/>
+                        <Button Content="Repath..." Width="95" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_repath"/>
                         <Button Content="Apply Levels" Width="110" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_apply_levels"/>
                         <Button Content="Reload" Width="100" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_reload"/>
                     </StackPanel>
