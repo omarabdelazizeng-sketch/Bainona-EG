@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
-Date    = 01.04.2026
+__doc__ = """Version = 1.3
+Date    = 01.07.2026
 
 _____________________________________________________________________
 Description:
@@ -21,11 +21,13 @@ Example:
 _____________________________________________________________________
 How-To:
 
-1. Click the button.
-2. A dialog asks you to select the FIRST link (MEP/discipline).
-3. A dialog asks you to select the SECOND link (AR reference).
-4. Review the preview summary and confirm.
-5. Done -- check the output panel for the full report.
+1. Save the federated model first.
+2. Click the button to open the Sync Link Coords window.
+3. Pick the MEP Link (to be copied) in the left combo box.
+4. Pick the Arch Link (coordinate source) in the right combo box.
+5. Tick the shared-coordinate instances to acquire in the grid.
+6. Click "Sync Coordinates".
+7. Done -- check the output panel for the full report.
 
 _____________________________________________________________________
 Naming Convention (for auto-matching):
@@ -41,6 +43,9 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [01.07.2026] v1.3 -- Cancelling the progress bar now rolls back cleanly
+                       (no surplus deletion); progress shown for publish step;
+                       removed unused imports and load-time log noise
 - [01.04.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
                        dialog logic moved to private helpers
 - [01.04.2026] v1.1 -- Added step dialogs, improved error handling
@@ -60,7 +65,6 @@ from Autodesk.Revit.DB import (
     Element,
     FilteredElementCollector,
     RevitLinkInstance,
-    RevitLinkType,
     Transaction,
     ElementTransformUtils,
     Line,
@@ -68,7 +72,6 @@ from Autodesk.Revit.DB import (
     ElementId,
     LinkElementId,
     IFailuresPreprocessor,
-    FailureHandlingOptions,
     FailureProcessingResult,
     FailureSeverity,
 )
@@ -83,10 +86,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 app   = __revit__.Application       # noqa: F821
-
-output.print_md('**[STEP 1] Imports -- OK**')
-
-
 
 # =============================================================================
 # STEP 2 -- APPLY TRANSFORM
@@ -131,8 +130,6 @@ def apply_transform(link_inst, target_transform, position_index):
     except Exception as ex:
         raise Exception('[2-C] RotateElement failed at position {0}: {1}'.format(
             position_index, str(ex)))
-
-output.print_md('**[STEP 2] Transform applicator ready -- OK**')
 
 
 # =============================================================================
@@ -215,7 +212,8 @@ def publish_shared_sites(synced_pairs, mep_type):
     ok_count   = 0
     fail_count = 0
 
-    for inst_id, site_name in synced_pairs:
+    for inst_id, site_name in iter_with_progress(
+            synced_pairs, 'Publishing shared sites', cancellable=False):
         inst = doc.GetElement(inst_id)
         if inst is None:
             fail_count += 1
@@ -254,8 +252,6 @@ def publish_shared_sites(synced_pairs, mep_type):
         '**[SC] Shared site assignment: {0} OK, {1} failed.**'.format(ok_count, fail_count)
     )
 
-output.print_md('**[STEP 2-C] Shared site helpers ready -- OK**')
-
 
 # =============================================================================
 # STEP 3 -- SYNC INSTANCES
@@ -266,18 +262,23 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep):
     Syncs MEP link instances to match AR transforms.
     - Moves existing instances into position.
     - Creates new instances where AR count exceeds MEP count.
-    - Deletes surplus MEP instances.
-    Returns (created, moved, deleted, synced_pairs).
+    - Deletes surplus MEP instances (only if the full run completed).
+    Returns (created, moved, deleted, synced_pairs, completed).
     synced_pairs is a list of (ElementId, site_name) for all moved/created instances.
+    completed is False if the user cancelled the progress bar mid-run; in that
+    case surplus instances are NOT deleted so the caller can roll everything back.
     """
     used_ids    = set()
     created     = 0
     moved       = 0
     deleted     = 0
     synced_pairs = []  # (ElementId, site_name) for PublishCoordinates
+    targets      = list(enumerate(ar_transforms))
+    processed    = 0
 
     for i, target_transform in iter_with_progress(
-            list(enumerate(ar_transforms)), 'Syncing link coordinates'):
+            targets, 'Syncing link coordinates'):
+        processed += 1
         site_name = ar_site_names[i] if i < len(ar_site_names) else '(site {0})'.format(i + 1)
 
         if i < len(existing_mep):
@@ -318,6 +319,16 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep):
                 )
                 raise
 
+    # If the user cancelled the progress bar, bail out BEFORE deleting anything.
+    # The caller rolls back the transaction, so no partial state is committed.
+    completed = (processed == len(targets))
+    if not completed:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[SKIP] Cancelled after {0}/{1} positions -- '
+            'surplus deletion skipped.'.format(processed, len(targets))
+        )
+        return created, moved, deleted, synced_pairs, completed
+
     # [3-C] Delete surplus MEP instances
     for inst in existing_mep:
         if inst.Id not in used_ids:
@@ -335,9 +346,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep):
                 )
                 raise
 
-    return created, moved, deleted, synced_pairs
-
-output.print_md('**[STEP 3] Instance syncer ready -- OK**')
+    return created, moved, deleted, synced_pairs, completed
 
 
 # =============================================================================
@@ -426,11 +435,18 @@ def main():
     fho.SetFailuresPreprocessor(_SyncFailuresPreprocessor())
     t.SetFailureHandlingOptions(fho)
     synced_pairs = []
+    completed    = False
     try:
         t.Start()
-        created, moved, deleted, synced_pairs = sync_instances(
+        created, moved, deleted, synced_pairs, completed = sync_instances(
             mep_type_id, ar_transforms, ar_site_names, existing_mep
         )
+        if not completed:
+            # User cancelled mid-run: discard everything, commit nothing.
+            t.RollBack()
+            output.print_md('**[SKIP] Cancelled by user -- no changes were made.**')
+            TaskDialog.Show('Sync Link Coords', 'Cancelled. No changes were made.')
+            return
         t.Commit()
         output.print_md('**[6] Placement transaction committed -- OK**')
     except Exception:

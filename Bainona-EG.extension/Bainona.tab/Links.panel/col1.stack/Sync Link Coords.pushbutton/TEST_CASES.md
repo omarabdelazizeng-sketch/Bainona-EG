@@ -1,11 +1,18 @@
 # TEST_CASES — Sync Link Coords
 
-## v1.2 baseline
+## v1.3 baseline
 
 ### Window and selection
 - [ ] Window opens with link dropdowns populated
 - [ ] MEP link and Arch link dropdowns show all loaded links
-- [ ] Cancel → no changes made
+- [ ] Cancel button → window closes, no changes made
+
+### Cancellation / rollback (v1.3)
+- [ ] Cancel the "Syncing link coordinates" progress bar mid-run →
+      model is UNCHANGED (nothing moved, created, or deleted) and a
+      "Cancelled. No changes were made." dialog appears
+- [ ] After a mid-run cancel, no surplus MEP instances are deleted
+- [ ] Progress bar also shown for the "Publishing shared sites" phase
 
 ### Sync — standard case
 - [ ] MEP link has 1 instance, Arch has 10 → 9 new MEP instances created + 1 moved
