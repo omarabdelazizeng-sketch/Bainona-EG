@@ -1,6 +1,6 @@
 # TEST_CASES — Link Manager
 
-## v1.1 baseline
+## v1.3 baseline
 
 ### Window launch
 - [ ] Window opens, grid populated with all loaded Revit links
@@ -10,6 +10,13 @@
 - [ ] Level column shows host level or nearest level by Z
 - [ ] Workset column visible and correct (workshared model)
 - [ ] Workset column hidden (non-workshared model)
+- [ ] Attachment column shows Attach / Overlay
+- [ ] Pinned column shows Y / N / Multiple / —
+- [ ] Size + Modified columns populate for on-disk links; show — for cloud/missing
+
+### Audit columns / logging (v1.3)
+- [ ] Per-link output messages show the real link name (never "id 12345")
+      even for links whose .Name property is awkward
 
 ### Reload
 - [ ] Reload selected — reloads only checked links
@@ -31,6 +38,32 @@
 - [ ] Workset picker lists all user worksets
 - [ ] Assign workset — link type moves to selected workset
 - [ ] Assign to current workset (no-op) — no crash
+
+### Apply Levels
+- [ ] Change a link's Level in the grid → Apply Levels shows a confirm dialog
+- [ ] Cancelling the confirm — nothing changed
+- [ ] Confirmed — selected links' instances re-host to the chosen level
+- [ ] No level changed → "No level changes detected" message, no transaction
+
+### Pin All / Unpin All (v1.2)
+- [ ] Pin All — every instance of ticked links becomes pinned; Pinned column → Y
+- [ ] Unpin All — every instance unpinned; Pinned column → N
+- [ ] No links ticked → "Tick at least one link first" message
+
+### Bulk Repath (v1.2)
+- [ ] Repath opens the sub-dialog seeded with the ticked links
+- [ ] Preview shows New Path + Resolves (Yes/No/No match/Skipped cloud)
+- [ ] Apply before Preview → blocked with a prompt
+- [ ] Only rows whose new path resolves on disk are written (WillApply)
+- [ ] Cloud / BIM 360 / RSN links are skipped, never repathed
+- [ ] Cancel — no paths changed
+- [ ] ⚠ Verify LoadFrom write against a live model (flagged unverified in code)
+
+### Export (v1.2)
+- [ ] Export prints the full audit table to the output panel
+- [ ] Save as .csv → opens cleanly in Excel (unicode/em dash intact)
+- [ ] Save as .html → branded report, missing links flagged red
+- [ ] Cancel the save dialog → summary still printed, no file written
 
 ### Edge cases
 - [ ] Model with 0 links — window opens, grid empty, no crash

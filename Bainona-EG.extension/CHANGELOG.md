@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **Link Manager (v1.3)** — audit pass, no user-facing action changed. Per-link
+  output/error messages now resolve the real link name via
+  `Element.Name.GetValue()` instead of the less-reliable `RevitLinkType.Name`
+  (which fell back to "id 12345" when it threw). Consolidated the action
+  dispatch in `main()` into a single chain (Apply Levels was handled in a
+  split pre-block guarded by a load-bearing `elif ...: pass`). Dropped the
+  load-time `[STEP 1]` print and the `\n` in `__title__`. TEST_CASES bumped to
+  cover the v1.2 features (Pin/Unpin, Bulk Repath, Export, audit columns).
+  Note: `_do_repath`'s `LoadFrom` write path is still flagged unverified
+  against a live model.
 - **Link to All Sites / Place Link All Coords (v1.1)** — cancelling the
   "Placing link instances" progress bar mid-run now rolls the placement
   transaction back instead of committing a partial set of instances, with a
