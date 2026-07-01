@@ -34,7 +34,7 @@ Bainona-EG.extension/
 │   │   └── Report Bug.pushbutton/         ✅ DONE
 │   ├── Links.panel/
 │   │   └── col1.stack/
-│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.1
+│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.2
 │   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
 │   │       └── Place Link All Coords.pushbutton/ ✅ DONE
 │   ├── model.panel/
@@ -100,7 +100,7 @@ Status as of 2026-06-12:
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
-| 3 | Link Manager | ✅ Done v1.1 | Reload/Unload/Remove/Set Workset/Reload All; Level + Workset columns |
+| 3 | Link Manager | ✅ Done v1.2 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns |
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
@@ -317,25 +317,26 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ---
 
-## Link Manager — Current State (v1.1)
+## Link Manager — Current State (v1.2)
 
 Files: `Bainona-EG.extension/Bainona.tab/Links.panel/col1.stack/Link Manager.pushbutton/`
 
-- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_levels`)
+- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_levels`, `_do_set_pinned`, `_do_repath`, `_export_report`)
 - `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, Attachment, Pinned, SourceSize, SourceModified, AvailableLevels) + `OA_LinkManagerWindow`
-- `LinkManagerUI.xaml` — 1500×640 window
+- `rp_window.py` — `RepathRow` + `OA_RepathWindow` (Bulk Repath sub-dialog; pure-Python find/replace preview, no Revit writes)
+- `LinkManagerUI.xaml` — 1500×640 window · `RepathUI.xaml` — repath sub-dialog
 
-DataGrid columns: Select · Link Name · Status · Path Status · Instances · Level · Workset · Attachment · Pinned · Size · Modified · Path
+DataGrid columns: Select · Link Name · Status · Attachment · Path Status · Instances · Level (editable ComboBox) · Workset · Pinned · Source Size · Source Modified · Path
 
-Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox) · Apply Levels
+Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox) · Apply Levels (with confirm) · Pin All · Unpin All · Repath (dry-run preview then per-link `LoadFrom`) · Export (CSV / branded HTML)
 
 Level is read via `FAMILY_LEVEL_PARAM` first, then falls back to nearest level by Z elevation.
 Workset picker is hidden automatically on non-workshared documents.
+Repath skips cloud / RSN / BIM 360 links and only writes paths that resolve on disk.
 
 Backlog (in `script.py` TODO):
 - Add CAD / IFC / PDF / Image links
-- "Reload from…" with file picker (LoadFrom)
-- Bulk path find-and-replace for relocated servers
+- Path Type column (Absolute / Relative / Server)
 
 ---
 

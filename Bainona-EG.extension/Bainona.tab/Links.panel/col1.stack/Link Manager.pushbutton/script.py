@@ -4,42 +4,47 @@
 
 __title__  = 'Link\nManager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.1
-Date    = 26.04.2026
+__doc__ = """Version = 1.2
+Date    = 01.07.2026
 _____________________________________________________________________
 Description:
 
 One panel to rule all Revit links. Lists every RevitLinkType in the
-project with its load status, path, level, and workset. Lets you
-Reload / Unload / Remove them in batch and reassign their workset --
-no more click-per-link in Revit's modal Manage Links dialog.
+project with its load status, attachment, path, level, workset, pinned
+state, and source file size + date. Lets you Reload / Unload / Remove
+in batch, reassign workset, apply levels, pin/unpin, bulk-repath, and
+export -- no more click-per-link in Revit's modal Manage Links dialog.
 
 _____________________________________________________________________
 How-To:
 
 1. Click the button.
 2. Tick the links you want to act on (or use Select All / Only Missing).
-3. Click one of: Reload | Reload All | Unload | Remove | Set Workset.
+3. Click one of: Reload | Reload All | Unload | Remove | Set Workset |
+   Apply Levels | Pin All | Unpin All | Repath, or Export the table.
 4. Check the output panel for a per-link report.
 
 _____________________________________________________________________
 Notes:
 
-- v1.1 adds Level column, Workset column, Set Workset action, and
-  Reload All button.
-- v1 handles RVT links only. CAD / IFC / PDF / Image support is on
-  the backlog (same API shape, different collector pass).
+- v1.2 adds Attachment / Pinned / Size / Modified columns, Pin All /
+  Unpin All, Bulk Repath (dry-run preview), and Export (CSV / HTML).
+- v1.1 added Level column, Workset column, Set Workset, and Reload All.
+- Handles RVT links only. CAD / IFC / PDF / Image support is on the
+  backlog (same API shape, different collector pass).
 - Reload and Unload run one transaction per link, so a single failing
-  link does not abort the rest.
+  link does not abort the rest. Repath is likewise per-link.
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
-- Set Workset runs one transaction across all selected links' instances.
+- Set Workset, Apply Levels, and Pin/Unpin each run one transaction
+  across all selected links' instances.
+- Repath previews every change and only writes paths that resolve on
+  disk; cloud / BIM 360 links are skipped.
 
 _____________________________________________________________________
 TODO:
 [FEATURE] - Add CAD / IFC / PDF / Image links
-[FEATURE] - "Reload from..." with file picker (LoadFrom)
-[FEATURE] - Bulk path find-and-replace for relocated servers
+[FEATURE] - Path Type column (Absolute / Relative / Server)
 
 _____________________________________________________________________
 """
