@@ -565,6 +565,23 @@ def main():
     if action == 'apply_levels':
         level_changes = window.result_level_changes
         output.print_md('**[3] Action:** `apply_levels` on **{1}** link(s)'.format(action, len(level_changes)))
+
+        # Apply Levels re-hosts link instances vertically (moves geometry), so
+        # confirm before writing -- mirrors the Remove gate. It runs as one
+        # transaction, so a single Undo reverts every change.
+        target_levels = sorted(set(level_changes.values()))
+        confirm = TaskDialog.Show(
+            'Link Manager -- Confirm Apply Levels',
+            'Change the associated level for {0} link(s)?\n\n'
+            'Target level(s): {1}\n\n'
+            'This re-hosts the links\' instances vertically (moves geometry).\n'
+            'It runs as one transaction, so a single Undo reverts all changes.'.format(
+                len(level_changes), ', '.join(target_levels)),
+            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
+        )
+        if confirm != TaskDialogResult.Yes:
+            output.print_md('**[SKIP] Apply Levels cancelled at confirm dialog.**')
+            return
         ok, fail, errors = _do_change_levels(level_changes)
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
