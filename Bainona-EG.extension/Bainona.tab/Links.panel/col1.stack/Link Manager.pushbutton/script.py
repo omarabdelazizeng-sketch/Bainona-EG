@@ -2,9 +2,9 @@
 # Link Manager -- batch reload / unload / remove / workset-assign of Revit links
 # Author: Omar Abdelaziz
 
-__title__  = 'Link\nManager'
+__title__  = 'Link Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
+__doc__ = """Version = 1.3
 Date    = 01.07.2026
 _____________________________________________________________________
 Description:
@@ -27,6 +27,10 @@ How-To:
 _____________________________________________________________________
 Notes:
 
+- v1.3 is an internal audit pass: link names in the output log now
+  resolve via Element.Name.GetValue (so per-link messages show the real
+  name, not "id 12345"); the action dispatch was consolidated; no
+  user-facing action changed.
 - v1.2 adds Attachment / Pinned / Size / Modified columns, Pin All /
   Unpin All, Bulk Repath (dry-run preview), and Export (CSV / HTML).
 - v1.1 added Level column, Workset column, Set Workset, and Reload All.
@@ -66,6 +70,7 @@ from Microsoft.Win32 import SaveFileDialog
 from Autodesk.Revit.DB import (
     AttachmentType,
     BuiltInParameter,
+    Element,
     ElementId,
     FilteredElementCollector,
     Level,
@@ -87,8 +92,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 app   = __revit__.Application       # noqa: F821
-
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -113,6 +116,21 @@ def _status_label(link_type):
         return _STATUS_LABELS.get(status, str(status))
     except Exception:
         return 'Unknown'
+
+
+def _link_name(link_type, raw_id):
+    """
+    Human-readable name for a RevitLinkType. Element.Name.GetValue() is more
+    reliable than link_type.Name on link types (see LESSONS_LEARNED / CLAUDE.md),
+    so prefer it here; fall back to the element id when even that fails.
+    """
+    try:
+        name = Element.Name.GetValue(link_type)
+        if name:
+            return name
+    except Exception:
+        pass
+    return 'id {0}'.format(raw_id)
 
 
 def _resolve_path(link_type):
@@ -412,10 +430,7 @@ def _do_reload(link_ids):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
             continue
 
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
 
         t      = Transaction(doc, 'Link Manager -- Reload {0}'.format(name))
         result = None
@@ -471,10 +486,7 @@ def _do_unload(link_ids):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
             continue
 
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
 
         t = Transaction(doc, 'Link Manager -- Unload {0}'.format(name))
         try:
@@ -506,10 +518,7 @@ def _do_remove(link_ids):
         if lt is None:
             id_name_pairs.append((eid, None, 'not found in document'))
             continue
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
         id_name_pairs.append((eid, name, None))
 
     t = Transaction(doc, 'Link Manager -- Remove links')
@@ -559,10 +568,7 @@ def _do_change_workset(link_ids, target_workset_id):
             errors.append('id {0}: not found in document'.format(raw_id))
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
             continue
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
         for inst in _instances_for_type(eid):
             inst_pairs.append((inst, name))
 
@@ -616,10 +622,7 @@ def _do_set_pinned(link_ids, pin_state):
             fail_line = 'id {0}: not found in document'.format(raw_id)
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(fail_line))
             continue
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
         for inst in _instances_for_type(eid):
             inst_pairs.append((inst, name))
 
@@ -682,10 +685,7 @@ def _do_repath(changes):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
             continue
 
-        try:
-            name = lt.Name
-        except Exception:
-            name = 'id {0}'.format(raw_id)
+        name = _link_name(lt, raw_id)
 
         t      = Transaction(doc, 'Link Manager -- Repath {0}'.format(name))
         result = None
@@ -892,30 +892,12 @@ def main():
     ids    = list(window.result_ids)
 
     if action == 'apply_levels':
-        level_changes = window.result_level_changes
-        output.print_md('**[3] Action:** `apply_levels` on **{1}** link(s)'.format(action, len(level_changes)))
-
-        # Apply Levels re-hosts link instances vertically (moves geometry), so
-        # confirm before writing -- mirrors the Remove gate. It runs as one
-        # transaction, so a single Undo reverts every change.
-        target_levels = sorted(set(level_changes.values()))
-        confirm = TaskDialog.Show(
-            'Link Manager -- Confirm Apply Levels',
-            'Change the associated level for {0} link(s)?\n\n'
-            'Target level(s): {1}\n\n'
-            'This re-hosts the links\' instances vertically (moves geometry).\n'
-            'It runs as one transaction, so a single Undo reverts all changes.'.format(
-                len(level_changes), ', '.join(target_levels)),
-            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
-        )
-        if confirm != TaskDialogResult.Yes:
-            output.print_md('**[SKIP] Apply Levels cancelled at confirm dialog.**')
-            return
-        ok, fail, errors = _do_change_levels(level_changes)
+        output.print_md('**[3] Action:** `apply_levels` on **{0}** link(s)'.format(
+            len(window.result_level_changes)))
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
-    # [4] Dispatch
+    # [4] Dispatch -- every branch sets (ok, fail, errors) or returns early.
     if action in ('reload', 'reload_all'):
         ok, fail, errors = _do_reload(ids)
     elif action == 'unload':
@@ -967,13 +949,30 @@ def main():
             return
         output.print_md('**Repath:** applying **{0}** resolved path change(s)'.format(len(changes)))
         ok, fail, errors = _do_repath(changes)
+    elif action == 'apply_levels':
+        # Apply Levels re-hosts link instances vertically (moves geometry), so
+        # confirm before writing -- mirrors the Remove gate. It runs as one
+        # transaction, so a single Undo reverts every change.
+        level_changes = window.result_level_changes
+        target_levels = sorted(set(level_changes.values()))
+        confirm = TaskDialog.Show(
+            'Link Manager -- Confirm Apply Levels',
+            'Change the associated level for {0} link(s)?\n\n'
+            'Target level(s): {1}\n\n'
+            'This re-hosts the links\' instances vertically (moves geometry).\n'
+            'It runs as one transaction, so a single Undo reverts all changes.'.format(
+                len(level_changes), ', '.join(target_levels)),
+            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
+        )
+        if confirm != TaskDialogResult.Yes:
+            output.print_md('**[SKIP] Apply Levels cancelled at confirm dialog.**')
+            return
+        ok, fail, errors = _do_change_levels(level_changes)
     elif action == 'export':
         # Read-only: prints its own summary + writes the chosen file, then
         # returns so the ok/fail summary block below is skipped.
         _export_report(link_data)
         return
-    elif action == 'apply_levels':
-        pass # already handled above for logging convenience
     else:
         output.print_md('**[ERROR] Unknown action: {0}**'.format(action))
         return

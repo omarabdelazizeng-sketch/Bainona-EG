@@ -34,7 +34,7 @@ Bainona-EG.extension/
 │   │   └── Report Bug.pushbutton/         ✅ DONE
 │   ├── Links.panel/
 │   │   └── col1.stack/
-│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.2
+│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.3
 │   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
 │   │       └── Place Link All Coords.pushbutton/ ✅ DONE
 │   ├── model.panel/
@@ -100,7 +100,7 @@ Status as of 2026-06-12:
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
-| 3 | Link Manager | ✅ Done v1.2 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns |
+| 3 | Link Manager | ✅ Done v1.3 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns |
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
@@ -317,7 +317,7 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ---
 
-## Link Manager — Current State (v1.2)
+## Link Manager — Current State (v1.3)
 
 Files: `Bainona-EG.extension/Bainona.tab/Links.panel/col1.stack/Link Manager.pushbutton/`
 
