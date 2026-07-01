@@ -65,7 +65,8 @@ class OA_LinkManagerWindow(OABaseWindow):
         super(OA_LinkManagerWindow, self).__init__()   # injects OAStyles
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
-        #                 'reload_all' / 'apply_levels' / None (cancelled)
+        #                 'reload_all' / 'apply_levels' / 'pin' / 'unpin' /
+        #                 None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
@@ -159,6 +160,14 @@ class OA_LinkManagerWindow(OABaseWindow):
         self.result_action = 'reload_all'
         self.result_ids    = self._all_ids()
         self.Close()
+
+    def UIe_btn_pin_all(self, sender, e):
+        """Pin every instance of the selected links (script.py does the write)."""
+        self._commit_action('pin')
+
+    def UIe_btn_unpin_all(self, sender, e):
+        """Unpin every instance of the selected links (script.py does the write)."""
+        self._commit_action('unpin')
 
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()

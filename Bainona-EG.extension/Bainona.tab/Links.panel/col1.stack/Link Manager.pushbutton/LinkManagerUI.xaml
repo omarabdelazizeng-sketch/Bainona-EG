@@ -52,7 +52,9 @@
                         <Button Content="Select All"   Width="92"  Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
                         <Button Content="Select None"  Width="100" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
                         <Button Content="Only Missing" Width="102" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_missing"/>
-                        <Button Content="Reload All"   Width="92"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
+                        <Button Content="Reload All"   Width="92"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
+                        <Button Content="Pin All"      Width="80"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_pin_all"/>
+                        <Button Content="Unpin All"    Width="88"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unpin_all"/>
                     </StackPanel>
 
                     <!-- Right: workset picker + search -->

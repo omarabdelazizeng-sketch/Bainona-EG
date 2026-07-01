@@ -587,6 +587,59 @@ def _do_change_workset(link_ids, target_workset_id):
         return 0, len(inst_pairs), [str(ex)]
 
 
+def _do_set_pinned(link_ids, pin_state):
+    """
+    Sets Pinned = pin_state (bool) on every instance of the selected link
+    types. Runs as a single bulk transaction -- toggling the Pinned flag is
+    cheap and there is no partial-failure state worth preserving per link.
+    Returns (ok_count, fail_count, error_lines).
+    """
+    verb = 'Pin' if pin_state else 'Unpin'
+
+    # Collect (instance, link_name) pairs up-front for logging
+    inst_pairs = []
+    for raw_id in link_ids:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail_line = 'id {0}: not found in document'.format(raw_id)
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(fail_line))
+            continue
+        try:
+            name = lt.Name
+        except Exception:
+            name = 'id {0}'.format(raw_id)
+        for inst in _instances_for_type(eid):
+            inst_pairs.append((inst, name))
+
+    if not inst_pairs:
+        return 0, 0, []
+
+    ok, fail, errors = 0, 0, []
+    t = Transaction(doc, 'Link Manager -- {0} Links'.format(verb))
+    try:
+        t.Start()
+        for inst, name in inst_pairs:
+            try:
+                if inst.Pinned != pin_state:
+                    inst.Pinned = pin_state
+                ok += 1
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
+            except Exception as ex:
+                fail += 1
+                errors.append('{0}: {1}'.format(name, str(ex)))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} failed: {1} -- {2}'.format(verb, name, str(ex)))
+        t.Commit()
+        return ok, fail, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] {0} transaction rolled back:**'.format(verb))
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(inst_pairs), [str(ex)]
+
+
 # =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
@@ -687,6 +740,8 @@ def main():
             return
         output.print_md('**Target workset:** `{0}`'.format(ws_name))
         ok, fail, errors = _do_change_workset(ids, ws_id)
+    elif action in ('pin', 'unpin'):
+        ok, fail, errors = _do_set_pinned(ids, action == 'pin')
     elif action == 'apply_levels':
         pass # already handled above for logging convenience
     else:
