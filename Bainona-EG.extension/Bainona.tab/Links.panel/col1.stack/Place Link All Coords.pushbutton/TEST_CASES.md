@@ -1,12 +1,18 @@
 # TEST_CASES — Place Link All Coords
 
-## v1.0 baseline
+## v1.1 baseline
 
 ### Window and selection
 - [ ] Window opens, link dropdown lists all loaded links
 - [ ] Sites grid populates from the linked file's ProjectLocations
 - [ ] All sites checked by default
-- [ ] Cancel → no instances created
+- [ ] Cancel button → no instances created
+
+### Cancellation / rollback (v1.1)
+- [ ] Cancel the "Placing link instances" progress bar mid-run →
+      NO instances are placed (transaction rolled back) and a
+      "Cancelled. No instances were placed." dialog appears
+- [ ] Progress bar also shown for the "Publishing shared sites" phase
 
 ### Placement
 - [ ] "Place at All Sites" creates one instance per checked site

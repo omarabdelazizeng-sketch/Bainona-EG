@@ -2,10 +2,10 @@
 # Place Link at All Shared Coordinates
 # Author: Omar Abdelaziz
 
-__title__  = 'Place Link\nAll Coords'
+__title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 30.04.2026
+__doc__ = """Version = 1.1
+Date    = 01.07.2026
 
 _____________________________________________________________________
 Description:
@@ -33,12 +33,18 @@ _____________________________________________________________________
 Notes:
 
 - The link must be LOADED (not unloaded) for site detection to work.
-- Existing instances are reconciled: moved to sites 1..N, extras
-  are deleted, and new instances are created where needed.
+- This tool only CREATES new instances -- one per selected site.
+  Existing instances of the link are PRESERVED (never moved or deleted).
+- Because existing instances are preserved, running the tool a second
+  time places duplicates. Delete old instances first if re-placing.
 - Instances are pinned after placement.
 
 _____________________________________________________________________
 Last Updates:
+- [01.07.2026] v1.1 -- Cancelling the progress bar now rolls back cleanly
+                       (no partial placement); progress shown for publish
+                       step; docs corrected to match create-only behaviour;
+                       removed unused imports and load-time log noise
 - [30.04.2026] v1.0 -- Initial release
 
 _____________________________________________________________________
@@ -59,10 +65,8 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     Line,
     XYZ,
-    ElementId,
     LinkElementId,
     IFailuresPreprocessor,
-    FailureHandlingOptions,
     FailureProcessingResult,
     FailureSeverity,
 )
@@ -77,8 +81,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 app   = __revit__.Application       # noqa: F821
-
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -114,9 +116,6 @@ class _LinkCoordFailuresPreprocessor(IFailuresPreprocessor):
             except Exception:
                 pass
         return FailureProcessingResult.Continue
-
-
-output.print_md('**[STEP 1-B] Failure preprocessor ready -- OK**')
 
 
 # =============================================================================
@@ -163,8 +162,6 @@ def apply_transform(link_inst, target_transform, position_index):
         raise Exception('[2-C] RotateElement failed at position {0}: {1}'.format(
             position_index, str(ex)))
 
-output.print_md('**[STEP 2] Transform applicator ready -- OK**')
-
 
 # =============================================================================
 # STEP 2-B -- SHARED SITE ASSIGNMENT
@@ -174,7 +171,6 @@ def _get_linked_doc(link_type):
     """
     Find the in-memory Document for a given RevitLinkType, or None if unloaded.
     """
-    from Autodesk.Revit.DB import Element
     link_name  = Element.Name.GetValue(link_type) or ''
     clean_name = link_name.replace('.rvt', '').lower()
     for d in app.Documents:
@@ -246,32 +242,34 @@ def _assign_shared_site(inst, site_name, link_type=None, linked_doc_cache=None):
         )
 
 
-
-output.print_md('**[STEP 2-B] Shared site assigner ready -- OK**')
-
-
 # =============================================================================
 # STEP 3 -- SYNC INSTANCES  (identical to Sync Link Coords)
 # =============================================================================
 
 def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
     """
-    STEP 1 of placement: Creates, positions, and binds new link instances.
+    STEP 1 of placement: Creates and positions one new link instance per site.
 
-    - Creates each instance inside the open host transaction.
-    - Sets LinkCoordinateSystemLocation here (inside the host transaction)
-      to bind each instance to its matching ProjectLocation in the linked file.
-      This is the property that makes the Shared Site field display correctly.
-    - PublishCoordinates is called separately AFTER this transaction commits.
+    - Creates each instance inside the open host transaction, moves/rotates it
+      into position, and pins it.
+    - Existing instances are NOT touched (preserved).
+    - Shared-site binding is done separately by PublishCoordinates AFTER this
+      transaction commits (see publish_shared_sites); it cannot be set here
+      because RevitLinkInstance has no LinkCoordinateSystemLocation property
+      and PublishCoordinates has no effect inside the placement transaction.
 
-    Returns a list of (ElementId, site_name) for the created instances.
+    Returns (created_pairs, completed).
+    created_pairs is a list of (ElementId, site_name) for the created instances.
+    completed is False if the user cancelled the progress bar mid-run, so the
+    caller can roll the whole placement back instead of committing a partial set.
     """
-    link_type  = doc.GetElement(link_type_id)
-    linked_doc = _get_linked_doc(link_type)
     created_pairs = []  # list of (ElementId, site_name)
+    targets       = list(enumerate(site_transforms))
+    processed     = 0
 
     for i, target_transform in iter_with_progress(
-            list(enumerate(site_transforms)), 'Placing link instances'):
+            targets, 'Placing link instances'):
+        processed += 1
         site_name = site_names[i] if i < len(site_names) else '(site {0})'.format(i + 1)
         try:
             new_inst = RevitLinkInstance.Create(doc, link_type_id)
@@ -287,12 +285,19 @@ def sync_instances(link_type_id, site_transforms, site_names, existing_insts):
             )
             raise
 
+    completed = (processed == len(targets))
+    if not completed:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;[SKIP] Cancelled after {0}/{1} sites -- '
+            'placement will be rolled back.'.format(processed, len(targets))
+        )
+
     if existing_insts:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[INFO] {0} existing instance(s) were preserved (not modified).'.format(len(existing_insts))
         )
 
-    return created_pairs
+    return created_pairs, completed
 
 
 def publish_shared_sites(created_pairs, link_type):
@@ -309,7 +314,8 @@ def publish_shared_sites(created_pairs, link_type):
     ok_count   = 0
     fail_count = 0
 
-    for inst_id, site_name in created_pairs:
+    for inst_id, site_name in iter_with_progress(
+            created_pairs, 'Publishing shared sites', cancellable=False):
         inst = doc.GetElement(inst_id)
         if inst is None:
             output.print_md(
@@ -330,9 +336,6 @@ def publish_shared_sites(created_pairs, link_type):
         '**[SC] Shared site assignment: {0} OK, {1} failed.**'.format(ok_count, fail_count)
     )
     return ok_count
-
-output.print_md('**[STEP 3] Instance placer ready -- OK**')
-
 
 
 # =============================================================================
@@ -366,7 +369,7 @@ def main():
     if link_type is None:
         msg = 'Link type not found (id={0}). It may be unloaded.'.format(link_type_id)
         output.print_md('**[ERROR] [3]** ' + msg)
-        TaskDialog.Show('Place Link All Coords', msg)
+        TaskDialog.Show('Link to All Sites', msg)
         return
 
     link_name = Element.Name.GetValue(link_type)
@@ -409,9 +412,17 @@ def main():
     fho.SetFailuresPreprocessor(_LinkCoordFailuresPreprocessor())
     t.SetFailureHandlingOptions(fho)
     created_pairs = []
+    completed     = False
     try:
         t.Start()
-        created_pairs = sync_instances(link_type_id, site_transforms, site_names, existing)
+        created_pairs, completed = sync_instances(
+            link_type_id, site_transforms, site_names, existing)
+        if not completed:
+            # User cancelled mid-run: discard the partial placement.
+            t.RollBack()
+            output.print_md('**[SKIP] Cancelled by user -- no instances were placed.**')
+            TaskDialog.Show('Link to All Sites', 'Cancelled. No instances were placed.')
+            return
         t.Commit()
         output.print_md('**[6] Placement transaction committed -- OK** ({0} instance(s))'.format(len(created_pairs)))
     except Exception:
@@ -419,7 +430,7 @@ def main():
             t.RollBack()
         output.print_md('**[ERROR] Placement transaction failed and rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Place Link All Coords', 'Placement failed. Check the output panel.')
+        TaskDialog.Show('Link to All Sites', 'Placement failed. Check the output panel.')
         return
 
     # -------------------------------------------------------------------------
@@ -453,7 +464,7 @@ def main():
         '| [OK] Created | {0} |'.format(created)
     )
     TaskDialog.Show(
-        'Place Link All Coords -- Done',
+        'Link to All Sites -- Done',
         'Link: {0}\n\n'
         '[OK] Placed {1} instance(s).\n\n'
         'Check the output panel for shared site assignment results.'.format(link_name, created)
