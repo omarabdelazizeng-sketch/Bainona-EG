@@ -51,8 +51,10 @@ _____________________________________________________________________
 
 import os
 import traceback
+from datetime import datetime
 
 from Autodesk.Revit.DB import (
+    AttachmentType,
     BuiltInParameter,
     ElementId,
     FilteredElementCollector,
@@ -216,6 +218,74 @@ def _read_workset(instances):
     return 'Multiple'
 
 
+def _read_attachment(link_type):
+    """Returns 'Attach' or 'Overlay' for a RevitLinkType, or u'—' on failure."""
+    try:
+        if link_type.AttachmentType == AttachmentType.Attachment:
+            return 'Attach'
+        return 'Overlay'
+    except Exception:
+        return u'—'
+
+
+def _read_pinned(instances):
+    """
+    Returns 'Y' / 'N' shared by all instances, 'Multiple' if they differ,
+    or u'—' when there are no instances.
+    """
+    states = set()
+    for inst in instances:
+        try:
+            states.add(bool(inst.Pinned))
+        except Exception:
+            pass
+    if not states:
+        return u'—'
+    if len(states) == 1:
+        return 'Y' if next(iter(states)) else 'N'
+    return 'Multiple'
+
+
+def _human_size(num_bytes):
+    """Formats a byte count as a short human-readable string (B/KB/MB/GB/TB)."""
+    size = float(num_bytes)
+    for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
+        if size < 1024.0:
+            if unit == 'B':
+                return '{0} B'.format(int(size))
+            return '{0:.1f} {1}'.format(size, unit)
+        size /= 1024.0
+    return '{0:.1f} PB'.format(size)
+
+
+def _read_source_size(path, path_status):
+    """
+    File size of the resolved path, or u'—'. Only paths that resolved 'OK'
+    on disk are stat'd -- cloud/RSN/BIM360 ('Unknown') and 'Missing' skip to
+    u'—' and never touch os.path.
+    """
+    if path_status != 'OK' or not path:
+        return u'—'
+    try:
+        return _human_size(os.path.getsize(path))
+    except Exception:
+        return u'—'
+
+
+def _read_source_modified(path, path_status):
+    """
+    Last-modified date (YYYY-MM-DD HH:MM) of the resolved path, or u'—'.
+    Same OK-only guard as _read_source_size -- cloud/missing never stat.
+    """
+    if path_status != 'OK' or not path:
+        return u'—'
+    try:
+        ts = os.path.getmtime(path)
+        return datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M')
+    except Exception:
+        return u'—'
+
+
 def _build_link_data_list():
     """
     Collects every non-nested RevitLinkType and wraps each in a LinkData.
@@ -248,9 +318,14 @@ def _build_link_data_list():
         count    = len(instances)
         level    = _read_level(instances)
         workset  = _read_workset(instances)
+        attachment      = _read_attachment(lt)
+        pinned          = _read_pinned(instances)
+        source_size     = _read_source_size(path, path_status)
+        source_modified = _read_source_modified(path, path_status)
 
         items.append(LinkData(id_val, name, status, path_status, path,
-                              count, level, workset, display_levels))
+                              count, level, workset, attachment, pinned,
+                              source_size, source_modified, display_levels))
 
     # Sort: missing first, then by name
     items.sort(key=lambda it: (it.PathStatus != 'Missing', it.Name.lower()))

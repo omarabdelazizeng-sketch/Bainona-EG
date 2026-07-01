@@ -25,7 +25,8 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 
 class LinkData(object):
     def __init__(self, link_type_id, name, status, path_status, path,
-                 instance_count, level, workset, available_levels):
+                 instance_count, level, workset, attachment, pinned,
+                 source_size, source_modified, available_levels):
         self.Id              = link_type_id
         self.Name            = name
         self.Status          = status
@@ -35,6 +36,10 @@ class LinkData(object):
         self.Level           = level    # str: level name, "Multiple", or "—"
         self.OriginalLevel   = level
         self.Workset         = workset  # str: workset name, "Multiple", or "—"
+        self.Attachment      = attachment       # str: "Attach" / "Overlay" / "—"
+        self.Pinned          = pinned           # str: "Y" / "N" / "Multiple" / "—"
+        self.SourceSize      = source_size      # str: human-readable size or "—"
+        self.SourceModified  = source_modified  # str: "YYYY-MM-DD HH:MM" or "—"
         self.IsSelected      = False
         self.AvailableLevels = available_levels
 
