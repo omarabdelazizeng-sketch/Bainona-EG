@@ -50,9 +50,14 @@ _____________________________________________________________________
 # =============================================================================
 
 import os
+import clr
+import codecs
 import traceback
 from datetime import datetime
 
+clr.AddReference('PresentationFramework')
+
+from Microsoft.Win32 import SaveFileDialog
 from Autodesk.Revit.DB import (
     AttachmentType,
     BuiltInParameter,
@@ -714,6 +719,124 @@ def _do_repath(changes):
 
 
 # =============================================================================
+# STEP 3b -- EXPORT (read-only, no transactions)
+# =============================================================================
+
+# Column order shared by every export target (output panel / CSV / HTML).
+_EXPORT_COLS = ['Name', 'Status', 'Attachment', 'Path Status', 'Instances',
+                'Level', 'Workset', 'Pinned', 'Source Size', 'Source Modified', 'Path']
+
+
+def _export_cells(ld):
+    """Row values for one LinkData, in _EXPORT_COLS order (all as unicode)."""
+    vals = [ld.Name, ld.Status, ld.Attachment, ld.PathStatus, ld.InstanceCount,
+            ld.Level, ld.Workset, ld.Pinned, ld.SourceSize, ld.SourceModified, ld.Path]
+    return [u'{0}'.format(v) for v in vals]
+
+
+def _csv_field(val):
+    """Quotes/escapes one CSV field (RFC-4180 style)."""
+    s = u'{0}'.format(val).replace(u'"', u'""')
+    return u'"' + s + u'"'
+
+
+def _write_csv(path, link_data):
+    lines = [u','.join(_csv_field(c) for c in _EXPORT_COLS)]
+    for ld in link_data:
+        lines.append(u','.join(_csv_field(v) for v in _export_cells(ld)))
+    # utf-8-sig so Excel renders the em dash / unicode names correctly.
+    with codecs.open(path, 'w', 'utf-8-sig') as f:
+        f.write(u'\r\n'.join(lines))
+
+
+def _html_escape(val):
+    return (u'{0}'.format(val)
+            .replace(u'&', u'&amp;').replace(u'<', u'&lt;')
+            .replace(u'>', u'&gt;').replace(u'"', u'&quot;'))
+
+
+def _write_html(path, link_data):
+    head_cells = u''.join(u'<th>{0}</th>'.format(_html_escape(c)) for c in _EXPORT_COLS)
+    body_rows = []
+    for ld in link_data:
+        row_cls = u' class="missing"' if ld.PathStatus == 'Missing' else u''
+        cells = u''.join(u'<td>{0}</td>'.format(_html_escape(v)) for v in _export_cells(ld))
+        body_rows.append(u'<tr{0}>{1}</tr>'.format(row_cls, cells))
+    html = _HTML_TEMPLATE.format(
+        count=len(link_data),
+        generated=datetime.now().strftime('%Y-%m-%d %H:%M'),
+        head=head_cells,
+        rows=u''.join(body_rows))
+    with codecs.open(path, 'w', 'utf-8') as f:
+        f.write(html)
+
+
+_HTML_TEMPLATE = u"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Link Audit</title>
+<style>
+  body {{ font-family: 'Segoe UI', Arial, sans-serif; background: #F0F4FA; color: #1A3A6B; margin: 0; padding: 30px; }}
+  h1 {{ color: #1A3A6B; margin: 0 0 4px 0; font-size: 22px; }}
+  .meta {{ color: #6B7A90; font-size: 13px; margin-bottom: 20px; }}
+  table {{ border-collapse: collapse; width: 100%; background: #fff; box-shadow: 0 1px 4px rgba(26,58,107,0.12); }}
+  th {{ background: #1A3A6B; color: #fff; text-align: left; padding: 9px 12px; font-size: 13px; }}
+  th:first-child {{ border-left: 4px solid #C9A227; }}
+  td {{ padding: 8px 12px; border-bottom: 1px solid #D1D9E6; font-size: 13px; }}
+  tr:nth-child(even) td {{ background: #F7F9FC; }}
+  tr.missing td {{ background: #FDECEC; color: #DC2626; }}
+  .foot {{ margin-top: 16px; color: #6B7A90; font-size: 12px; }}
+</style>
+</head>
+<body>
+  <h1>Link Audit</h1>
+  <div class="meta">{count} link(s) &middot; generated {generated}</div>
+  <table>
+    <thead><tr>{head}</tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+  <div class="foot">Bainona-EG &middot; Link Manager</div>
+</body>
+</html>"""
+
+
+def _export_report(link_data):
+    """
+    Read-only export of the full link table (all columns). Always prints a
+    summary to the pyRevit output panel, then offers a Save dialog (CSV or
+    branded HTML, chosen by the file filter). No Revit writes.
+    """
+    # [a] Output-panel summary (always shown, even if the save is cancelled)
+    output.print_md('---')
+    output.print_md('## Link Audit -- {0} link(s)'.format(len(link_data)))
+    output.print_md(u'| ' + u' | '.join(_EXPORT_COLS) + u' |')
+    output.print_md(u'|' + u'---|' * len(_EXPORT_COLS))
+    for ld in link_data:
+        output.print_md(u'| ' + u' | '.join(_export_cells(ld)) + u' |')
+
+    # [b] Save dialog -- CSV or HTML
+    try:
+        dlg = SaveFileDialog()
+        dlg.Title = 'Export Link Audit'
+        dlg.Filter = 'CSV file (*.csv)|*.csv|HTML report (*.html)|*.html'
+        dlg.FileName = 'link_audit'
+        if not dlg.ShowDialog():
+            output.print_md('**[SKIP] Export not saved (dialog cancelled).**')
+            return
+        out_path = dlg.FileName
+        if out_path.lower().endswith('.html'):
+            _write_html(out_path, link_data)
+        else:
+            _write_csv(out_path, link_data)
+        output.print_md('**[OK] Exported to:** `{0}`'.format(out_path))
+        TaskDialog.Show('Link Manager -- Export', 'Saved:\n' + out_path)
+    except Exception:
+        output.print_md('**[ERROR] Export failed:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+
+# =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
 
@@ -839,6 +962,11 @@ def main():
             return
         output.print_md('**Repath:** applying **{0}** resolved path change(s)'.format(len(changes)))
         ok, fail, errors = _do_repath(changes)
+    elif action == 'export':
+        # Read-only: prints its own summary + writes the chosen file, then
+        # returns so the ok/fail summary block below is skipped.
+        _export_report(link_data)
+        return
     elif action == 'apply_levels':
         pass # already handled above for logging convenience
     else:

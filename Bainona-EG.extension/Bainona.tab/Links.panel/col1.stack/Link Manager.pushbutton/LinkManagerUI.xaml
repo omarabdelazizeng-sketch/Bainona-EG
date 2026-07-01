@@ -54,7 +54,8 @@
                         <Button Content="Only Missing" Width="102" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_missing"/>
                         <Button Content="Reload All"   Width="92"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_reload_all"/>
                         <Button Content="Pin All"      Width="80"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_pin_all"/>
-                        <Button Content="Unpin All"    Width="88"  Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unpin_all"/>
+                        <Button Content="Unpin All"    Width="88"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_unpin_all"/>
+                        <Button Content="Export"       Width="80"  Height="28" Style="{DynamicResource BrandGoldButton}" Click="UIe_btn_export"/>
                     </StackPanel>
 
                     <!-- Right: workset picker + search -->

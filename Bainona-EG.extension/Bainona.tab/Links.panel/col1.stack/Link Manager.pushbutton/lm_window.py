@@ -66,7 +66,7 @@ class OA_LinkManagerWindow(OABaseWindow):
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
         #                 'reload_all' / 'apply_levels' / 'pin' / 'unpin' /
-        #                 'repath' / None (cancelled)
+        #                 'repath' / 'export' / None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
@@ -158,6 +158,12 @@ class OA_LinkManagerWindow(OABaseWindow):
     def UIe_btn_reload_all(self, sender, e):
         """Reload every link without requiring any selections."""
         self.result_action = 'reload_all'
+        self.result_ids    = self._all_ids()
+        self.Close()
+
+    def UIe_btn_export(self, sender, e):
+        """Export the full audit table (read-only; script.py writes the file)."""
+        self.result_action = 'export'
         self.result_ids    = self._all_ids()
         self.Close()
 
