@@ -6,6 +6,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Fixed
+- **Link to All Sites / Place Link All Coords (v1.1)** — cancelling the
+  "Placing link instances" progress bar mid-run now rolls the placement
+  transaction back instead of committing a partial set of instances, with a
+  "No instances were placed" notice. Added a progress bar to the shared-site
+  publish phase. Corrected the tool docs (`__doc__` + `bundle.yaml`): they
+  claimed existing instances were "reconciled (moved/deleted)", but the tool
+  only ever CREATES new instances and preserves existing ones — so a rerun
+  makes duplicates (now documented). Aligned `__title__` and dialog titles
+  with the ribbon name "Link to All Sites", and removed unused imports, a
+  redundant local import, a dead `linked_doc` local, and load-time log noise.
+- **Sync Link Coords (v1.3)** — cancelling the "Syncing link coordinates"
+  progress bar mid-run no longer commits partial work. Previously a mid-run
+  cancel still ran the surplus-instance deletion (treating not-yet-processed
+  MEP instances as "surplus") and committed the transaction, deleting links
+  that were simply never reached. `sync_instances` now reports whether the run
+  completed; on cancel the surplus delete is skipped and the whole transaction
+  is rolled back with a "No changes were made" notice. Also: added a progress
+  bar to the shared-site publish phase, and removed two unused imports plus
+  load-time log noise. Stale two-dialog How-To text in `script.py` and
+  `bundle.yaml` replaced with the actual WPF-window steps.
+
 ### Added
 - **Template panel — "Standards Manager" pulldown → "Update Line Weights" (v2.0)**:
   batch-push one office-standard **Line Weights** table out to many project files
