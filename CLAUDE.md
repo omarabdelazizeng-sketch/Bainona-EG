@@ -319,15 +319,15 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ## Link Manager — Current State (v1.1)
 
-Files: `Bainona-EG.extension/Bainona.tab/Links.panel/Link Manager.pushbutton/`
+Files: `Bainona-EG.extension/Bainona.tab/Links.panel/col1.stack/Link Manager.pushbutton/`
 
-- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`)
-- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, Workset) + `OA_LinkManagerWindow`
+- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_levels`)
+- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, AvailableLevels) + `OA_LinkManagerWindow`
 - `LinkManagerUI.xaml` — 1150×640 window
 
 DataGrid columns: Select · Link Name · Status · Path Status · Instances · Level · Workset · Path
 
-Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox)
+Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox) · Apply Levels
 
 Level is read via `FAMILY_LEVEL_PARAM` first, then falls back to nearest level by Z elevation.
 Workset picker is hidden automatically on non-workshared documents.

@@ -3,30 +3,38 @@
 
 title: Link Manager
 tooltip: >
-  Version = 1.0
-  Date    = 23.04.2026
+  Version = 1.1
+  Date    = 26.04.2026
 
   One panel to manage all Revit links at once.
 
   Features:
-    * List every RevitLinkType with its status and source path
+    * List every RevitLinkType with status, source path, instance
+      count, level, and workset
     * Flag links whose source file is missing (red row)
-    * Reload, Unload, or Remove multiple links in batch
+    * Reload, Reload All, Unload, or Remove multiple links in batch
+    * Set Workset for selected links (workshared models)
+    * Apply Levels -- reassign the level of selected links' instances
     * Search / filter by name or path
     * Quick-select toolbar (All / None / Only Missing)
 
   How-To:
     1. Click the button to open Link Manager.
-    2. Tick the links you want to act on.
-    3. Click Reload, Unload, or Remove.
+    2. Tick the links you want to act on (or Select All / Only Missing).
+    3. Click one of: Reload | Reload All | Unload | Remove |
+       Set Workset | Apply Levels.
     4. Check the output panel for a per-link report.
 
   Notes:
-    * v1 handles RVT links only (CAD / IFC / PDF / Image on backlog).
+    * Handles RVT links only (CAD / IFC / PDF / Image on backlog).
     * Reload and Unload run one transaction per link so a single
       failure does not abort the rest.
+    * Remove runs as one bulk transaction; Set Workset and Apply
+      Levels run one transaction across all selected instances.
 
   Last Updates:
+    - [26.04.2026] v1.1 -- Added Level column, Workset column,
+      Set Workset, Reload All, and Apply Levels.
     - [23.04.2026] v1.0 -- Initial release
 
 author: Omar Abdelaziz
