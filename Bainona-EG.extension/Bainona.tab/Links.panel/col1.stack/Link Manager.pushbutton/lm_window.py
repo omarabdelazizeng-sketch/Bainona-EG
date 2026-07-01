@@ -66,7 +66,7 @@ class OA_LinkManagerWindow(OABaseWindow):
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
         #                 'reload_all' / 'apply_levels' / 'pin' / 'unpin' /
-        #                 None (cancelled)
+        #                 'repath' / None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
@@ -221,6 +221,10 @@ class OA_LinkManagerWindow(OABaseWindow):
 
     def UIe_btn_remove(self, sender, e):
         self._commit_action('remove')
+
+    def UIe_btn_repath(self, sender, e):
+        """Open the Bulk Repath sub-dialog for the ticked links (script.py drives it)."""
+        self._commit_action('repath')
 
     def UIe_btn_apply_levels(self, sender, e):
         """Identifies any rows where Level has been changed and packs them for script.py."""

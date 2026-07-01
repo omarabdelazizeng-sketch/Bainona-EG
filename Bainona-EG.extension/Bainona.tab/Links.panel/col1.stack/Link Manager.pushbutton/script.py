@@ -70,6 +70,7 @@ from pyrevit import script as pyscript
 
 from oa_utils import get_link_type_name_map, get_user_worksets
 from lm_window import LinkData, OA_LinkManagerWindow
+from rp_window import OA_RepathWindow
 
 output = pyscript.get_output()
 
@@ -640,6 +641,78 @@ def _do_set_pinned(link_ids, pin_state):
         return 0, len(inst_pairs), [str(ex)]
 
 
+def _do_repath(changes):
+    """
+    Repoints selected link types at a new resolved path via
+    RevitLinkType.LoadFrom. One transaction per link so a single bad path
+    does not abort the batch.
+
+    changes : list of (link_type_id_int, new_user_visible_path). Every entry
+              was preview-verified to resolve on disk in the Repath dialog.
+
+    Returns (ok_count, fail_count, error_lines).
+
+    FLAG (unverified against a live model -- Revit was disconnected):
+      * LoadFrom(ModelPath, WorksetConfiguration) signature + LinkLoadResult
+        return shape. Result parsing mirrors _do_reload (tries .Result then
+        .LoadResult). WorksetConfiguration is passed as None (use default).
+      * Whether LoadFrom must run inside/outside a Transaction. This mirrors
+        the existing _do_reload/_do_unload pattern (wrapped in a Transaction),
+        which ships and works in this codebase, so we follow it for consistency.
+      Verify on a real model before trusting the write path.
+    """
+    ok, fail, errors = 0, 0, []
+
+    for raw_id, new_path in changes:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail += 1
+            errors.append('id {0}: not found in document'.format(raw_id))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
+            continue
+
+        try:
+            name = lt.Name
+        except Exception:
+            name = 'id {0}'.format(raw_id)
+
+        t      = Transaction(doc, 'Link Manager -- Repath {0}'.format(name))
+        result = None
+        try:
+            t.Start()
+            model_path = ModelPathUtils.ConvertUserVisiblePathToModelPath(new_path)
+            result = lt.LoadFrom(model_path, None)   # WorksetConfiguration=None -> default
+            t.Commit()
+        except Exception as ex:
+            if t.HasStarted():
+                try: t.RollBack()
+                except Exception: pass
+            fail += 1
+            errors.append('{0}: {1}'.format(name, str(ex)))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Repath failed: {0} -- {1}'.format(name, str(ex)))
+            continue
+
+        load_state = 'Unknown'
+        if result is not None:
+            for attr in ('Result', 'LoadResult'):
+                try:
+                    load_state = str(getattr(result, attr))
+                    break
+                except Exception:
+                    continue
+
+        if load_state in ('LinkLoaded', 'LinkAlreadyLoaded'):
+            ok += 1
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Repathed: {0} -> {1}'.format(name, new_path))
+        else:
+            fail += 1
+            errors.append('{0}: {1}'.format(name, load_state))
+            output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Repath returned {0}: {1}'.format(load_state, name))
+
+    return ok, fail, errors
+
+
 # =============================================================================
 # STEP 4 -- MAIN
 # =============================================================================
@@ -742,6 +815,30 @@ def main():
         ok, fail, errors = _do_change_workset(ids, ws_id)
     elif action in ('pin', 'unpin'):
         ok, fail, errors = _do_set_pinned(ids, action == 'pin')
+    elif action == 'repath':
+        # Open the Bulk Repath sub-dialog seeded with the ticked links. The
+        # dialog does all path find/replace + resolve checks in pure Python
+        # (no Revit writes); only resolvable changes come back to be written.
+        id_set = set(ids)
+        rp_specs = [(ld.Id, ld.Name, ld.Path, ld.PathStatus)
+                    for ld in link_data if ld.Id in id_set]
+        try:
+            rp_win = OA_RepathWindow(rp_specs)
+            rp_win.ShowDialog()
+        except Exception:
+            output.print_md('**[ERROR] Repath dialog failed to load:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            return
+
+        if not rp_win.result_apply:
+            output.print_md('**[SKIP] Repath cancelled (no changes applied).**')
+            return
+        changes = list(rp_win.result_changes)
+        if not changes:
+            output.print_md('**[SKIP] Repath -- nothing resolvable to apply.**')
+            return
+        output.print_md('**Repath:** applying **{0}** resolved path change(s)'.format(len(changes)))
+        ok, fail, errors = _do_repath(changes)
     elif action == 'apply_levels':
         pass # already handled above for logging convenience
     else:
