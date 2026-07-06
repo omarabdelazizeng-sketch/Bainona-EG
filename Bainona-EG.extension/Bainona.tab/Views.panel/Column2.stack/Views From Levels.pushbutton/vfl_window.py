@@ -13,7 +13,7 @@ clr.AddReference('System.Windows.Forms')
 
 import wpf
 from System import Action
-from System.Windows import MessageBox, MessageBoxButton, Thickness
+from System.Windows import Thickness
 from System.Windows.Controls import CheckBox
 from System.Data import DataTable, DataColumn
 from System.Windows.Forms import (
@@ -262,12 +262,7 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
             self._alert('Select a row to remove.')
             return
         try:
-            target_name   = str(selected['Name'])
-            target_suffix = str(selected['Suffix'])
-            for dr in list(self._dt_disciplines.Rows):
-                if str(dr['Name']) == target_name and str(dr['Suffix']) == target_suffix:
-                    self._dt_disciplines.Rows.Remove(dr)
-                    break
+            self._dt_disciplines.Rows.Remove(selected.Row)
         except Exception as ex:
             output.print_md('**[WARN] Could not remove row: {0}**'.format(str(ex)))
         self._update_status()
