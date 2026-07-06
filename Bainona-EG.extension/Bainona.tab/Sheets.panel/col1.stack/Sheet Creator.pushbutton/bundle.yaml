@@ -1,0 +1,35 @@
+# Bainona-EG -- Sheet Creator.pushbutton
+# bundle.yaml
+
+title: Sheet Creator
+tooltip: >
+  Version = 1.0
+  Date    = 12.06.2026
+
+  Create new sheets, two ways (one window, two tabs).
+
+  From Views:
+    * Drag unplaced project views onto sheet cards (many views per sheet).
+    * "+ Add Card" for an empty sheet; drag views between cards.
+    * "One sheet per ticked view" -- tick views, click once, get one
+      pre-filled card per view (fast path for "every plan on its own sheet").
+    * Pick one title block; Generate creates the sheets and places viewports.
+
+  From CSV:
+    * Point at a CSV with SheetNumber, SheetName columns (header row required).
+    * Preview the rows, pick a title block, and create one blank sheet per row.
+
+  To manage EXISTING sheets (swap title blocks, assign revisions), use the
+  separate Sheet Manager button.
+
+  Notes:
+    * All sheet / viewport creation runs after the window closes, inside a
+      single transaction with per-item error capture.
+    * Sheet numbers that already exist are made unique automatically.
+
+  Last Updates:
+    - [12.06.2026] v1.0 -- Split out of Sheet Manager (From Views + From CSV).
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

@@ -71,6 +71,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `bundle.yaml` replaced with the actual WPF-window steps.
 
 ### Added
+- **Sheets panel — "Sheet Creator" (v1.0) + Sheet Manager split (v3.0)**: the
+  four-tab Sheet Manager was split into two focused buttons (fulfils the backlog
+  "Sheet Batch Creator").
+  - **Sheet Creator** (new) — *create* sheets. Two tabs: **From Views**
+    (drag unplaced views onto sheet cards, "+ Add Card", drag chips between
+    cards, "One sheet per ticked view" fast path) and **From CSV** (one blank
+    sheet per `SheetNumber,SheetName` row). Files: `script.py` · `sc_window.py`
+    (`OA_SheetCreatorWindow`) · `SheetCreatorUI.xaml`.
+  - **Sheet Manager** (v3.0) — now *manages existing* sheets only, in one
+    editable grid (no tabs): per-row **Target Title Block** (highlight-and-
+    cascade) + **Revisions** (tick rows, pick a revision, Add/Remove to ticked;
+    an "Assigned Revisions" column). **Apply Changes** commits both title-block
+    and revision edits, each in its own transaction with per-sheet error
+    capture. Row model merged into a single `SheetRow`; result dispatched on
+    `result_action == 'apply'` with `result_tb_changes` + `result_rev_changes`.
+  - No behaviour was rewritten — the drag-drop/CSV/creation code moved verbatim
+    into Sheet Creator; the title-block + revision code stayed in Sheet Manager.
 - **Template panel — "Standards Manager" pulldown → "Update Line Weights" (v2.0)**:
   batch-push one office-standard **Line Weights** table out to many project files
   at once. The global Line Weights table (16 pens × scale grid) has **no Revit
