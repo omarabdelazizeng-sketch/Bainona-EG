@@ -1,0 +1,5 @@
+# Documentation site dependencies (CPython 3 — separate from the plugin's IronPython 2.7)
+# Install with:  pip install -r requirements-docs.txt
+mkdocs-material>=9.5
+mkdocs-glightbox>=0.4        # click-to-zoom lightbox on screenshots
+mkdocs-static-i18n>=1.2      # bilingual EN / AR with language switcher

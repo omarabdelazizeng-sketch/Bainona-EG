@@ -1,0 +1,184 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap');
+
+/* ==========================================================================
+   Bainona docs — brand theme
+   Palette extracted pixel-exact from docs/Assets/BEC Logo.png
+   Headings: Chakra Petch (echoes the logo) · Body: IBM Plex Sans
+   ========================================================================== */
+
+/* ---- Typography: Chakra Petch for headings, site title, tabs, hero ----- */
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.md-header__title,
+.md-tabs__link,
+.bec-hero h1 {
+  font-family: "Chakra Petch", "IBM Plex Sans", sans-serif;
+  letter-spacing: 0.01em;
+}
+.md-header__title {
+  font-weight: 600;
+}
+
+/* ---- Arabic / RTL: swap to Arabic fonts when direction is right-to-left - */
+[dir="rtl"] body,
+[dir="rtl"] .md-typeset {
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
+}
+[dir="rtl"] .md-typeset h1,
+[dir="rtl"] .md-typeset h2,
+[dir="rtl"] .md-typeset h3,
+[dir="rtl"] .md-typeset h4,
+[dir="rtl"] .md-header__title,
+[dir="rtl"] .bec-hero h1 {
+  font-family: "Cairo", "IBM Plex Sans Arabic", sans-serif;
+}
+/* keep code blocks left-to-right even on Arabic pages */
+[dir="rtl"] .md-typeset pre,
+[dir="rtl"] .md-typeset code {
+  direction: ltr;
+  text-align: left;
+}
+
+/* ---- Layout width: use more of wide screens (less empty gutter) -------- */
+.md-grid {
+  max-width: 84rem;
+}
+
+/* ---- Screenshots / figures --------------------------------------------- */
+.md-typeset figure img {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+.md-typeset figcaption {
+  color: var(--md-default-fg-color--light);
+  font-size: 0.75rem;
+  margin-top: 0.4rem;
+}
+
+:root {
+  --bec-primary:      #2A588D;  /* exact logo blue */
+  --bec-primary-dark: #1A3A6B;  /* BrandNavy (matches the WPF tools) */
+  --bec-accent:       #3E7CB1;  /* lighter tint for links/highlights */
+  --bec-ink:          #1C2530;  /* body text */
+  --bec-surface-alt:  #F5F7FA;  /* code blocks, cards */
+}
+
+/* ---- Light mode -------------------------------------------------------- */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color:        var(--bec-primary);
+  --md-primary-fg-color--light: var(--bec-accent);
+  --md-primary-fg-color--dark:  var(--bec-primary-dark);
+  --md-accent-fg-color:         var(--bec-accent);
+  --md-typeset-a-color:         var(--bec-primary);
+}
+
+/* ---- Dark mode --------------------------------------------------------- */
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color:        var(--bec-primary-dark);
+  --md-primary-fg-color--light: var(--bec-accent);
+  --md-primary-fg-color--dark:  #122A4F;
+  --md-accent-fg-color:         var(--bec-accent);
+  --md-typeset-a-color:         var(--bec-accent);
+}
+
+/* Header logo: size the wordmark so it reads clearly and blends with the bar */
+.md-header__button.md-logo img {
+  height: 2rem;
+  width: auto;
+}
+
+/* Wider search box */
+.md-search__form {
+  border-radius: 6px;
+}
+@media screen and (min-width: 60em) {
+  .md-search__inner {
+    width: 18rem;
+  }
+  .md-search__form {
+    height: 2.2rem;
+  }
+  /* expand on focus so typing has room */
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__inner {
+    width: 28rem;
+  }
+}
+
+/* Slightly rounded code blocks to match the tools' card styling */
+.md-typeset pre > code {
+  border-radius: 6px;
+}
+
+/* ---- Homepage hero ----------------------------------------------------- */
+.bec-hero {
+  text-align: center;
+  padding: 2rem 1rem 1.7rem;
+  margin: 0 0 1.5rem;
+  background: linear-gradient(135deg, var(--bec-primary) 0%, var(--bec-primary-dark) 100%);
+  border-radius: 14px;
+  color: #fff;
+}
+.bec-hero h1 {
+  color: #fff;
+  font-weight: 700;
+  font-size: 2rem;
+  margin: 0 0 0.4rem;
+}
+.bec-hero p {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.95rem;
+  max-width: 38rem;
+  margin: 0 auto 1.3rem;
+}
+.bec-hero .md-button {
+  margin: 0.3rem 0.3rem 0;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.bec-hero .md-button--primary {
+  background: #fff;
+  color: var(--bec-primary-dark);
+  border-color: #fff;
+}
+.bec-hero .md-button:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: #fff;
+  color: #fff;
+}
+.bec-hero .md-button--primary:hover {
+  background: var(--bec-accent);
+  color: #fff;
+}
+
+/* ---- Tool cards (compact) ---------------------------------------------- */
+.md-typeset .grid.cards {
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.md-typeset .grid.cards > ul > li {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  font-size: 0.72rem;
+  transition: border-color 120ms, box-shadow 120ms, transform 120ms;
+}
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--bec-accent);
+  box-shadow: 0 4px 14px rgba(26, 58, 107, 0.12);
+  transform: translateY(-2px);
+}
+.md-typeset .grid.cards > ul > li > hr {
+  margin: 0.5rem 0;
+}
+/* smaller, brand-colored card icon */
+.md-typeset .grid.cards .bec-card-icon {
+  color: var(--bec-primary);
+}
+.md-typeset .grid.cards .bec-card-icon svg {
+  height: 1.35rem;
+  width: 1.35rem;
+}
