@@ -343,8 +343,17 @@ Backlog (in `script.py` TODO):
 ## How to Reload the Extension in Revit
 
 **pyRevit tab → Reload** (or Ctrl+F5 if the keyboard shortcut is configured).
-Changes to `.py` and `.xaml` files take effect immediately after reload.
-Changes to `OAStyles.xaml` also take effect after reload (no Revit restart needed).
+
+- **A tool's own bundle files** — `script.py`, `*_window.py`, and the bundle's
+  `.xaml` — take effect immediately after a Reload. `OAStyles.xaml` too (it's
+  re-read from disk each run).
+- **Shared `lib/` modules** — `lib/bainona/wpf.py` (`OABaseWindow`),
+  `lib/oa_utils.py`, `lib/bainona/errors.py`, etc. — do **NOT** refresh on a
+  Reload. IronPython imports them once and caches them in `sys.modules` for the
+  whole Revit session, so a Reload keeps running the OLD code. After editing
+  anything under `lib/`, do a **full Revit restart** (close Revit completely,
+  reopen) before verifying. Never conclude a shared-lib change "didn't work"
+  from a Reload-only test.
 
 ---
 
