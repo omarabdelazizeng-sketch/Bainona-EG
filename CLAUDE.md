@@ -44,8 +44,9 @@ Bainona-EG.extension/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE
 │   ├── Sheets.panel/
 │   │   └── col1.stack/
+│   │       ├── Sheet Creator.pushbutton/       ✅ DONE v1.0  (create sheets: From Views · From CSV)
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
-│   │       └── Sheet Manager.pushbutton/       ✅ DONE v2.1  (4 tabs: Title Blocks · From Views · From CSV · Revisions)
+│   │       └── Sheet Manager.pushbutton/       ✅ DONE v3.0  (manage existing: Title Block + Revisions, one grid)
 │   ├── Template.panel/
 │   │   └── col1.stack/  (three pulldowns stacked: Renamer · Legends · Standards Manager)
 │   │       ├── Renamer.pulldown/                ✅ DONE
@@ -105,12 +106,13 @@ Status as of 2026-06-12:
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Legends (pulldown) | ✅ Done | Template.panel/col1.stack/Legends.pulldown; groups the 3 legend generators above; stacked with Renamer in `col1.stack` |
-| — | Sheet Manager | ✅ Done v2.1 | Sheets.panel; renamed from Title Block Manager. 4 tabs: **Title Blocks** (bulk swap/place), **From Views** (drag-drop cards + one-sheet-per-ticked-view), **From CSV** (one sheet per row), **Revisions** (assign/remove project revisions per sheet via `SetAdditionalRevisionIds`). Files: `script.py` · `sm_window.py` · `SheetManagerUI.xaml`. Dispatches on `result_action` |
+| — | Sheet Manager | ✅ Done v3.0 | Sheets.panel/col1.stack; **manage existing sheets** in one editable grid (no tabs): per-row **Target Title Block** (highlight-and-cascade) + **Revisions** (tick rows → Add/Remove a revision; `SetAdditionalRevisionIds`). One `SheetRow` model; Apply commits both (2 tx). Files: `script.py` · `sm_window.py` · `SheetManagerUI.xaml`. `result_action == 'apply'` → `result_tb_changes` + `result_rev_changes` |
+| 1 | Sheet Creator | ✅ Done v1.0 | Sheets.panel/col1.stack; **create new sheets** (split out of Sheet Manager). 2 tabs: **From Views** (drag views onto cards + one-sheet-per-ticked-view) · **From CSV** (one sheet per row). Files: `script.py` · `sc_window.py` · `SheetCreatorUI.xaml`. Fulfils backlog "Sheet Batch Creator" |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
 | — | Update Line Weights | ✅ Done v1.0 | Template.panel/col1.stack/**Standards Manager.pulldown**; batch-pushes one office Line Weights table to many files. No API for the table (CF-3772), so uses **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`). Files: `script.py` · `lw_window.py` · `lw_handler.py` · `LineWeightsUI.xaml` |
 | — | Standards Manager (pulldown) | ✅ Done | Template.panel/col1.stack/Standards Manager.pulldown; houses batch office-standard tools (currently Update Line Weights). Stacked third under `col1.stack` after Renamer + Legends |
-| 1 | Sheet Batch Creator | 📋 Todo | High priority |
+| 1 | Sheet Batch Creator | ✅ Done | Shipped as **Sheet Creator** (see above) |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
 | 5 | View Filter Manager | 📋 Todo | View *filter renaming* now ships in View Renamer; full manager still todo |

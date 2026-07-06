@@ -3,42 +3,38 @@
 
 title: Sheet Manager
 tooltip: >
-  Version = 2.1
-  Date    = 09.06.2026
+  Version = 3.0
+  Date    = 12.06.2026
 
-  Manage and create sheets from one window (four tabs).
+  Manage EXISTING sheets in one editable grid.
 
-  Tab 1 -- Title Blocks:
-    * Bulk-swap / place the title block on many sheets at once.
-    * Per-row target picker or highlight-and-cascade across many rows.
+  Title Block:
+    * Pick a different Target Title Block per row.
+    * Highlight a range of rows (Shift / Ctrl-click) to change them all at once.
+    * Sheets with no title block get the chosen one placed at the origin.
 
-  Tab 2 -- From Views:
-    * Drag unplaced project views onto sheet cards (many views per sheet).
-    * "+ Add Card" for an empty sheet; drag views between cards.
-    * "One sheet per ticked view" -- tick views, click once, get one
-      pre-filled card per view (fast path for "every plan on its own sheet").
-    * Pick one title block; Generate creates the sheets and places viewports.
+  Revisions:
+    * Tick sheets, pick a project revision, and Add / Remove it to the ticked
+      rows. The "Assigned Revisions" column shows each sheet's current
+      additional revisions.
 
-  Tab 3 -- From CSV:
-    * Point at a CSV with SheetNumber, SheetName columns (header row required).
-    * Preview the rows, pick a title block, and create one blank sheet per row.
+  Click Apply Changes to commit both title-block and revision changes.
 
-  Tab 4 -- Revisions:
-    * Tick sheets, pick a project revision, and Add / Remove it to those sheets.
-    * The "Assigned Revisions" column shows each sheet's current additional
-      revisions; Apply Revisions writes them via SetAdditionalRevisionIds.
+  To CREATE new sheets (from views or a CSV), use the separate Sheet Creator
+  button next to this one.
 
   Notes:
-    * All sheet / viewport creation runs after the window closes, inside a
-      single transaction with per-item error capture.
-    * Sheet numbers that already exist are made unique automatically.
-    * Placeholder sheets are excluded from the Title Blocks tab.
+    * All writes run after the window closes: title blocks and revisions each in
+      their own transaction, with per-sheet error capture.
+    * Placeholder sheets are excluded.
 
   Last Updates:
-    - [09.06.2026] v2.1 -- Added Revisions tab (assign/remove project
-      revisions per sheet).
+    - [12.06.2026] v3.0 -- Split: this button now manages EXISTING sheets only
+      (Title Blocks + Revisions in one grid). Creating sheets moved to the new
+      Sheet Creator button.
+    - [09.06.2026] v2.1 -- Added Revisions tab.
     - [09.06.2026] v2.0 -- Renamed from Title Block Manager; added From Views
-      (drag-drop + fast path) and From CSV sheet creation tabs.
+      and From CSV sheet creation.
     - [05.06.2026] v1.0 -- Initial release (Title Block Manager).
 
 author: Omar Abdelaziz
