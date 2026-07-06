@@ -1,0 +1,147 @@
+site_name: Bainona Tools
+site_description: Documentation for the Bainona pyRevit extension — BIM workflow tools for Autodesk Revit.
+site_author: Bainona Engineering Consultancy
+
+# Repo link shown top-right (like the Material reference site)
+repo_url: https://github.com/omarabdelazizeng-sketch/Bainona-EG
+repo_name: Bainona-EG
+
+# Source folder for the published docs (kept separate from the internal docs/ dev notes)
+docs_dir: docs-site
+
+theme:
+  name: material
+  language: en
+  logo: assets/logo-white.png
+  favicon: assets/logo-blue.png
+  font:
+    text: IBM Plex Sans      # readable engineering-grade body
+    code: JetBrains Mono
+  palette:
+    # Light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: octicons/moon-24
+        name: Switch to dark mode
+    # Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: octicons/sun-24
+        name: Switch to light mode
+  features:
+    # navigation.instant is intentionally OFF — it conflicts with the i18n
+    # language switcher (see mkdocs-static-i18n compatibility note).
+    - navigation.tabs         # top-level nav as tabs across the header
+    - navigation.tracking     # URL updates as you scroll
+    - navigation.top          # back-to-top button
+    - navigation.indexes      # section landing pages
+    - navigation.footer       # prev/next links in footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy       # copy button on code blocks
+    - toc.follow
+
+plugins:
+  - search                    # default search (must be listed when plugins: is set)
+  - glightbox                 # click-to-zoom lightbox on screenshots
+  - i18n:                     # bilingual EN / AR with language switcher
+      docs_structure: suffix  # English = page.md, Arabic = page.ar.md
+      fallback_to_default: true   # untranslated pages show English
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: ar
+          name: العربية
+          build: true
+          site_name: أدوات باينونا
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition                # note/warning/tip callout boxes
+  - pymdownx.details          # collapsible callouts
+  - pymdownx.superfences      # nested code/fences
+  - pymdownx.tabbed:          # tabbed content
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.keys             # render keyboard keys
+  - attr_list                 # add classes/attrs to elements
+  - md_in_html
+  - pymdownx.emoji:           # Material icons (:material-...:) for cards
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Updating: getting-started/updating.md
+      - The Bainona Ribbon: getting-started/ribbon.md
+  - Tools:
+      - Coordination:
+          - Clash Openings: tools/coordination/clash-openings.md
+      - Links:
+          - Link Manager: tools/links/link-manager.md
+          - Sync Link Coords: tools/links/sync-link-coords.md
+          - Link to All Sites: tools/links/link-to-all-sites.md
+      - Sheets:
+          - Sheet Manager: tools/sheets/sheet-manager.md
+          - Sheet Layout:
+              - Align Grids: tools/sheets/sheet-layout/align-grids.md
+              - Position Crop: tools/sheets/sheet-layout/position-crop.md
+              - Match Title: tools/sheets/sheet-layout/match-title.md
+      - Template:
+          - Renamer:
+              - Shared Params: tools/template/renamer/shared-params.md
+              - Project Params: tools/template/renamer/project-params.md
+              - Line Patterns: tools/template/renamer/line-patterns.md
+              - Fill Patterns: tools/template/renamer/fill-patterns.md
+              - Materials: tools/template/renamer/materials.md
+              - Object Styles: tools/template/renamer/object-styles.md
+              - Annotation Styles: tools/template/renamer/annotation-styles.md
+              - Views: tools/template/renamer/views.md
+              - Sheets: tools/template/renamer/sheets.md
+              - View Templates: tools/template/renamer/view-templates.md
+              - View Filters: tools/template/renamer/view-filters.md
+              - Families: tools/template/renamer/families.md
+              - Family Types: tools/template/renamer/family-types.md
+              - Room Names: tools/template/renamer/room-names.md
+              - Worksets: tools/template/renamer/worksets.md
+              - Level Elevation: tools/template/renamer/level-elevation.md
+          - Legends:
+              - Annotation Legend: tools/template/legends/annotation-legend.md
+              - Model Type Legend: tools/template/legends/model-type-legend.md
+              - Symbol & Detail Catalog: tools/template/legends/symbol-detail-catalog.md
+          - Standards Manager:
+              - Update Line Weights: tools/template/standards-manager/update-line-weights.md
+      - Views:
+          - View Manager: tools/views/view-manager.md
+          - Views From Levels: tools/views/views-from-levels.md
+      - Model:
+          - RampBuilder: tools/model/ramp-builder.md
+          - Tread Numbers: tools/model/tread-numbers.md
+      - Parameters:
+          - Batch SP Import: tools/parameters/batch-sp-import.md
+      - Families:
+          - Family Reloader: tools/families/family-reloader.md
+      - Dev:
+          - About Bainona: tools/dev/about-bainona.md
+          - View Logs: tools/dev/view-logs.md
+      - Help:
+          - Report Bug: tools/help/report-bug.md
+  - Changelog: changelog.md
