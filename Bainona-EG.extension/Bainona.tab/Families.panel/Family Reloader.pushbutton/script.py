@@ -4,8 +4,8 @@
 
 __title__  = 'Family\nReloader'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
-Date    = 17.03.2026
+__doc__ = """Version = 1.3
+Date    = 06.07.2026
 
 _____________________________________________________________________
 Description:
@@ -41,11 +41,14 @@ How-To:
 
 _____________________________________________________________________
 TODO:
-[FEATURE] Progress bar or live status per project during processing
 [FEATURE] Dry-run mode -- report what would change without saving
 
 _____________________________________________________________________
 Last Updates:
+- [06.07.2026] v1.3 -- Audit pass: fixed OverwriteFamily out-parameters
+                       (.Value assignment so overwrite actually takes
+                       effect on families already in use), dropped dead
+                       imports/log scaffolding, refreshed docs
 - [17.03.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
                        added _dlg_confirm, fixed step numbering
 - [17.03.2026] v1.1 -- Added workshare detection and ownership check
@@ -69,11 +72,7 @@ from Autodesk.Revit.DB import (
     IFamilyLoadOptions,
     FamilySource,
 )
-from Autodesk.Revit.UI import (
-    TaskDialog,
-    TaskDialogCommonButtons,
-    TaskDialogResult,
-)
+from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 from oa_utils import (
     get_save_method,
@@ -86,38 +85,34 @@ from oa_utils import (
 from fr_window import OA_FamilyReloaderWindow
 
 output = pyscript.get_output()
-logger = pyscript.get_logger()
 app    = __revit__.Application  # noqa: F821
 
-output.print_md('**[STEP 1] Imports -- OK**')
-
 
 # =============================================================================
-# STEP 2 -- FAMILY LOAD OPTIONS
+# FAMILY LOAD OPTIONS
 # =============================================================================
 # Tells Revit to always overwrite the existing family without prompting.
+# NOTE: familyInUse/overwriteParameterValues/source are .NET `out` params --
+# IronPython represents them as Reference objects, so they must be set via
+# `.Value`, not by reassigning the local name (see Clash Openings'
+# _OverwriteLoadOptions for the same pattern).
 
 class OverwriteFamily(IFamilyLoadOptions):
 
     def OnFamilyFound(self, familyInUse, overwriteParameterValues):
-        overwriteParameterValues = True
+        overwriteParameterValues.Value = True
         return True
 
     def OnSharedFamilyFound(self, sharedFamily, familyInUse, source, overwriteParameterValues):
-        source = FamilySource.Family
-        overwriteParameterValues = True
+        source.Value = FamilySource.Family
+        overwriteParameterValues.Value = True
         return True
 
 LOAD_OPTS = OverwriteFamily()
 
-output.print_md('**[STEP 2] Family load options ready -- OK**')
-
-
-
-
 
 # =============================================================================
-# STEP 4 -- RELOAD FAMILIES INTO AN OPEN DOCUMENT
+# STEP 3 -- RELOAD FAMILIES INTO AN OPEN DOCUMENT
 # =============================================================================
 # One transaction per family so a failure on one does not roll back the others.
 
@@ -172,11 +167,9 @@ def reload_families(doc, rfa_paths):
 
     return results
 
-output.print_md('**[STEP 4] Family reloader ready -- OK**')
-
 
 # =============================================================================
-# STEP 5 -- PROCESS ONE PROJECT FILE
+# STEP 4 -- PROCESS ONE PROJECT FILE
 # =============================================================================
 
 def process_project(rvt_path, rfa_paths):
@@ -194,63 +187,61 @@ def process_project(rvt_path, rfa_paths):
     if not os.access(rvt_path, os.W_OK):
         return [], 'read-only', '[pre] File is read-only -- cannot save after reload.'
 
-    # [5a] Open ----------------------------------------------------------------
-    output.print_md('&nbsp;&nbsp;[5a] Opening...')
+    # [4a] Open ----------------------------------------------------------------
+    output.print_md('&nbsp;&nbsp;[4a] Opening...')
     try:
         doc = app.OpenDocumentFile(model_path, open_opts)
     except Exception as ex:
-        return [], save_method, '[5a] Open failed: ' + str(ex).split('\n')[0]
+        return [], save_method, '[4a] Open failed: ' + str(ex).split('\n')[0]
 
-    # [5a-check] Revit returns the in-memory object when the file is already
+    # [4a-check] Revit returns the in-memory object when the file is already
     # loaded as a Revit Link. Transactions are illegal on linked docs -- skip.
     if doc.IsLinked:
         output.print_md(
-            '&nbsp;&nbsp;[5a] [SKIP] File is loaded as a Revit Link in another '
+            '&nbsp;&nbsp;[4a] [SKIP] File is loaded as a Revit Link in another '
             'open project. Close the host project first, then re-run.'
         )
         # Do NOT call doc.Close() -- the host project owns this object.
-        return [], 'linked', '[5a] Skipped: file is a Revit Link in another open document'
+        return [], 'linked', '[4a] Skipped: file is a Revit Link in another open document'
 
     try:
-        # [5b] Detect save method ---------------------------------------------
-        output.print_md('&nbsp;&nbsp;[5b] Detecting save method...')
+        # [4b] Detect save method ---------------------------------------------
+        output.print_md('&nbsp;&nbsp;[4b] Detecting save method...')
         is_ws  = doc.IsWorkshared
         is_det = doc.IsDetached if hasattr(doc, 'IsDetached') else 'N/A'
-        output.print_md('&nbsp;&nbsp;[5b] IsWorkshared={0}  IsDetached={1}'.format(is_ws, is_det))
+        output.print_md('&nbsp;&nbsp;[4b] IsWorkshared={0}  IsDetached={1}'.format(is_ws, is_det))
         save_method = get_save_method(doc)
-        output.print_md('&nbsp;&nbsp;[5b] Method: {0}'.format(save_method))
+        output.print_md('&nbsp;&nbsp;[4b] Method: {0}'.format(save_method))
 
-        # [5c] Reload families ------------------------------------------------
-        output.print_md('&nbsp;&nbsp;[5c] Reloading families...')
+        # [4c] Reload families ------------------------------------------------
+        output.print_md('&nbsp;&nbsp;[4c] Reloading families...')
         results = reload_families(doc, rfa_paths)
 
-        # [5d] Save or Sync ---------------------------------------------------
-        output.print_md('&nbsp;&nbsp;[5d] Saving ({0})...'.format(save_method))
+        # [4d] Save or Sync ---------------------------------------------------
+        output.print_md('&nbsp;&nbsp;[4d] Saving ({0})...'.format(save_method))
         try:
             if save_method == 'sync':
                 do_sync(doc, output)
             else:
                 do_save(doc)
-            output.print_md('&nbsp;&nbsp;[5d] Save OK')
+            output.print_md('&nbsp;&nbsp;[4d] Save OK')
         except Exception as ex:
-            return results, save_method, '[5d] Save failed: ' + str(ex).split('\n')[0]
+            return results, save_method, '[4d] Save failed: ' + str(ex).split('\n')[0]
 
         return results, save_method, None
 
     finally:
-        # [5e] Always close ---------------------------------------------------
-        output.print_md('&nbsp;&nbsp;[5e] Closing...')
+        # [4e] Always close ---------------------------------------------------
+        output.print_md('&nbsp;&nbsp;[4e] Closing...')
         try:
             doc.Close(False)
-            output.print_md('&nbsp;&nbsp;[5e] Closed OK')
+            output.print_md('&nbsp;&nbsp;[4e] Closed OK')
         except Exception:
             pass
 
-output.print_md('**[STEP 5] Project processor ready -- OK**')
-
 
 # =============================================================================
-# STEP 5b -- PROCESS AN ALREADY-OPEN DOCUMENT
+# STEP 4b -- PROCESS AN ALREADY-OPEN DOCUMENT
 # =============================================================================
 # Skips the open/close lifecycle -- the caller must NOT close the document.
 
@@ -278,11 +269,9 @@ def process_open_doc(doc, rfa_paths):
 
     return results, save_method, None
 
-output.print_md('**[STEP 5b] Open-doc processor ready -- OK**')
-
 
 # =============================================================================
-# STEP 6 -- MAIN
+# STEP 5 -- MAIN
 # =============================================================================
 
 def main():
@@ -325,7 +314,7 @@ def main():
 
     with progress_bar('Reloading families') as pb:
         pb.update_progress(0, total_projects)
-        # [6-A] Process already-open documents --------------------------------
+        # [5-A] Process already-open documents --------------------------------
         for doc in open_docs:
             if pb.cancelled:
                 break
@@ -348,7 +337,7 @@ def main():
             for r in results:
                 total[r['status']] = total.get(r['status'], 0) + 1
 
-        # [6-B] Process file-based projects -----------------------------------
+        # [5-B] Process file-based projects -----------------------------------
         for idx, rvt in enumerate(rvt_paths, 1):
             if pb.cancelled:
                 break
@@ -378,7 +367,7 @@ def main():
             for r in results:
                 total[r['status']] = total.get(r['status'], 0) + 1
 
-    # [6-C] Summary -----------------------------------------------------------
+    # [5-C] Summary -----------------------------------------------------------
     output.print_md('---')
     output.print_md(
         '## Summary\n'
