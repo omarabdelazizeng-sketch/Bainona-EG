@@ -4,8 +4,8 @@
 
 __title__   = 'View\nManager'
 __author__  = 'Omar Abdelaziz'
-__doc__     = """Version = 1.3
-Date    = 13.06.2026
+__doc__     = """Version = 1.4
+Date    = 06.07.2026
 
 _____________________________________________________________________
 Description:
@@ -13,9 +13,9 @@ Description:
 Batch-edit view properties across the entire model in a
 spreadsheet-style DataGrid. Every editable property (Detail Level,
 Discipline, Scale, View Template, Visual Style, Title on Sheet,
-Crop View, Crop Region Visible, Section Box, Far Clipping) is exposed
-as a column. All changes are committed in one bulk undo-able
-Transaction.
+Crop View, Crop Region Visible, Annotation Crop, Section Box,
+Scope Box, Far Clipping) is exposed as a column. All changes are
+committed in one bulk undo-able Transaction.
 
 _____________________________________________________________________
 How-To:
@@ -33,6 +33,13 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [06.07.2026] v1.4 -- Audit pass: write_detail_level/write_discipline now
+                       catch exceptions from unsupported view types (Sheets,
+                       Schedules, Legends) instead of aborting the rest of
+                       that row's pending edits; Rename dialog now inherits
+                       OABaseWindow so its header actually picks up OAStyles;
+                       doc updated to list Annotation Crop / Scope Box;
+                       dropped load-time log noise.
 - [13.06.2026] v1.3 -- Removed the separate View Templates tab (the View
                        Template column already covers it), dropped the
                        Workset / Author / Edited By columns, added a
@@ -69,8 +76,6 @@ uidoc  = __revit__.ActiveUIDocument   # noqa: F821
 doc    = uidoc.Document
 app    = __revit__.Application        # noqa: F821
 
-output.print_md('**[STEP 1] Imports -- OK**')
-
 
 # =============================================================================
 # STEP 2 -- MAIN
@@ -79,7 +84,6 @@ output.print_md('**[STEP 1] Imports -- OK**')
 def main():
 
     # [2-A] Launch window
-    output.print_md('**[2-A] Launching View Manager...**')
     try:
         window = OA_ViewManagerWindow()
     except Exception as ex:
@@ -88,9 +92,7 @@ def main():
         TaskDialog.Show('BEC Error', str(ex))
         return
 
-    output.print_md('**[2-A] Window created -- OK**')
     window.ShowDialog()
-    output.print_md('**[2-A] View Manager closed.**')
 
 
 if __name__ == '__main__':

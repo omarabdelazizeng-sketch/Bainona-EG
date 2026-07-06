@@ -7,6 +7,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **View Manager (v1.4)** — audit pass. `write_detail_level`/`write_discipline`
+  had no error handling (unlike every other `write_*` function in
+  `vm_writers.py`), so editing *any* column on a Schedule/Sheet/Legend row
+  and clicking Apply Changes would throw on the Detail Level or Discipline
+  write and silently discard that row's entire pending edit — now caught
+  like the rest. `OA_RenameDialog` now inherits `OABaseWindow` instead of
+  `Window` directly, so `OAStyles.xaml` actually merges into its header
+  (it previously referenced `DynamicResource` keys that never resolved).
+  Doc/tooltip updated to list Annotation Crop and Scope Box, which were
+  real editable columns missing from the description. `TEST_CASES.md`
+  corrected — the "select multiple rows, edit one → all update" bulk-edit
+  case it described was never implemented. Dropped load-time log noise.
+- **Views From Levels (v1.2)** — audit pass. `Remove Row` matched rows by
+  `Name + Suffix` string comparison, which deletes the wrong row when two
+  discipline rows share the same name/suffix (e.g. two unrenamed "+Add Row"
+  clicks, or a preset with a duplicate entry) — now removes the actual
+  selected `DataRow` directly. Dropped a dead `MessageBox`/`MessageBoxButton`
+  import and the load-time `[STEP 1]`/`[STEP 2] ... OK` print noise.
 - **Family Reloader (v1.3)** — audit pass. `OverwriteFamily.OnFamilyFound` /
   `OnSharedFamilyFound` were reassigning the `.NET` `out` parameters
   (`overwriteParameterValues`, `source`) as plain Python locals instead of via

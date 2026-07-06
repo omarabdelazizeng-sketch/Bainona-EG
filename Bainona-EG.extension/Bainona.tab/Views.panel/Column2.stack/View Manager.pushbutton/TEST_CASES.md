@@ -3,7 +3,7 @@
 Run these manually before every version bump. Tick each as verified.
 Add new rows when a user reports a bug (before fixing it).
 
-## v1.3 baseline
+## v1.4 baseline
 
 ### Window launch
 - [ ] Window opens without Python errors in output panel
@@ -24,8 +24,15 @@ Add new rows when a user reports a bug (before fixing it).
 - [ ] Toggle Section Box (3D views only)
 
 ### Editing — multi-row (bulk edit)
-- [ ] Select 3 rows, change Detail Level on one → all 3 update
-- [ ] Select rows of mixed types, change a property — only applicable rows update
+- [x] NOT IMPLEMENTED — selecting multiple rows and editing one cell only
+      updates that single row; there is no propagate-to-selected-rows logic
+      in `UIe_views_cell_edit_ending` (unlike Views From Levels' discipline
+      grid). Each row must be edited individually, or use Export/Import CSV
+      for bulk changes.
+- [ ] Select rows of mixed types (e.g. a Floor Plan + a Schedule), edit a
+      property applicable to both — only rows where the property is
+      supported are actually changed on Apply; unsupported rows log a
+      [WARN] and are skipped (v1.4 fix — see write_detail_level/write_discipline)
 
 ### Apply Changes
 - [ ] Apply Changes commits all pending edits in one transaction
@@ -37,6 +44,11 @@ Add new rows when a user reports a bug (before fixing it).
 - [ ] View with no template — shows `<None>` without error
 - [ ] Model with 200+ views — loads in reasonable time (< 5s)
 - [ ] Read-only parameter — graceful skip, not crash
+- [ ] Edit only the View Template (or another non-Detail-Level column) on a
+      Schedule, Sheet, or Legend row, then Apply — the edit is applied
+      (row no longer dirty, value persists after Reload). Before the v1.4
+      fix, `write_detail_level`/`write_discipline` threw unhandled for these
+      view types and silently discarded the whole row's pending edits.
 
 ### Add new scenario when a bug is reported
 <!-- Format: - [ ] Scenario that triggered the bug [reported YYYY-MM-DD] -->

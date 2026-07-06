@@ -9,14 +9,13 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
-from System.Windows import Window
-from System.Windows.Input import MouseButtonState
+from bainona.wpf import OABaseWindow
 
 _DIR             = os.path.dirname(__file__)
 PATH_XAML_RENAME = os.path.join(_DIR, 'RenameUI.xaml')
 
 
-class OA_RenameDialog(Window):
+class OA_RenameDialog(OABaseWindow):
     """
     Small modal dialog for the Rename Views operation.
 
@@ -31,6 +30,7 @@ class OA_RenameDialog(Window):
 
     def __init__(self, view_names):
         wpf.LoadComponent(self, PATH_XAML_RENAME)
+        super(OA_RenameDialog, self).__init__()   # injects OAStyles
         self._confirmed  = False
         self._view_names = view_names
 
@@ -95,6 +95,4 @@ class OA_RenameDialog(Window):
         self._confirmed = False
         self.Close()
 
-    def UIe_header_drag(self, sender, e):
-        if e.LeftButton == MouseButtonState.Pressed:
-            self.DragMove()
+    # UIe_header_drag is inherited from OABaseWindow.

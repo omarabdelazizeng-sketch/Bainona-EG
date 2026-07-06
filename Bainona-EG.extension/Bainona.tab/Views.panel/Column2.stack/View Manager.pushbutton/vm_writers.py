@@ -17,15 +17,31 @@ from vm_constants import (
 
 
 def write_detail_level(view, level_str):
-    """Sets the view's DetailLevel from a display string. Silent on no-match."""
+    """
+    Sets the view's DetailLevel from a display string. Silent on no-match.
+    Some view types (Sheets, Schedules, Legends) do not support DetailLevel
+    and raise on the setter -- caught here so it doesn't abort the rest of
+    apply_row_to_view for that row.
+    """
     if level_str in DETAIL_LEVEL_MAP_INV:
-        view.DetailLevel = DETAIL_LEVEL_MAP_INV[level_str]
+        try:
+            view.DetailLevel = DETAIL_LEVEL_MAP_INV[level_str]
+        except Exception:
+            pass
 
 
 def write_discipline(view, disc_str):
-    """Sets the view's Discipline from a display string. Silent on no-match."""
+    """
+    Sets the view's Discipline from a display string. Silent on no-match.
+    Some view types (Sheets, Schedules, Legends) do not support Discipline
+    and raise on the setter -- caught here so it doesn't abort the rest of
+    apply_row_to_view for that row.
+    """
     if disc_str in DISCIPLINE_MAP_INV:
-        view.Discipline = DISCIPLINE_MAP_INV[disc_str]
+        try:
+            view.Discipline = DISCIPLINE_MAP_INV[disc_str]
+        except Exception:
+            pass
 
 
 def write_scale(view, scale_str):

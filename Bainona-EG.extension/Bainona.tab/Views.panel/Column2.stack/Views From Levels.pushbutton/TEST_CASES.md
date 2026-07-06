@@ -1,6 +1,6 @@
 # TEST_CASES — Views From Levels
 
-## v1.1 baseline
+## v1.2 baseline
 
 ### Window launch
 - [ ] Window opens, levels panel populated and sorted by elevation
@@ -16,6 +16,9 @@
 - [ ] Default rows pre-populated (HVAC, Plumbing, Electrical, Fire Fighting)
 - [ ] Add row — new row appears with defaults
 - [ ] Remove row — selected row deleted; status bar updates
+- [ ] Add two rows with identical Name+Suffix (e.g. two "+Add Row" clicks
+      left unrenamed), select the second one, Remove Row — the SECOND
+      row is deleted, not the first (regression test for v1.2 fix)
 - [ ] Edit Name, Prefix, Suffix in-cell
 - [ ] Toggle FP / CP checkboxes
 - [ ] Assign FP Template / CP Template from dropdown

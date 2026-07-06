@@ -3,8 +3,8 @@
 
 title: "Views From\nLevels"
 tooltip: |
-  Version = 1.1
-  Date    = 12.04.2026
+  Version = 1.2
+  Date    = 06.07.2026
 
   _____________________________________________________________________
   Description:
@@ -37,6 +37,10 @@ tooltip: |
 
   _____________________________________________________________________
   Last Updates:
+  - [06.07.2026] v1.2 -- Audit pass: Remove Row now deletes by row identity
+    instead of Name+Suffix match (fixed wrong-row deletion when two rows
+    share the same name/suffix); dropped dead MessageBox import and
+    load-time log noise
   - [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
   - [11.04.2026] v1.0 -- Initial release
 

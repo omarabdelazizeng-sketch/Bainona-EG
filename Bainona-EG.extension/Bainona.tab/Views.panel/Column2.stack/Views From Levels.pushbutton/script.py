@@ -4,8 +4,8 @@
 
 __title__  = 'Views From\nLevels'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.1
-Date    = 12.04.2026
+__doc__    = """Version = 1.2
+Date    = 06.07.2026
 
 _____________________________________________________________________
 Description:
@@ -38,6 +38,10 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [06.07.2026] v1.2 -- Audit pass: Remove Row now deletes by row identity
+  instead of Name+Suffix match (fixed wrong-row deletion when two rows
+  share the same name/suffix); dropped dead MessageBox import and
+  load-time log noise
 - [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
 - [11.04.2026] v1.0 -- Initial release
 
@@ -68,8 +72,6 @@ logger = pyscript.get_logger()
 uidoc  = __revit__.ActiveUIDocument   # noqa: F821
 doc    = uidoc.Document
 app    = __revit__.Application        # noqa: F821
-
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -119,9 +121,6 @@ def _run_generation(tasks, plan_types, template_dict):
                 desired_name, label, str(ex)))
 
     return created, errors
-
-
-output.print_md('**[STEP 2] Helpers ready -- OK**')
 
 
 # =============================================================================
