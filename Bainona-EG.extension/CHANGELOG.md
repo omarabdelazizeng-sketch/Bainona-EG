@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **Family Reloader (v1.3)** — audit pass. `OverwriteFamily.OnFamilyFound` /
+  `OnSharedFamilyFound` were reassigning the `.NET` `out` parameters
+  (`overwriteParameterValues`, `source`) as plain Python locals instead of via
+  `.Value`, so Revit never actually received "always overwrite" for a family
+  already in use — reloading a family with placed instances could silently
+  keep the old parameter values. Fixed to match the working pattern already
+  used in Clash Openings' `_OverwriteLoadOptions`. Also dropped two unused
+  imports, an unused `logger`, and the module-level `[STEP N] ... ready -- OK`
+  log scaffolding; removed two stale TODOs (progress bar, open-doc support)
+  that were already implemented; refreshed `bundle.yaml`'s How-To to mention
+  the "Add Open" workflow; rewrote `TEST_CASES.md` to match the actual
+  two-ListBox UI (it previously described a DataGrid with Select All/Deselect
+  All that doesn't exist); and rewrote `README.md`, which was stale boilerplate
+  referencing a different folder name and file set.
 - **Link Manager (v1.3)** — audit pass, no user-facing action changed. Per-link
   output/error messages now resolve the real link name via
   `Element.Name.GetValue()` instead of the less-reliable `RevitLinkType.Name`
