@@ -1,37 +1,42 @@
-# Family Reloader — ef-pyrevit Button
+# Family Reloader — Bainona pyRevit Button
 
-Reload one or more **RFA** families into one or more **RVT** projects
-**without having to open them manually**.
+Reload one or more **RFA** families into one or more **RVT** projects —
+file-based or already open in the current Revit session — without opening
+each one manually.
 
 ---
 
-## Installation
-
-Drop the entire `ReloadFamilies.pushbutton/` folder into any panel inside
-your ef-pyrevit extension:
+## Location
 
 ```
-YourExtension.extension/
-└── YourTab.tab/
-    └── Families.panel/           ← or any other panel
-        └── ReloadFamilies.pushbutton/
-            ├── script.py
-            ├── bundle.yaml
-            └── icon.png          (optional)
+Bainona-EG.extension/
+└── Bainona.tab/
+    └── Families.panel/
+        └── Family Reloader.pushbutton/
+            ├── script.py       -- entry point, project/family reload logic
+            ├── fr_window.py    -- WPF window (family/project pickers, no Revit writes)
+            ├── ui.xaml         -- window layout
+            ├── bundle.yaml     -- pyRevit button metadata
+            └── icon.png / icon.dark.png
 ```
-
-Then **reload pyRevit** (`pyRevit → Reload`). The button will appear in the panel.
 
 ---
 
 ## Usage
 
 1. Click **Family Reloader**.
-2. **Step 1 — Pick families**: select one or more `.rfa` files (multi-select supported).
-3. **Step 2 — Pick projects**: select one or more `.rvt` files (multi-select supported).
-4. Confirm the operation.
-5. Revit will open each project in the background, reload every selected family, save, and close.
-6. A full **report** appears in the pyRevit output panel showing what was reloaded, skipped, locked, or errored.
+2. **Family Files (.rfa)** — click "Add Families" to multi-select one or more
+   family files.
+3. **Projects (.rvt)** — click "Add Files" to multi-select project files
+   and/or "Add Open" to include projects already open in the current Revit
+   session.
+4. Click **Reload Families**.
+5. File-based projects are opened, reloaded, saved/synced, and closed
+   automatically. Already-open projects are reloaded and saved/synced in
+   place (they stay open).
+6. A full **report** appears in the pyRevit output panel showing what was
+   reloaded, added, skipped, locked, or errored per family/project, plus a
+   summary table and a completion dialog.
 
 ---
 
@@ -39,34 +44,37 @@ Then **reload pyRevit** (`pyRevit → Reload`). The button will appear in the pa
 
 | Scenario | What happens |
 |---|---|
-| Family already in project | Overwritten (parameters preserved) |
-| Family NOT in project | Skipped (logged in report) |
-| Family locked by another user | Skipped with owner name logged in report |
-| Workshared / central file | Opened normally, synced to central, closed |
-| Regular (local) file | Opened normally, saved in place, closed |
-| Error on any family | Logged, script continues to next family |
-| Error on any project | Logged, script continues to next project |
+| Family already in project | Overwritten (parameter values updated) |
+| Family NOT in project | Loaded fresh, reported as `[ADDED]` |
+| Family unchanged | Reported as `[SKIP]` |
+| Family locked by another user (workshared) | Skipped, owner name logged |
+| Workshared / central file | Opened, reloaded, synced to central, closed |
+| Regular (local) file | Opened, reloaded, saved in place, closed |
+| Already-open project | Reloaded in place, saved/synced, left open |
+| Project file is read-only on disk | Skipped before opening, logged |
+| Project already loaded as a Revit Link elsewhere | Skipped, not closed (host project owns it) |
+| Error on any family | Logged, tool continues to the next family |
+| Error on any project | Logged, tool continues to the next project |
 
 ---
 
 ## Requirements
 
 - **Revit** 2021 – 2026
-- **pyRevit** 4.8+
-- Projects must be accessible on a local or mapped network drive  
+- **pyRevit**
+- Projects must be accessible on a local or mapped network drive
   (UNC paths like `\\server\share\...` work too)
 
 ---
 
 ## Known limitations
 
-- **Revit Server / BIM 360 / ACC cloud models** are not supported in this
-  version (they require a different open/save workflow).
+- **Revit Server / BIM 360 / ACC cloud models** are not supported (they
+  require a different open/save workflow).
 - If a workshared file has **exclusive checkouts** on family elements, the
-  reload may fail for those specific families. Check the report.
-- The button runs on the **main Revit thread**, so Revit's UI will be
-  briefly busy while each project is processed. Do not interact with Revit
-  during the run.
+  reload may fail for those specific families — check the report.
+- The button runs on the **main Revit thread**, so Revit's UI is briefly
+  busy while each project is processed.
 
 ---
 

@@ -1,24 +1,26 @@
 title: "Family\nReloader"
 tooltip: >
-  Version = 1.2
-  Date    = 17.03.2026
+  Version = 1.3
+  Date    = 06.07.2026
 
   Reload one or more RFA family files into multiple Revit projects at once.
-  Works with both workshared (central) and standalone RVT files.
+  Works with both workshared (central) and standalone RVT files, and with
+  projects already open in the current Revit session.
 
   How-To:
   1. Click the button.
   2. Select one or more RFA family files.
-  3. Select one or more RVT project files.
-  4. Confirm and let the tool reload, save/sync, and close each project.
+  3. Add project files (.rvt) and/or click "Add Open" to include projects
+     currently open in Revit.
+  4. Click "Reload Families" and let the tool reload, save/sync, and
+     close each file-based project (open projects stay open).
   5. Review the summary in the pyRevit output panel.
 
   TODO:
-  [FEATURE] Progress bar per project
   [FEATURE] Dry-run mode (report without saving)
-  [FEATURE] Support reloading into already-open documents
 
   Last Updates:
+  - [06.07.2026] v1.3 -- Audit pass: fixed family-overwrite out-parameters
   - [17.03.2026] v1.2 -- Extracted helpers to oa_utils, added workshare detection
   - [17.03.2026] v1.0 -- Initial release
 author: Omar Abdelaziz

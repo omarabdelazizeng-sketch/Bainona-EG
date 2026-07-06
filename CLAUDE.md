@@ -376,17 +376,52 @@ Update both files as part of every PR via the `/pr` command.
 
 ---
 
-## Branch Naming
+## Branch & PR Naming
 
+Always branch from `main`; merge back via PR only; never commit directly to
+`main`. **One branch per cohesive effort** — a multi-phase feature stays on a
+single branch (e.g. Link Manager v1.2 was one branch across Phases 0–D).
+
+### Branch name: `<type>/<scope>-<short-description>`
+
+- **`<type>`** — `feature` (new tool / feature), `fix` (bug fix), `refactor`
+  (internal restructure, no behavior change), `docs` (documentation only).
+- **`<scope>`** — the tool's kebab name, or the shared module when the change is
+  cross-cutting. **Name by where the change LIVES, not where the symptom
+  appeared.** Example: the maximise bug was reported on View Manager but fixed
+  in the shared base window, so it is `fix/wpf-maximize-workarea`, *not*
+  `fix/view-manager-…`.
+- **`<short-description>`** — 2–4 kebab words. For a `feature` that targets a
+  version, put the version here (`feature/link-manager-v1.2`).
+
+Examples:
 ```
-feature/tool-name      → new tool or major feature
-fix/short-description  → bug fix
-refactor/scope         → internal restructure, no new features
-docs/what-changed      → documentation only
+feature/link-manager-v1.2      → feature effort (include target version)
+fix/link-manager-repath-crash  → bug inside one tool
+fix/wpf-maximize-workarea      → cross-cutting fix in shared code
+docs/link-manager-v1.1-tooltip → docs only
 ```
 
-Always branch from `main`. Merge back to `main` via PR only.
-Never commit directly to `main`.
+### Scope vocabulary
+
+- **Tools** → the kebab form of the tool folder name: `link-manager`,
+  `view-manager`, `sheet-manager`, `sheet-layout`, `clash-openings`,
+  `family-reloader`, `tread-numbers`, `renamer`, `legends`,
+  `standards-manager`, `sync-link-coords`, `views-from-levels`, etc.
+- **Shared modules** (for cross-cutting changes) → `wpf` (`lib/bainona/wpf.py`,
+  `OABaseWindow`), `oa-utils` (`lib/oa_utils.py`), `oastyles`
+  (`lib/OAStyles.xaml`), `errors` (`lib/bainona/errors.py`).
+
+### PR & commit titles — same scope, conventional-commit form
+
+`<type>(<scope>): <what changed>` — e.g. `fix(wpf): taskbar-aware maximise`,
+`feat(link-manager): bulk repath with dry-run preview`. Branch scope == commit
+scope == PR scope, so the branch list and the PR list read the same way.
+
+### Announce the name first
+
+When starting a fix or feature, state the proposed branch name and PR title
+**before** writing code, so it can be renamed before anything lands.
 
 ---
 
