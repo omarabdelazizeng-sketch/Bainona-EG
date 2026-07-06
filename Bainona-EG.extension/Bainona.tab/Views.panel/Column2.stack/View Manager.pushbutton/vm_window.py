@@ -100,7 +100,6 @@ class OA_ViewManagerWindow(OABaseWindow):
 
     def _initial_load(self):
         """Entry point: loads all model data and populates both grids."""
-        output.print_md('**[6-A] View Manager -- loading...**')
         try:
             self._load_supporting_data()
         except Exception:
@@ -112,7 +111,6 @@ class OA_ViewManagerWindow(OABaseWindow):
             output.print_md('**[ERROR] [6-A] Views grid load failed:**')
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         self._update_status()
-        output.print_md('**[6-A] View Manager -- ready.**')
 
     def _load_supporting_data(self):
         """

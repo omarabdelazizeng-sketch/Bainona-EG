@@ -1,10 +1,18 @@
 title: "View\nManager"
-tooltip: >+
+tooltip: |
+  Version = 1.4
+  Date    = 06.07.2026
+
   Batch-edit view properties across the entire model in a
   spreadsheet-style grid. Edit Detail Level, Discipline, Scale,
   View Template, Visual Style, Title on Sheet, Crop settings,
-  and Section Box — all committed in a single undo-able transaction.
+  Annotation Crop, Section Box, Scope Box, and Far Clipping — all
+  committed in a single undo-able transaction.
+
+  Last Updates:
+  - [06.07.2026] v1.4 -- Audit pass: fixed silent per-row edit loss on
+                         Sheets/Schedules/Legends; Rename dialog styling;
+                         doc updated to list all editable columns.
 
   Author: Omar Abdelaziz
-highlight: new
 min_revit_ver: 2022
