@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Changed
+- **Clash Openings renamed to Builder Work Manager** — same tool (Coordination.panel),
+  no functional change. Folder renamed to `Builder Work Manager.pushbutton`, ribbon
+  label, window titles, dialog/transaction text, and the report schedule name
+  (`Bainona - Builder Work Manager`) updated to match. Internal file names
+  (`co_window.py`), class names (`OA_ClashOpeningsWindow`, `ClashResult`), and
+  persisted config keys (`co_*`) were left unchanged so existing saved settings
+  still load.
+
 ### Fixed
 - **View Manager (v1.4)** — audit pass. `write_detail_level`/`write_discipline`
   had no error handling (unlike every other `write_*` function in

@@ -94,7 +94,7 @@ app    = __revit__.Application  # noqa: F821
 # Tells Revit to always overwrite the existing family without prompting.
 # NOTE: familyInUse/overwriteParameterValues/source are .NET `out` params --
 # IronPython represents them as Reference objects, so they must be set via
-# `.Value`, not by reassigning the local name (see Clash Openings'
+# `.Value`, not by reassigning the local name (see Builder Work Manager's
 # _OverwriteLoadOptions for the same pattern).
 
 class OverwriteFamily(IFamilyLoadOptions):

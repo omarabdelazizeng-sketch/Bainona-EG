@@ -1,4 +1,4 @@
-# TEST_CASES — Clash Openings
+# TEST_CASES — Builder Work Manager
 
 ## v2.0 (preview grid + categories + round void + schedule)
 
@@ -42,7 +42,7 @@
 - [ ] Each placed void tagged Comments = OA_CLASH_OPENING
 
 ### Report schedule
-- [ ] "OA Clash Openings" schedule exists after a run
+- [ ] "Bainona - Builder Work Manager" schedule exists after a run
 - [ ] Schedule is clickable from the output panel (linkify)
 - [ ] Re-running does NOT create a duplicate schedule (idempotent)
 - [ ] Schedule shows Family/Type, Level, Comments, Count (size params appear

@@ -94,7 +94,7 @@ nav:
       - The Bainona Ribbon: getting-started/ribbon.md
   - Tools:
       - Coordination:
-          - Clash Openings: tools/coordination/clash-openings.md
+          - Builder Work Manager: tools/coordination/builder-work-manager.md
       - Links:
           - Link Manager: tools/links/link-manager.md
           - Sync Link Coords: tools/links/sync-link-coords.md

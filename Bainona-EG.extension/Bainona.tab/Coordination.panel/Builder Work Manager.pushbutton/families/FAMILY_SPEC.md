@@ -1,6 +1,6 @@
 # Bainona Opening Void — Authoring Walkthrough
 
-The Clash Openings tool **auto-loads** one void family from this `families/` folder if it
+The Builder Work Manager tool **auto-loads** one void family from this `families/` folder if it
 isn't already in the project, so end users never pre-load anything. You author this single
 `.rfa` file **once** in the Revit family editor and drop it here.
 
@@ -134,7 +134,7 @@ tool can write them and the schedule can read them.
       **Length**, and flexing keeps the void **centered on the origin** (all 3 axes).
 - [ ] All 9 metadata/lintel params exist as **Instance** + **Shared**.
 - [ ] **"Cut with Voids When Loaded"** is ticked.
-- [ ] Drop the `.rfa` into this folder → run Clash Openings → it appears **pre-selected** in the
+- [ ] Drop the `.rfa` into this folder → run Builder Work Manager → it appears **pre-selected** in the
       dialog with no manual loading.
 
 ---

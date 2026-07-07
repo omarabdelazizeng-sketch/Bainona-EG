@@ -226,7 +226,7 @@ def _host_has_stairs():
 
 
 # =============================================================================
-# FAMILY LOADING  (mirrors the Clash Openings auto-load pattern)
+# FAMILY LOADING  (mirrors the Builder Work Manager auto-load pattern)
 # =============================================================================
 
 class _OverwriteLoadOptions(IFamilyLoadOptions):
