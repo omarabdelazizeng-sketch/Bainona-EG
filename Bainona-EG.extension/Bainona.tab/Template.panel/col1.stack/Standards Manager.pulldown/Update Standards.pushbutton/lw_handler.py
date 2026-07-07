@@ -1,9 +1,15 @@
 # -*- coding: utf-8 -*-
-# lw_handler.py -- IExternalEventHandler for Update Line Weights.
+# lw_handler.py -- IExternalEventHandler for Update Standards.
 #
 # All Revit work happens here (open / activate / save-sync / close / PostCommand),
 # in a valid API context raised by the modeless window OR by the automation
 # watcher. NEVER do Revit writes in WPF event handlers.
+#
+# Which standards get pushed is entirely data-driven: the window resolves the
+# user's checklist selection to exact TPS dialog row names via
+# standards_catalog.rows_for() and hands them to this handler. Nothing here is
+# hard-coded to "Line Weights" -- adding a new standard is a one-line addition
+# to standards_catalog.py.
 #
 # Action state machine (self.pending_action):
 #   start           -- begin: ensure source open, advance to first target
@@ -70,7 +76,7 @@ class LineWeightsHandler(IExternalEventHandler):
     # =========================================================================
 
     def GetName(self):
-        return 'Bainona-EG -- Update Line Weights'
+        return 'Bainona-EG -- Update Standards'
 
     def Execute(self, uiapp):
         self._flush_log()
@@ -120,7 +126,8 @@ class LineWeightsHandler(IExternalEventHandler):
     def _on_transfer_done(self, uiapp):
         if self.active_row is not None:
             self.active_row.State = 'done'
-            self.active_row.Status = 'Done -- line weights updated'
+            self.active_row.Status = 'Done -- {0} updated'.format(
+                self._labels_text())
             self.done += 1
             self._refresh()
         self._save_and_close_current(uiapp)
@@ -137,9 +144,10 @@ class LineWeightsHandler(IExternalEventHandler):
         name = self.active_row.Name if self.active_row else 'this file'
         self._instruct(
             "Auto-fill could not complete for '{0}'. Click 'Open Transfer "
-            "Dialog', set Copy from = '{1}', tick ONLY 'Line Weights', click OK; "
+            "Dialog', set Copy from = '{1}', tick ONLY {2}, click OK; "
             "then click 'Continue'. Or 'Skip File'.".format(
-                name, os.path.basename(self.window.source_path)))
+                name, os.path.basename(self.window.source_path),
+                self._labels_text(quote=True)))
         self._status('Manual step needed for {0}.'.format(name))
 
     def _on_stop(self, uiapp):
@@ -184,7 +192,7 @@ class LineWeightsHandler(IExternalEventHandler):
             self.current_doc = doc
             self.active_row  = row
             row.State  = 'active'
-            row.Status = 'Transferring Line Weights...'
+            row.Status = 'Transferring {0}...'.format(self._labels_text())
             self._refresh()
             self._mode('running')
             self._status('{0} done / {1} skipped / {2} errors  --  working on {3}'
@@ -334,7 +342,8 @@ class LineWeightsHandler(IExternalEventHandler):
                 uiapp.PostCommand(cid)
             else:
                 self._instruct('Open Manage -> Transfer Project Standards '
-                               'manually, tick ONLY Line Weights, then Continue.')
+                               'manually, tick ONLY {0}, then Continue.'.format(
+                                   self._labels_text(quote=True)))
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;[tps] PostCommand failed: {0}'.format(
                 _short(ex)))
@@ -347,7 +356,17 @@ class LineWeightsHandler(IExternalEventHandler):
         if self._watcher is None:
             self._watcher = TPSWatcher(self, self.ext_event)
         src_noext = os.path.splitext(os.path.basename(self.window.source_path))[0]
-        self._watcher.start(src_noext)
+        self._watcher.start(src_noext, self.window.selected_tps_rows)
+
+    def _labels_text(self, quote=False):
+        labels = self.window.selected_labels if self.window is not None else []
+        if not labels:
+            return 'the selected standards'
+        if quote:
+            labels = ["'{0}'".format(l) for l in labels]
+        if len(labels) == 1:
+            return labels[0]
+        return ', '.join(labels[:-1]) + ' and ' + labels[-1]
 
     def _next_pending_row(self):
         for row in self.window.targets:
@@ -367,7 +386,8 @@ class LineWeightsHandler(IExternalEventHandler):
     def _finalize(self, message):
         self.finished = True
         output.print_md('---')
-        output.print_md('### Update Line Weights -- summary')
+        output.print_md('### Update Standards -- summary')
+        output.print_md('- Standards: **{0}**'.format(self._labels_text()))
         output.print_md('- Updated : **{0}**'.format(self.done))
         output.print_md('- Skipped : **{0}**'.format(self.skipped))
         output.print_md('- Errors  : **{0}**'.format(self.errors))

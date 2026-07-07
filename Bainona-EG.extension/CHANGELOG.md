@@ -71,6 +71,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `bundle.yaml` replaced with the actual WPF-window steps.
 
 ### Added
+- **Template panel — "Update Line Weights" → "Update Standards" (v2.1)**:
+  generalized the single-purpose Line Weights batch tool into a multi-select
+  **Update Standards** tool (Template panel → Standards Manager pulldown).
+  Research confirmed nearly every "office standard" (Line Weights, Line
+  Patterns, Line Styles, Fill Patterns, Filled Region Types, Materials, Object
+  Styles, View Templates, Filters, Text/Dimension Styles, View Tags, Browser
+  Organization) is a **Transfer Project Standards (TPS)** category, so instead
+  of one button per standard, one window now lets you tick which standards to
+  push — one Transfer pass per file handles all ticked standards together.
+  New `standards_catalog.py` is the single source of truth mapping each
+  checklist label to its exact TPS dialog row name(s), so a locale/version
+  tweak is a one-file edit. `lw_automation.py`'s watcher now ticks a *list* of
+  rows per file instead of a hard-coded "Line Weights", with the same
+  fail-safe: it only clicks OK after verifying the checked set is **exactly**
+  the requested rows — any mismatch cancels and falls back to manual, so the
+  wrong (or partial) standards can never be transferred. The Run confirmation
+  spells out exactly which standards will be pushed, since Transfer moves
+  whole categories (e.g. ticking Materials replaces/adds *all* materials).
+  Pushbutton folder renamed `Update Line Weights.pushbutton` →
+  `Update Standards.pushbutton`. Shared Parameters is unaffected — it stays on
+  the existing Batch SP Import tool (a different mechanism).
 - **Sheets panel — "Sheet Creator" (v1.0) + Sheet Manager split (v3.0)**: the
   four-tab Sheet Manager was split into two focused buttons (fulfils the backlog
   "Sheet Batch Creator").

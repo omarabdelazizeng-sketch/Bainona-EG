@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# Update Line Weights -- batch-push one office Line Weights table to many files.
+# Update Standards -- batch-push office standards to many project files at
+# once (Line Weights, Line Patterns, Object Styles, View Templates, ...).
 # Author: Omar Abdelaziz
 
-__title__  = 'Update Line Weights'
+__title__  = 'Update Standards'
 __author__ = 'Omar Abdelaziz'
 
 # Modeless window + ExternalEvent + a background automation thread: the
@@ -10,15 +11,17 @@ __author__ = 'Omar Abdelaziz'
 # callbacks and the watcher keep working.
 __persistentengine__ = True
 
-__doc__ = """Version = 2.0
+__doc__ = """Version = 2.1
 Date    = 29.06.2026
 
-Pick one office-standard source file and the target projects, then click Run.
-The tool opens each target, drives Revit's Transfer Project Standards dialog
-automatically (Check None -> tick only Line Weights -> OK), saves/syncs and
-closes it. If a file's dialog can't be driven safely it pauses for a manual
-step. The global Line Weights table has no Revit API (CF-3772), so Transfer
-Project Standards is the only route.
+Pick one office-standard source file, tick which standards to push, add the
+target projects, then click Run. The tool opens each target, drives Revit's
+Transfer Project Standards dialog automatically (Check None -> tick exactly
+the requested standards -> OK), saves/syncs and closes it. If a file's dialog
+can't be driven safely it pauses for a manual step. Several standards (Line
+Weights above all -- CF-3772) have no Revit API, so Transfer Project Standards
+is the only route; which dialog row(s) each checklist item ticks is defined
+in standards_catalog.py.
 """
 
 # =============================================================================
@@ -59,9 +62,10 @@ def main():
     except Exception:
         pass
 
-    output.print_md('## Update Line Weights')
-    output.print_md('Pick a **source** standard + **target** files in the window, '
-                    'then click **Run**. Progress is logged below.')
+    output.print_md('## Update Standards')
+    output.print_md('Pick a **source** file, tick which **standards** to push, '
+                    'add **target** files, then click **Run**. Progress is '
+                    'logged below.')
 
     window.Show()
 

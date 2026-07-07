@@ -1,0 +1,63 @@
+# Bainona-EG -- Update Standards.pushbutton
+# bundle.yaml
+
+title: Update Standards
+tooltip: >
+  Version = 2.1
+  Date    = 29.06.2026
+
+  Push office-standard settings out to many project files at once, using
+  Transfer Project Standards. Pick a source file, tick which standards to
+  push (Line Weights, Line Patterns, Object Styles, View Templates, Filters,
+  Materials, and more), add the target projects, then click Run once.
+
+  Why this is semi-automatic:
+    Several of these standards (the Line Weights mm table above all -- Autodesk
+    change request CF-3772) have NO Revit API. The only robust way to copy them
+    is the built-in Transfer Project Standards command, which itself has no
+    API to configure. This tool drives the whole batch -- open each file, fill
+    in the Transfer dialog automatically (source + exactly the ticked
+    standards), OK, save/sync, close, repeat -- with a safe manual fallback if
+    the dialog can't be filled for a given file.
+
+  How-To:
+    1. Click the button.
+    2. Browse to the office-standard SOURCE .rvt.
+    3. Tick which standards to push.
+    4. Add Files / Add Folder for the TARGET project files.
+    5. Click Run. The tool opens each target, auto-fills and confirms the
+       Transfer Project Standards dialog, saves/syncs, and closes it, moving
+       to the next file automatically.
+    6. If a file can't be auto-filled safely, the window pauses in manual mode:
+       finish that one dialog by hand, click Continue (or Skip File).
+
+  Notes:
+    * Transfer moves the WHOLE category from the source (e.g. ticking
+      Materials replaces/adds ALL materials) -- the Run confirmation lists
+      exactly what will be pushed.
+    * FAIL-SAFE: the tool only clicks OK after verifying the dialog has
+      exactly the requested standards checked -- nothing more, nothing less.
+      Any mismatch cancels that file and falls back to manual, so the wrong
+      standards can never be transferred.
+    * Workshared central models are opened as a fresh local first, then synced
+      (falls back to a local save if sync fails, e.g. a detached model).
+    * Read-only / family / already-linked files are skipped with a status note.
+    * The source file stays open for the whole batch (Transfer needs it).
+    * The exact dialog row names per standard live in `standards_catalog.py`
+      -- the one file to edit for a locale/version tweak.
+
+  Last Updates:
+    - [29.06.2026] v2.1 -- Generalized from a single Line Weights tool into a
+      multi-select "Update Standards" checklist (Line Weights, Line Patterns,
+      Line Styles, Fill Patterns, Filled Region Types, Materials, Object
+      Styles, View Templates, Filters, Text/Dimension Styles, View Tags,
+      Browser Organization).
+    - [29.06.2026] v2.0 -- Full automation: the Transfer Project Standards
+      dialog is now driven automatically (UI Automation) instead of requiring
+      a manual click per file, with a fail-safe manual fallback.
+    - [29.06.2026] v1.0 -- Initial release (Update Line Weights, manual
+      per-file Transfer).
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
