@@ -23,7 +23,7 @@ Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed fro
 Bainona-EG.extension/
 ├── Bainona.tab/                     ← one ribbon tab
 │   ├── Coordination.panel/
-│   │   └── Clash Openings.pushbutton/     ✅ DONE v1.0
+│   │   └── Builder Work Manager.pushbutton/     ✅ DONE v1.0
 │   ├── Dev.panel/
 │   │   └── Column1.stack/
 │   │       ├── About Bainona.pushbutton/  ✅ DONE
@@ -97,7 +97,7 @@ Status as of 2026-06-12:
 | — | RampBuilder | ✅ Done | model.panel |
 | — | Tread Numbers | ✅ Done v1.0 | model.panel; styled stair tread numbering. Pick **host or linked** stairs → places a bundled Generic Annotation (`Number` + toggleable `Show Circle`) per tread from `GetStairsPath()` (count = `StairsRun.ActualTreadsNumber`), continuous across runs; linked stairs mapped by the link transform. Geometry verified live via Revit MCP; placement still needs an in-Revit run (MCP is read-only). Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml` · `families/FAMILY_SPEC.md` |
 | — | Batch SP Import | ✅ Done | Parameters.panel |
-| — | Clash Openings | ✅ Done v1.0 | Coordination.panel |
+| — | Builder Work Manager | ✅ Done v1.0 | Coordination.panel |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |

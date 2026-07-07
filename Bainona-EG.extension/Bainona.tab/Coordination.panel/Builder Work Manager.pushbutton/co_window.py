@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Clash Openings -- WPF window classes (input form only, no Revit writes).
+# Builder Work Manager -- WPF window classes (input form only, no Revit writes).
 # Author: Omar Abdelaziz
 #
 # Two windows, two phases (see CLAUDE.md "no Revit writes inside ShowDialog"):

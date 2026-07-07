@@ -5,8 +5,8 @@ META	2	1
 *GROUP	ID	NAME
 GROUP	1	Bainona Openings
 *PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE	DESCRIPTION	USERMODIFIABLE	HIDEWHENNOVALUE
-PARAM	3f2b8c14-7a91-4e62-9d05-1c6e8a4b27d3	Opening Width	LENGTH		1	1	Void box width (local X), driven per-instance by Clash Openings.	1	0
-PARAM	a8e4d211-6c73-4f18-bb90-2d5f7e3a91c4	Opening Height	LENGTH		1	1	Void box height (local Z), driven per-instance by Clash Openings.	1	0
+PARAM	3f2b8c14-7a91-4e62-9d05-1c6e8a4b27d3	Opening Width	LENGTH		1	1	Void box width (local X), driven per-instance by Builder Work Manager.	1	0
+PARAM	a8e4d211-6c73-4f18-bb90-2d5f7e3a91c4	Opening Height	LENGTH		1	1	Void box height (local Z), driven per-instance by Builder Work Manager.	1	0
 PARAM	5c1f9b76-2e84-4a35-8f61-7b3d6c9e02a5	Opening Depth	LENGTH		1	1	Void box depth through the host (local Y), driven per-instance.	1	0
 PARAM	d2a6e833-9f15-4c70-a4b2-6e8c1d5f73b6	Lintel Width	LENGTH		1	1	Lintel bearing width (opening width + bearing) for wall openings.	1	0
 PARAM	7b9c4e52-1a86-4d39-bf03-8c2e5a7d91f7	Lintel Height	LENGTH		1	1	Lintel depth/height for wall openings.	1	0

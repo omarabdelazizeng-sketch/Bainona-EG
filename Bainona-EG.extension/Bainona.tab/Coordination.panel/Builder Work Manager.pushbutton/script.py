@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-# Clash Openings -- detect MEP-vs-structural clashes and place cutting voids
+# Builder Work Manager -- detect MEP-vs-structural clashes and place cutting voids
 # Author: Omar Abdelaziz
 
 from __future__ import division
 
-__title__  = 'Clash\nOpenings'
+__title__  = 'Builder Work\nManager'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 2.1
 Date    = 01.06.2026
@@ -18,7 +18,7 @@ places a single void family at each selected clash -- aligned to the
 MEP run, sized to the MEP cross-section + clearance -- and cuts the
 structural element via InstanceVoidCutUtils. Each void is numbered,
 stamped with metadata, and (for wide wall openings) flagged for a
-lintel. Finally builds a "Bainona - Clash Openings" schedule listing
+lintel. Finally builds a "Bainona - Builder Work Manager" schedule listing
 every placed void.
 
 _____________________________________________________________________
@@ -70,7 +70,7 @@ Openings, lintels, and the schedule:
   flagged Has Lintel = Yes with Lintel Width = opening width + 300 mm
   and Lintel Height = the dialog value. This is a flag-and-size only --
   no beam is modelled in v1.
-- The "Bainona - Clash Openings" schedule is filtered to our openings
+- The "Bainona - Builder Work Manager" schedule is filtered to our openings
   (Opening Status not empty) and sorted by Host Name then Opening Mark.
   Re-running updates the existing schedule instead of duplicating it.
 
@@ -230,7 +230,7 @@ DEFAULT_MERGE_GAP_MM       = 100.0
 DEFAULT_MERGE_MAX_MM       = 1500.0
 
 # Report schedule
-SCHEDULE_NAME = u'Bainona - Clash Openings'
+SCHEDULE_NAME = u'Bainona - Builder Work Manager'
 
 # Bundled opening family auto-loaded if missing. Drop the authored .rfa
 # (see families/FAMILY_SPEC.md) into the families/ folder beside this script.
@@ -668,7 +668,7 @@ def _ensure_bundled_family():
     if not os.path.exists(path):
         return _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
 
-    t = Transaction(doc, 'Clash Openings -- Load opening family')
+    t = Transaction(doc, 'Builder Work Manager -- Load opening family')
     try:
         t.Start()
         try:
@@ -1208,7 +1208,7 @@ def place_selected(selected, symbol, params, meta):
     schedule = None
     n = meta['start_number']
 
-    t = Transaction(doc, 'Clash Openings -- Create voids')
+    t = Transaction(doc, 'Builder Work Manager -- Create voids')
     try:
         t.Start()
 
@@ -1357,7 +1357,7 @@ def place_selected(selected, symbol, params, meta):
 # =============================================================================
 
 def main():
-    output.print_md('## Clash Openings')
+    output.print_md('## Builder Work Manager')
 
     # ---- Auto-load bundled opening family (so no pre-load is needed) --------
     output.print_md('**[1.5] Ensuring opening family...**')
@@ -1386,7 +1386,7 @@ def main():
     except Exception:
         output.print_md('**[ERROR] Input collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Clash Openings', 'Failed to collect inputs. See output panel.')
+        TaskDialog.Show('Builder Work Manager', 'Failed to collect inputs. See output panel.')
         return
 
     if not link_choices:
@@ -1394,7 +1394,7 @@ def main():
                'or flex runs found in this document.\n\n'
                'Load the MEP model as a link first, then try again.')
         output.print_md('**[SKIP] {0}**'.format(msg.replace('\n', ' ')))
-        TaskDialog.Show('Clash Openings', msg)
+        TaskDialog.Show('Builder Work Manager', msg)
         return
 
     if not family_choices:
@@ -1405,7 +1405,7 @@ def main():
                'Generic Model family with "Cut with Voids When Loaded" '
                'enabled, then run this tool again.')
         output.print_md('**[SKIP] {0}**'.format(msg.replace('\n', ' ')))
-        TaskDialog.Show('Clash Openings', msg)
+        TaskDialog.Show('Builder Work Manager', msg)
         return
 
     output.print_md(
@@ -1437,7 +1437,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] Input UI failed to load:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Clash Openings', 'UI failed:\n' + str(ex))
+        TaskDialog.Show('Builder Work Manager', 'UI failed:\n' + str(ex))
         return
 
     if input_win.result_action != 'detect':
@@ -1450,7 +1450,7 @@ def main():
 
     if link_inst is None or symbol is None:
         output.print_md('**[ERROR] Selected link or family no longer exists.**')
-        TaskDialog.Show('Clash Openings', 'Selection no longer valid. Re-open the tool.')
+        TaskDialog.Show('Builder Work Manager', 'Selection no longer valid. Re-open the tool.')
         return
 
     # OD band boundaries are fixed; the per-side clearances come from the UI.
@@ -1567,7 +1567,7 @@ def main():
 
     if not clashes:
         TaskDialog.Show(
-            'Clash Openings',
+            'Builder Work Manager',
             'No new clashes found.\n\n'
             '{0} opening(s) skipped as already-placed.'.format(exist_skipped))
         return
@@ -1580,7 +1580,7 @@ def main():
     except Exception as ex:
         output.print_md('**[ERROR] Preview UI failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('Clash Openings', 'Preview UI failed:\n' + str(ex))
+        TaskDialog.Show('Builder Work Manager', 'Preview UI failed:\n' + str(ex))
         return
 
     if results_win.result_action != 'place':
@@ -1590,7 +1590,7 @@ def main():
     selected = [c for c in clashes if c.IsSelected]
     if not selected:
         output.print_md('**[SKIP] No clashes selected.**')
-        TaskDialog.Show('Clash Openings', 'No openings were selected to place.')
+        TaskDialog.Show('Builder Work Manager', 'No openings were selected to place.')
         return
 
     # ---- Placement ---------------------------------------------------------
@@ -1604,7 +1604,7 @@ def main():
     # ---- Summary -----------------------------------------------------------
     output.print_md('---')
     output.print_md(
-        '## Summary -- Clash Openings\n'
+        '## Summary -- Builder Work Manager\n'
         '| Result | Count |\n'
         '|---|---|\n'
         '| [OK]    Created | {0} |\n'
@@ -1642,8 +1642,8 @@ def main():
     output.print_md('**[7] Done.**')
 
     TaskDialog.Show(
-        'Clash Openings -- Done',
-        'Clash Openings complete.\n\n'
+        'Builder Work Manager -- Done',
+        'Builder Work Manager complete.\n\n'
         '[OK]    Created  : {0}\n'
         '[SKIP]  Skipped  : {1}\n'
         '[FAIL]  Failed   : {2}\n\n'

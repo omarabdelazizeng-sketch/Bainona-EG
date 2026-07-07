@@ -1,7 +1,7 @@
-# Clash Openings
+# Builder Work Manager
 
 !!! note "Draft — to be written"
-    Placeholder for **Clash Openings**. We'll fill this in together.
+    Placeholder for **Builder Work Manager**. We'll fill this in together.
 
 ## What it does
 
