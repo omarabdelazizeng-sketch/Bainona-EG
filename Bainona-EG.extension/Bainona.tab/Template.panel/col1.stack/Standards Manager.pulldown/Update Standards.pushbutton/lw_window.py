@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# lw_window.py -- modeless WPF window for Update Line Weights.
+# lw_window.py -- modeless WPF window for Update Standards.
 #
 # NO Revit writes here. Buttons only set handler.pending_action and raise the
 # ExternalEvent; all Revit work runs in lw_handler.LineWeightsHandler.Execute.
@@ -19,6 +19,7 @@ from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
 from bainona.wpf import OABaseWindow
 from oa_utils import pick_files
+import standards_catalog
 
 PATH_XAML  = os.path.join(os.path.dirname(__file__), 'LineWeightsUI.xaml')
 _BACKUP_RE = re.compile(r'\.\d{4}\.rvt$', re.IGNORECASE)
@@ -38,9 +39,21 @@ class TargetRow(object):
         self.IsSelected = False
 
 
+class CheckItem(object):
+    """One row in the Standards checklist. TwoWay binding writes IsChecked back
+    onto this object even without INotifyPropertyChanged -- we only read it,
+    never need the UI to react to a code-side change afterwards."""
+
+    def __init__(self, key, label, checked):
+        self.Key       = key
+        self.Label     = label
+        self.IsChecked = checked
+
+
 class OA_LineWeightsWindow(OABaseWindow):
-    """Single-window batch UI. Pick a source + targets, click Run; the handler
-    drives the Transfer Project Standards dialog for every file."""
+    """Single-window batch UI. Pick a source, tick which standards to push,
+    add targets, click Run; the handler drives the Transfer Project Standards
+    dialog for every file."""
 
     def __init__(self, handler, ext_event):
         wpf.LoadComponent(self, PATH_XAML)
@@ -53,8 +66,21 @@ class OA_LineWeightsWindow(OABaseWindow):
         self.targets     = []           # list[TargetRow]
         self.mode        = 'idle'       # idle | running | manual | done
 
+        # Resolved on Run(); read by the handler.
+        self.selected_tps_rows = []
+        self.selected_labels   = []
+
         self._collection = ObservableCollection[TargetRow]()
         self.UI_grid.ItemsSource = self._collection
+
+        self.standard_items = [
+            CheckItem(item.key, item.label, item.default_checked)
+            for item in standards_catalog.all_items()
+        ]
+        self._standards_collection = ObservableCollection[CheckItem]()
+        for item in self.standard_items:
+            self._standards_collection.Add(item)
+        self.UI_standards_list.ItemsSource = self._standards_collection
 
     # =========================================================================
     # CALLED BY THE HANDLER (runs on the Revit UI thread -- direct updates OK)
@@ -147,11 +173,24 @@ class OA_LineWeightsWindow(OABaseWindow):
         if not self.targets:
             self._alert('Add at least one target project file.')
             return
+
+        checked_keys = [item.Key for item in self.standard_items if item.IsChecked]
+        if not checked_keys:
+            self._alert('Tick at least one standard to push.')
+            return
+
+        self.selected_tps_rows = standards_catalog.rows_for(checked_keys)
+        self.selected_labels   = standards_catalog.labels_for(checked_keys)
+
+        labels_text = ', '.join(self.selected_labels)
         if not self._confirm(
-                'Update Line Weights in {0} file(s) from:\n{1}\n\n'
-                'The tool will open each file and transfer Line Weights '
-                'automatically. Continue?'.format(
-                    len(self.targets), os.path.basename(self.source_path))):
+                'Push {0}\n\nto {1} file(s) from:\n{2}\n\n'
+                'This transfers the WHOLE category from the source -- e.g. '
+                'ticking Materials replaces/adds ALL materials, not a subset. '
+                'The tool will open each file and transfer automatically. '
+                'Continue?'.format(
+                    labels_text, len(self.targets),
+                    os.path.basename(self.source_path))):
             return
         self.set_mode('running')
         self._raise('start')

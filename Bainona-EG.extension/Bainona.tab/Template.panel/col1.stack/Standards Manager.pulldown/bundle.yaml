@@ -8,10 +8,12 @@
 
 title: Standards Manager
 tooltip: >
-  Batch-propagate office standards to many project files at once.
-  Currently: Update Line Weights (via Transfer Project Standards).
+  Batch-propagate office standards to many project files at once, via
+  Transfer Project Standards: Update Standards lets you tick which standards
+  to push (Line Weights, Line Patterns, Object Styles, View Templates,
+  Filters, Materials, and more) in one run.
 
 author: Omar Abdelaziz
 
 layout:
-  - "Update Line Weights"
+  - "Update Standards"

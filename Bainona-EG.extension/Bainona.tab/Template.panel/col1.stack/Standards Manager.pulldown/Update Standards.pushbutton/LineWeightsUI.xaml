@@ -1,7 +1,7 @@
 <Window
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Update Line Weights" Height="640" Width="900"
+    Title="Update Standards" Height="700" Width="900"
     WindowStyle="None" AllowsTransparency="False"
     ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource CyberBlack}">
@@ -15,12 +15,13 @@
             BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="48"/>     <!-- header        -->
-                <RowDefinition Height="Auto"/>   <!-- source row     -->
-                <RowDefinition Height="Auto"/>   <!-- targets toolbar-->
-                <RowDefinition Height="*"/>      <!-- targets grid   -->
-                <RowDefinition Height="Auto"/>   <!-- instruction    -->
-                <RowDefinition Height="60"/>     <!-- footer         -->
+                <RowDefinition Height="48"/>     <!-- header          -->
+                <RowDefinition Height="Auto"/>   <!-- source row       -->
+                <RowDefinition Height="Auto"/>   <!-- standards checklist -->
+                <RowDefinition Height="Auto"/>   <!-- targets toolbar  -->
+                <RowDefinition Height="*"/>      <!-- targets grid     -->
+                <RowDefinition Height="Auto"/>   <!-- instruction      -->
+                <RowDefinition Height="60"/>     <!-- footer           -->
             </Grid.RowDefinitions>
 
             <!-- ── HEADER ─────────────────────────────────────────────── -->
@@ -40,7 +41,7 @@
                                FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
                 </Border>
 
-                <TextBlock Grid.Column="1" Text="Update Line Weights"
+                <TextBlock Grid.Column="1" Text="Update Standards"
                            Foreground="{DynamicResource BrandEmerald}"
                            FontWeight="Bold" FontSize="15"
                            FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
@@ -84,8 +85,33 @@
                 </Grid>
             </Border>
 
-            <!-- ── TARGETS TOOLBAR ────────────────────────────────────── -->
+            <!-- ── STANDARDS CHECKLIST ────────────────────────────────── -->
             <Border Grid.Row="2" Background="{DynamicResource BgAlt}"
+                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <StackPanel Margin="20,10">
+                    <TextBlock Text="Standards to push"
+                               Foreground="{DynamicResource TextMuted}"
+                               Margin="0,0,0,6"/>
+                    <ItemsControl x:Name="UI_standards_list">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding Label}"
+                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                          Foreground="{DynamicResource TextLight}"
+                                          MinWidth="170" Margin="0,0,16,8"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ── TARGETS TOOLBAR ────────────────────────────────────── -->
+            <Border Grid.Row="3" Background="{DynamicResource BgAlt}"
                     BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,10">
                     <Grid.ColumnDefinitions>
@@ -113,7 +139,7 @@
                                Margin="14,0,0,0" FontStyle="Italic"
                                Foreground="{DynamicResource TextMuted}"
                                TextTrimming="CharacterEllipsis"
-                               Text="Pick a source, add the target projects, then click Run. The tool fills the Transfer dialog for you."/>
+                               Text="Add the target projects, then click Run. The tool fills the Transfer dialog for you."/>
 
                     <TextBlock Grid.Column="2" x:Name="UI_count"
                                VerticalAlignment="Center"
@@ -123,7 +149,7 @@
             </Border>
 
             <!-- ── TARGETS GRID ───────────────────────────────────────── -->
-            <Grid Grid.Row="3" Margin="20,15,20,10">
+            <Grid Grid.Row="4" Margin="20,15,20,10">
                 <DataGrid x:Name="UI_grid"
                           AutoGenerateColumns="False" CanUserAddRows="False"
                           CanUserSortColumns="False" SelectionMode="Extended"
@@ -195,7 +221,7 @@
             </Grid>
 
             <!-- ── INSTRUCTION BAND ───────────────────────────────────── -->
-            <Border Grid.Row="4" x:Name="UI_instruction_panel"
+            <Border Grid.Row="5" x:Name="UI_instruction_panel"
                     Background="{DynamicResource BgSelected}"
                     BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}"
                     Padding="20,8" Visibility="Collapsed">
@@ -205,7 +231,7 @@
             </Border>
 
             <!-- ── FOOTER ─────────────────────────────────────────────── -->
-            <Border Grid.Row="5" Background="{DynamicResource DeepSlate}"
+            <Border Grid.Row="6" Background="{DynamicResource DeepSlate}"
                     BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status" Text="Ready."

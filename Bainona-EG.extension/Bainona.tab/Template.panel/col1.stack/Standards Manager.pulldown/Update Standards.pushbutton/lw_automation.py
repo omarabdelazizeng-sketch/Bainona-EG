@@ -4,17 +4,19 @@
 #
 # Revit exposes NO API to configure Transfer Project Standards, so after the
 # handler PostCommands the dialog we drive it from a worker thread with
-# System.Windows.Automation: set Copy-from = source, Check None, tick ONLY
-# Line Weights, VERIFY, then OK.
+# System.Windows.Automation: set Copy-from = source, Check None, tick EXACTLY
+# the requested row(s) (see standards_catalog.py), VERIFY, then OK.
 #
 # The dialog is a CHILD of the Revit main window (not a desktop-level window),
 # so we locate it by its distinctive 'Copy from:' combo + 'Check None' button
 # and scope every action to their lowest common ancestor (the dialog), never to
 # the whole Revit UI.
 #
-# FAIL-SAFE: only clicks OK after confirming exactly one item -- Line Weights --
-# is checked. On any uncertainty it clicks Cancel and reports failure, so the
-# handler can fall back to manual. Wrong standards can never be transferred.
+# FAIL-SAFE: only clicks OK after confirming the checked set is EXACTLY the
+# requested row set (no more, no less). On any uncertainty -- a row not found,
+# an extra row checked, anything -- it clicks Cancel and reports failure, so
+# the handler can fall back to manual. Wrong/partial standards can never be
+# transferred.
 #
 # Author: Omar Abdelaziz
 
@@ -40,7 +42,6 @@ from System.Windows.Automation import (
 from System.Threading import Thread, ThreadStart
 
 _DUP_TITLE_HINTS = ('Duplicate Types',)
-_LINE_WEIGHTS    = 'line weights'
 
 
 # =============================================================================
@@ -228,8 +229,12 @@ class TPSWatcher(object):
         self.handler   = handler
         self.ext_event = ext_event
 
-    def start(self, source_noext):
+    def start(self, source_noext, tps_rows):
+        """tps_rows: exact TPS dialog row names to tick (from
+        standards_catalog.rows_for()). The watcher ticks every one and only
+        clicks OK if the checked set ends up exactly equal to this list."""
         self._source_noext = (source_noext or '').lower()
+        self._tps_rows     = list(tps_rows or [])
         t = Thread(ThreadStart(self._run))
         t.IsBackground = True
         t.Start()
@@ -250,6 +255,10 @@ class TPSWatcher(object):
             pass
 
     def _drive(self, log):
+        if not self._tps_rows:
+            log.append('[watcher] no standards requested -> manual.')
+            return False
+
         # 1) wait for the dialog
         dialog = combo = None
         for _ in range(60):                 # ~18s
@@ -262,6 +271,7 @@ class TPSWatcher(object):
             return False
 
         log.append('[watcher] dialog scoped via Copy-from + Check None.')
+        log.append('[watcher] requesting rows: {0}'.format(self._tps_rows))
         _dump(dialog, log)
 
         # 2) Copy from = source
@@ -282,22 +292,24 @@ class TPSWatcher(object):
             self._cancel(dialog, log)
             return False
 
-        # 4) tick Line Weights
-        lw = _by_name(dialog, 'Line Weights')
-        if lw is None:
-            log.append('[watcher] "Line Weights" item not found -> manual.')
-            self._cancel(dialog, log)
-            return False
-        if not _set_toggle_on(lw):
-            log.append('[watcher] could not tick Line Weights -> manual.')
-            self._cancel(dialog, log)
-            return False
+        # 4) tick every requested row
+        for row_name in self._tps_rows:
+            el = _by_name(dialog, row_name)
+            if el is None:
+                log.append('[watcher] row {0!r} not found -> manual.'.format(row_name))
+                self._cancel(dialog, log)
+                return False
+            if not _set_toggle_on(el):
+                log.append('[watcher] could not tick {0!r} -> manual.'.format(row_name))
+                self._cancel(dialog, log)
+                return False
 
-        # 5) FAIL-SAFE verify
-        checked = [n.lower() for n in _checked_names(dialog) if n]
-        log.append('[watcher] checked after tick: {0}'.format(checked))
-        if checked != [_LINE_WEIGHTS]:
-            log.append('[watcher] not exactly Line Weights -> CANCEL (fail-safe).')
+        # 5) FAIL-SAFE verify: checked set must be EXACTLY the requested rows
+        checked  = sorted(n.lower() for n in _checked_names(dialog) if n)
+        expected = sorted(n.lower() for n in self._tps_rows)
+        log.append('[watcher] checked after ticking: {0}'.format(checked))
+        if checked != expected:
+            log.append('[watcher] checked set != requested set -> CANCEL (fail-safe).')
             self._cancel(dialog, log)
             return False
 
