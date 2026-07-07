@@ -25,7 +25,6 @@
     <SolidColorBrush x:Key="BrandSurface" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="BrandMuted"   Color="#6B7A99"/>
     <SolidColorBrush x:Key="BrandDanger"  Color="#C0392B"/>
-    <SolidColorBrush x:Key="BrandWarning" Color="#E67E22"/>
     <SolidColorBrush x:Key="BrandSuccess" Color="#27AE60"/>
     <SolidColorBrush x:Key="BrandSubtle"  Color="#E8ECF5"/>
     <SolidColorBrush x:Key="BrandBorder"  Color="#D1D9E6"/>
