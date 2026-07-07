@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# lw_window.py -- modeless WPF window for Update Standards.
+# lw_window.py -- modeless WPF window for Standards Manager.
 #
 # NO Revit writes here. Buttons only set handler.pending_action and raise the
 # ExternalEvent; all Revit work runs in lw_handler.LineWeightsHandler.Execute.

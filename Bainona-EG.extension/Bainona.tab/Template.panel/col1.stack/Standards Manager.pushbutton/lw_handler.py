@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# lw_handler.py -- IExternalEventHandler for Update Standards.
+# lw_handler.py -- IExternalEventHandler for Standards Manager.
 #
 # All Revit work happens here (open / activate / save-sync / close / PostCommand),
 # in a valid API context raised by the modeless window OR by the automation
@@ -76,7 +76,7 @@ class LineWeightsHandler(IExternalEventHandler):
     # =========================================================================
 
     def GetName(self):
-        return 'Bainona-EG -- Update Standards'
+        return 'Bainona-EG -- Standards Manager'
 
     def Execute(self, uiapp):
         self._flush_log()
@@ -386,7 +386,7 @@ class LineWeightsHandler(IExternalEventHandler):
     def _finalize(self, message):
         self.finished = True
         output.print_md('---')
-        output.print_md('### Update Standards -- summary')
+        output.print_md('### Standards Manager -- summary')
         output.print_md('- Standards: **{0}**'.format(self._labels_text()))
         output.print_md('- Updated : **{0}**'.format(self.done))
         output.print_md('- Skipped : **{0}**'.format(self.skipped))

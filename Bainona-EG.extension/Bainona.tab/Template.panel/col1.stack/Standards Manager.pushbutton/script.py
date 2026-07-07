@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Update Standards -- batch-push office standards to many project files at
+# Standards Manager -- batch-push office standards to many project files at
 # once (Line Weights, Line Patterns, Object Styles, View Templates, ...).
 # Author: Omar Abdelaziz
 
-__title__  = 'Update Standards'
+__title__  = 'Standards Manager'
 __author__ = 'Omar Abdelaziz'
 
 # Modeless window + ExternalEvent + a background automation thread: the
@@ -62,7 +62,7 @@ def main():
     except Exception:
         pass
 
-    output.print_md('## Update Standards')
+    output.print_md('## Standards Manager')
     output.print_md('Pick a **source** file, tick which **standards** to push, '
                     'add **target** files, then click **Run**. Progress is '
                     'logged below.')

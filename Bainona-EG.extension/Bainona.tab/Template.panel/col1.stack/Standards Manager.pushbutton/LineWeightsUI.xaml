@@ -1,7 +1,7 @@
 <Window
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Update Standards" Height="700" Width="900"
+    Title="Standards Manager" Height="700" Width="900"
     WindowStyle="None" AllowsTransparency="False"
     ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
     Background="{DynamicResource CyberBlack}">
@@ -41,7 +41,7 @@
                                FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
                 </Border>
 
-                <TextBlock Grid.Column="1" Text="Update Standards"
+                <TextBlock Grid.Column="1" Text="Standards Manager"
                            Foreground="{DynamicResource BrandEmerald}"
                            FontWeight="Bold" FontSize="15"
                            FontFamily="Century Gothic, Trebuchet MS, Segoe UI"

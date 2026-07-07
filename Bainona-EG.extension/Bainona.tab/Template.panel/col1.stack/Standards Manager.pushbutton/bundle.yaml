@@ -1,7 +1,7 @@
-# Bainona-EG -- Update Standards.pushbutton
+# Bainona-EG -- Standards Manager.pushbutton
 # bundle.yaml
 
-title: Update Standards
+title: Standards Manager
 tooltip: >
   Version = 2.1
   Date    = 29.06.2026
@@ -47,6 +47,10 @@ tooltip: >
       -- the one file to edit for a locale/version tweak.
 
   Last Updates:
+    - [29.06.2026] v2.2 -- Renamed to "Standards Manager" and moved out of its
+      pulldown wrapper to a plain pushbutton on Template.panel/col1.stack --
+      it only ever housed this one tool, so the extra pulldown level was
+      unnecessary.
     - [29.06.2026] v2.1 -- Generalized from a single Line Weights tool into a
       multi-select "Update Standards" checklist (Line Weights, Line Patterns,
       Line Styles, Fill Patterns, Filled Region Types, Materials, Object
