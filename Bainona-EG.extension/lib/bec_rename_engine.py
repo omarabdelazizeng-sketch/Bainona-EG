@@ -90,22 +90,20 @@ CATEGORY_LABELS = {
 # =============================================================================
 
 def apply_transform(name, config):
-    """Return the transformed name according to config, or the original if unchanged."""
-    mode = config["mode"]
-    if mode == "find_replace":
-        find = config["find"]
+    """Return the transformed name: prefix + find/replace(name) + suffix.
+
+    All three operations are optional and applied together in that order, so
+    e.g. a prefix and a find/replace can both take effect on the same name.
+    """
+    result = name
+    find = config.get("find", "")
+    if find:
         replace = config.get("replace", "")
-        if not find:
-            return name
         if config.get("case_sensitive", False):
-            return name.replace(find, replace)
+            result = result.replace(find, replace)
         else:
-            return re.sub(re.escape(find), replace, name, flags=re.IGNORECASE)
-    elif mode == "add_prefix":
-        return config["prefix"] + name
-    elif mode == "add_suffix":
-        return name + config["suffix"]
-    return name
+            result = re.sub(re.escape(find), replace, result, flags=re.IGNORECASE)
+    return config.get("prefix", "") + result + config.get("suffix", "")
 
 
 # =============================================================================

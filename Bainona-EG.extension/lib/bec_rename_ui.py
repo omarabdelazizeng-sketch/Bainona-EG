@@ -15,13 +15,15 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
-# Only Window is needed at module level (class base). All other .NET imports
-# are deferred to __init__ — see _lazy_init_dotnet_imports below — because the
-# bec_rename_ui module is loaded from lib/ before PyRevit has fully wired up
-# every assembly. Once __init__ runs (button click time), `import wpf` finishes
-# bootstrapping WindowsBase + PresentationFramework and ALL the symbols below
-# are safe to import.
-from System.Windows import Window
+# Only OABaseWindow is needed at module level (class base) — it subclasses
+# System.Windows.Window and provides the shared chrome (drag/close/minimize,
+# OAStyles.xaml injection) used by every other tool window. All other .NET
+# imports are deferred to __init__ — see _lazy_init_dotnet_imports below —
+# because the bec_rename_ui module is loaded from lib/ before PyRevit has
+# fully wired up every assembly. Once __init__ runs (button click time),
+# `import wpf` finishes bootstrapping WindowsBase + PresentationFramework and
+# ALL the symbols below are safe to import.
+from bainona.wpf import OABaseWindow
 
 from bec_rename_engine import (
     ALL_CATEGORIES, CATEGORY_LABELS,
@@ -60,7 +62,7 @@ def _lazy_init_dotnet_imports():
         CornerRadius, TextWrapping, Thickness, Visibility,
     )
     from System.Windows.Controls import (
-        Border, Button, CheckBox,
+        Border, Button,
         DataGrid, DataGridCheckBoxColumn,
         DataGridHeadersVisibility,
         DataGridLength, DataGridLengthUnitType, DataGridSelectionMode,
@@ -80,7 +82,6 @@ def _lazy_init_dotnet_imports():
     g['Visibility']                = Visibility
     g['Border']                    = Border
     g['Button']                    = Button
-    g['CheckBox']                  = CheckBox
     g['DataGrid']                  = DataGrid
     g['DataGridCheckBoxColumn']    = DataGridCheckBoxColumn
     g['DataGridHeadersVisibility'] = DataGridHeadersVisibility
@@ -135,7 +136,7 @@ class _RenameRow(object):
 # WINDOW
 # =============================================================================
 
-class RenameToolWindow(Window):
+class RenameToolWindow(OABaseWindow):
     """
     Three-screen rename window shared by all BEC renaming buttons.
 
@@ -149,6 +150,7 @@ class RenameToolWindow(Window):
         _lazy_init_dotnet_imports()
         import wpf
         wpf.LoadComponent(self, PATH_XAML)
+        super(RenameToolWindow, self).__init__()   # injects OAStyles + chrome
 
         # Result fields read by script.py after ShowDialog() returns
         self.result_action    = None   # "run" when user confirms; None = cancelled
@@ -164,16 +166,14 @@ class RenameToolWindow(Window):
         self._tab_rows        = {}    # cat_key → [_RenameRow]
         self._tab_collections = {}    # cat_key → ObservableCollection[_RenameRow]
 
-        # Category checkbox controls (built in _build_category_checkboxes)
-        self._cat_checkboxes = {}     # cat_key → CheckBox
-
         self.Title = "{0} — BEC Tools".format(button_title)
         self.UI_lbl_title.Text = button_title
 
-        # Screen 1: populate categories and wire events
-        self._build_category_checkboxes()
+        # Screen 1: wire events (each button always scans exactly one category —
+        # see script.py — so there is no category checklist to build)
         self._sync_sp_section()
         self._wire_events()
+        self._update_preview()
 
         self._show_screen(_SCREEN_SETUP)
 
@@ -194,10 +194,13 @@ class RenameToolWindow(Window):
     # =========================================================================
 
     def _wire_events(self):
-        # Mode radios → toggle input panels
-        self.UI_rb_find_replace.Checked += self.UIe_mode_changed
-        self.UI_rb_prefix.Checked       += self.UIe_mode_changed
-        self.UI_rb_suffix.Checked       += self.UIe_mode_changed
+        # Operation mode inputs → live preview
+        self.UI_txt_prefix.TextChanged        += self.UIe_config_changed
+        self.UI_txt_find.TextChanged          += self.UIe_config_changed
+        self.UI_txt_replace.TextChanged       += self.UIe_config_changed
+        self.UI_txt_suffix.TextChanged        += self.UIe_config_changed
+        self.UI_cb_case_sensitive.Checked     += self.UIe_config_changed
+        self.UI_cb_case_sensitive.Unchecked   += self.UIe_config_changed
 
         # SP file section
         if CAT_SHARED_PARAMS in self._categories:
@@ -205,11 +208,6 @@ class RenameToolWindow(Window):
             self.UI_rb_sp_reconstruct.Checked  += self.UIe_sp_mode_changed
             self.UI_btn_browse_sp.Click        += self.UIe_btn_browse_sp
             self.UI_btn_save_as_sp.Click       += self.UIe_btn_save_as_sp
-            # Mirror shared-params checkbox → SP section visibility
-            cb = self._cat_checkboxes.get(CAT_SHARED_PARAMS)
-            if cb is not None:
-                cb.Checked   += self.UIe_sp_cat_changed
-                cb.Unchecked += self.UIe_sp_cat_changed
 
         # Screen 1 — scan
         self.UI_btn_scan.Click += self.UIe_btn_scan
@@ -223,46 +221,15 @@ class RenameToolWindow(Window):
         self.UI_btn_close.Click += self.UIe_btn_close
 
     # =========================================================================
-    # SCREEN 1 — CATEGORY CHECKBOXES
-    # =========================================================================
-
-    def _build_category_checkboxes(self):
-        """Populate UI_panel_categories with one CheckBox per button category."""
-        for cat_key in self._categories:
-            label = CATEGORY_LABELS.get(cat_key, cat_key)
-            cb = CheckBox()
-            cb.Content    = label
-            cb.IsChecked  = True
-            cb.FontSize   = 13
-            cb.Foreground = _NAVY
-            cb.Margin     = Thickness(0, 0, 0, 4)
-            cb.Tag        = cat_key
-            self.UI_panel_categories.Children.Add(cb)
-            self._cat_checkboxes[cat_key] = cb
-
-    def _checked_categories(self):
-        """Return list of CAT_* keys whose checkboxes are currently checked."""
-        return [
-            cat_key for cat_key, cb in self._cat_checkboxes.items()
-            if cb.IsChecked
-        ]
-
-    # =========================================================================
     # SCREEN 1 — SP SECTION VISIBILITY
     # =========================================================================
 
     def _sync_sp_section(self):
-        """Show SP file section only when this button owns shared params AND the checkbox is on."""
-        if CAT_SHARED_PARAMS not in self._categories:
-            self.UI_panel_sp_file.Visibility = Visibility.Collapsed
-            return
-        cb = self._cat_checkboxes.get(CAT_SHARED_PARAMS)
-        checked = cb is not None and bool(cb.IsChecked)
+        """Show the Shared Parameter File section only for the button that owns
+        shared params (this button always scans exactly that one category)."""
         self.UI_panel_sp_file.Visibility = (
-            Visibility.Visible if checked else Visibility.Collapsed)
-
-    def UIe_sp_cat_changed(self, sender, e):
-        self._sync_sp_section()
+            Visibility.Visible if CAT_SHARED_PARAMS in self._categories
+            else Visibility.Collapsed)
 
     def UIe_sp_mode_changed(self, sender, e):
         if not hasattr(self, 'UI_panel_sp_browse'):
@@ -274,18 +241,23 @@ class RenameToolWindow(Window):
             Visibility.Collapsed if txt_mode   else Visibility.Visible)
 
     # =========================================================================
-    # SCREEN 1 — MODE TOGGLE
+    # SCREEN 1 — LIVE PREVIEW
     # =========================================================================
 
-    def UIe_mode_changed(self, sender, e):
-        if not hasattr(self, 'UI_panel_fr'):
+    _PREVIEW_SAMPLE = u"SampleName_01"
+
+    def UIe_config_changed(self, sender, e):
+        self._update_preview()
+
+    def _update_preview(self):
+        config = self._build_config()
+        if not (config["prefix"] or config["find"] or config["suffix"]):
+            self.UI_lbl_preview.Text = (
+                u"Preview: enter a prefix, suffix, or Find value below.")
             return
-        fr     = bool(self.UI_rb_find_replace.IsChecked)
-        prefix = bool(self.UI_rb_prefix.IsChecked)
-        suffix = bool(self.UI_rb_suffix.IsChecked)
-        self.UI_panel_fr.Visibility     = Visibility.Visible if fr     else Visibility.Collapsed
-        self.UI_panel_prefix.Visibility = Visibility.Visible if prefix else Visibility.Collapsed
-        self.UI_panel_suffix.Visibility = Visibility.Visible if suffix else Visibility.Collapsed
+        result = apply_transform(self._PREVIEW_SAMPLE, config)
+        self.UI_lbl_preview.Text = u"Preview: {0} → {1}".format(
+            self._PREVIEW_SAMPLE, result)
 
     # =========================================================================
     # SCREEN 1 — SP FILE DIALOGS
@@ -311,25 +283,22 @@ class RenameToolWindow(Window):
     # =========================================================================
 
     def _build_config(self):
-        """Return transform config dict from current Screen 1 inputs."""
-        if bool(self.UI_rb_find_replace.IsChecked):
-            return {
-                "mode": "find_replace",
-                "find": self.UI_txt_find.Text,
-                "replace": self.UI_txt_replace.Text,
-                "case_sensitive": bool(self.UI_cb_case_sensitive.IsChecked),
-            }
-        elif bool(self.UI_rb_prefix.IsChecked):
-            return {"mode": "add_prefix", "prefix": self.UI_txt_prefix.Text}
-        else:
-            return {"mode": "add_suffix", "suffix": self.UI_txt_suffix.Text}
+        """Return transform config dict from current Screen 1 inputs.
+
+        Prefix, Find/Replace, and Suffix are independent and combine: the
+        result is prefix + find/replace(name) + suffix.
+        """
+        return {
+            "prefix": self.UI_txt_prefix.Text,
+            "find": self.UI_txt_find.Text,
+            "replace": self.UI_txt_replace.Text,
+            "suffix": self.UI_txt_suffix.Text,
+            "case_sensitive": bool(self.UI_cb_case_sensitive.IsChecked),
+        }
 
     def _build_sp_config(self):
         """Return shared-parameter config dict, or None if SP not in scope."""
         if CAT_SHARED_PARAMS not in self._categories:
-            return None
-        cb = self._cat_checkboxes.get(CAT_SHARED_PARAMS)
-        if cb is None or not cb.IsChecked:
             return None
         if bool(self.UI_rb_sp_txt.IsChecked):
             return {"mode": "txt_file", "txt_path": self.UI_lbl_sp_path.Text}
@@ -343,17 +312,9 @@ class RenameToolWindow(Window):
     def _validate(self):
         """Return (valid, error_message)."""
         config = self._build_config()
-        mode   = config["mode"]
 
-        if mode == "find_replace" and not config.get("find", "").strip():
-            return False, "Please enter a search term in the Find field."
-        if mode == "add_prefix" and not config.get("prefix", "").strip():
-            return False, "Please enter a prefix."
-        if mode == "add_suffix" and not config.get("suffix", "").strip():
-            return False, "Please enter a suffix."
-
-        if not self._checked_categories():
-            return False, "Please select at least one category to scan."
+        if not (config["prefix"].strip() or config["find"].strip() or config["suffix"].strip()):
+            return False, "Please enter a prefix, suffix, or a Find value."
 
         sp_config = self._build_sp_config()
         if sp_config is not None:
@@ -381,8 +342,7 @@ class RenameToolWindow(Window):
         self.UI_lbl_validation.Visibility = Visibility.Collapsed
 
         config = self._build_config()
-        cats   = self._checked_categories()
-        self._scan_results = scan_model(self._doc, cats, config)
+        self._scan_results = scan_model(self._doc, self._categories, config)
         self._sp_config    = self._build_sp_config()
 
         self._build_review_screen()
