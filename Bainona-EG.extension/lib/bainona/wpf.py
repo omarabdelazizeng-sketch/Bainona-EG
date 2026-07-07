@@ -35,7 +35,7 @@ Migration guide for subclasses
        Uri, UriKind, Window, WindowState, ResourceDictionary, MouseButtonState
 
   5. Subclasses that need custom close behaviour (e.g. setting result_action = None
-     before closing -- Clash Openings, Batch SP Import) must OVERRIDE
+     before closing -- Builder Work Manager, Batch SP Import) must OVERRIDE
      UIe_header_btn_close and call self.Close() themselves.
 
 IronPython / CLR note
@@ -157,7 +157,7 @@ class OABaseWindow(Window):
         """Close the window.
 
         Subclasses that must also reset a result_action field before closing
-        (e.g. Clash Openings, Batch SP Import) should override this method::
+        (e.g. Builder Work Manager, Batch SP Import) should override this method::
 
             def UIe_header_btn_close(self, sender, e):
                 self.result_action = None

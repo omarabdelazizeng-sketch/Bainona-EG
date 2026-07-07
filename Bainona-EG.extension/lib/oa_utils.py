@@ -398,8 +398,9 @@ def nearest_level(doc, z, levels=None):
     the model has no levels.
 
     Pass a pre-collected `levels` list (e.g. from get_all_levels) to avoid
-    re-querying the model on every call inside a loop. Used by Clash Openings
-    to stamp each placed void with the nearest building level by Z elevation.
+    re-querying the model on every call inside a loop. Used by Builder Work
+    Manager to stamp each placed void with the nearest building level by Z
+    elevation.
     """
     if levels is None:
         levels = get_all_levels(doc)
