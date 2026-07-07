@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# standards_catalog.py -- single source of truth mapping each Update Standards
+# standards_catalog.py -- single source of truth mapping each Standards Manager
 # checklist item to the exact row name(s) it must tick in Revit's Transfer
 # Project Standards ("Select Items To Copy") dialog.
 #

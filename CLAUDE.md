@@ -48,7 +48,7 @@ Bainona-EG.extension/
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
 │   │       └── Sheet Manager.pushbutton/       ✅ DONE v3.0  (manage existing: Title Block + Revisions, one grid)
 │   ├── Template.panel/
-│   │   └── col1.stack/  (three pulldowns stacked: Renamer · Legends · Standards Manager)
+│   │   └── col1.stack/  (Renamer + Legends pulldowns, plus a plain pushbutton)
 │   │       ├── Renamer.pulldown/                ✅ DONE
 │   │       │   └── 16 per-category pushbuttons (one per category, ordered +
 │   │       │       grouped via `layout:` in the pulldown bundle.yaml):
@@ -58,10 +58,15 @@ Bainona-EG.extension/
 │   │       │       RoomNames · Worksets | LevelElevation
 │   │       ├── Legends.pulldown/                ✅ DONE
 │   │       │   └── Annotation Legend · Model Type Legend · Symbol & Detail Catalog
-│   │       └── Standards Manager.pulldown/      ✅ DONE
-│   │           └── Update Line Weights.pushbutton/  ✅ DONE v1.0
-│   │               (batch Line Weights via Transfer Project Standards;
-│   │                modeless window + ExternalEvent + PostCommand)
+│   │       └── Standards Manager.pushbutton/    ✅ DONE v2.2
+│   │           (batch-push office standards -- Line Weights, Line Patterns,
+│   │            Object Styles, View Templates, Filters, Materials, and more --
+│   │            via Transfer Project Standards; multi-select checklist +
+│   │            modeless window + ExternalEvent + PostCommand. Plain
+│   │            pushbutton, not a pulldown -- it only ever houses this one
+│   │            tool, so no pulldown wrapper. Files: `script.py` ·
+│   │            `lw_window.py` · `lw_handler.py` · `lw_automation.py` ·
+│   │            `standards_catalog.py`)
 │   └── Views.panel/
 │       └── Column2.stack/
 │           ├── View Manager.pushbutton/       ✅ DONE
@@ -110,8 +115,7 @@ Status as of 2026-06-12:
 | 1 | Sheet Creator | ✅ Done v1.0 | Sheets.panel/col1.stack; **create new sheets** (split out of Sheet Manager). 2 tabs: **From Views** (drag views onto cards + one-sheet-per-ticked-view) · **From CSV** (one sheet per row). Files: `script.py` · `sc_window.py` · `SheetCreatorUI.xaml`. Fulfils backlog "Sheet Batch Creator" |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
-| — | Update Line Weights | ✅ Done v1.0 | Template.panel/col1.stack/**Standards Manager.pulldown**; batch-pushes one office Line Weights table to many files. No API for the table (CF-3772), so uses **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`). Files: `script.py` · `lw_window.py` · `lw_handler.py` · `LineWeightsUI.xaml` |
-| — | Standards Manager (pulldown) | ✅ Done | Template.panel/col1.stack/Standards Manager.pulldown; houses batch office-standard tools (currently Update Line Weights). Stacked third under `col1.stack` after Renamer + Legends |
+| — | Standards Manager | ✅ Done v2.2 | Template.panel/col1.stack/**Standards Manager.pushbutton** (plain pushbutton, not a pulldown — collapsed from the earlier Update Line Weights v1.0 inside a pulldown once it became clear one tool would live there). Multi-select checklist (Line Weights, Line Patterns, Line Styles, Fill Patterns, Filled Region Types, Materials, Object Styles, View Templates, Filters, Text/Dimension Styles, View Tags, Browser Organization) batch-pushed via **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`) — most of these have no direct Revit API (Line Weights: CF-3772). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. `standards_catalog.py` maps each checklist label to its exact TPS dialog row name(s) (the one file to edit for a locale/version tweak); `lw_automation.py`'s watcher only clicks OK after verifying the checked set is *exactly* the requested rows, else cancels and falls back to a manual per-file step. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`), sync falls back to local save if central is unreachable. Files: `script.py` · `lw_window.py` · `lw_handler.py` · `lw_automation.py` · `standards_catalog.py` · `LineWeightsUI.xaml` |
 | 1 | Sheet Batch Creator | ✅ Done | Shipped as **Sheet Creator** (see above) |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |

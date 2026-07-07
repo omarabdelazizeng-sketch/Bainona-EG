@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Changed
+- **Standards Manager (v2.2) — pulldown wrapper removed.** It only ever housed
+  one tool, so `Standards Manager.pulldown/Update Standards.pushbutton` is now
+  a plain `Standards Manager.pushbutton` directly on Template.panel/col1.stack.
+  Button title, window title/header, log headers, and doc comments updated
+  from "Update Standards" to "Standards Manager" to match. No functional
+  change — same checklist, same engine.
 - **Clash Openings renamed to Builder Work Manager** — same tool (Coordination.panel),
   no functional change. Folder renamed to `Builder Work Manager.pushbutton`, ribbon
   label, window titles, dialog/transaction text, and the report schedule name
