@@ -22,6 +22,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   still load.
 
 ### Fixed
+- **Link Manager** — Reload, Unload, and Repath never worked (single *or*
+  multi-select). Each was wrapped in a `Transaction`, but Revit's
+  `RevitLinkType.Reload()` / `Unload()` / `LoadFrom()` drive their own internal
+  transaction and throw `InvalidOperationException` ("Operation is not permitted
+  when there is any open transaction phase started by API client") if an API
+  transaction is already open — so every link was caught and reported as failed.
+  These three calls now run with no open transaction, one link at a time inside
+  a try/except so one failure doesn't abort the batch. The parameter/delete
+  actions (Apply Levels, Remove, Set Workset, Pin/Unpin) correctly keep their
+  transactions. Root cause verified live against a model via the Revit API.
 - **View Manager (v1.4)** — audit pass. `write_detail_level`/`write_discipline`
   had no error handling (unlike every other `write_*` function in
   `vm_writers.py`), so editing *any* column on a Schedule/Sheet/Legend row
