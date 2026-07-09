@@ -303,7 +303,12 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ## Transaction Rules
 
-- **One transaction per item** for Reload/Unload — one failure doesn't abort the rest.
+- **NO transaction** for `RevitLinkType.Reload()` / `Unload()` / `LoadFrom()` —
+  these drive their own internal transaction and throw
+  `InvalidOperationException` ("Operation is not permitted when there is any
+  open transaction phase started by API client") if an API transaction is open.
+  Call them one link at a time inside a try/except (so one failure doesn't abort
+  the batch), but never wrap them in a `Transaction`.
 - **Single bulk transaction** for Remove — `doc.Delete()` is atomic.
 - **Single bulk transaction** for Set Workset — parameter writes are cheap.
 - Always wrap in try/except with a rollback path:

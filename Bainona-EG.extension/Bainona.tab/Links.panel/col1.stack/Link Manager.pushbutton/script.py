@@ -36,8 +36,9 @@ Notes:
 - v1.1 added Level column, Workset column, Set Workset, and Reload All.
 - Handles RVT links only. CAD / IFC / PDF / Image support is on the
   backlog (same API shape, different collector pass).
-- Reload and Unload run one transaction per link, so a single failing
-  link does not abort the rest. Repath is likewise per-link.
+- Reload / Unload / Repath are called with NO open transaction (the Revit
+  API drives its own for these), one link at a time, so a single failing
+  link does not abort the rest of the batch.
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
 - Set Workset, Apply Levels, and Pin/Unpin each run one transaction
@@ -416,8 +417,14 @@ def _do_change_levels(level_changes):
 
 def _do_reload(link_ids):
     """
-    Reloads each selected link in its own transaction.
-    Returns (ok_count, fail_count, error_lines).
+    Reloads each selected link. Returns (ok_count, fail_count, error_lines).
+
+    RevitLinkType.Reload() must be called with NO open API transaction -- it
+    drives its own internal transaction and throws InvalidOperationException
+    ("Operation is not permitted when there is any open transaction phase
+    started by API client") if one is active. So do NOT wrap it in a
+    Transaction; each link is still isolated by its own try/except so one
+    failure does not abort the rest of the batch.
     """
     ok, fail, errors = 0, 0, []
 
@@ -432,16 +439,10 @@ def _do_reload(link_ids):
 
         name = _link_name(lt, raw_id)
 
-        t      = Transaction(doc, 'Link Manager -- Reload {0}'.format(name))
         result = None
         try:
-            t.Start()
             result = lt.Reload()
-            t.Commit()
         except Exception as ex:
-            if t.HasStarted():
-                try: t.RollBack()
-                except Exception: pass
             fail += 1
             errors.append('{0}: {1}'.format(name, str(ex)))
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Reload failed: {0} -- {1}'.format(name, str(ex)))
@@ -472,8 +473,11 @@ def _do_reload(link_ids):
 
 def _do_unload(link_ids):
     """
-    Unloads each selected link in its own transaction.
-    Returns (ok_count, fail_count, error_lines).
+    Unloads each selected link. Returns (ok_count, fail_count, error_lines).
+
+    Like Reload(), RevitLinkType.Unload() runs its own internal transaction and
+    throws if an API transaction is open, so it must be called OUTSIDE any
+    Transaction. Each link stays isolated by its own try/except.
     """
     ok, fail, errors = 0, 0, []
 
@@ -488,17 +492,11 @@ def _do_unload(link_ids):
 
         name = _link_name(lt, raw_id)
 
-        t = Transaction(doc, 'Link Manager -- Unload {0}'.format(name))
         try:
-            t.Start()
             lt.Unload(None)
-            t.Commit()
             ok += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] Unloaded: {0}'.format(name))
         except Exception as ex:
-            if t.HasStarted():
-                try: t.RollBack()
-                except Exception: pass
             fail += 1
             errors.append('{0}: {1}'.format(name, str(ex)))
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Unload failed: {0} -- {1}'.format(name, str(ex)))
@@ -665,14 +663,12 @@ def _do_repath(changes):
 
     Returns (ok_count, fail_count, error_lines).
 
-    FLAG (unverified against a live model -- Revit was disconnected):
-      * LoadFrom(ModelPath, WorksetConfiguration) signature + LinkLoadResult
-        return shape. Result parsing mirrors _do_reload (tries .Result then
-        .LoadResult). WorksetConfiguration is passed as None (use default).
-      * Whether LoadFrom must run inside/outside a Transaction. This mirrors
-        the existing _do_reload/_do_unload pattern (wrapped in a Transaction),
-        which ships and works in this codebase, so we follow it for consistency.
-      Verify on a real model before trusting the write path.
+    Like Reload()/Unload(), RevitLinkType.LoadFrom() drives its own internal
+    transaction and throws InvalidOperationException if an API transaction is
+    open, so it must be called OUTSIDE any Transaction. Each link stays isolated
+    by its own try/except so one bad path does not abort the batch. Result
+    parsing mirrors _do_reload (tries .Result then .LoadResult);
+    WorksetConfiguration is passed as None (use default).
     """
     ok, fail, errors = 0, 0, []
 
@@ -687,17 +683,11 @@ def _do_repath(changes):
 
         name = _link_name(lt, raw_id)
 
-        t      = Transaction(doc, 'Link Manager -- Repath {0}'.format(name))
         result = None
         try:
-            t.Start()
             model_path = ModelPathUtils.ConvertUserVisiblePathToModelPath(new_path)
             result = lt.LoadFrom(model_path, None)   # WorksetConfiguration=None -> default
-            t.Commit()
         except Exception as ex:
-            if t.HasStarted():
-                try: t.RollBack()
-                except Exception: pass
             fail += 1
             errors.append('{0}: {1}'.format(name, str(ex)))
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Repath failed: {0} -- {1}'.format(name, str(ex)))
