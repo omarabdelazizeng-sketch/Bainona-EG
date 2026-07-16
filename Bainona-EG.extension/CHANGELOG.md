@@ -7,6 +7,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Changed
+- **Tread Numbers (v2.0) — bundled family replaced with native text + detail
+  circles.** The tool no longer places a `Bainona_TreadNumber` Generic
+  Annotation instance per tread; each number is now a native **Text Note** and
+  the circle is a pair of **detail-line arcs**. This gives full in-dialog control
+  that the family never exposed: text **font / size / colour**, and circle
+  **on/off / radius / line style**. Font/size/colour resolve to a `TextNoteType`
+  that is **found-or-created** (re-running with the same settings reuses the type
+  — no duplicate proliferation). Circle radius is **view-scale-aware** so it stays
+  constant relative to the (paper-size) text. Each stair's numbers are collected
+  into **one detail group**. The `families/` folder (the six `.rfa` variants +
+  `FAMILY_SPEC.md`) and all family-loading/scale-variant machinery were removed.
+  The geometry engine (stairs-path arc-length sampling, link-transform mapping,
+  continuous cross-run numbering, display rules, justify/offsets) is unchanged.
 - **Standards Manager (v2.2) — pulldown wrapper removed.** It only ever housed
   one tool, so `Standards Manager.pulldown/Update Standards.pushbutton` is now
   a plain `Standards Manager.pushbutton` directly on Template.panel/col1.stack.

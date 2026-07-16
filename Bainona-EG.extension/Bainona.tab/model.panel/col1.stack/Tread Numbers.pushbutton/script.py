@@ -1,25 +1,30 @@
 # -*- coding: utf-8 -*-
-# Tread Numbers -- number stair treads with styled, optionally-circled annotations.
+# Tread Numbers -- number stair treads with native, fully-styled text + circles.
 # Author: Omar Abdelaziz
 
 from __future__ import division
 
 __title__  = 'Tread Numbers'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2
-Date    = 16.06.2026
+__doc__ = """Version = 2.0
+Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
-Numbers stair treads with a fully-styled, optionally-circled annotation
+Numbers stair treads with fully-styled, optionally-circled annotations
 -- the graphic control Revit's native Tread Number tool refuses to give
-(no font, colour or line control, and no circle).
+(no font, size, colour or circle).
+
+No bundled family: each number is a native Text Note and the circle is a
+pair of detail-line arcs, so you control EVERYTHING from the dialog --
+text font / size / colour, and circle on/off / radius / line style. When
+no matching text style exists the tool creates one (and reuses it next
+time), so re-running with the same settings never litters the project.
 
 Reads the geometry of the stairs you pick, computes each tread position
-from the run's stairs-path, and places one instance of a bundled Generic
-Annotation family (a "Number" label + a toggleable circle) per tread.
-Numbering runs CONTINUOUSLY up through every run of a stair
-(run 1 = 1-9, run 2 = 10-18, ...).
+from the run's stairs-path, and places one number per tread. Numbering
+runs CONTINUOUSLY up through every run of a stair (run 1 = 1-9, run 2 =
+10-18, ...). Each stair's numbers are grouped into their own detail group.
 
 Host AND linked stairs (auto): if the open model owns stairs you pick
 those directly; otherwise you pick stairs INSIDE links and the numbers
@@ -31,27 +36,21 @@ How-To:
 
 1. Open a plan view (floor / ceiling / structural / area).
 2. Click the button, pick the stair(s) -- host or linked -- then Finish.
-3. The family is pre-picked to match the view scale (1-20 / 1-50 / 1-100 ...).
-   Set start number, digits (leading zeros, e.g. 2 -> 01, 02), circle on/off,
-   and the Placement controls (mirroring Revit's native Tread Number Graphics):
-   Tag type (Tread/Riser), Display rule (All / Bottom / Top / Both ends /
-   Every Nth), Offset from reference (along run), Justify (Back/Center/Front)
-   + offset (across width), Orientation (Horizontal / Aligned to run).
+3. Set the text (font / size / colour), circle (on/off / radius / line
+   style), numbering (start / digits) and the Placement controls
+   (mirroring Revit's native Tread Number Graphics): Tag type
+   (Tread/Riser), Display rule (All / Bottom / Top / Both ends /
+   Every Nth), Offset from reference (along run), Justify (Back/Center/
+   Front) + offset (across width), Orientation (Horizontal / Aligned).
 4. Click Place. Review the report.
-
-_____________________________________________________________________
-Graphic control:
-
-Font / size / colour come from the family's label text type; the circle
-weight / colour / pattern come from the family's "Circle" subcategory in
-Object Styles. Edit those once and every placed number follows. See
-families/FAMILY_SPEC.md to author the bundled "Bainona_TreadNumber".
 
 _____________________________________________________________________
 Notes:
 
 - Treads per run come straight from StairsRun.ActualTreadsNumber (the
   stairs-path divides into exactly that many tread-depth segments).
+- Text size is a paper size (constant on the sheet); the circle radius is
+  scaled by the view scale so it stays constant relative to the text.
 - Annotations are placed once; re-run after editing the stair to refresh.
 - Sketch-based (pre-2013) stairs expose no runs and are skipped/reported.
 _____________________________________________________________________
@@ -63,23 +62,22 @@ _____________________________________________________________________
 # =============================================================================
 
 import math
-import os
-import re
 import traceback
 
-import clr
-
 from Autodesk.Revit.DB import (
+    Arc,
     BuiltInCategory,
+    BuiltInParameter,
     Element,
     ElementId,
     ElementTransformUtils,
-    FamilySource,
-    FamilySymbol,
+    ElementTypeGroup,
     FilteredElementCollector,
-    IFamilyLoadOptions,
+    GraphicsStyleType,
     Line,
     RevitLinkInstance,
+    TextNote,
+    TextNoteType,
     Transaction,
     Transform,
     ViewType,
@@ -90,9 +88,11 @@ from Autodesk.Revit.UI import TaskDialog
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import script as pyscript
 
+from System.Collections.Generic import List
+
 from oa_utils import iter_with_progress
-from bainona.params import set_param
-from tn_window import FamilyChoice, OA_TreadNumberWindow
+from bainona.legend import mm_to_internal
+from tn_window import OA_TreadNumberWindow
 
 output = pyscript.get_output()
 
@@ -104,19 +104,6 @@ doc   = uidoc.Document
 # CONFIG
 # =============================================================================
 
-FAMILIES_DIR        = os.path.join(os.path.dirname(__file__), 'families')
-# Base (fallback) family name; scale variants are named "<base>_1-<scale>",
-# e.g. Bainona_TreadNumber_1-50. All .rfa in families/ are auto-loaded.
-BUNDLED_FAMILY_NAME = 'Bainona_TreadNumber'
-
-# Trailing "_1-<scale>" tag on a family name -> the view scale it is sized for.
-_SCALE_RE = re.compile(r'_1-(\d+)$')
-
-PARAM_NUMBER      = 'Number'        # instance Text  -- the visible number
-PARAM_SHOW_CIRCLE = 'Show Circle'   # instance Yes/No -- circle visibility
-
-MM_TO_FT = 1.0 / 304.8
-
 # Plan-style views where stairs read in plan and a tread number belongs.
 PLAN_VIEW_TYPES = (
     ViewType.FloorPlan,
@@ -125,13 +112,12 @@ PLAN_VIEW_TYPES = (
     ViewType.AreaPlan,
 )
 
+OST_STAIRS_INT = -2000120   # BuiltInCategory.OST_Stairs
+
 
 # =============================================================================
 # SELECTION FILTER
 # =============================================================================
-
-OST_STAIRS_INT = -2000120   # BuiltInCategory.OST_Stairs
-
 
 def _type_name(element):
     if element is None:
@@ -226,116 +212,115 @@ def _host_has_stairs():
 
 
 # =============================================================================
-# FAMILY LOADING  (mirrors the Builder Work Manager auto-load pattern)
+# LINE STYLES  (source for the circle's line-style picker)
 # =============================================================================
 
-class _OverwriteLoadOptions(IFamilyLoadOptions):
-    """Always overwrite the in-project copy so a re-authored .rfa takes effect
-    on the next run with no manual Load Family step."""
-    def OnFamilyFound(self, familyInUse, overwriteParameterValues):
-        overwriteParameterValues.Value = True
-        return True
-
-    def OnSharedFamilyFound(self, sharedFamily, familyInUse, source,
-                            overwriteParameterValues):
-        source.Value = FamilySource.Family
-        overwriteParameterValues.Value = True
-        return True
-
-
-def _symbol_type_name(sym):
-    """FamilySymbol type name. clr.Convert avoids IronPython's 'Ambiguous match'
-    on FamilySymbol.Name (the canonical pyRevit workaround)."""
+def _collect_line_styles():
+    """Return [(name, line-subcategory)] for every subcategory of OST_Lines,
+    sorted by name. Same source Annotation Legend uses; the chosen subcategory
+    yields a GraphicsStyle to stamp on the circle's detail curves."""
+    out = []
     try:
-        return clr.Convert(sym, Element).Name
-    except Exception:
-        try:
-            return Element.Name.GetValue(sym)
-        except Exception:
-            return '<unnamed>'
-
-
-def _parse_scale(family_name):
-    """Return the view scale a family is sized for from its '_1-<scale>' tag,
-    e.g. 'Bainona_TreadNumber_1-50' -> 50. None if the name carries no tag."""
-    if not family_name:
-        return None
-    m = _SCALE_RE.search(family_name)
-    return int(m.group(1)) if m else None
-
-
-def _ensure_bundled_families():
-    """Load -- and force-reload -- EVERY .rfa in families/ so the latest authored
-    versions (the per-scale variants) are in the project. LoadFamily is a Revit
-    write, so it runs in its own transaction here (never inside ShowDialog)."""
-    if not os.path.isdir(FAMILIES_DIR):
-        return
-    rfas = [f for f in os.listdir(FAMILIES_DIR) if f.lower().endswith('.rfa')]
-    if not rfas:
-        return
-
-    t = Transaction(doc, 'Tread Numbers -- Load families')
-    try:
-        t.Start()
-        loaded = 0
-        for fname in rfas:
+        cat = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines)
+        for sub in cat.SubCategories:
             try:
-                doc.LoadFamily(os.path.join(FAMILIES_DIR, fname),
-                               _OverwriteLoadOptions())
-                loaded += 1
-            except Exception as ex:
-                output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
-                                '`{0}`: {1}'.format(fname, ex))
-        t.Commit()
-        output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated {0} '
-                        'family file(s) from families/'.format(loaded))
-    except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
+                out.append((sub.Name, sub))
             except Exception:
                 pass
-
-
-def _list_annotation_symbols():
-    """FamilyChoice list for every Generic Annotation FamilySymbol in the doc,
-    sorted by label. Each choice carries its family name so the dialog can be
-    pre-pointed at the variant matching the active view scale."""
-    out = []
-    symbols = (FilteredElementCollector(doc)
-               .OfClass(FamilySymbol)
-               .OfCategory(BuiltInCategory.OST_GenericAnnotation)
-               .ToElements())
-    for sym in symbols:
-        try:
-            fam_name = sym.Family.Name
-        except Exception:
-            fam_name = '<unknown family>'
-        label = '{0} : {1}'.format(fam_name, _symbol_type_name(sym))
-        out.append(FamilyChoice(label, sym.Id.IntegerValue, fam_name))
-    out.sort(key=lambda c: c.Name.lower())
+    except Exception:
+        pass
+    out.sort(key=lambda x: x[0].lower())
     return out
 
 
-def _preselect_for_scale(choices, view_scale):
-    """Pick the symbol id to pre-select in the dialog for the active view scale:
-    the family tagged '_1-<view_scale>' if present, else the nearest-scale
-    variant, else the untagged base family, else None. The user can override."""
-    scale_map = {}     # scale int -> symbol id
-    base_id   = None
-    for ch in choices:
-        s = _parse_scale(ch.FamilyName)
-        if s is not None:
-            scale_map.setdefault(s, ch.SymbolId)
-        elif ch.FamilyName == BUNDLED_FAMILY_NAME and base_id is None:
-            base_id = ch.SymbolId
+# =============================================================================
+# TEXT STYLE  (get-or-create a TextNoteType for the chosen font/size/colour)
+# =============================================================================
 
-    if view_scale in scale_map:
-        return scale_map[view_scale]
-    if scale_map:
-        nearest = min(scale_map.keys(), key=lambda s: abs(s - view_scale))
-        return scale_map[nearest]
-    return base_id
+def _pack_color(rgb):
+    """Pack an (r, g, b) tuple into Revit's integer colour form."""
+    r, g, b = rgb
+    return int(r) + int(g) * 256 + int(b) * 65536
+
+
+def _bip_string(elem, bip):
+    try:
+        p = elem.get_Parameter(bip)
+        return p.AsString() if p is not None else None
+    except Exception:
+        return None
+
+
+def _bip_double(elem, bip):
+    try:
+        p = elem.get_Parameter(bip)
+        return p.AsDouble() if p is not None else None
+    except Exception:
+        return None
+
+
+def _bip_int(elem, bip):
+    try:
+        p = elem.get_Parameter(bip)
+        return p.AsInteger() if p is not None else None
+    except Exception:
+        return None
+
+
+def _set_bip(elem, bip, value):
+    try:
+        p = elem.get_Parameter(bip)
+        if p is None or p.IsReadOnly:
+            return
+        p.Set(value)
+    except Exception:
+        pass
+
+
+def _unique_type_name(base):
+    """A TextNoteType name not already in use (appends ' (2)', ' (3)' ...)."""
+    existing = set()
+    for tnt in FilteredElementCollector(doc).OfClass(TextNoteType):
+        try:
+            existing.add(Element.Name.GetValue(tnt))
+        except Exception:
+            pass
+    if base not in existing:
+        return base
+    i = 2
+    while True:
+        cand = '{0} ({1})'.format(base, i)
+        if cand not in existing:
+            return cand
+        i += 1
+
+
+def _get_or_create_text_type(font, size_ft, color_int, name_hint):
+    """Return the ElementId of a TextNoteType whose Text Font / Text Size /
+    Colour match the request -- reusing an existing type when one matches, else
+    duplicating the default text type and setting the three parameters. Runs
+    inside the caller's open transaction (it may create an element)."""
+    types = list(FilteredElementCollector(doc).OfClass(TextNoteType))
+    for tnt in types:
+        f = _bip_string(tnt, BuiltInParameter.TEXT_FONT)
+        s = _bip_double(tnt, BuiltInParameter.TEXT_SIZE)
+        c = _bip_int(tnt, BuiltInParameter.LINE_COLOR)
+        if (f is not None and f.lower() == font.lower()
+                and s is not None and abs(s - size_ft) < 1e-6
+                and c is not None and c == color_int):
+            return tnt.Id
+
+    base = doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType))
+    if base is None and types:
+        base = types[0]
+    if base is None:
+        return None
+
+    new_type = base.Duplicate(_unique_type_name(name_hint))
+    _set_bip(new_type, BuiltInParameter.TEXT_FONT, font)
+    _set_bip(new_type, BuiltInParameter.TEXT_SIZE, size_ft)
+    _set_bip(new_type, BuiltInParameter.LINE_COLOR, color_int)
+    return new_type.Id
 
 
 # =============================================================================
@@ -532,27 +517,17 @@ def main():
         return
     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} stair(s)'.format(len(picks)))
 
-    # [3] Load every bundled family + collect annotation choices, then point the
-    # dialog at the variant sized for the active view scale.
-    _ensure_bundled_families()
-    choices = _list_annotation_symbols()
-    if not choices:
-        output.print_md('**[SKIP] No Generic Annotation family available.**')
-        TaskDialog.Show(__title__,
-                        'No Generic Annotation family is available.\n\n'
-                        'Author the families in families/ (see '
-                        'families/FAMILY_SPEC.md) or load a numbered annotation '
-                        'family, then run again.')
-        return
-
-    view_scale = view.Scale
-    preselect  = _preselect_for_scale(choices, view_scale)
-    scale_label = 'Active view scale: 1:{0}'.format(view_scale)
-
-    # [4] Options dialog (no Revit writes inside)
+    # [3] Options dialog (no Revit writes inside). Feed it the project's line
+    # styles for the circle picker and the default font to preselect.
+    line_styles = _collect_line_styles()
+    default_font = _bip_string(
+        doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType)),
+        BuiltInParameter.TEXT_FONT) or 'Arial'
     output.print_md('**[2] Launching options...**')
     try:
-        window = OA_TreadNumberWindow(choices, preselect, scale_label)
+        window = OA_TreadNumberWindow(
+            [n for n, _ in line_styles], default_font,
+            'Active view scale: 1:{0}'.format(view.Scale))
         window.ShowDialog()
     except Exception:
         output.print_md('**[ERROR] UI failed to load:**')
@@ -564,21 +539,35 @@ def main():
         output.print_md('**[SKIP] User cancelled.**')
         return
 
-    p           = window.result_params
-    symbol      = doc.GetElement(ElementId(p['symbol_id']))
-    if symbol is None:
-        output.print_md('**[SKIP] Chosen family no longer available.**')
-        return
+    p = window.result_params
+
+    # Text styling -> a TextNoteType (paper-size text; created inside the tx).
+    font         = p['text_font']
+    text_size_ft = mm_to_internal(p['text_size_mm'])       # paper size (constant on sheet)
+    color_int    = _pack_color(p['text_rgb'])
+    r, g, b      = p['text_rgb']
+    type_name    = 'Bainona Tread {0} {1:g}mm #{2:02X}{3:02X}{4:02X}'.format(
+        font, p['text_size_mm'], int(r), int(g), int(b))
+
+    # Circle radius is drawn in MODEL space, so scale it by the view scale to
+    # keep it constant vs. the (paper-size) text across scales.
+    view_scale  = view.Scale if view.Scale and view.Scale > 0 else 100
+    circle_r_ft = mm_to_internal(p['circle_radius_mm']) * view_scale
     show_circle = p['show_circle']
-    start       = p['start_number']
+    group_stair = p['group_per_stair']
     digits      = p['digits']
+    start       = p['start_number']
+
+    style_map   = dict((n, sub) for n, sub in line_styles)
+    style_subcat = style_map.get(p['circle_style_name'])
+
     geo = {
         'tag_type':          p['tag_type'],
         'display_rule':      p['display_rule'],
         'nth':               p.get('nth', 2),
-        'offset_ref_ft':     p['offset_ref_mm'] * MM_TO_FT,
+        'offset_ref_ft':     mm_to_internal(p['offset_ref_mm']),
         'justify':           p['justify'],
-        'justify_offset_ft': p['justify_offset_mm'] * MM_TO_FT,
+        'justify_offset_ft': mm_to_internal(p['justify_offset_mm']),
         'orientation':       p['orientation'],
     }
 
@@ -591,11 +580,11 @@ def main():
     except Exception:
         pass
 
-    # [5] Build placement tasks (pure reads, before the transaction). The counter
-    # advances by each run's FULL count so numbers stay correct even when a
-    # Display Rule hides some items.
-    tasks   = []   # (XYZ point, float angle, int number)
-    skipped = []   # (stair label, reason)
+    # [4] Build placement tasks per stair (pure reads, before the transaction).
+    # The counter advances by each run's FULL count so numbers stay correct even
+    # when a Display Rule hides some items.
+    stair_tasks = []   # [(label, [(pt, angle, number), ...]), ...]
+    skipped     = []   # (stair label, reason)
     for stair, transform in picks:
         try:
             runs = _runs_bottom_to_top(stair)
@@ -606,6 +595,7 @@ def main():
             skipped.append((_stair_label(stair), 'no runs (sketch-based stair?)'))
             continue
         counter = start
+        items_for_stair = []
         for run in runs:
             try:
                 items, full_count = _placement_points(run, geo, transform, view_z)
@@ -613,37 +603,111 @@ def main():
                 skipped.append((_stair_label(stair), 'run failed ({0})'.format(ex)))
                 continue
             for pt, angle, idx in items:
-                tasks.append((pt, angle, counter + idx))
+                items_for_stair.append((pt, angle, counter + idx))
             counter += full_count
+        if items_for_stair:
+            stair_tasks.append((_stair_label(stair), items_for_stair))
 
-    if not tasks:
+    total_tasks = sum(len(items) for _, items in stair_tasks)
+    if not total_tasks:
         output.print_md('**[SKIP] No treads computed on the selected stair(s).**')
         TaskDialog.Show(__title__, 'No treads found on the selected stair(s).')
         return
 
-    # [6] Place (single transaction)
-    output.print_md('**[3] Placing {0} tread number(s)...**'.format(len(tasks)))
-    placed = 0
+    # Flatten for the progress bar; each task carries its stair's id bucket so a
+    # per-stair group can be made from exactly its notes + circle curves.
+    buckets = []   # [(label, [ElementId, ...]), ...]
+    flat    = []   # [(pt, angle, number, bucket_list), ...]
+    for label, items in stair_tasks:
+        bucket = []
+        buckets.append((label, bucket))
+        for pt, angle, num in items:
+            flat.append((pt, angle, num, bucket))
+
+    # [5] Place (single transaction)
+    output.print_md('**[3] Placing {0} tread number(s)...**'.format(total_tasks))
+    placed_notes   = 0
+    placed_circles = 0
+    groups_made    = 0
+    recentre       = []   # (note, target_point, angle) -- centred after Regenerate
+
     t = Transaction(doc, 'Number stair treads')
     try:
         t.Start()
-        if not symbol.IsActive:
-            symbol.Activate()
-            doc.Regenerate()
-        for pt, angle, num in iter_with_progress(tasks, 'Placing tread numbers'):
+
+        type_id = _get_or_create_text_type(font, text_size_ft, color_int, type_name)
+        if type_id is None:
+            t.RollBack()
+            output.print_md('**[SKIP] Could not resolve a text type.**')
+            TaskDialog.Show(__title__, 'No text type is available to place notes.')
+            return
+
+        gs = None
+        if show_circle and style_subcat is not None and circle_r_ft > 1e-9:
             try:
-                inst = doc.Create.NewFamilyInstance(pt, symbol, view)
+                gs = style_subcat.GetGraphicsStyle(GraphicsStyleType.Projection)
+            except Exception:
+                gs = None
+
+        for pt, angle, num, bucket in iter_with_progress(flat, 'Placing tread numbers'):
+            centre = XYZ(pt.X, pt.Y, view_z)
+            try:
+                note = TextNote.Create(doc, view.Id, centre,
+                                       str(num).zfill(digits), type_id)
             except Exception:
                 continue
-            if angle:
+            bucket.append(note.Id)
+            recentre.append((note, centre, angle))
+            placed_notes += 1
+
+            if show_circle and gs is not None:
                 try:
-                    axis = Line.CreateBound(pt, XYZ(pt.X, pt.Y, pt.Z + 1.0))
-                    ElementTransformUtils.RotateElement(doc, inst.Id, axis, angle)
+                    a1 = Arc.Create(centre, circle_r_ft, 0.0, math.pi,
+                                    XYZ.BasisX, XYZ.BasisY)
+                    a2 = Arc.Create(centre, circle_r_ft, math.pi, 2.0 * math.pi,
+                                    XYZ.BasisX, XYZ.BasisY)
+                    dc1 = doc.Create.NewDetailCurve(view, a1)
+                    dc2 = doc.Create.NewDetailCurve(view, a2)
+                    dc1.LineStyle = gs
+                    dc2.LineStyle = gs
+                    bucket.append(dc1.Id)
+                    bucket.append(dc2.Id)
+                    placed_circles += 1
                 except Exception:
                     pass
-            set_param(inst, PARAM_NUMBER, str(num).zfill(digits))
-            set_param(inst, PARAM_SHOW_CIRCLE, 1 if show_circle else 0)
-            placed += 1
+
+        # Centre each note on its target (TextNote's insertion point is a corner,
+        # not the centre) then rotate to the run if aligned. Regenerate once so
+        # the bounding boxes are valid.
+        doc.Regenerate()
+        for note, target, angle in recentre:
+            try:
+                bb = note.get_BoundingBox(view)
+                if bb is not None:
+                    cx = (bb.Min.X + bb.Max.X) / 2.0
+                    cy = (bb.Min.Y + bb.Max.Y) / 2.0
+                    delta = XYZ(target.X - cx, target.Y - cy, 0.0)
+                    if abs(delta.X) > 1e-9 or abs(delta.Y) > 1e-9:
+                        ElementTransformUtils.MoveElement(doc, note.Id, delta)
+            except Exception:
+                pass
+            if angle:
+                try:
+                    axis = Line.CreateBound(target, XYZ(target.X, target.Y, target.Z + 1.0))
+                    ElementTransformUtils.RotateElement(doc, note.Id, axis, angle)
+                except Exception:
+                    pass
+
+        # One detail group per stair (notes + circle curves are all view-specific).
+        if group_stair:
+            for label, ids in buckets:
+                if len(ids) >= 1:
+                    try:
+                        doc.Create.NewGroup(List[ElementId](ids))
+                        groups_made += 1
+                    except Exception:
+                        pass
+
         t.Commit()
     except Exception as ex:
         if t.HasStarted():
@@ -656,10 +720,14 @@ def main():
         TaskDialog.Show(__title__, 'Failed:\n' + str(ex))
         return
 
-    # [7] Report
+    # [6] Report
     output.print_md('---')
     output.print_md('**[OK]** Placed **{0}** tread number(s) on **{1}** stair(s).'.format(
-        placed, len(picks)))
+        placed_notes, len(picks)))
+    if show_circle:
+        output.print_md('&nbsp;&nbsp;&nbsp;Circles: {0}'.format(placed_circles))
+    if group_stair:
+        output.print_md('&nbsp;&nbsp;&nbsp;Groups: {0}'.format(groups_made))
     if skipped:
         output.print_md('**Skipped:**')
         for label, reason in skipped:
@@ -668,8 +736,11 @@ def main():
         __title__,
         'Done.\n\n'
         'Tread numbers placed : {0}\n'
-        'Stairs               : {1}\n'
-        'Skipped              : {2}'.format(placed, len(picks), len(skipped)))
+        'Circles              : {1}\n'
+        'Groups               : {2}\n'
+        'Stairs               : {3}\n'
+        'Skipped              : {4}'.format(
+            placed_notes, placed_circles, groups_made, len(picks), len(skipped)))
 
 
 if __name__ == '__main__':
