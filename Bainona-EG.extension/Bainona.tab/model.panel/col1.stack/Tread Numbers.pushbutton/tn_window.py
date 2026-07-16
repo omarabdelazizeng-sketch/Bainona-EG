@@ -4,33 +4,25 @@
 #
 # Dumb window: handlers only validate input and stash the user's choices into
 # self.result_action / self.result_params, then close. script.py does all Revit
-# work after ShowDialog() returns (the critical WPF rule).
+# work after ShowDialog() returns (the critical WPF rule). The colour picker and
+# font list are pure UI (no document writes), so they are fine inside the window.
 
 import os
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 
 import wpf
 from System.Windows import MessageBox, MessageBoxButton
+from System.Windows.Media import Fonts, SolidColorBrush
+from System.Windows.Media import Color as MColor
+from System.Windows.Forms import ColorDialog, DialogResult
+from System.Drawing import Color as DColor
 from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'TreadNumberUI.xaml')
-
-
-# =============================================================================
-# DATA CLASS
-# =============================================================================
-
-class FamilyChoice(object):
-    """One Generic Annotation symbol offered in the family picker."""
-    def __init__(self, label, symbol_id, family_name=''):
-        self.Name       = label         # 'Family : Type'
-        self.SymbolId   = symbol_id     # FamilySymbol ElementId.IntegerValue
-        self.FamilyName = family_name   # used by script.py for scale auto-pick
-
-    def __str__(self):
-        return self.Name
 
 
 # =============================================================================
@@ -41,39 +33,59 @@ class OA_TreadNumberWindow(OABaseWindow):
     """Options-only window for the Tread Numbers tool.
 
     result_action : 'place' or None
-    result_params : dict(symbol_id, start_number, digits, show_circle,
-                         tag_type, display_rule, nth, offset_ref_mm,
-                         justify, justify_offset_mm, orientation)
+    result_params : dict(text_font, text_size_mm, text_rgb, show_circle,
+                         circle_radius_mm, circle_style_name, group_per_stair,
+                         start_number, digits, tag_type, display_rule, nth,
+                         offset_ref_mm, justify, justify_offset_mm, orientation)
     """
 
-    def __init__(self, family_choices, preselect_id=None, scale_label=''):
+    def __init__(self, line_style_names, default_font='Arial', scale_label=''):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_TreadNumberWindow, self).__init__()   # injects OAStyles + chrome
 
         self.result_action = None
         self.result_params = None
+        self._rgb = (0, 0, 0)   # text colour, default black
 
         if scale_label:
             self.UI_scale_label.Text = scale_label
 
-        self._choices = list(family_choices)
-        self._populate_families(preselect_id)
+        self._populate_fonts(default_font)
+        self._populate_line_styles(list(line_style_names))
+        self._update_swatch()
 
     # -------------------------------------------------------------------------
-    def _populate_families(self, preselect_id):
-        idx = 0
-        for i, ch in enumerate(self._choices):
-            self.UI_family_combo.Items.Add(ch.Name)
-            if preselect_id is not None and ch.SymbolId == preselect_id:
-                idx = i
-        if self.UI_family_combo.Items.Count > 0:
-            self.UI_family_combo.SelectedIndex = idx
+    def _populate_fonts(self, default_font):
+        names = set()
+        try:
+            for ff in Fonts.SystemFontFamilies:
+                try:
+                    names.add(ff.Source)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        for n in sorted(names, key=lambda s: s.lower()):
+            self.UI_font_combo.Items.Add(n)
+        # Editable combo -- seed the text with the project's default font.
+        self.UI_font_combo.Text = default_font or 'Arial'
 
-    def _selected_symbol_id(self):
-        i = self.UI_family_combo.SelectedIndex
-        if i < 0 or i >= len(self._choices):
-            return None
-        return self._choices[i].SymbolId
+    def _populate_line_styles(self, names):
+        idx = 0
+        for i, n in enumerate(names):
+            self.UI_circle_style.Items.Add(n)
+            if n.lower() in ('thin lines', 'medium lines'):
+                idx = i
+        if self.UI_circle_style.Items.Count > 0:
+            self.UI_circle_style.SelectedIndex = idx
+
+    def _update_swatch(self):
+        r, g, b = self._rgb
+        try:
+            self.UI_text_color_swatch.Background = SolidColorBrush(
+                MColor.FromRgb(r, g, b))
+        except Exception:
+            pass
 
     def _combo_text(self, combo):
         """Selected ComboBoxItem's text, or '' if nothing selected."""
@@ -93,6 +105,22 @@ class OA_TreadNumberWindow(OABaseWindow):
         self.Close()
 
     # =========================================================================
+    # COLOUR PICKER  (pure UI -- no Revit writes)
+    # =========================================================================
+    def UIe_pick_color(self, sender, e):
+        dlg = ColorDialog()
+        dlg.FullOpen = True
+        try:
+            r, g, b = self._rgb
+            dlg.Color = DColor.FromArgb(255, r, g, b)
+        except Exception:
+            pass
+        if dlg.ShowDialog() == DialogResult.OK:
+            c = dlg.Color
+            self._rgb = (c.R, c.G, c.B)
+            self._update_swatch()
+
+    # =========================================================================
     # ACTIONS
     # =========================================================================
     def UIe_btn_cancel(self, sender, e):
@@ -100,9 +128,34 @@ class OA_TreadNumberWindow(OABaseWindow):
         self.Close()
 
     def UIe_btn_place(self, sender, e):
-        sym_id = self._selected_symbol_id()
-        if sym_id is None:
-            MessageBox.Show('Pick a tread-number family first.',
+        # Font (editable combo text)
+        font = str(self.UI_font_combo.Text).strip()
+        if not font:
+            MessageBox.Show('Pick or type a font.', self.Title, MessageBoxButton.OK)
+            return
+
+        # Text size (mm, > 0)
+        try:
+            text_size = float(str(self.UI_text_size.Text).strip())
+        except Exception:
+            MessageBox.Show('Text size must be a number (mm).',
+                            self.Title, MessageBoxButton.OK)
+            return
+        if text_size <= 0:
+            MessageBox.Show('Text size must be greater than zero.',
+                            self.Title, MessageBoxButton.OK)
+            return
+
+        # Circle radius (mm, > 0 when the circle is on)
+        show_circle = bool(self.UI_show_circle.IsChecked)
+        try:
+            circle_radius = float(str(self.UI_circle_radius.Text).strip() or '0')
+        except Exception:
+            MessageBox.Show('Circle radius must be a number (mm).',
+                            self.Title, MessageBoxButton.OK)
+            return
+        if show_circle and circle_radius <= 0:
+            MessageBox.Show('Circle radius must be greater than zero.',
                             self.Title, MessageBoxButton.OK)
             return
 
@@ -116,7 +169,6 @@ class OA_TreadNumberWindow(OABaseWindow):
             return
 
         # Digits = how many characters to pad with leading zeros (e.g. 2 -> 01).
-        # Default to the width the user typed in the start field ("01" -> 2).
         try:
             digits = int(str(self.UI_digits.Text).strip())
         except Exception:
@@ -147,10 +199,15 @@ class OA_TreadNumberWindow(OABaseWindow):
         ju_map = {'Center': 'center', 'Back': 'back', 'Front': 'front'}
 
         self.result_params = {
-            'symbol_id':         sym_id,
+            'text_font':         font,
+            'text_size_mm':      text_size,
+            'text_rgb':          self._rgb,
+            'show_circle':       show_circle,
+            'circle_radius_mm':  circle_radius,
+            'circle_style_name': self._combo_text(self.UI_circle_style),
+            'group_per_stair':   bool(self.UI_group_per_stair.IsChecked),
             'start_number':      start,
             'digits':            digits,
-            'show_circle':       bool(self.UI_show_circle.IsChecked),
             'tag_type':          'riser' if self._combo_text(self.UI_tag_type) == 'Riser' else 'tread',
             'display_rule':      dr_map.get(self._combo_text(self.UI_display_rule), 'all'),
             'nth':               max(1, nth),

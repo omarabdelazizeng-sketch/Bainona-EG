@@ -3,48 +3,44 @@
 
 title: Tread Numbers
 tooltip: >
-  Version = 1.2
-  Date    = 16.06.2026
+  Version = 2.0
+  Date    = 16.07.2026
 
-  Numbers stair treads with a fully-styled, optionally-circled annotation
-  -- the styling control Revit's native Tread Number tool refuses to give.
+  Numbers stair treads with fully-styled, optionally-circled annotations
+  -- the graphic control Revit's native Tread Number tool refuses to give.
+
+  No bundled family: each number is a native Text Note and the circle is a
+  pair of detail-line arcs, so you control EVERYTHING from the dialog --
+  text font / size / colour, and circle on/off / radius / line style. When
+  no matching text style exists the tool creates one (and reuses it next
+  time). Each stair's numbers are grouped into their own detail group.
 
   Reads the geometry of the stairs you pick, computes each tread position
-  from the run's stairs-path, and places one instance of a bundled Generic
-  Annotation family (number + toggleable circle) per tread. Numbering runs
-  CONTINUOUSLY up through every run of a stair (run 1 = 1-9, run 2 = 10-18).
+  from the run's stairs-path, and places one number per tread. Numbering
+  runs CONTINUOUSLY up through every run of a stair (run 1 = 1-9, run 2 =
+  10-18).
 
   Works on HOST and LINKED stairs (auto): if the open model owns stairs you
   pick those; otherwise you pick stairs inside links and the numbers are
   placed in the host view, mapped by the link transform.
 
-  Full graphic control:
-    Font / size / colour come from the family's label text type; the circle
-    weight / colour / pattern come from the family's "Circle" subcategory in
-    Object Styles. Edit those once and every placed number follows.
-
-  Required family:
-    The bundled "Bainona_TreadNumber" Generic Annotation auto-loads from the
-    families/ folder. It carries an instance Text parameter "Number" and an
-    instance Yes/No parameter "Show Circle". See families/FAMILY_SPEC.md to
-    author it. You can also pick any other numbered annotation family in the
-    dialog.
-
   Placement controls (mirror Revit's native Tread Number Graphics):
     Tag type (Tread / Riser), Display rule (All / Bottom / Top / Both ends /
     Every Nth), Offset from reference (along the run), Justify (Back / Center /
     Front) + Justify offset (across the run width), Orientation (Horizontal /
-    Aligned to run). Number Size stays family/scale-driven.
+    Aligned to run).
 
   How-To:
     1. Open a plan view and click the button.
     2. Pick the stair(s) to number, then click Finish.
-    3. Set the family, start number, digits, circle, and Placement controls.
+    3. Set text (font / size / colour), circle (on/off / radius / line style),
+       numbering (start / digits) and the Placement controls.
     4. Click Place. Review the report.
 
   Notes:
     * Treads per run come from StairsRun.ActualTreadsNumber; risers from
-      ActualRisersNumber. Annotations are placed once; re-run to refresh.
+      ActualRisersNumber. Text size is a paper size; the circle radius is
+      view-scale-aware. Annotations are placed once; re-run to refresh.
 
 author: Omar Abdelaziz
 min_revit_ver: 2024

@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Tread Numbers" Height="588" Width="540"
+        Title="Tread Numbers" Height="720" Width="560"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen">
@@ -37,43 +37,60 @@
             </Grid>
 
             <!-- ================= BODY ================= -->
-            <StackPanel Grid.Row="1" Margin="24,18,24,10">
+            <StackPanel Grid.Row="1" Margin="24,16,24,10">
 
-                <!-- Family picker (auto-pointed at the variant for the view scale) -->
-                <TextBlock Text="Tread-number family" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
-                <ComboBox x:Name="UI_family_combo" Height="28" VerticalContentAlignment="Center"
+                <!-- ---------- TEXT ---------- -->
+                <TextBlock Text="Text" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,0,0,6"/>
+
+                <TextBlock Text="Font" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                <ComboBox x:Name="UI_font_combo" Height="28" IsEditable="True" VerticalContentAlignment="Center"
                           Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
                           BorderBrush="{DynamicResource BorderLight}"/>
-                <TextBlock x:Name="UI_scale_label" Text="" Foreground="{DynamicResource BrandEmerald}"
-                           FontSize="11" Margin="0,4,0,0"/>
 
-                <!-- Start number + digits -->
-                <Grid Margin="0,16,0,0">
+                <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Start number" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                    <TextBox x:Name="UI_start" Grid.Column="1" Text="1" Width="90" Height="28"
+                    <TextBlock Grid.Column="0" Text="Size (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="UI_text_size" Grid.Column="1" Text="2.5" Height="28"
+                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             BorderBrush="{DynamicResource BorderLight}"/>
+                    <TextBlock Grid.Column="3" Text="Colour" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Border x:Name="UI_text_color_swatch" Grid.Column="4" Height="28" HorizontalAlignment="Left" Width="52"
+                            Background="Black" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2"/>
+                    <Button Grid.Column="5" Content="Pick..." Width="70" Height="28" Margin="8,0,0,0"
+                            Style="{DynamicResource BrandSecondaryButton}" Click="UIe_pick_color"/>
+                </Grid>
+
+                <!-- ---------- NUMBERING ---------- -->
+                <TextBlock Text="Numbering" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="90"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Start number" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="UI_start" Grid.Column="1" Text="1" Height="28"
+                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             BorderBrush="{DynamicResource BorderLight}"/>
+                    <TextBlock Grid.Column="3" Text="Digits (e.g. 2 = 01, 02)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="UI_digits" Grid.Column="4" Text="2" Height="28"
                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- Digits (leading zeros) -->
-                <Grid Margin="0,14,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Digits (leading zeros, e.g. 2 = 01, 02)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                    <TextBox x:Name="UI_digits" Grid.Column="1" Text="2" Width="90" Height="28"
-                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
-                             BorderBrush="{DynamicResource BorderLight}"/>
-                </Grid>
-
-                <!-- Placement (mirrors Revit's native Tread Number Graphics) -->
+                <!-- ---------- PLACEMENT (mirrors Revit's native Tread Number Graphics) ---------- -->
                 <TextBlock Text="Placement" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -124,13 +141,37 @@
                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- Circle toggle -->
+                <!-- ---------- CIRCLE ---------- -->
+                <TextBlock Text="Circle" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <CheckBox x:Name="UI_show_circle" Content="Draw a circle around each number" IsChecked="True"
-                          Foreground="{DynamicResource TextLight}" Margin="0,18,0,0"/>
+                          Foreground="{DynamicResource TextLight}" Margin="0,0,0,8"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Radius (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="UI_circle_radius" Grid.Column="1" Text="3.5" Height="28"
+                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             BorderBrush="{DynamicResource BorderLight}"/>
+                    <TextBlock Grid.Column="3" Text="Line style" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="UI_circle_style" Grid.Column="4" Height="28" VerticalContentAlignment="Center"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                              BorderBrush="{DynamicResource BorderLight}"/>
+                </Grid>
 
-                <!-- Hint -->
-                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,16,0,0"
-                           Text="The family is auto-picked to match the view scale (1-20 / 1-50 / 1-100 ...). Numbering runs continuously up every run of each stair. Font and circle styling come from the family / its Object Styles."/>
+                <!-- ---------- GROUPING ---------- -->
+                <CheckBox x:Name="UI_group_per_stair" Content="Group each stair's numbers into a detail group" IsChecked="True"
+                          Foreground="{DynamicResource TextLight}" Margin="0,16,0,0"/>
+
+                <TextBlock x:Name="UI_scale_label" Text="" Foreground="{DynamicResource BrandEmerald}"
+                           FontSize="11" Margin="0,10,0,0"/>
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,4,0,0"
+                           Text="Text size is a paper size (constant on the sheet); the circle radius is scaled by the view scale to stay constant relative to the text. A text style matching your font/size/colour is created only if one does not already exist. Numbering runs continuously up every run of each stair."/>
             </StackPanel>
 
             <!-- ================= ACTION BAR ================= -->
