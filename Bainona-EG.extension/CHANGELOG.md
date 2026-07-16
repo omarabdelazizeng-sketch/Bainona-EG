@@ -18,6 +18,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   SheetGen-parity roadmap.
 
 ### Fixed
+- **Validator — clean trees no longer report 2 phantom errors.**
+  `dev-scripts/validate.py` now skips any folder named `_template` (the
+  WPF_Tool scaffold used by the /new-tool command contains deliberate
+  placeholder syntax), so its 2 SyntaxErrors and missing icon.png no longer
+  block every PR run. A clean tree now reports 0 errors again.
 - **Sheet Layout (Position Crop + Match Title, v1.0.1) — Reference-match scope
   now actually filters.** The Reference-match radio behaved exactly like All
   sheets: every sheet was targeted and non-matching ones only showed up as
