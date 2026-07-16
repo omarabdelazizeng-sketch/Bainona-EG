@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Creator (v2.2) — CSV round-trip with parameter columns and view
+  placement.** The From CSV tab now exports too: "Export Sheets to CSV..."
+  writes every existing sheet with the parameter columns you pick, ready to
+  edit in Excel. On import, rows whose SheetNumber already exists UPDATE that
+  sheet (rename, write parameter columns, add views) and unknown numbers
+  CREATE sheets — so export → edit → import is a true round-trip. Extra CSV
+  headers map to sheet parameters by exact Revit name ("Drawn By"), a Views
+  column ("Plan L1|Section A") places views, empty cells never blank existing
+  values, and unknown/read-only parameters or ambiguous view names are
+  reported per sheet instead of failing the run. Preview grid now mirrors all
+  CSV columns. Shared engine: new `lib/bec_sheet_csv.py` (also used by Sheet
+  Manager in an upcoming phase). Old two-column CSVs still work unchanged.
 - **Sheet Creator (v2.1) — template-based view placement.** New Layout bar on
   the From Views tab: keep the classic "Simple stack", or pick "Copy from
   template sheet" to drop each card's views onto an existing sheet's viewport

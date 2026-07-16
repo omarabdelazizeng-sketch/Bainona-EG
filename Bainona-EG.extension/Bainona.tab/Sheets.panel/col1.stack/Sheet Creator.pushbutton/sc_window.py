@@ -16,6 +16,7 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Data')
 
 import wpf
 from System.Windows import (
@@ -28,11 +29,12 @@ from System.Windows.Controls import (
 )
 from System.Windows.Input import Cursors
 from System.Windows.Media import VisualTreeHelper, SolidColorBrush, ColorConverter
-from System.Windows.Forms import OpenFileDialog, DialogResult
-from System.Collections.ObjectModel import ObservableCollection
+from System.Windows.Forms import OpenFileDialog, SaveFileDialog, DialogResult
+from System.Data import DataTable
 
 from Autodesk.Revit.DB import ViewType
 from bainona.wpf import OABaseWindow
+import bec_sheet_csv
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SheetCreatorUI.xaml')
 
@@ -44,13 +46,6 @@ _C_BORDER_MD = '#B0BECF'   # BorderMedium
 _C_CHIP_BG   = '#D3E0F5'   # BgSelected
 _C_TEXT      = '#1A2433'   # TextPrimary
 _C_MUTED     = '#9AA7B8'   # placeholder grey
-
-
-class CsvRow(object):
-    """One previewed row of the From CSV tab."""
-    def __init__(self, number, name):
-        self.Number = number
-        self.Name   = name
 
 
 class OA_SheetCreatorWindow(OABaseWindow):
@@ -66,12 +61,18 @@ class OA_SheetCreatorWindow(OABaseWindow):
           result_keep_legends  = bool (template mode only)
           result_keep_schedules= bool (template mode only)
       result_action == 'create_from_csv'
-          result_csv_rows      = [ {number, name} ]
+          result_csv_rows      = [ {header: value} ] (bec_sheet_csv.parse rows)
+          result_csv_headers   = [header] in file order
           result_csv_tb_id     = title block symbol id (int)
       result_action is None    -> user cancelled
+
+    csv_export_data (optional ctor arg) powers "Export Sheets to CSV..." --
+    a read-only snapshot {'param_names': [...], 'rows': [{header: value}]}
+    collected by script.py up front, so no Revit calls happen in handlers.
     """
 
-    def __init__(self, tb_name_to_id, placeable_views, template_name_to_id=None):
+    def __init__(self, tb_name_to_id, placeable_views, template_name_to_id=None,
+                 csv_export_data=None):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetCreatorWindow, self).__init__()   # injects OAStyles
 
@@ -80,6 +81,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self.result_cards        = []
         self.result_views_tb_id  = None
         self.result_csv_rows     = []
+        self.result_csv_headers  = []
         self.result_csv_tb_id    = None
         self.result_layout_mode   = 'stack'
         self.result_template_id   = None
@@ -89,6 +91,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         # ---- shared data ---------------------------------------------------
         self._tb_name_to_id       = tb_name_to_id
         self._template_name_to_id = template_name_to_id or {}
+        self._csv_export_data     = csv_export_data or {'param_names': [], 'rows': []}
 
         # ---- title block combos -------------------------------------------
         labels = sorted(self._tb_name_to_id.keys())
@@ -124,9 +127,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self._add_card('', '')          # start with one empty card
 
         # ---- From CSV ------------------------------------------------------
-        self._csv_rows       = []
-        self._csv_collection = ObservableCollection[CsvRow]()
-        self.UI_csv_preview.ItemsSource = self._csv_collection
+        self._csv_rows    = []       # [ {header: value} ]
+        self._csv_headers = []
 
         self._ui_ready = True          # radio Checked fires during XAML parse
         self._sync_layout_controls()
@@ -553,47 +555,35 @@ class OA_SheetCreatorWindow(OABaseWindow):
         path = dlg.FileName
         self.UI_csv_path.Text = path
         try:
-            rows = self._read_csv(path)
+            headers, rows = bec_sheet_csv.parse(path)
         except Exception as ex:
             MessageBox.Show('Could not read CSV:\n{0}'.format(str(ex)),
                             self.Title, MessageBoxButton.OK)
             return
-        self._csv_rows = rows
-        self._csv_collection.Clear()
-        for num, name in rows:
-            self._csv_collection.Add(CsvRow(num, name))
+        self._csv_headers = headers
+        self._csv_rows    = rows
+        self._show_csv_preview(headers, rows)
         self._update_status()
 
-    def _read_csv(self, path):
-        import csv
-        with open(path, 'rb') as f:
-            raw = list(csv.reader(f))
-        if not raw:
-            return []
-        start = 0
-        joined = ' '.join(raw[0]).lower()
-        if 'sheet' in joined and ('number' in joined or 'name' in joined):
-            start = 1
-        out = []
-        for row in raw[start:]:
-            if not row:
-                continue
-            num  = self._dec(row[0]) if len(row) > 0 else ''
-            name = self._dec(row[1]) if len(row) > 1 else ''
-            num, name = num.strip(), name.strip()
-            if not num and not name:
-                continue
-            out.append((num, name))
-        return out
-
-    def _dec(self, s):
-        try:
-            return s.decode('utf-8')
-        except Exception:
-            try:
-                return s.decode('latin-1')
-            except Exception:
-                return s
+    def _show_csv_preview(self, headers, rows):
+        """Bind the parsed CSV to the preview grid via a DataTable so the
+        columns mirror the file's header row."""
+        table = DataTable('csv')
+        seen = set()
+        cols = []
+        for h in headers:
+            name = h or 'Column'
+            while name in seen:
+                name += ' (2)'
+            seen.add(name)
+            cols.append((name, h))
+            table.Columns.Add(name)
+        for row in rows:
+            dr = table.NewRow()
+            for name, h in cols:
+                dr[name] = row.get(h, u'')
+            table.Rows.Add(dr)
+        self.UI_csv_preview.ItemsSource = table.DefaultView
 
     def UIe_btn_create_csv(self, sender, e):
         if not self._csv_rows:
@@ -605,10 +595,53 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if tb_id is None:
             MessageBox.Show('Pick a title block first.', self.Title, MessageBoxButton.OK)
             return
-        self.result_action   = 'create_from_csv'
-        self.result_csv_rows  = [{'number': n, 'name': m} for (n, m) in self._csv_rows]
-        self.result_csv_tb_id = tb_id
+        self.result_action     = 'create_from_csv'
+        self.result_csv_rows    = list(self._csv_rows)
+        self.result_csv_headers = list(self._csv_headers)
+        self.result_csv_tb_id   = tb_id
         self.Close()
+
+    def UIe_btn_export_csv(self, sender, e):
+        """Write the project's existing sheets to a CSV for round-trip
+        editing. Pure Python on the snapshot passed in by script.py -- the
+        window never touches the Revit doc."""
+        data = self._csv_export_data
+        if not data.get('rows'):
+            MessageBox.Show('This project has no sheets to export yet.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        param_names = list(data.get('param_names') or [])
+        chosen = []
+        if param_names:
+            try:
+                from pyrevit import forms
+                picked = forms.SelectFromList.show(
+                    param_names, multiselect=True,
+                    title='Sheet parameters to export as columns',
+                    button_name='Export')
+            except Exception:
+                picked = None
+            if picked is None:
+                return                      # user cancelled the picker
+            chosen = list(picked)
+        headers = [u'SheetNumber', u'SheetName'] + chosen
+
+        dlg = SaveFileDialog()
+        dlg.Title    = 'Sheet Creator -- export sheets to CSV'
+        dlg.Filter   = 'CSV files (*.csv)|*.csv'
+        dlg.FileName = 'sheets.csv'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        try:
+            bec_sheet_csv.write_csv(dlg.FileName, headers, data['rows'])
+        except Exception as ex:
+            MessageBox.Show('Export failed:\n{0}'.format(str(ex)),
+                            self.Title, MessageBoxButton.OK)
+            return
+        MessageBox.Show(
+            'Exported {0} sheet(s) with {1} parameter column(s).\n\n{2}'.format(
+                len(data['rows']), len(chosen), dlg.FileName),
+            self.Title, MessageBoxButton.OK)
 
     # =========================================================================
     # FOOTER / STATUS + CLOSE
