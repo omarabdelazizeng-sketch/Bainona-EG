@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **Sheet Layout (Position Crop + Match Title, v1.0.1) — Reference-match scope
+  now actually filters.** The Reference-match radio behaved exactly like All
+  sheets: every sheet was targeted and non-matching ones only showed up as
+  skip-report noise. It now targets only sheets that host at least one
+  viewport of the reference viewport's view type. Selected / All scopes are
+  unchanged.
 - **Tread Numbers — section circles now sit above the tread.** In section /
   elevation views the Offset field lifts each number/circle straight up (view
   Up direction) instead of nudging perpendicular to the slope, and sections
