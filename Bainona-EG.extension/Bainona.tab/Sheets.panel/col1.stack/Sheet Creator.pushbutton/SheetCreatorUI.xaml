@@ -192,8 +192,12 @@
                             <Button Grid.Column="2" Content="Browse..." Width="90" Height="28" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_csv"/>
                         </Grid>
 
-                        <TextBlock Grid.Row="1" Margin="70,0,0,12" Foreground="{DynamicResource TextMuted}" FontSize="12"
-                                   Text="Expected columns (header row required):  SheetNumber , SheetName"/>
+                        <StackPanel Grid.Row="1" Margin="70,0,0,12">
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12"
+                                       Text="Columns (header row required):  SheetNumber , SheetName , Views (name1|name2) , plus any sheet parameter name (e.g. Drawn By)"/>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,3,0,0"
+                                       Text="Import matches existing sheets by SheetNumber (updates name / parameters / adds views); unknown numbers create new sheets."/>
+                        </StackPanel>
 
                         <!-- title block -->
                         <Grid Grid.Row="2" Margin="0,0,0,12">
@@ -205,9 +209,9 @@
                             <ComboBox Grid.Column="1" x:Name="UI_combo_csv_tb" Height="28" HorizontalAlignment="Left" Width="280" VerticalContentAlignment="Center"/>
                         </Grid>
 
-                        <!-- preview -->
+                        <!-- preview (columns generated from the CSV header row) -->
                         <DataGrid Grid.Row="3" x:Name="UI_csv_preview"
-                                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"
+                                  AutoGenerateColumns="True" CanUserAddRows="False" CanUserSortColumns="False"
                                   IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
                                   Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource CyberBlack}"
                                   AlternatingRowBackground="{DynamicResource DeepSlate}"
@@ -223,14 +227,11 @@
                                     <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                 </Style>
                             </DataGrid.Resources>
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Sheet Number" Binding="{Binding Number}" Width="160"/>
-                                <DataGridTextColumn Header="Sheet Name"   Binding="{Binding Name}"   Width="*"/>
-                            </DataGrid.Columns>
                         </DataGrid>
 
                         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                            <Button Content="Create Sheets from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_create_csv"/>
+                            <Button Content="Export Sheets to CSV..." Width="170" Height="32" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_csv"/>
+                            <Button Content="Create / Update from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_create_csv"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>

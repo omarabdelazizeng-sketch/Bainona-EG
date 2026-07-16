@@ -28,8 +28,24 @@ Run after deploying to `main`. v2.1 touches `lib/bec_sheet_engine.py`, so a
 - [ ] Template mode with no template selected → blocked with a message, window
       stays open.
 
-## From CSV (regression, unchanged in v2.1)
-- [ ] Two-column CSV with header row → one blank sheet per row.
+## From CSV — round-trip (v2.2)
+- [ ] **Export Sheets to CSV...** → column picker lists sheet parameters →
+      file opens in Excel with SheetNumber, SheetName + picked columns
+      (accents render correctly — UTF-8 BOM).
+- [ ] Legacy two-column CSV with header row → one blank sheet per row
+      (v1 behaviour preserved).
+- [ ] Legacy two-column CSV **without** header row → still works
+      (columns taken as SheetNumber, SheetName).
+- [ ] Row with an EXISTING SheetNumber → sheet updated: name changed,
+      parameter columns written, no duplicate sheet created.
+- [ ] Row with a NEW SheetNumber → sheet created with the picked title block.
+- [ ] Parameter column with exact Revit name (e.g. "Drawn By") → value set.
+- [ ] Unknown parameter column → reported per sheet, run continues.
+- [ ] Read-only parameter column (e.g. "Current Revision") → reported, not fatal.
+- [ ] Empty cell → existing value NOT blanked.
+- [ ] `Views` column "Plan A|Section B" → both views placed (stack layout);
+      unknown or ambiguous view names reported.
+- [ ] Preview grid shows every CSV column, not just number/name.
 
 ## General
 - [ ] Whole run is a single Ctrl+Z.
