@@ -39,7 +39,7 @@
             <!-- ================= BODY ================= -->
             <StackPanel Grid.Row="1" Margin="24,16,24,10">
 
-                <!-- ---------- TEXT ---------- -->
+                <!-- ===== TEXT ===== -->
                 <TextBlock Text="Text" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,0,0,6"/>
 
                 <TextBlock Text="Font" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
@@ -68,7 +68,7 @@
                             Style="{DynamicResource BrandSecondaryButton}" Click="UIe_pick_color"/>
                 </Grid>
 
-                <!-- ---------- NUMBERING ---------- -->
+                <!-- ===== NUMBERING ===== -->
                 <TextBlock Text="Numbering" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -90,7 +90,7 @@
                              BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- ---------- PLACEMENT (mirrors Revit's native Tread Number Graphics) ---------- -->
+                <!-- ===== PLACEMENT (mirrors Revit's native Tread Number Graphics) ===== -->
                 <TextBlock Text="Placement" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -141,7 +141,7 @@
                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- ---------- CIRCLE ---------- -->
+                <!-- ===== CIRCLE ===== -->
                 <TextBlock Text="Circle" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <CheckBox x:Name="UI_show_circle" Content="Draw a circle around each number" IsChecked="True"
                           Foreground="{DynamicResource TextLight}" Margin="0,0,0,8"/>
@@ -164,7 +164,7 @@
                               BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
-                <!-- ---------- GROUPING ---------- -->
+                <!-- ===== GROUPING ===== -->
                 <CheckBox x:Name="UI_group_per_stair" Content="Group each stair's numbers into a detail group" IsChecked="True"
                           Foreground="{DynamicResource TextLight}" Margin="0,16,0,0"/>
 
