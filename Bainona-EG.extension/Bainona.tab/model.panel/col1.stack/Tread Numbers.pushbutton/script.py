@@ -5,7 +5,7 @@
 from __future__ import division
 
 __title__  = 'Tread Numbers'
-__author__ = 'Omar Abdelaziz'
+__author__ = ['Omar Abdelaziz', 'Saber Hassan']
 __doc__ = """Version = 2.1
 Date    = 16.07.2026
 _____________________________________________________________________
