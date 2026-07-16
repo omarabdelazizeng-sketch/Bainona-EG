@@ -4,8 +4,8 @@
 
 __title__  = 'Sheet Creator'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 12.06.2026
+__doc__ = """Version = 2.1
+Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
@@ -24,7 +24,10 @@ How-To:
   From Views:
     1. Drag views from the list onto a card (or "+ Add Card" for a new one).
     2. Or tick views and click "One sheet per ticked view".
-    3. Pick a title block, click Generate Sheets.
+    3. Layout bar: keep "Simple stack", or pick "Copy from template sheet"
+       to drop each card's views onto the template's viewport positions
+       (optionally re-placing the template's legends and schedules too).
+    4. Pick a title block, click Generate Sheets.
 
   From CSV:
     1. Browse to a CSV (SheetNumber, SheetName columns, header row).
@@ -36,10 +39,15 @@ Notes:
 - All sheet / viewport creation runs after the window closes, inside a single
   transaction with per-item error capture.
 - Sheet numbers that already exist are made unique automatically (suffix *).
+- Template layout (v2.1): a "template" is just an existing sheet with views
+  placed. Card views land on the template's viewport centres in reading order
+  (top row first, left to right); extra views continue in the classic
+  two-column stack. Legends / schedules are re-placed at the template's
+  positions when their checkboxes are ticked.
 
 _____________________________________________________________________
 TODO:
-[FEATURE] - Per-card view layout / scale control (currently a simple stack)
+[FEATURE] - Per-view scale control on placement
 [FEATURE] - CSV column for views per sheet
 
 _____________________________________________________________________
@@ -55,9 +63,7 @@ import traceback
 from Autodesk.Revit.DB import (
     ElementId,
     Transaction,
-    Viewport,
     ViewSheet,
-    XYZ,
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
@@ -69,6 +75,11 @@ from oa_utils import (
 )
 from bainona.views import get_placeable_views
 from bainona.legend import activate_symbol
+from bec_sheet_engine import (
+    get_sheet_layout,
+    place_views_on_sheet,
+    place_template_extras,
+)
 from sc_window import OA_SheetCreatorWindow
 
 output = pyscript.get_output()
@@ -154,7 +165,8 @@ def _new_sheet(tb_id, number, name, taken):
 # STEP 3a -- CREATE SHEETS FROM VIEW CARDS
 # =============================================================================
 
-def _create_from_views(cards, tb_id):
+def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
+                       keep_legends=True, keep_schedules=True):
     """cards: [ {number, name, view_ids:[int]} ]"""
     created, placed, failed = 0, 0, 0
     errors = []
@@ -165,30 +177,40 @@ def _create_from_views(cards, tb_id):
         _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
 
+        # Template layout (v2.1): read the template sheet's viewport slots
+        # once; every card reuses them. Falls back to the stack on trouble.
+        layout = None
+        if layout_mode == 'template' and template_id is not None:
+            template_sheet = doc.GetElement(ElementId(template_id))
+            if template_sheet is not None:
+                layout = get_sheet_layout(doc, template_sheet)
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[OK] Template layout: {0} slot(s), '
+                    '{1} legend(s), {2} schedule(s)'.format(
+                        len(layout['slots']), len(layout['legends']),
+                        len(layout['schedules'])))
+            else:
+                errors.append('template sheet unavailable -- '
+                              'fell back to the simple stack layout')
+        slots = layout['slots'] if layout else None
+
         for card in iter_with_progress(list(cards), 'Creating sheets from views'):
             try:
                 sheet = _new_sheet(tb_id, card.get('number', ''), card.get('name', ''), taken)
                 created += 1
                 tag = _sheet_tag(sheet)
 
-                # Simple stacked layout: two columns, stepping down the sheet.
-                col, row = 0, 0
-                for vid in card.get('view_ids', []):
-                    view_id = ElementId(vid)
-                    try:
-                        if Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
-                            x = 0.5 + col * 1.4
-                            y = 1.6 - row * 0.9
-                            Viewport.Create(doc, sheet.Id, view_id, XYZ(x, y, 0))
-                            placed += 1
-                            col += 1
-                            if col >= 2:
-                                col = 0
-                                row += 1
-                        else:
-                            errors.append('{0}: view id {1} cannot be placed (already on a sheet or unsupported)'.format(tag, vid))
-                    except Exception as vex:
-                        errors.append('{0}: view id {1} -- {2}'.format(tag, vid, str(vex)))
+                n, errs = place_views_on_sheet(
+                    doc, sheet, card.get('view_ids', []), slots)
+                placed += n
+                errors.extend(['{0}: {1}'.format(tag, m) for m in errs])
+
+                if layout is not None:
+                    n2, errs2 = place_template_extras(
+                        doc, sheet, layout, keep_legends, keep_schedules)
+                    placed += n2
+                    errors.extend(['{0}: {1}'.format(tag, m) for m in errs2])
+
                 output.print_md('&nbsp;&nbsp;&nbsp;[OK] Created: {0}'.format(tag))
             except Exception as ex:
                 failed += 1
@@ -266,6 +288,14 @@ def main():
         tb_types      = get_title_block_types(doc)               # {label: ElementId}
         name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
         placeable     = get_placeable_views(doc)
+        template_map  = {}                                       # {label: sheet id int}
+        for s in get_all_sheets(doc):
+            try:
+                if s.GetAllViewports().Count > 0:
+                    template_map['{0} - {1}'.format(s.SheetNumber, s.Name)] = \
+                        s.Id.IntegerValue
+            except Exception:
+                pass
     except Exception as ex:
         output.print_md('**[ERROR] [1] Collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -287,7 +317,7 @@ def main():
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
     try:
-        window = OA_SheetCreatorWindow(name_to_intid, placeable)
+        window = OA_SheetCreatorWindow(name_to_intid, placeable, template_map)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -305,7 +335,12 @@ def main():
         cards = list(window.result_cards)
         tb_id = window.result_views_tb_id
         output.print_md('**[3] Creating {0} sheet(s) from views...**'.format(len(cards)))
-        created, placed, failed, errors = _create_from_views(cards, tb_id)
+        created, placed, failed, errors = _create_from_views(
+            cards, tb_id,
+            layout_mode=window.result_layout_mode,
+            template_id=window.result_template_id,
+            keep_legends=window.result_keep_legends,
+            keep_schedules=window.result_keep_schedules)
         output.print_md('---')
         output.print_md(
             '## Summary\n| Result | Count |\n|---|---|\n'

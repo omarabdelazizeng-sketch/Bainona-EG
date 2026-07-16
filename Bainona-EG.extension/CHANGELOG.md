@@ -6,6 +6,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Added
+- **Sheet Creator (v2.1) — template-based view placement.** New Layout bar on
+  the From Views tab: keep the classic "Simple stack", or pick "Copy from
+  template sheet" to drop each card's views onto an existing sheet's viewport
+  positions (reading order — top row first, left to right; extra views
+  continue in the stack). Optional "Keep legends" / "Keep schedules" re-place
+  the template's legends and schedules at the same spots on every new sheet
+  (title-block revision schedules excluded). A template is just any sheet
+  with views placed — the combo lists them automatically. First piece of the
+  SheetGen-parity roadmap.
+
 ### Fixed
 - **Validator — clean trees no longer report 2 phantom errors.**
   `dev-scripts/validate.py` now skips any folder named `_template` (the
