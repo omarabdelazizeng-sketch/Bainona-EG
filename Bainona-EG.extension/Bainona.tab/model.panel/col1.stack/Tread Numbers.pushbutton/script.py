@@ -486,24 +486,17 @@ def _placement_points(run, p, transform, view):
         # Project onto the section plane (drop the depth component).
         q = q.Subtract(normal.Multiply(q.Subtract(origin).DotProduct(normal)))
         angle = 0.0
-        perp = None
-        if raw_tan is not None:
+        if aligned and raw_tan is not None:
             try:
                 slope = transform.OfVector(
                     XYZ(raw_tan.X * step_run, raw_tan.Y * step_run, riser_h)).Normalize()
-                dx = slope.DotProduct(right)
-                dy = slope.DotProduct(up)
-                if aligned:
-                    angle = math.atan2(dy, dx)
-                perp = right.Multiply(-dy).Add(up.Multiply(dx))   # perp to slope, in-plane
-                if perp.GetLength() > 1e-9:
-                    perp = perp.Normalize()
-                else:
-                    perp = None
+                angle = math.atan2(slope.DotProduct(up), slope.DotProduct(right))
             except Exception:
-                perp = None
-        if offset and perp is not None:                     # nudge off the run line
-            q = q.Add(perp.Multiply(offset))
+                angle = 0.0
+        # Offset lifts the number vertically in the view -- positive sits ABOVE
+        # the tread line, negative below.
+        if offset:
+            q = q.Add(up.Multiply(offset))
         items.append((q, angle, normal, i))
     return items, n
 
@@ -582,11 +575,17 @@ def main():
     default_font = _bip_string(
         doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType)),
         BuiltInParameter.TEXT_FONT) or 'Arial'
+    # In section/elevation views the numbers otherwise sit ON the sloped nosing
+    # line; start them lifted above the tread (scaled to the view so the lift
+    # tracks the paper-size circle). Plans default to 0 (centred on the path).
+    vs = view.Scale if view.Scale and view.Scale > 0 else 100
+    default_offset = 5.0 * vs if view.ViewType in SECTION_VIEW_TYPES else 0.0
+
     output.print_md('**[2] Launching options...**')
     try:
         window = OA_TreadNumberWindow(
             [n for n, _ in line_styles], default_font,
-            'Active view scale: 1:{0}'.format(view.Scale))
+            'Active view scale: 1:{0}'.format(view.Scale), default_offset)
         window.ShowDialog()
     except Exception:
         output.print_md('**[ERROR] UI failed to load:**')

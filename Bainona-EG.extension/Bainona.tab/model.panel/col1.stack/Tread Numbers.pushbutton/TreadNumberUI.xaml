@@ -154,7 +154,7 @@
                 <TextBlock x:Name="UI_scale_label" Text="" Foreground="{DynamicResource BrandEmerald}"
                            FontSize="11" Margin="0,10,0,0"/>
                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,4,0,0"
-                           Text="Works in plan and section / elevation views. In sections the numbers climb the run and (with 'Aligned to run') follow the slope. Text size is a paper size; the circle radius is scaled by the view scale. A text style matching your font/size/colour is created only if one does not already exist. Numbering runs continuously up every run of each stair."/>
+                           Text="Works in plan and section / elevation views. In sections the numbers climb the run, follow the slope (with 'Aligned to run'), and Offset lifts them above the tread (positive = up). In plans Offset nudges across the run. Text size is a paper size; the circle radius is scaled by the view scale. A text style matching your font/size/colour is created only if one does not already exist."/>
             </StackPanel>
 
             <!-- ================= ACTION BAR ================= -->
