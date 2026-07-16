@@ -35,8 +35,8 @@ class OA_TreadNumberWindow(OABaseWindow):
     result_action : 'place' or None
     result_params : dict(text_font, text_size_mm, text_rgb, show_circle,
                          circle_radius_mm, circle_style_name, group_per_stair,
-                         start_number, digits, tag_type, display_rule, nth,
-                         offset_ref_mm, justify, justify_offset_mm, orientation)
+                         start_number, digits, display_rule, nth, offset_mm,
+                         orientation)
     """
 
     def __init__(self, line_style_names, default_font='Arial', scale_label=''):
@@ -179,12 +179,11 @@ class OA_TreadNumberWindow(OABaseWindow):
             digits = 1
         digits = max(digits, len(start_text))   # never truncate the typed start
 
-        # Placement: along-run offset + justify (across width) offset, both mm.
+        # Placement: a single offset (mm) nudges the numbers off the run line.
         try:
-            offset_ref     = float(str(self.UI_offset_ref.Text).strip() or '0')
-            justify_offset = float(str(self.UI_justify_offset.Text).strip() or '0')
+            offset = float(str(self.UI_offset.Text).strip() or '0')
         except Exception:
-            MessageBox.Show('Offset fields must be numbers (mm).',
+            MessageBox.Show('Offset must be a number (mm).',
                             self.Title, MessageBoxButton.OK)
             return
         try:
@@ -194,9 +193,7 @@ class OA_TreadNumberWindow(OABaseWindow):
                             self.Title, MessageBoxButton.OK)
             return
 
-        dr_map = {'All': 'all', 'Bottom': 'bottom', 'Top': 'top',
-                  'Both ends': 'ends', 'Every Nth': 'nth'}
-        ju_map = {'Center': 'center', 'Back': 'back', 'Front': 'front'}
+        dr_map = {'All': 'all', 'Both ends': 'ends', 'Every Nth': 'nth'}
 
         self.result_params = {
             'text_font':         font,
@@ -208,12 +205,9 @@ class OA_TreadNumberWindow(OABaseWindow):
             'group_per_stair':   bool(self.UI_group_per_stair.IsChecked),
             'start_number':      start,
             'digits':            digits,
-            'tag_type':          'riser' if self._combo_text(self.UI_tag_type) == 'Riser' else 'tread',
             'display_rule':      dr_map.get(self._combo_text(self.UI_display_rule), 'all'),
             'nth':               max(1, nth),
-            'offset_ref_mm':     offset_ref,
-            'justify':           ju_map.get(self._combo_text(self.UI_justify), 'center'),
-            'justify_offset_mm': justify_offset,
+            'offset_mm':         offset,
             'orientation':       'aligned' if self._combo_text(self.UI_orientation) == 'Aligned to run' else 'horizontal',
         }
         self.result_action = 'place'

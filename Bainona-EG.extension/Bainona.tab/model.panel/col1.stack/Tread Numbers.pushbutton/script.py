@@ -5,8 +5,8 @@
 from __future__ import division
 
 __title__  = 'Tread Numbers'
-__author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.0
+__author__ = ['Omar Abdelaziz', 'Saber Hassan']
+__doc__ = """Version = 2.1
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
@@ -21,6 +21,10 @@ text font / size / colour, and circle on/off / radius / line style. When
 no matching text style exists the tool creates one (and reuses it next
 time), so re-running with the same settings never litters the project.
 
+Works in PLAN and SECTION/ELEVATION views. In plans the numbers flatten
+onto the level; in sections they climb the run in the view plane and (when
+'Aligned to run' is set) follow the apparent slope.
+
 Reads the geometry of the stairs you pick, computes each tread position
 from the run's stairs-path, and places one number per tread. Numbering
 runs CONTINUOUSLY up through every run of a stair (run 1 = 1-9, run 2 =
@@ -34,14 +38,13 @@ annotating structural-link stairs on an architectural plan.
 _____________________________________________________________________
 How-To:
 
-1. Open a plan view (floor / ceiling / structural / area).
+1. Open a plan or section / elevation view.
 2. Click the button, pick the stair(s) -- host or linked -- then Finish.
 3. Set the text (font / size / colour), circle (on/off / radius / line
-   style), numbering (start / digits) and the Placement controls
-   (mirroring Revit's native Tread Number Graphics): Tag type
-   (Tread/Riser), Display rule (All / Bottom / Top / Both ends /
-   Every Nth), Offset from reference (along run), Justify (Back/Center/
-   Front) + offset (across width), Orientation (Horizontal / Aligned).
+   style), numbering (start / digits) and the Placement controls:
+   Orientation (Horizontal / Aligned to run), Display rule (All / Both
+   ends / Every Nth), and a single Offset to nudge the numbers off the
+   run line.
 4. Click Place. Review the report.
 
 _____________________________________________________________________
@@ -104,13 +107,23 @@ doc   = uidoc.Document
 # CONFIG
 # =============================================================================
 
-# Plan-style views where stairs read in plan and a tread number belongs.
+# Plan-style views: the stairs path reads flat, numbers flatten onto the level.
 PLAN_VIEW_TYPES = (
     ViewType.FloorPlan,
     ViewType.CeilingPlan,
     ViewType.EngineeringPlan,
     ViewType.AreaPlan,
 )
+
+# Section-style views: the run rises up the sheet, numbers sit in the view plane
+# aligned to the apparent slope.
+SECTION_VIEW_TYPES = (
+    ViewType.Section,
+    ViewType.Elevation,
+    ViewType.Detail,
+)
+
+ALLOWED_VIEW_TYPES = PLAN_VIEW_TYPES + SECTION_VIEW_TYPES
 
 OST_STAIRS_INT = -2000120   # BuiltInCategory.OST_Stairs
 
@@ -387,65 +400,111 @@ def _display_indices(rule, nth, count):
     return idx   # 'all'
 
 
-def _placement_points(run, p, transform, view_z):
-    """Return (items, full_count) for one run, where items is a list of
-    (host XYZ point, rotation_radians, item_index) for the numbers to place and
-    full_count is the run's total tread/riser count (so the continuous counter
-    advances correctly even when a Display Rule hides some).
+def _view_elevation(view):
+    """The plan view's level elevation (the plane placed annotations flatten
+    onto). 0 when the view has no generating level."""
+    try:
+        lvl = view.GenLevel
+        if lvl is not None:
+            return lvl.Elevation
+    except Exception:
+        pass
+    return 0.0
 
-    Honors the placement params dict `p`: tag_type ('tread'/'riser'), display_rule,
-    nth, offset_ref_ft (along the run), justify ('back'/'center'/'front') +
-    justify_offset_ft (across the run width), orientation ('horizontal'/'aligned').
-    Points are mapped to host space by `transform` (identity for host stairs, the
-    link transform for linked) and flattened to the view plane (Z = view_z)."""
+
+def _placement_points(run, p, transform, view):
+    """Return (items, tread_count) for one run, where items is a list of
+    (host XYZ point, rotation_radians, rotation_axis_vector, tread_index) for the
+    numbers to place. tread_count is the run's full tread count so the continuous
+    counter advances correctly even when a Display Rule hides some.
+
+    Honors params `p`: display_rule, nth, offset_ft (nudge off the run line),
+    orientation ('horizontal'/'aligned'). Points are mapped to host space by
+    `transform` (identity for host stairs, the link transform for linked).
+
+    Plan views: numbers flatten onto the level and rotate about vertical (Z).
+    Section/elevation views: each tread rises by (i+1) risers, the point is
+    projected onto the section plane, and 'aligned' follows the apparent slope
+    (rotation about the view normal)."""
     loop = run.GetStairsPath()
     curves = [c for c in loop]
     total = sum(c.Length for c in curves) if curves else 0.0
     if total <= 1e-9:
         return [], 0
 
-    # Base parameter (0..1 along the path) per item.
-    if p['tag_type'] == 'riser':
-        n = max(1, int(run.ActualRisersNumber))
-        n_treads = max(1, int(run.ActualTreadsNumber))
-        params = [i / float(n_treads) for i in range(n)]   # riser lines, bottom->top
-    else:
-        n = max(1, int(run.ActualTreadsNumber))
-        params = [(i + 0.5) / n for i in range(n)]          # tread centres
-
+    n = max(1, int(run.ActualTreadsNumber))
+    params = [(i + 0.5) / n for i in range(n)]          # tread centres along path
     keep = _display_indices(p['display_rule'], p.get('nth', 2), n)
+    offset  = p['offset_ft']
+    aligned = (p['orientation'] == 'aligned')
 
-    width_ft = 0.0
+    # ---- Plan views: existing flat behaviour --------------------------------
+    if view.ViewType in PLAN_VIEW_TYPES:
+        view_z = _view_elevation(view)
+        items = []
+        for i in keep:
+            raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
+            if raw_pt is None:
+                continue
+            pt = transform.OfPoint(raw_pt)
+            angle = 0.0
+            tan = None
+            if raw_tan is not None:
+                try:
+                    tan = transform.OfVector(raw_tan).Normalize()
+                except Exception:
+                    tan = None
+            if tan is not None:
+                if offset:                                  # nudge across the run
+                    pt = pt.Add(XYZ(-tan.Y, tan.X, 0.0).Multiply(offset))
+                if aligned:
+                    angle = math.atan2(tan.Y, tan.X)
+            items.append((XYZ(pt.X, pt.Y, view_z), angle, XYZ.BasisZ, i))
+        return items, n
+
+    # ---- Section / elevation views: rise up the view plane ------------------
+    risers = max(1, int(run.ActualRisersNumber))
     try:
-        width_ft = float(run.ActualRunWidth)
+        riser_h = (run.TopElevation - run.BaseElevation) / risers
     except Exception:
-        pass
-    sign     = {'back': 1.0, 'front': -1.0, 'center': 0.0}.get(p['justify'], 0.0)
-    across   = sign * (width_ft / 2.0) + p['justify_offset_ft']
-    along    = p['offset_ref_ft']
-    aligned  = (p['orientation'] == 'aligned')
+        riser_h = 0.0
+    step_run = total / n                                    # horizontal going per tread
+    right  = view.RightDirection
+    up     = view.UpDirection
+    normal = view.ViewDirection
+    origin = view.Origin
 
     items = []
     for i in keep:
         raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
         if raw_pt is None:
             continue
-        pt = transform.OfPoint(raw_pt)
+        # Tread i sits (i+1) risers above the run base; the path curves are at
+        # base elevation, so lift the raw point before mapping to host space.
+        raw3d = XYZ(raw_pt.X, raw_pt.Y, raw_pt.Z + (i + 1) * riser_h)
+        q = transform.OfPoint(raw3d)
+        # Project onto the section plane (drop the depth component).
+        q = q.Subtract(normal.Multiply(q.Subtract(origin).DotProduct(normal)))
         angle = 0.0
-        tan = None
+        perp = None
         if raw_tan is not None:
             try:
-                tan = transform.OfVector(raw_tan).Normalize()
+                slope = transform.OfVector(
+                    XYZ(raw_tan.X * step_run, raw_tan.Y * step_run, riser_h)).Normalize()
+                dx = slope.DotProduct(right)
+                dy = slope.DotProduct(up)
+                if aligned:
+                    angle = math.atan2(dy, dx)
+                perp = right.Multiply(-dy).Add(up.Multiply(dx))   # perp to slope, in-plane
+                if perp.GetLength() > 1e-9:
+                    perp = perp.Normalize()
+                else:
+                    perp = None
             except Exception:
-                tan = None
-        if tan is not None:
-            if along:
-                pt = pt.Add(tan.Multiply(along))
-            if across:
-                pt = pt.Add(XYZ(-tan.Y, tan.X, 0.0).Multiply(across))
-            if aligned:
-                angle = math.atan2(tan.Y, tan.X)
-        items.append((XYZ(pt.X, pt.Y, view_z), angle, i))
+                perp = None
+        if offset and perp is not None:                     # nudge off the run line
+            q = q.Add(perp.Multiply(offset))
+        items.append((q, angle, normal, i))
     return items, n
 
 
@@ -458,11 +517,11 @@ def main():
 
     # [1] Validate context
     view = uidoc.ActiveView
-    if view is None or view.ViewType not in PLAN_VIEW_TYPES:
-        output.print_md('**[SKIP] Active view is not a plan view.**')
+    if view is None or view.ViewType not in ALLOWED_VIEW_TYPES:
+        output.print_md('**[SKIP] Active view is not a plan or section view.**')
         TaskDialog.Show(__title__,
-                        'Open a plan view (floor / ceiling / structural / area) '
-                        'and run again.')
+                        'Open a plan (floor / ceiling / structural / area) or a '
+                        'section / elevation view and run again.')
         return
 
     # [2] Pick stairs interactively. Auto-detect mode: number host stairs if the
@@ -562,23 +621,11 @@ def main():
     style_subcat = style_map.get(p['circle_style_name'])
 
     geo = {
-        'tag_type':          p['tag_type'],
-        'display_rule':      p['display_rule'],
-        'nth':               p.get('nth', 2),
-        'offset_ref_ft':     mm_to_internal(p['offset_ref_mm']),
-        'justify':           p['justify'],
-        'justify_offset_ft': mm_to_internal(p['justify_offset_mm']),
-        'orientation':       p['orientation'],
+        'display_rule': p['display_rule'],
+        'nth':          p.get('nth', 2),
+        'offset_ft':    mm_to_internal(p['offset_mm']),
+        'orientation':  p['orientation'],
     }
-
-    # View plane elevation -- placed annotations are flattened onto it.
-    view_z = 0.0
-    try:
-        lvl = view.GenLevel
-        if lvl is not None:
-            view_z = lvl.Elevation
-    except Exception:
-        pass
 
     # [4] Build placement tasks per stair (pure reads, before the transaction).
     # The counter advances by each run's FULL count so numbers stay correct even
@@ -598,12 +645,12 @@ def main():
         items_for_stair = []
         for run in runs:
             try:
-                items, full_count = _placement_points(run, geo, transform, view_z)
+                items, full_count = _placement_points(run, geo, transform, view)
             except Exception as ex:
                 skipped.append((_stair_label(stair), 'run failed ({0})'.format(ex)))
                 continue
-            for pt, angle, idx in items:
-                items_for_stair.append((pt, angle, counter + idx))
+            for place, angle, axis, idx in items:
+                items_for_stair.append((place, angle, axis, counter + idx))
             counter += full_count
         if items_for_stair:
             stair_tasks.append((_stair_label(stair), items_for_stair))
@@ -617,12 +664,12 @@ def main():
     # Flatten for the progress bar; each task carries its stair's id bucket so a
     # per-stair group can be made from exactly its notes + circle curves.
     buckets = []   # [(label, [ElementId, ...]), ...]
-    flat    = []   # [(pt, angle, number, bucket_list), ...]
+    flat    = []   # [(place, angle, axis, number, bucket_list), ...]
     for label, items in stair_tasks:
         bucket = []
         buckets.append((label, bucket))
-        for pt, angle, num in items:
-            flat.append((pt, angle, num, bucket))
+        for place, angle, axis, num in items:
+            flat.append((place, angle, axis, num, bucket))
 
     # [5] Place (single transaction)
     output.print_md('**[3] Placing {0} tread number(s)...**'.format(total_tasks))
@@ -649,23 +696,24 @@ def main():
             except Exception:
                 gs = None
 
-        for pt, angle, num, bucket in iter_with_progress(flat, 'Placing tread numbers'):
-            centre = XYZ(pt.X, pt.Y, view_z)
+        # Circle arcs are drawn in the view plane (view Right/Up axes) so they
+        # read round in plan AND in section, not edge-on.
+        vright = view.RightDirection
+        vup    = view.UpDirection
+        for place, angle, axis, num, bucket in iter_with_progress(flat, 'Placing tread numbers'):
             try:
-                note = TextNote.Create(doc, view.Id, centre,
+                note = TextNote.Create(doc, view.Id, place,
                                        str(num).zfill(digits), type_id)
             except Exception:
                 continue
             bucket.append(note.Id)
-            recentre.append((note, centre, angle))
+            recentre.append((note, place, angle, axis))
             placed_notes += 1
 
             if show_circle and gs is not None:
                 try:
-                    a1 = Arc.Create(centre, circle_r_ft, 0.0, math.pi,
-                                    XYZ.BasisX, XYZ.BasisY)
-                    a2 = Arc.Create(centre, circle_r_ft, math.pi, 2.0 * math.pi,
-                                    XYZ.BasisX, XYZ.BasisY)
+                    a1 = Arc.Create(place, circle_r_ft, 0.0, math.pi, vright, vup)
+                    a2 = Arc.Create(place, circle_r_ft, math.pi, 2.0 * math.pi, vright, vup)
                     dc1 = doc.Create.NewDetailCurve(view, a1)
                     dc2 = doc.Create.NewDetailCurve(view, a2)
                     dc1.LineStyle = gs
@@ -680,21 +728,22 @@ def main():
         # not the centre) then rotate to the run if aligned. Regenerate once so
         # the bounding boxes are valid.
         doc.Regenerate()
-        for note, target, angle in recentre:
+        for note, target, angle, axis in recentre:
             try:
                 bb = note.get_BoundingBox(view)
                 if bb is not None:
                     cx = (bb.Min.X + bb.Max.X) / 2.0
                     cy = (bb.Min.Y + bb.Max.Y) / 2.0
-                    delta = XYZ(target.X - cx, target.Y - cy, 0.0)
-                    if abs(delta.X) > 1e-9 or abs(delta.Y) > 1e-9:
+                    cz = (bb.Min.Z + bb.Max.Z) / 2.0
+                    delta = XYZ(target.X - cx, target.Y - cy, target.Z - cz)
+                    if delta.GetLength() > 1e-9:
                         ElementTransformUtils.MoveElement(doc, note.Id, delta)
             except Exception:
                 pass
             if angle:
                 try:
-                    axis = Line.CreateBound(target, XYZ(target.X, target.Y, target.Z + 1.0))
-                    ElementTransformUtils.RotateElement(doc, note.Id, axis, angle)
+                    axis_line = Line.CreateBound(target, target.Add(axis))
+                    ElementTransformUtils.RotateElement(doc, note.Id, axis_line, angle)
                 except Exception:
                     pass
 

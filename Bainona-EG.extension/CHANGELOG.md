@@ -6,7 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Added
+- **Tread Numbers (v2.1) — section / elevation support.** The tool now runs in
+  section and elevation views, not only plans. In a section each tread climbs
+  the run in the view plane (elevation = base + (i+1)×riser height), the point
+  is projected onto the section plane, the circle is drawn in the view's
+  Right/Up basis so it reads round (not edge-on), and **Aligned to run** follows
+  the apparent slope (rotation about the view normal). Plan behaviour is
+  unchanged.
+
 ### Changed
+- **Tread Numbers (v2.1) — simplified placement controls.** Dropped Tag type
+  (Tread/Riser), the Justify Back/Center/Front modes, and the second offset
+  field; the Placement panel is now just **Orientation**, **Display rule**
+  (All / Both ends / Every Nth) and a single **Offset** that nudges the numbers
+  off the run line — closer to Revit's native tread numbering.
 - **Tread Numbers (v2.0) — bundled family replaced with native text + detail
   circles.** The tool no longer places a `Bainona_TreadNumber` Generic
   Annotation instance per tread; each number is now a native **Text Note** and
