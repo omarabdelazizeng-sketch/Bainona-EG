@@ -39,9 +39,11 @@ def is_third_party(path):
 
 def collect_py_files(base):
     for dirpath, _, filenames in os.walk(base):
-        # skip backup folders, __pycache__, and third-party libs
+        # skip backup folders, __pycache__, third-party libs, and _template
+        # scaffolds (placeholder syntax used by /new-tool — not real tools)
         parts = dirpath.split(os.sep)
         if any(part.startswith('_clash_backups') or part == '__pycache__'
+               or part == '_template'
                or part in THIRD_PARTY_DIRS
                for part in parts):
             continue
@@ -52,6 +54,9 @@ def collect_py_files(base):
 
 def collect_pushbutton_dirs(base):
     for dirpath, dirnames, _ in os.walk(base):
+        # skip _template scaffolds (see collect_py_files)
+        if '_template' in dirpath.split(os.sep):
+            continue
         for d in dirnames:
             if d.endswith('.pushbutton'):
                 yield os.path.join(dirpath, d)
