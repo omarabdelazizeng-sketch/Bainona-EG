@@ -6,6 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Fixed
+- **Tread Numbers — section circles now sit above the tread.** In section /
+  elevation views the Offset field lifts each number/circle straight up (view
+  Up direction) instead of nudging perpendicular to the slope, and sections
+  start with a sensible default lift (scaled to the view) so the circles clear
+  the nosing line out of the box. Positive = above, negative = below. Plan
+  Offset is unchanged (nudges across the run).
+
 ### Added
 - **Tread Numbers (v2.1) — section / elevation support.** The tool now runs in
   section and elevation views, not only plans. In a section each tread climbs

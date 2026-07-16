@@ -39,7 +39,8 @@ class OA_TreadNumberWindow(OABaseWindow):
                          orientation)
     """
 
-    def __init__(self, line_style_names, default_font='Arial', scale_label=''):
+    def __init__(self, line_style_names, default_font='Arial', scale_label='',
+                 default_offset_mm=0.0):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_TreadNumberWindow, self).__init__()   # injects OAStyles + chrome
 
@@ -49,6 +50,7 @@ class OA_TreadNumberWindow(OABaseWindow):
 
         if scale_label:
             self.UI_scale_label.Text = scale_label
+        self.UI_offset.Text = '{0:g}'.format(default_offset_mm)
 
         self._populate_fonts(default_font)
         self._populate_line_styles(list(line_style_names))
