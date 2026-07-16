@@ -83,6 +83,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="16,14,16,8">
@@ -139,7 +140,27 @@
                             </DockPanel>
                         </Grid>
 
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
+                        <!-- layout bar (v2.1): stack vs copy-from-template-sheet -->
+                        <Border Grid.Row="1" Margin="16,0,16,6" Background="{DynamicResource BgPage}"
+                                BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Layout:" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="UI_rb_layout_stack" Content="Simple stack" GroupName="sc_layout" IsChecked="True"
+                                             VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,14,0"
+                                             Checked="UIe_layout_mode_changed"/>
+                                <RadioButton x:Name="UI_rb_layout_template" Content="Copy from template sheet" GroupName="sc_layout"
+                                             VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,8,0"
+                                             Checked="UIe_layout_mode_changed"/>
+                                <ComboBox x:Name="UI_combo_template" Width="260" Height="26" VerticalContentAlignment="Center"
+                                          IsEnabled="False" Margin="0,0,14,0"/>
+                                <CheckBox x:Name="UI_chk_keep_legends" Content="Keep legends" IsChecked="True" IsEnabled="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,12,0"/>
+                                <CheckBox x:Name="UI_chk_keep_schedules" Content="Keep schedules" IsChecked="True" IsEnabled="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
                             <Button Content="Generate Sheets" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_generate_views"/>
                         </StackPanel>
                     </Grid>

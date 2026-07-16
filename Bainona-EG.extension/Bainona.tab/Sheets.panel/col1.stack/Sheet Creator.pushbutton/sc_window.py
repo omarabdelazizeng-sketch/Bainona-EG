@@ -61,13 +61,17 @@ class OA_SheetCreatorWindow(OABaseWindow):
       result_action == 'create_from_views'
           result_cards         = [ {number, name, view_ids:[int]} ]
           result_views_tb_id   = title block symbol id (int)
+          result_layout_mode   = 'stack' / 'template'
+          result_template_id   = template sheet id (int) / None
+          result_keep_legends  = bool (template mode only)
+          result_keep_schedules= bool (template mode only)
       result_action == 'create_from_csv'
           result_csv_rows      = [ {number, name} ]
           result_csv_tb_id     = title block symbol id (int)
       result_action is None    -> user cancelled
     """
 
-    def __init__(self, tb_name_to_id, placeable_views):
+    def __init__(self, tb_name_to_id, placeable_views, template_name_to_id=None):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetCreatorWindow, self).__init__()   # injects OAStyles
 
@@ -77,9 +81,14 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self.result_views_tb_id  = None
         self.result_csv_rows     = []
         self.result_csv_tb_id    = None
+        self.result_layout_mode   = 'stack'
+        self.result_template_id   = None
+        self.result_keep_legends  = True
+        self.result_keep_schedules = True
 
         # ---- shared data ---------------------------------------------------
-        self._tb_name_to_id = tb_name_to_id
+        self._tb_name_to_id       = tb_name_to_id
+        self._template_name_to_id = template_name_to_id or {}
 
         # ---- title block combos -------------------------------------------
         labels = sorted(self._tb_name_to_id.keys())
@@ -89,6 +98,19 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if labels:
             self.UI_combo_views_tb.SelectedIndex = 0
             self.UI_combo_csv_tb.SelectedIndex   = 0
+
+        # ---- template sheet combo (layout bar) ------------------------------
+        t_labels = sorted(self._template_name_to_id.keys())
+        for lbl in t_labels:
+            self.UI_combo_template.Items.Add(lbl)
+        if t_labels:
+            self.UI_combo_template.SelectedIndex = 0
+        else:
+            # no sheet in the project has a viewport yet -> nothing to copy
+            self.UI_rb_layout_template.IsEnabled = False
+            self.UI_rb_layout_template.ToolTip = (
+                'No sheet with placed views found -- create one sheet manually '
+                'first to use it as a layout template.')
 
         # ---- From Views ----------------------------------------------------
         self._list_item_by_vid = {}   # view_id_int -> ListBoxItem
@@ -106,6 +128,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self._csv_collection = ObservableCollection[CsvRow]()
         self.UI_csv_preview.ItemsSource = self._csv_collection
 
+        self._ui_ready = True          # radio Checked fires during XAML parse
+        self._sync_layout_controls()
         self._update_status()
 
     # =========================================================================
@@ -417,6 +441,18 @@ class OA_SheetCreatorWindow(OABaseWindow):
                     dz.Children.Add(chip)
         self._update_status()
 
+    # ---- layout bar (v2.1) ---------------------------------------------------
+    def _sync_layout_controls(self):
+        is_template = bool(self.UI_rb_layout_template.IsChecked)
+        self.UI_combo_template.IsEnabled     = is_template
+        self.UI_chk_keep_legends.IsEnabled   = is_template
+        self.UI_chk_keep_schedules.IsEnabled = is_template
+
+    def UIe_layout_mode_changed(self, sender, e):
+        if not getattr(self, '_ui_ready', False):
+            return                      # fires during wpf.LoadComponent
+        self._sync_layout_controls()
+
     # ---- fast path ----------------------------------------------------------
     def UIe_btn_one_per_view(self, sender, e):
         made = 0
@@ -484,9 +520,25 @@ class OA_SheetCreatorWindow(OABaseWindow):
             MessageBox.Show('Pick a title block first.', self.Title, MessageBoxButton.OK)
             return
 
+        layout_mode = 'template' if self.UI_rb_layout_template.IsChecked else 'stack'
+        template_id = None
+        if layout_mode == 'template':
+            t_label = self.UI_combo_template.SelectedItem
+            template_id = self._template_name_to_id.get(str(t_label)) \
+                if t_label is not None else None
+            if template_id is None:
+                MessageBox.Show(
+                    'Pick a template sheet first (or switch back to Simple stack).',
+                    self.Title, MessageBoxButton.OK)
+                return
+
         self.result_action     = 'create_from_views'
         self.result_cards       = cards_out
         self.result_views_tb_id = tb_id
+        self.result_layout_mode   = layout_mode
+        self.result_template_id   = template_id
+        self.result_keep_legends  = bool(self.UI_chk_keep_legends.IsChecked)
+        self.result_keep_schedules = bool(self.UI_chk_keep_schedules.IsChecked)
         self.Close()
 
     # =========================================================================
