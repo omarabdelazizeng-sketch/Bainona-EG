@@ -1,7 +1,14 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git checkout *)"
+      "Bash(git checkout *)",
+      "Bash(git pull *)",
+      "Bash(gh pr merge *)"
+    ],
+    "deny": [
+      "Bash(sync-to-server.bat*)",
+      "Bash(./sync-to-server.bat*)",
+      "Bash(cmd /c sync-to-server.bat*)"
     ]
   }
 }
