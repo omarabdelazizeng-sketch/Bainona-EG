@@ -239,9 +239,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if self._current_step >= 3:
             self._rebuild_mapping_groups()
 
-    def _prompt_group_name(self, default_text):
+    def _prompt_group_name(self, default_text, allow_name=None):
         """Ask for a mapping-group name; reject empty / case-insensitive dupe.
-        Returns the trimmed name, or None if cancelled/invalid."""
+        `allow_name` exempts one existing name from the dupe check (the row's
+        own current name during a rename). Returns the trimmed name, or None
+        if cancelled/invalid."""
         name = forms.ask_for_string(
             default=default_text, prompt='Mapping group name:',
             title='Batch SP Import')
@@ -252,7 +254,9 @@ class OA_BatchSPImportWindow(OABaseWindow):
             self._alert('Group name cannot be empty.')
             return None
         existing_lower = set(n.lower() for n in self._group_names)
-        if name.lower() in existing_lower and name.lower() != default_text.lower():
+        if allow_name:
+            existing_lower.discard(allow_name.lower())
+        if name.lower() in existing_lower:
             self._alert('A mapping group named "{0}" already exists.'.format(name))
             return None
         return name
@@ -281,6 +285,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # Deliberately NOT auto-loading bsi_last_config / the last SP file --
         # big SP files are slow to open uninvited.
 
+        # Programmatic IsChecked writes don't fire Click, so re-gate Step 1
+        # (a restored include-active makes an active-doc-only run legal).
+        self._update_action_bar()
+        self._refresh_status()
+
     def _save_settings(self):
         try:
             self.config.bsi_recent_sp       = list(self._recent_sp)
@@ -291,6 +300,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
             pass
 
     def _push_recent_sp(self, path):
+        # Regenerated embedded temp files aren't real user SP files -- keep
+        # them out of the recents list (they live in %TEMP% and get purged).
+        if os.path.basename(path).lower().startswith('bsi_embedded_'):
+            return
         lowered = path.lower()
         self._recent_sp = [p for p in self._recent_sp if p.lower() != lowered]
         self._recent_sp.insert(0, path)
@@ -734,7 +747,13 @@ class OA_BatchSPImportWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_btn_new_group(self, sender, e):
-        suggested = 'Group {0}'.format(len(self._group_names) + 1)
+        # Suggest the first "Group N" not already taken -- len+1 alone can
+        # collide after a removal (e.g. roster ['Group 1', 'Group 3']).
+        existing_lower = set(n.lower() for n in self._group_names)
+        n = len(self._group_names) + 1
+        while 'group {0}'.format(n) in existing_lower:
+            n += 1
+        suggested = 'Group {0}'.format(n)
         name = self._prompt_group_name(suggested)
         if not name:
             return
@@ -751,7 +770,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if g is None:
             self._alert('Select a mapping group to rename.')
             return
-        new_name = self._prompt_group_name(g.Name)
+        new_name = self._prompt_group_name(g.Name, allow_name=g.Name)
         if not new_name or new_name == g.Name:
             return
         old_name = g.Name
