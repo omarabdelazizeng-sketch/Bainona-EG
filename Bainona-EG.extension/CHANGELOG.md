@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager (v4.4) — remembered parameter columns.** The Columns...
+  set now persists to %APPDATA%\Bainona\sheet_manager_columns.json and is
+  restored on the next open (names that don't exist in the current project
+  are skipped). The file is plain JSON, so a column profile can be shared
+  between machines.
 - **Sheet Manager (v4.3) — Placeholders tab.** List, create, edit, and delete
   placeholder sheets in the same staged workflow as the Sheets tab (tinted
   rows, one Apply, sheets + placeholders validated as one number namespace,
