@@ -14,14 +14,20 @@ import os
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
+clr.AddReference('System.Windows.Forms')
 
 import wpf
-from System import Action
+from System import Action, Object, String
+from System.Collections.Generic import Dictionary
 from System.Windows import MessageBox, MessageBoxButton
+from System.Windows.Controls import DataGridTextColumn, DataGridLength
+from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
+from System.Windows.Forms import OpenFileDialog, SaveFileDialog, DialogResult
 from System.Windows.Threading import DispatcherPriority
 from System.Collections.ObjectModel import ObservableCollection
 
 from bainona.wpf import OABaseWindow
+import bec_sheet_csv
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
 
@@ -35,26 +41,98 @@ MULTI_LABEL = u'Multiple'             # sheet carries more than one title block
 # DATA CLASS  (plain object -- IronPython INotifyPropertyChanged is unreliable)
 # =============================================================================
 
+# Dirty-map keys for the two built-in editable columns. Parameter columns use
+# the parameter name itself as the key.
+DIRTY_NUMBER = 'BEC_Number'
+DIRTY_NAME   = 'BEC_Name'
+
+
 class SheetRow(object):
-    """One sheet row: title-block target (editable) + additional revisions
-    (editable via the toolbar). One IsSelected drives both cascade edits and
-    the revision add/remove-to-ticked actions."""
+    """One sheet row: number / name / parameter values (editable, staged),
+    title-block target (editable) + additional revisions (editable via the
+    toolbar). One IsSelected drives both cascade edits and the revision
+    add/remove-to-ticked actions.
+
+    Params and Dirty are .NET dictionaries so WPF indexer bindings
+    (Params[Drawn By], Dirty[BEC_Number]) resolve on them.
+    """
 
     def __init__(self, sheet_id, number, name, current_tb, available_tbs,
-                 rev_ids, label_by_id):
+                 rev_ids, label_by_id, param_values=None):
         self.Id                   = sheet_id      # ViewSheet ElementId.IntegerValue
-        self.SheetNumber          = number
-        self.SheetName            = name
+        self.SheetNumber          = number        # editable (staged)
+        self.SheetName            = name          # editable (staged)
+        self.OrigNumber           = number
+        self.OrigName             = name
         self.CurrentTitleBlock    = current_tb    # "Family : Type" / NONE / MULTI
         self.TargetTitleBlock     = current_tb    # editable; defaults to current
         self.AvailableTitleBlocks = available_tbs # list[str] for the row combo
         self.IsSelected           = False
+        # parameter values (editable, staged) -- only the columns the user has
+        # added are shown, but the full writable snapshot lives here.
+        self._orig_params = dict(param_values or {})
+        self.Params = Dictionary[String, Object]()
+        for k, v in self._orig_params.items():
+            self.Params[k] = v
+        self.Dirty = Dictionary[String, Object]()
         # revisions (additional-revision set the tool controls)
         self._label_by_id = label_by_id           # {rev_id_int: label}
         self._rev_ids     = set(rev_ids)          # current (editable) set
         self._orig_revs   = set(rev_ids)          # for change detection
         self.RevisionsLabel = u''
         self.recompute_label()
+        self.recompute_dirty()
+
+    # ---- staged number / name / params ---------------------------------------
+    def _param_value(self, name):
+        try:
+            return self.Params[name] or u''
+        except Exception:
+            return u''
+
+    def recompute_dirty(self):
+        self.Dirty[DIRTY_NUMBER] = (self.SheetNumber or u'') != (self.OrigNumber or u'')
+        self.Dirty[DIRTY_NAME]   = (self.SheetName or u'')   != (self.OrigName or u'')
+        for k in self._orig_params:
+            self.Dirty[k] = self._param_value(k) != (self._orig_params.get(k) or u'')
+
+    def dirty_count(self):
+        n = 0
+        for k in self.Dirty.Keys:
+            try:
+                if self.Dirty[k]:
+                    n += 1
+            except Exception:
+                pass
+        return n
+
+    def cell_changes(self):
+        """{'number': str} / {'name': str} / {'params': {name: value}} --
+        only what actually changed. Empty dict = no staged cell edits."""
+        out = {}
+        if (self.SheetNumber or u'') != (self.OrigNumber or u''):
+            out['number'] = (self.SheetNumber or u'').strip()
+        if (self.SheetName or u'') != (self.OrigName or u''):
+            out['name'] = (self.SheetName or u'').strip()
+        params = {}
+        for k in self._orig_params:
+            cur = self._param_value(k)
+            if cur != (self._orig_params.get(k) or u''):
+                params[k] = cur
+        if params:
+            out['params'] = params
+        return out
+
+    def reset_edits(self):
+        self.SheetNumber = self.OrigNumber
+        self.SheetName   = self.OrigName
+        for k, v in self._orig_params.items():
+            self.Params[k] = v
+        self.recompute_dirty()
+
+    def stage_param(self, name, value):
+        if name in self._orig_params:
+            self.Params[name] = value
 
     # ---- title block --------------------------------------------------------
     def tb_changed(self):
@@ -94,28 +172,39 @@ class OA_SheetManagerWindow(OABaseWindow):
 
     Result contract read by script.py after ShowDialog():
       result_action == 'apply'
-          result_tb_changes  = { sheet_id_int: target_symbol_id_int }
-          result_rev_changes = { sheet_id_int: [revision_id_int, ...] }
+          result_tb_changes   = { sheet_id_int: target_symbol_id_int }
+          result_rev_changes  = { sheet_id_int: [revision_id_int, ...] }
                                (full desired additional-revision set per changed sheet)
+          result_cell_changes = { sheet_id_int: {'number': str, 'name': str,
+                                                 'params': {name: value}} }
+                               (only the keys that actually changed; v4.0)
       result_action is None    -> user cancelled
     """
 
-    def __init__(self, sheet_infos, tb_name_to_id, revisions=None, sheet_rev_map=None):
+    def __init__(self, sheet_infos, tb_name_to_id, revisions=None, sheet_rev_map=None,
+                 param_data=None):
         """
         sheet_infos   : list of (id_int, number, name, current_tb, available_tbs)
         tb_name_to_id : { "Family : Type": symbol_id_int }
         revisions     : [ {id, label} ] ordered by sequence
         sheet_rev_map : { sheet_id_int: [rev_id_int, ...] } current additional revs
+        param_data    : {'names': [param name], 'values': {sheet_id: {name: value}}}
+                        writable-parameter snapshot for the Columns... feature
         """
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetManagerWindow, self).__init__()   # injects OAStyles
 
         # ---- results -------------------------------------------------------
-        self.result_action      = None
-        self.result_tb_changes  = {}
-        self.result_rev_changes = {}
+        self.result_action       = None
+        self.result_tb_changes   = {}
+        self.result_rev_changes  = {}
+        self.result_cell_changes = {}
 
         self._tb_name_to_id = tb_name_to_id
+        param_data = param_data or {'names': [], 'values': {}}
+        self._param_names  = list(param_data.get('names') or [])
+        self._param_values = param_data.get('values') or {}
+        self._param_columns = {}     # name -> DataGridTextColumn currently shown
 
         # ---- revisions map -------------------------------------------------
         revisions     = revisions or []
@@ -132,7 +221,8 @@ class OA_SheetManagerWindow(OABaseWindow):
         # ---- rows ----------------------------------------------------------
         self._rows = [
             SheetRow(sid, num, name, cur, avail,
-                     sheet_rev_map.get(sid, []), self._rev_label_by_id)
+                     sheet_rev_map.get(sid, []), self._rev_label_by_id,
+                     self._param_values.get(sid, {}))
             for (sid, num, name, cur, avail) in sheet_infos
         ]
 
@@ -277,6 +367,177 @@ class OA_SheetManagerWindow(OABaseWindow):
     def UIe_search_changed(self, sender, e):
         self._rebuild_collection()
 
+    # ---- staged cell edits (v4.0) --------------------------------------------
+    def UIe_cell_edit_ending(self, sender, e):
+        """Recompute dirty tints after any text-cell commit. Deferred: Refresh
+        is not allowed while the grid is still inside its edit transaction."""
+        try:
+            self.Dispatcher.BeginInvoke(Action(self._after_cell_edit),
+                                        DispatcherPriority.Background)
+        except Exception:
+            pass
+
+    def _after_cell_edit(self):
+        for r in self._rows:
+            r.recompute_dirty()
+        self._refresh_in_place()
+        self._refresh_status_label()
+
+    def _staged_cell_count(self):
+        return sum(r.dirty_count() for r in self._rows)
+
+    # ---- parameter columns (Columns...) --------------------------------------
+    def _add_param_column(self, name):
+        if name in self._param_columns:
+            return
+        col = DataGridTextColumn()
+        col.Header = name
+        col.Width  = DataGridLength(150)
+        b = Binding('Params[{0}]'.format(name))
+        b.Mode = BindingMode.TwoWay
+        b.UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+        col.Binding = b
+        # insert before "Current Title Block" so number/name/params read together
+        idx = len(self._fixed_left_columns()) + len(self._param_columns)
+        self.UI_sheets_grid.Columns.Insert(idx, col)
+        self._param_columns[name] = col
+
+    def _fixed_left_columns(self):
+        # Select / Sheet Number / Sheet Name
+        return [self.UI_sheets_grid.Columns[0],
+                self.UI_sheets_grid.Columns[1],
+                self.UI_sheets_grid.Columns[2]]
+
+    def _remove_param_column(self, name):
+        col = self._param_columns.pop(name, None)
+        if col is not None:
+            try:
+                self.UI_sheets_grid.Columns.Remove(col)
+            except Exception:
+                pass
+
+    def UIe_btn_columns(self, sender, e):
+        if not self._param_names:
+            MessageBox.Show(
+                'No writable sheet parameters found in this project.',
+                self.Title, MessageBoxButton.OK)
+            return
+        try:
+            from pyrevit import forms
+            picked = forms.SelectFromList.show(
+                self._param_names, multiselect=True,
+                title='Parameter columns to show (ticked set replaces the current one)',
+                button_name='Apply columns')
+        except Exception:
+            picked = None
+        if picked is None:
+            return
+        picked = set(picked)
+        for name in list(self._param_columns.keys()):
+            if name not in picked:
+                self._remove_param_column(name)
+        for name in self._param_names:
+            if name in picked:
+                self._add_param_column(name)
+        self._refresh_in_place()
+
+    # ---- CSV round-trip (v4.0) ------------------------------------------------
+    def UIe_btn_import_csv(self, sender, e):
+        """Stage values from a CSV into the grid (nothing touches the model
+        until Apply). Rows match by SheetNumber against the ORIGINAL numbers."""
+        dlg = OpenFileDialog()
+        dlg.Title  = 'Sheet Manager -- import CSV (stages edits)'
+        dlg.Filter = 'CSV files (*.csv)|*.csv|All files (*.*)|*.*'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        try:
+            headers, rows = bec_sheet_csv.parse(dlg.FileName)
+        except Exception as ex:
+            MessageBox.Show('Could not read CSV:\n{0}'.format(str(ex)),
+                            self.Title, MessageBoxButton.OK)
+            return
+
+        by_number = {}
+        for r in self._rows:
+            by_number[(r.OrigNumber or u'').strip()] = r
+
+        param_headers = [h for h in headers
+                         if h and not bec_sheet_csv.is_reserved(h)
+                         and h in self._param_names]
+        skipped_cols = [h for h in headers
+                        if h and not bec_sheet_csv.is_reserved(h)
+                        and h not in self._param_names]
+
+        staged, unknown = 0, 0
+        for row in rows:
+            number = self._row_reserved(row, 'sheetnumber')
+            target = by_number.get(number)
+            if target is None:
+                unknown += 1
+                continue
+            name = self._row_reserved(row, 'sheetname')
+            if name:
+                target.SheetName = name
+            for h in param_headers:
+                value = (row.get(h) or u'').strip()
+                if value:
+                    target.stage_param(h, value)
+            target.recompute_dirty()
+            staged += 1
+
+        for h in param_headers:
+            self._add_param_column(h)
+        self._refresh_in_place()
+        self._refresh_status_label()
+
+        msg = 'Staged edits for {0} sheet(s).'.format(staged)
+        if unknown:
+            msg += ('\n{0} row(s) had unknown sheet numbers -- Sheet Manager '
+                    'never creates sheets; use Sheet Creator for those.'.format(unknown))
+        if skipped_cols:
+            msg += '\nIgnored column(s): {0}'.format(u', '.join(skipped_cols))
+        msg += '\n\nReview the tinted cells, then click Apply Changes.'
+        MessageBox.Show(msg, self.Title, MessageBoxButton.OK)
+
+    def _row_reserved(self, row, key):
+        for h in row.keys():
+            if bec_sheet_csv._norm_header(h) == key:
+                return (row.get(h) or u'').strip()
+        return u''
+
+    def UIe_btn_export_csv(self, sender, e):
+        """Write the grid AS DISPLAYED (staged values included) to a CSV."""
+        headers = [u'SheetNumber', u'SheetName'] + sorted(self._param_columns.keys())
+        out = []
+        for r in self._rows:
+            row = {u'SheetNumber': r.SheetNumber, u'SheetName': r.SheetName}
+            for name in self._param_columns:
+                row[name] = r._param_value(name)
+            out.append(row)
+        dlg = SaveFileDialog()
+        dlg.Title    = 'Sheet Manager -- export sheets to CSV'
+        dlg.Filter   = 'CSV files (*.csv)|*.csv'
+        dlg.FileName = 'sheets.csv'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        try:
+            bec_sheet_csv.write_csv(dlg.FileName, headers, out)
+        except Exception as ex:
+            MessageBox.Show('Export failed:\n{0}'.format(str(ex)),
+                            self.Title, MessageBoxButton.OK)
+            return
+        MessageBox.Show('Exported {0} sheet(s).\n\n{1}'.format(len(out), dlg.FileName),
+                        self.Title, MessageBoxButton.OK)
+
+    def UIe_btn_clear_edits(self, sender, e):
+        n = self._staged_cell_count()
+        if not n:
+            return
+        for r in self._rows:
+            r.reset_edits()
+        self._refresh_in_place()
+        self._refresh_status_label()
+
     # ---- revisions (add / remove to ticked rows) ----------------------------
     def _selected_revision_id(self):
         label = self.UI_combo_revision.SelectedItem
@@ -320,14 +581,26 @@ class OA_SheetManagerWindow(OABaseWindow):
     def _refresh_status_label(self):
         total    = len(self._rows)
         selected = sum(1 for item in self._rows if item.IsSelected)
-        self.UI_status_label.Text = '{0} sheet(s) - {1} selected'.format(total, selected)
+        staged   = self._staged_cell_count()
+        text = '{0} sheet(s) - {1} selected'.format(total, selected)
+        if staged:
+            text += ' - {0} staged cell edit(s)'.format(staged)
+        self.UI_status_label.Text = text
 
     # =========================================================================
     # APPLY / CLOSE
     # =========================================================================
     def UIe_btn_apply(self, sender, e):
-        tb_changes  = {}
-        rev_changes = {}
+        try:
+            self.UI_sheets_grid.CommitEdit()
+        except Exception:
+            pass
+        for r in self._rows:
+            r.recompute_dirty()
+
+        tb_changes   = {}
+        rev_changes  = {}
+        cell_changes = {}
         for item in self._rows:
             if item.tb_changed():
                 sym_id = self._tb_name_to_id.get(item.TargetTitleBlock)
@@ -335,19 +608,49 @@ class OA_SheetManagerWindow(OABaseWindow):
                     tb_changes[item.Id] = sym_id
             if item.rev_changed():
                 rev_changes[item.Id] = item.rev_id_list()
+            cells = item.cell_changes()
+            if cells:
+                cell_changes[item.Id] = cells
 
-        if not tb_changes and not rev_changes:
+        if not tb_changes and not rev_changes and not cell_changes:
             MessageBox.Show(
                 'No changes detected.\n\n'
+                '- Edit Sheet Number / Name / a parameter column directly in '
+                'the grid (or Import CSV), and/or\n'
                 '- Pick a different Target Title Block on a row (highlight rows '
                 'first to change several at once), and/or\n'
                 '- Tick sheets, pick a revision, and use Add / Remove to ticked.',
                 self.Title, MessageBoxButton.OK)
             return
 
-        self.result_action      = 'apply'
-        self.result_tb_changes  = tb_changes
-        self.result_rev_changes = rev_changes
+        # Fast-fail duplicate numbers before the window closes: final number
+        # set = staged numbers of all rows.
+        final = {}
+        dupes = set()
+        for r in self._rows:
+            num = (r.SheetNumber or u'').strip()
+            if not num:
+                continue
+            if num in final:
+                dupes.add(num)
+            final[num] = r
+        blank = [r.OrigNumber for r in self._rows if not (r.SheetNumber or u'').strip()]
+        if dupes or blank:
+            msg = ''
+            if dupes:
+                msg += 'Duplicate sheet numbers staged: {0}\n'.format(
+                    u', '.join(sorted(dupes)))
+            if blank:
+                msg += 'Blank sheet numbers staged (were: {0})\n'.format(
+                    u', '.join(sorted(blank)))
+            MessageBox.Show(msg + '\nFix them before applying.',
+                            self.Title, MessageBoxButton.OK)
+            return
+
+        self.result_action       = 'apply'
+        self.result_tb_changes   = tb_changes
+        self.result_rev_changes  = rev_changes
+        self.result_cell_changes = cell_changes
         self.Close()
 
     def UIe_header_btn_close(self, sender, e):
