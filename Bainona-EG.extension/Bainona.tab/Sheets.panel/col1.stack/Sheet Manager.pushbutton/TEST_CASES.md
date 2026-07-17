@@ -37,6 +37,21 @@ Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
 - [ ] Import with an unknown column header → reported as ignored.
 - [ ] Import auto-adds parameter columns present in the file (if writable).
 
+## Duplicate... (v4.1)
+- [ ] Tick 2 sheets → Duplicate... → 2 copies each → 4 new sheets, numbers
+      are source + `*` (de-duplicated), names identical.
+- [ ] "Duplicate views" ticked → each plan/section on the source is duplicated
+      WITH detailing and the copy sits at the same position on the new sheet.
+- [ ] "Duplicate views" unticked → copies are empty (title block only).
+- [ ] "Keep legends" → the SAME legend appears on the copy at the same spot.
+- [ ] "Keep schedules" → the SAME schedule re-placed; the title block's
+      revision schedule is NOT duplicated.
+- [ ] "Copy revisions" → additional-revision set matches the source.
+- [ ] "Copy title block parameter values" → Drawn By / dates etc. carried over.
+- [ ] Duplicate with staged (tinted) edits pending → blocked with a message
+      telling you to Apply first.
+- [ ] Copies count outside 1-50 → blocked in the dialog.
+
 ## Title blocks + revisions (regression, unchanged behaviour)
 - [ ] Per-row Target Title Block swap still works; highlight-and-cascade still
       changes all highlighted rows.

@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager (v4.1) — sheet duplication.** Tick sheets → Duplicate... →
+  N copies each, with options mirroring the best of SheetGen: duplicate views
+  (with detailing, placed at the source positions), keep legends / schedules
+  (the same elements re-placed; title-block revision schedules excluded),
+  copy revisions, copy title block parameter values (Drawn By, dates...).
+  Copies take the source number with a `*` suffix for renumbering in the
+  grid. Engine: `duplicate_sheet` in `lib/bec_sheet_engine.py`.
 - **Sheet Manager (v4.0) — editable grid with staged edits + CSV round-trip.**
   Sheet Number and Sheet Name are now edited directly in the grid; changed
   cells tint gold and only commit on Apply. "Columns..." adds any writable
