@@ -32,12 +32,18 @@ JSON schema (bainona.batch_sp_import.config, version 2)::
 `parameters` lists checked rows only. `mapping_groups` lists ALL roster
 groups (empty categories allowed -- a group with no checked params still
 round-trips its category set). `datatype` / `visible` / `description` are
-always written but only consumed by the optional Phase 7 (embedded
-definitions regeneration) -- everything else ignores them.
+always written; they are only consumed by write_embedded_sp_file(), which
+regenerates a temporary SP txt when the original file is gone (app-level
+DefinitionFile API only -- still no document transaction).
 """
 
 import io
+import os
 import json
+import tempfile
+
+import System
+from pyrevit import DB
 
 SCHEMA_ID      = 'bainona.batch_sp_import.config'
 CONFIG_VERSION = 2
@@ -77,3 +83,71 @@ def load_config_file(path):
             raise ValueError('Config file is missing required section: "{0}".'.format(key))
 
     return data
+
+
+def embedded_temp_path(data):
+    """Deterministic temp-file path for a config's regenerated SP txt --
+    the same config always maps to the same file, so repeated loads reuse
+    it instead of littering the temp folder."""
+    stamp = data.get('sp_file') or data.get('saved') or ''
+    return os.path.join(tempfile.gettempdir(),
+                        'bsi_embedded_{0}.txt'.format(abs(hash(stamp))))
+
+
+def write_embedded_sp_file(app, data, out_path):
+    """Regenerate a Shared Parameter txt from the definitions embedded in a
+    config dict, via the app-level DefinitionFile API.
+
+    We deliberately do NOT hand-write the SP txt format -- its legacy
+    DATATYPE tokens have no public ForgeTypeId mapping, so Revit itself
+    generates the file: point SharedParametersFilename at a fresh empty
+    file, then Create() each group/definition through the API.
+
+    Returns (created_count, skipped_list) where skipped_list holds
+    (param_name, reason) tuples. Raises ValueError if the empty file
+    can't be opened as a DefinitionFile at all.
+    """
+    with io.open(out_path, 'w', encoding='utf-8') as f:
+        f.write(u'')
+    app.SharedParametersFilename = out_path
+    def_file = app.OpenSharedParameterFile()
+    if def_file is None:
+        raise ValueError(
+            'Could not create a temporary Shared Parameter file at:\n{0}'.format(out_path))
+
+    created      = 0
+    skipped      = []
+    groups_cache = {}
+
+    for p in (data.get('parameters') or []):
+        name     = p.get('name') or '?'
+        datatype = p.get('datatype') or ''
+        if not datatype:
+            skipped.append((name, 'no stored data type'))
+            continue
+        if 'familytype' in datatype.lower():
+            skipped.append((name, 'family-type parameters cannot be regenerated'))
+            continue
+
+        group_name = p.get('sp_group') or 'Exported'
+        grp = groups_cache.get(group_name)
+        if grp is None:
+            grp = def_file.Groups.get_Item(group_name)
+            if grp is None:
+                grp = def_file.Groups.Create(group_name)
+            groups_cache[group_name] = grp
+
+        # Per-param try/except: an older Revit may not know a newer spec
+        # TypeId -- skip that one parameter instead of failing the file.
+        try:
+            opts = DB.ExternalDefinitionCreationOptions(
+                p['name'], DB.ForgeTypeId(datatype))
+            opts.GUID        = System.Guid(p['guid'])
+            opts.Visible     = bool(p.get('visible', True))
+            opts.Description = p.get('description') or ''
+            grp.Definitions.Create(opts)
+            created += 1
+        except Exception as ex:
+            skipped.append((name, str(ex)))
+
+    return created, skipped

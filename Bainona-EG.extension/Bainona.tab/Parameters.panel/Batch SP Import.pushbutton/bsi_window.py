@@ -987,6 +987,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         """
         unmatched_params      = []
         unresolved_cat_count  = 0
+        embedded_skipped      = []
 
         # [1] Options
         options = data.get('options') or {}
@@ -1045,15 +1046,38 @@ class OA_BatchSPImportWindow(OABaseWindow):
             self._rebuild_groups_collection()
 
         # [5] SP file -- everything past this point needs parameter rows,
-        # which only exist once a shared-parameter file is loaded.
+        # which only exist once a shared-parameter file is loaded. When the
+        # original file is gone but the config carries embedded datatypes,
+        # offer to regenerate a temporary SP txt via the app-level
+        # DefinitionFile API (bsi_config.write_embedded_sp_file).
         sp_file = data.get('sp_file') or ''
         if sp_file and os.path.isfile(sp_file):
             self._load_sp_file(sp_file)
         else:
-            self._alert(
-                'SP file not found: {0}\n\nBrowse for the file, then load the '
-                'config again.'.format(sp_file))
-            return
+            has_embedded = any((p.get('datatype') or '')
+                               for p in (data.get('parameters') or []))
+            if has_embedded and self._confirm(
+                    'Original SP file not found. Regenerate a temporary SP '
+                    'file from the definitions embedded in the config?'):
+                temp_path = bsi_config.embedded_temp_path(data)
+                try:
+                    created, embedded_skipped = bsi_config.write_embedded_sp_file(
+                        self._app, data, temp_path)
+                except Exception as ex:
+                    self._alert('Could not regenerate the SP file:\n{0}'.format(ex))
+                    return
+                if created == 0:
+                    self._alert(
+                        'No definitions could be regenerated from the config.\n\n'
+                        + '\n'.join('{0}: {1}'.format(n, r)
+                                    for n, r in embedded_skipped[:15]))
+                    return
+                self._load_sp_file(temp_path)
+            else:
+                self._alert(
+                    'SP file not found: {0}\n\nBrowse for the file, then load '
+                    'the config again.'.format(sp_file))
+                return
 
         # [6] Parameters -- match by GUID first, name as a fallback (a file
         # re-saved elsewhere keeps its GUIDs but names can drift).
@@ -1121,6 +1145,12 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if unresolved_cat_count:
             report.append('{0} category reference(s) in the config could not be resolved.'.format(
                 unresolved_cat_count))
+        if embedded_skipped:
+            shown = ['{0}: {1}'.format(n, r) for n, r in embedded_skipped[:15]]
+            extra = ' ...' if len(embedded_skipped) > 15 else ''
+            report.append(
+                '{0} embedded definition(s) could not be regenerated:\n{1}{2}'.format(
+                    len(embedded_skipped), '\n'.join(shown), extra))
         if report:
             self._alert('\n\n'.join(report))
 
