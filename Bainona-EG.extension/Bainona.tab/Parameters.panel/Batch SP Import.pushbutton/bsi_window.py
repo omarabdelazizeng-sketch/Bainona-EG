@@ -9,6 +9,7 @@ clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
 import wpf
+from pyrevit import forms
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
@@ -20,10 +21,9 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'BatchSPImportUI.xaml')
 
 BINDING_OPTIONS = ['Instance', 'Type']
 
-# Fixed roster of mapping groups exposed in Step 2. A parameter belongs to
-# exactly one of these; Step 3 then assigns categories per group.
-AVAILABLE_MAPPING_GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5']
-DEFAULT_MAPPING_GROUP    = AVAILABLE_MAPPING_GROUPS[0]
+# Default mapping group seeded on a fresh window. The roster is otherwise
+# unlimited -- named/added/renamed/removed by the user on Step 2 / Step 3.
+DEFAULT_MAPPING_GROUP = 'Group 1'
 
 
 # =============================================================================
@@ -61,7 +61,7 @@ class ParameterItem(object):
     AvailableUIGroups / AvailableBindings are exposed as plain Python lists --
     WPF accepts those as ItemsSource via the IronPython interop layer.
     """
-    def __init__(self, definition, available_ui_groups):
+    def __init__(self, definition, available_ui_groups, group_names):
         self.Definition        = definition
         self.GroupName         = definition.OwnerGroup.Name
         self.Name              = definition.Name
@@ -72,8 +72,8 @@ class ParameterItem(object):
         self.AvailableBindings = list(BINDING_OPTIONS)
         self.UIGroupLabel      = available_ui_groups[0] if available_ui_groups else None
         self.BindingType       = BINDING_OPTIONS[0]
-        self.MappingGroup      = DEFAULT_MAPPING_GROUP
-        self.AvailableMappingGroups = list(AVAILABLE_MAPPING_GROUPS)
+        self.AvailableMappingGroups = list(group_names)
+        self.MappingGroup      = group_names[0]
 
 
 class MappingGroupItem(object):
@@ -131,6 +131,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._app             = app
         self._group_options   = group_options                   # {label: ForgeTypeId}
         self._group_labels    = sorted(group_options.keys())    # list[str]
+        self._group_names     = [DEFAULT_MAPPING_GROUP]          # ordered mapping-group roster
         self._projects        = []                              # list[ProjectItem]
         self._all_params      = []                              # list[ParameterItem]
         self._all_cats        = [CategoryItem(c) for c in all_categories]
@@ -165,10 +166,45 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if self.UI_combo_group.Items.Count > 0:
             self.UI_combo_group.SelectedIndex = 0
 
-        # Step 2 "Assign to group" picker -- static roster
-        for name in AVAILABLE_MAPPING_GROUPS:
+        # Step 2 "Assign to group" picker -- dynamic roster, kept in sync via
+        # _refresh_assign_combo() whenever a group is added/renamed/removed.
+        self._refresh_assign_combo()
+
+    def _refresh_assign_combo(self):
+        self.UI_combo_assign_group.Items.Clear()
+        for name in self._group_names:
             self.UI_combo_assign_group.Items.Add(name)
-        self.UI_combo_assign_group.SelectedIndex = 0
+        if self.UI_combo_assign_group.Items.Count > 0:
+            self.UI_combo_assign_group.SelectedIndex = 0
+
+    def _refresh_group_roster_ui(self):
+        """Push a roster change (add/rename/remove) out to every dependent
+        control: the Step 2 assign combo, every row's per-item combo list,
+        and (if we're on/after Step 3) the mapping-groups list."""
+        self._refresh_assign_combo()
+        for item in self._all_params:
+            item.AvailableMappingGroups = list(self._group_names)
+        self._rebuild_params_collection()
+        if self._current_step >= 3:
+            self._rebuild_mapping_groups()
+
+    def _prompt_group_name(self, default_text):
+        """Ask for a mapping-group name; reject empty / case-insensitive dupe.
+        Returns the trimmed name, or None if cancelled/invalid."""
+        name = forms.ask_for_string(
+            default=default_text, prompt='Mapping group name:',
+            title='Batch SP Import')
+        if name is None:
+            return None
+        name = name.strip()
+        if not name:
+            self._alert('Group name cannot be empty.')
+            return None
+        existing_lower = set(n.lower() for n in self._group_names)
+        if name.lower() in existing_lower and name.lower() != default_text.lower():
+            self._alert('A mapping group named "{0}" already exists.'.format(name))
+            return None
+        return name
 
     # =========================================================================
     # STEP NAVIGATION
@@ -200,9 +236,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
             if p.IsSelected and p.MappingGroup:
                 in_use.add(p.MappingGroup)
 
-        # Preserve canonical order from AVAILABLE_MAPPING_GROUPS; fall back to
-        # insertion order for any custom names that slip in later.
-        ordered = [n for n in AVAILABLE_MAPPING_GROUPS if n in in_use]
+        # Preserve roster order (self._group_names); fall back to insertion
+        # order for any stray name that slips in (e.g. loaded from a config
+        # whose roster hasn't been merged in yet).
+        ordered = [n for n in self._group_names if n in in_use]
         for n in in_use:
             if n not in ordered:
                 ordered.append(n)
@@ -464,7 +501,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._all_params = []
         for group in sp_file.Groups:
             for defn in group.Definitions:
-                item = ParameterItem(defn, self._group_labels)
+                item = ParameterItem(defn, self._group_labels, self._group_names)
                 item.UIGroupLabel = default_group
                 item.BindingType  = default_binding
                 self._all_params.append(item)
@@ -551,6 +588,68 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._active_group = item
         self._apply_active_group_to_cats()
         self._rebuild_cats_collection()
+
+    # =========================================================================
+    # MAPPING GROUP ROSTER (Add / Rename / Remove -- Step 2 toolbar + Step 3)
+    # =========================================================================
+
+    def UIe_btn_new_group(self, sender, e):
+        suggested = 'Group {0}'.format(len(self._group_names) + 1)
+        name = self._prompt_group_name(suggested)
+        if not name:
+            return
+        self._group_names.append(name)
+        self._refresh_group_roster_ui()
+        # Select the freshly-created group in the Step 2 assign combo.
+        for i, item in enumerate(self.UI_combo_assign_group.Items):
+            if str(item) == name:
+                self.UI_combo_assign_group.SelectedIndex = i
+                break
+
+    def UIe_btn_rename_group(self, sender, e):
+        g = self.UI_groups_list.SelectedItem
+        if g is None:
+            self._alert('Select a mapping group to rename.')
+            return
+        new_name = self._prompt_group_name(g.Name)
+        if not new_name or new_name == g.Name:
+            return
+        old_name = g.Name
+        # Mutate in place so SelectedCategoryIds survives the rename.
+        g.Name = new_name
+        for i, n in enumerate(self._group_names):
+            if n == old_name:
+                self._group_names[i] = new_name
+                break
+        for p in self._all_params:
+            if p.MappingGroup == old_name:
+                p.MappingGroup = new_name
+        self._refresh_group_roster_ui()
+        self._rebuild_groups_collection()
+        self.UI_groups_list.SelectedItem = g
+
+    def UIe_btn_remove_group(self, sender, e):
+        if len(self._group_names) <= 1:
+            self._alert('At least one mapping group must remain.')
+            return
+        g = self.UI_groups_list.SelectedItem
+        if g is None:
+            self._alert('Select a mapping group to remove.')
+            return
+        affected = sum(1 for p in self._all_params
+                       if p.IsSelected and p.MappingGroup == g.Name)
+        if not self._confirm(
+                'Remove mapping group "{0}"?\n\n{1} checked parameter(s) will '
+                'be reassigned to the first remaining group.'.format(g.Name, affected)):
+            return
+        self._group_names.remove(g.Name)
+        fallback = self._group_names[0]
+        for p in self._all_params:
+            if p.MappingGroup == g.Name:
+                p.MappingGroup = fallback
+        if g in self._mapping_groups:
+            self._mapping_groups.remove(g)
+        self._refresh_group_roster_ui()
 
     def UIe_default_binding_changed(self, sender, e):
         # Defaults changes do NOT auto-overwrite per-row overrides. The user

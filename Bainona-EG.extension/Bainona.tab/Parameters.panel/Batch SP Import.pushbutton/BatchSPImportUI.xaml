@@ -251,6 +251,7 @@
                                       BorderBrush="{DynamicResource BorderLight}"
                                       FontFamily="{DynamicResource FontBody}"
                                       VerticalContentAlignment="Center" FontSize="11"/>
+                            <Button Content="+ New" Height="28" Width="60" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Create a new mapping group" Click="UIe_btn_new_group"/>
                             <Button Content="Apply to Checked" Height="28" Width="130" Style="{DynamicResource BrandSecondaryButton}"
                                     ToolTip="Assign the chosen Mapping Group to every checked parameter"
                                     Click="UIe_btn_assign_group"/>
@@ -379,6 +380,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="Mapping Groups" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
                         <ListBox x:Name="UI_groups_list" Grid.Row="1"
@@ -389,6 +391,11 @@
                                  FontFamily="{DynamicResource FontBody}"
                                  DisplayMemberPath="Name"
                                  SelectionChanged="UIe_groups_selection_changed"/>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Add"    Height="26" Width="60" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_new_group"/>
+                            <Button Content="Rename" Height="26" Width="70" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename_group"/>
+                            <Button Content="Remove" Height="26" Width="70" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove_group"/>
+                        </StackPanel>
                     </Grid>
 
                     <!-- RIGHT: Categories grid for the active group -->
