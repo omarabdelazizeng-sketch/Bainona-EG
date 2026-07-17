@@ -12,6 +12,7 @@
 
 import os
 import re
+import json
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -519,6 +520,13 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.UI_sheets_grid.ItemsSource = self._collection
         self._suppress_then_clear()
 
+        # ---- restore saved parameter columns (v4.4) -------------------------
+        # Unknown names (project differs from where the profile was saved)
+        # are skipped silently -- _add_param_column also no-ops on repeats.
+        for name in self._load_saved_columns():
+            if name in self._param_names:
+                self._add_param_column(name)
+
         # ---- placeholders tab (v4.3) ----------------------------------------
         self._ph_rows = [PlaceholderRow(pid, num, name)
                          for (pid, num, name) in (ph_infos or [])]
@@ -720,6 +728,44 @@ class OA_SheetManagerWindow(OABaseWindow):
             except Exception:
                 pass
 
+    # ---- persisted column selection (v4.4) ------------------------------------
+    def _load_saved_columns(self):
+        """Read the last-used parameter-column names from
+        %APPDATA%\\Bainona\\sheet_manager_columns.json. Returns [] on any
+        problem (no APPDATA, missing file, corrupt JSON, wrong shape) -- this
+        is a convenience restore, never a hard requirement."""
+        try:
+            appdata = os.environ.get('APPDATA')
+            if not appdata:
+                return []
+            path = os.path.join(appdata, 'Bainona', 'sheet_manager_columns.json')
+            with open(path, 'r') as f:
+                data = json.load(f)
+            cols = data.get('columns')
+            if not isinstance(cols, list):
+                return []
+            return [c for c in cols if isinstance(c, basestring)]
+        except Exception:
+            return []
+
+    def _save_columns(self):
+        """Persist the currently-shown parameter columns so the next Sheet
+        Manager session reopens with the same set. Plain JSON -- a column
+        profile can be shared between machines."""
+        try:
+            appdata = os.environ.get('APPDATA')
+            if not appdata:
+                return
+            folder = os.path.join(appdata, 'Bainona')
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            path = os.path.join(folder, 'sheet_manager_columns.json')
+            data = {'version': 1, 'columns': list(self._param_columns.keys())}
+            with open(path, 'w') as f:
+                json.dump(data, f, indent=2)
+        except Exception:
+            pass
+
     def UIe_btn_columns(self, sender, e):
         if not self._param_names:
             MessageBox.Show(
@@ -744,6 +790,7 @@ class OA_SheetManagerWindow(OABaseWindow):
             if name in picked:
                 self._add_param_column(name)
         self._refresh_in_place()
+        self._save_columns()
 
     # ---- CSV round-trip (v4.0) ------------------------------------------------
     def UIe_btn_import_csv(self, sender, e):
@@ -791,6 +838,7 @@ class OA_SheetManagerWindow(OABaseWindow):
 
         for h in param_headers:
             self._add_param_column(h)
+        self._save_columns()
         self._refresh_in_place()
         self._refresh_status_label()
 

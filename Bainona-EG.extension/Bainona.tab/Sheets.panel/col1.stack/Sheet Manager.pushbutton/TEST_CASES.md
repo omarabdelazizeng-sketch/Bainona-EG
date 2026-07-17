@@ -83,6 +83,16 @@ Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
 - [ ] Apply order sanity: delete placeholder P-100 and renumber a sheet to
       P-100 in the same Apply → succeeds (deletes run first).
 
+## Remembered columns (v4.4)
+- [ ] Columns... → add "Drawn By" / "Checked By" → close the window → reopen
+      Sheet Manager → both columns are restored with values populated.
+- [ ] Delete (or corrupt) `%APPDATA%\Bainona\sheet_manager_columns.json` →
+      window opens with no parameter columns and no crash.
+- [ ] Open in a project missing one of the saved parameter names → that
+      column is silently skipped, the rest still restore.
+- [ ] Changing the Columns... set (or importing a CSV that auto-adds a
+      column) updates the JSON file — check the file's contents after each.
+
 ## Title blocks + revisions (regression, unchanged behaviour)
 - [ ] Per-row Target Title Block swap still works; highlight-and-cascade still
       changes all highlighted rows.
