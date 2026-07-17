@@ -3,6 +3,7 @@
 # Author: Omar Abdelaziz
 
 import os
+import time
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -39,16 +40,30 @@ class ProjectItem(object):
         # Status string + IsReady flag drive row colouring + Next-button gate.
         self.Status     = 'Ready'
         self.IsReady    = True
+        self.SizeLabel     = ''
+        self.ModifiedLabel = ''
 
     def evaluate(self):
-        """Pre-flight check: read-only / family / missing. Pure path inspection
-        so no Revit open happens here."""
+        """Pre-flight check: read-only / unsupported / missing. Pure path
+        inspection so no Revit open happens here."""
         if not os.path.isfile(self.Path):
             self.Status, self.IsReady = 'Missing', False
             return
+
+        try:
+            self.SizeLabel = '{0:.1f} MB'.format(
+                os.path.getsize(self.Path) / (1024.0 * 1024.0))
+        except Exception:
+            self.SizeLabel = ''
+        try:
+            self.ModifiedLabel = time.strftime(
+                '%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(self.Path)))
+        except Exception:
+            self.ModifiedLabel = ''
+
         ext = os.path.splitext(self.Path)[1].lower()
-        if ext == '.rfa':
-            self.Status, self.IsReady = 'Family doc', False
+        if ext not in ('.rvt', '.rte'):
+            self.Status, self.IsReady = 'Unsupported ({0})'.format(ext), False
             return
         if not os.access(self.Path, os.W_OK):
             self.Status, self.IsReady = 'Read-only', False
@@ -108,7 +123,7 @@ class CategoryItem(object):
 
 class OA_BatchSPImportWindow(OABaseWindow):
     """
-    Three-step wizard. No Revit writes happen here -- button handlers stash
+    Four-step wizard. No Revit writes happen here -- button handlers stash
     choices into self.result_* and close. script.py does all Revit work after
     ShowDialog() returns.
     """
@@ -132,16 +147,18 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.MAX_STEP = 4
 
         # ----- results consumed by script.py after ShowDialog() returns -----
-        # result_action       : 'run' | None
-        # result_rvt_files    : list[str] paths (only Ready + Selected files)
-        # result_sp_file      : str path
-        # result_param_specs  : list[dict] {definition, ui_group_id,
-        #                       ui_group_name, binding_type, mapping_group,
-        #                       categories: list[Category]}
-        self.result_action      = None
-        self.result_rvt_files   = []
-        self.result_sp_file     = None
-        self.result_param_specs = []
+        # result_action         : 'run' | None
+        # result_rvt_files      : list[str] paths (only Ready + Selected files)
+        # result_sp_file        : str path
+        # result_include_active : bool -- also process the active document in place
+        # result_param_specs    : list[dict] {definition, ui_group_id,
+        #                         ui_group_name, binding_type, mapping_group,
+        #                         categories: list[Category]}
+        self.result_action         = None
+        self.result_rvt_files      = []
+        self.result_sp_file        = None
+        self.result_include_active = False
+        self.result_param_specs    = []
 
         # ----- state -----
         self._app             = app
@@ -334,7 +351,9 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
     def _is_step_valid(self, step):
         if step == 1:
-            return any(p.IsSelected and p.IsReady for p in self._projects)
+            # An active-doc-only run is legal -- no target files required.
+            return (any(p.IsSelected and p.IsReady for p in self._projects)
+                    or bool(self.UI_chk_include_active.IsChecked))
         if step == 2:
             if not self._sp_path:
                 return False
@@ -413,7 +432,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if self._current_step == 1:
             ready = sum(1 for p in self._projects if p.IsSelected and p.IsReady)
             if ready == 0:
-                self.UI_status_label.Text = 'Add at least one writable .rvt file.'
+                if self.UI_chk_include_active.IsChecked:
+                    self.UI_status_label.Text = 'Active document only.'
+                else:
+                    self.UI_status_label.Text = 'Add at least one writable .rvt/.rte file.'
             else:
                 self.UI_status_label.Text = '{0} project(s) ready.'.format(ready)
         elif self._current_step == 2:
@@ -439,7 +461,9 @@ class OA_BatchSPImportWindow(OABaseWindow):
     def UIe_btn_add_files(self, sender, e):
         dlg = OpenFileDialog()
         dlg.Title       = 'Select Target Revit Models'
-        dlg.Filter      = 'Revit Models (*.rvt)|*.rvt'
+        dlg.Filter      = ('Revit Models & Templates (*.rvt;*.rte)|*.rvt;*.rte|'
+                           'Revit Models (*.rvt)|*.rvt|'
+                           'Revit Templates (*.rte)|*.rte')
         dlg.Multiselect = True
         if dlg.ShowDialog() != True:
             return
@@ -447,16 +471,16 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
     def UIe_btn_add_folder(self, sender, e):
         dlg = FolderBrowserDialog()
-        dlg.Description = 'Select a folder -- all .rvt files inside will be added (recursive).'
+        dlg.Description = 'Select a folder -- all .rvt/.rte files inside will be added (recursive).'
         if dlg.ShowDialog() != DialogResult.OK:
             return
         found = []
         for root, _, files in os.walk(dlg.SelectedPath):
             for f in files:
-                if f.lower().endswith('.rvt'):
+                if f.lower().endswith(('.rvt', '.rte')):
                     found.append(os.path.join(root, f))
         if not found:
-            MessageBox.Show('No .rvt files found under:\n{0}'.format(dlg.SelectedPath),
+            MessageBox.Show('No .rvt/.rte files found under:\n{0}'.format(dlg.SelectedPath),
                             'Batch SP Import', MessageBoxButton.OK)
             return
         self._add_paths(found)
@@ -488,6 +512,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._update_projects_label()
         self._refresh_status()
         self._update_action_bar()
+
+    def UIe_include_active_changed(self, sender, e):
+        self._update_action_bar()
+        self._refresh_status()
 
     # =========================================================================
     # STEP 2 HANDLERS
@@ -783,10 +811,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
                             'Batch SP Import', MessageBoxButton.OK)
             return
 
-        self.result_action      = 'run'
-        self.result_rvt_files   = [p.Path for p in self._projects if p.IsSelected and p.IsReady]
-        self.result_sp_file     = self._sp_path
-        self.result_param_specs = param_specs
+        self.result_action         = 'run'
+        self.result_rvt_files      = [p.Path for p in self._projects if p.IsSelected and p.IsReady]
+        self.result_sp_file        = self._sp_path
+        self.result_include_active = bool(self.UI_chk_include_active.IsChecked)
+        self.result_param_specs    = param_specs
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):

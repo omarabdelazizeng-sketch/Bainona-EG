@@ -150,7 +150,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Step 1 &#xb7; Target Projects (.rvt)" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="0" Text="Step 1 &#xb7; Target Projects (.rvt / .rte)" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
 
                     <!-- Toolbar -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
@@ -158,6 +158,7 @@
                         <Button Content="Add Folder..." Height="28" Padding="14,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_folder"/>
                         <Button Content="Remove Selected" Height="28" Padding="14,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove_files"/>
                         <Button Content="Clear All"    Height="28" Padding="14,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_files"/>
+                        <CheckBox x:Name="UI_chk_include_active" Content="Include active document" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12" Click="UIe_include_active_changed"/>
                     </StackPanel>
 
                     <!-- Projects DataGrid -->
@@ -197,9 +198,11 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="File"   Binding="{Binding Name}"   Width="*"   IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource CellCenter}"/>
-                            <DataGridTextColumn Header="Path"   Binding="{Binding Path}"   Width="380" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                            <DataGridTextColumn Header="File"     Binding="{Binding Name}"          Width="*"   IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                            <DataGridTextColumn Header="Status"   Binding="{Binding Status}"        Width="140" IsReadOnly="True" ElementStyle="{StaticResource CellCenter}"/>
+                            <DataGridTextColumn Header="Size"     Binding="{Binding SizeLabel}"     Width="80"  IsReadOnly="True" ElementStyle="{StaticResource CellCenter}"/>
+                            <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedLabel}" Width="120" IsReadOnly="True" ElementStyle="{StaticResource CellCenter}"/>
+                            <DataGridTextColumn Header="Path"     Binding="{Binding Path}"          Width="300" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
