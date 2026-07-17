@@ -332,6 +332,15 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Vary" Width="55" ToolTip="Allow value to vary between model groups (Instance bindings only)">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding VaryByGroup, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  ToolTip="Allow value to vary between model groups (Instance bindings only)"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Mapping Group" Width="130">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -489,7 +498,11 @@
 
                     <TextBlock Grid.Row="0" Text="Step 4 &#xb7; Review &amp; Run" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
 
-                    <StackPanel x:Name="UI_review_options" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10"/>
+                    <StackPanel x:Name="UI_review_options" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                        <CheckBox x:Name="UI_chk_update_existing" Content="Update existing parameters (union categories via ReInsert)"
+                                  Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12"
+                                  VerticalAlignment="Center" Click="UIe_update_existing_changed"/>
+                    </StackPanel>
 
                     <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="12">

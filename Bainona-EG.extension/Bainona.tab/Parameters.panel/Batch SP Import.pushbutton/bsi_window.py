@@ -96,6 +96,9 @@ class ParameterItem(object):
             self.DataTypeLabel = LabelUtils.GetLabelForSpec(definition.GetDataType())
         except Exception:
             self.DataTypeLabel = ''
+        # Allow the value to vary between model groups -- Instance bindings
+        # only; a Type-binding row that has this set is warned + ignored.
+        self.VaryByGroup = False
 
 
 class MappingGroupItem(object):
@@ -150,15 +153,17 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # result_action         : 'run' | None
         # result_rvt_files      : list[str] paths (only Ready + Selected files)
         # result_sp_file        : str path
-        # result_include_active : bool -- also process the active document in place
-        # result_param_specs    : list[dict] {definition, ui_group_id,
-        #                         ui_group_name, binding_type, mapping_group,
-        #                         categories: list[Category]}
-        self.result_action         = None
-        self.result_rvt_files      = []
-        self.result_sp_file        = None
-        self.result_include_active = False
-        self.result_param_specs    = []
+        # result_include_active  : bool -- also process the active document in place
+        # result_update_existing : bool -- ReInsert onto existing same-GUID params
+        # result_param_specs     : list[dict] {definition, ui_group_id,
+        #                          ui_group_name, binding_type, mapping_group,
+        #                          vary_by_group, categories: list[Category]}
+        self.result_action          = None
+        self.result_rvt_files       = []
+        self.result_sp_file         = None
+        self.result_include_active  = False
+        self.result_update_existing = False
+        self.result_param_specs     = []
 
         # ----- state -----
         self._app             = app
@@ -718,11 +723,9 @@ class OA_BatchSPImportWindow(OABaseWindow):
     # =========================================================================
 
     def _refresh_review(self):
-        """Build the Step 4 summary text from current window state only.
-
-        UI_chk_include_active / UI_chk_update_existing don't exist yet on the
-        wizard's first shipped version of this method (they land in Phases
-        3-4) -- read them defensively so Phase 2 alone still works.
+        """Build the Step 4 summary text from current window state only --
+        no Revit calls. Both option checkboxes now exist unconditionally
+        (Phases 3-4), so they're read directly.
         """
         lines = [u'TARGET FILES']
         ready_projects = [p for p in self._projects if p.IsSelected and p.IsReady]
@@ -731,10 +734,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         else:
             for p in ready_projects:
                 lines.append(u'  {0}'.format(p.Path))
-        try:
-            include_active = bool(self.UI_chk_include_active.IsChecked)
-        except Exception:
-            include_active = False
+        include_active = bool(self.UI_chk_include_active.IsChecked)
         if include_active:
             lines.append(u'  (+ active document)')
 
@@ -744,10 +744,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
         lines.append(u'')
         lines.append(u'OPTIONS')
-        try:
-            update_existing = bool(self.UI_chk_update_existing.IsChecked)
-        except Exception:
-            update_existing = False
+        update_existing = bool(self.UI_chk_update_existing.IsChecked)
         lines.append(u'  Update existing parameters: {0}'.format(
             'Yes' if update_existing else 'No'))
 
@@ -759,10 +756,14 @@ class OA_BatchSPImportWindow(OABaseWindow):
             lines.append(u'  Categories: {0}'.format(', '.join(names) if names else '(none)'))
             for p in self._all_params:
                 if p.IsSelected and p.MappingGroup == g.Name:
-                    lines.append(u'  {0}  |  {1}  |  {2}'.format(
-                        p.Name, p.BindingType, p.UIGroupLabel))
+                    vary_tag = '  | Vary' if (p.BindingType == 'Instance' and p.VaryByGroup) else ''
+                    lines.append(u'  {0}  |  {1}  |  {2}{3}'.format(
+                        p.Name, p.BindingType, p.UIGroupLabel, vary_tag))
 
         self.UI_txt_review.Text = u'\n'.join(lines)
+
+    def UIe_update_existing_changed(self, sender, e):
+        self._refresh_review()
 
     # =========================================================================
     # ACTION BAR
@@ -803,6 +804,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 'ui_group_name': p.UIGroupLabel,
                 'binding_type' : p.BindingType,
                 'mapping_group': p.MappingGroup,
+                'vary_by_group': bool(p.VaryByGroup),
                 'categories'   : list(cats_per_group.get(p.MappingGroup, [])),
             })
 
@@ -811,11 +813,12 @@ class OA_BatchSPImportWindow(OABaseWindow):
                             'Batch SP Import', MessageBoxButton.OK)
             return
 
-        self.result_action         = 'run'
-        self.result_rvt_files      = [p.Path for p in self._projects if p.IsSelected and p.IsReady]
-        self.result_sp_file        = self._sp_path
-        self.result_include_active = bool(self.UI_chk_include_active.IsChecked)
-        self.result_param_specs    = param_specs
+        self.result_action          = 'run'
+        self.result_rvt_files       = [p.Path for p in self._projects if p.IsSelected and p.IsReady]
+        self.result_sp_file         = self._sp_path
+        self.result_include_active  = bool(self.UI_chk_include_active.IsChecked)
+        self.result_update_existing = bool(self.UI_chk_update_existing.IsChecked)
+        self.result_param_specs     = param_specs
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):

@@ -59,9 +59,36 @@ def _open_target(file_path):
     return target_doc, None
 
 
+def _scan_existing_bindings(target_doc):
+    """Scan the target doc's ParameterBindings once (O(n) instead of O(n*m)).
+
+    Returns {param_name: {'definition': Definition, 'binding': ElementBinding,
+    'guid': lowercase_str_or_None}}. `guid` is None for project parameters
+    (no backing SharedParameterElement) or when the lookup fails -- those
+    can never match an incoming shared parameter's GUID, so update mode
+    always reports them as a [CONFLICT] rather than silently rebinding a
+    different definition.
+    """
+    existing = {}
+    iterator = target_doc.ParameterBindings.ForwardIterator()
+    while iterator.MoveNext():
+        d       = iterator.Key
+        binding = iterator.Current
+        guid = None
+        try:
+            elem = target_doc.GetElement(d.Id)
+            if isinstance(elem, DB.SharedParameterElement):
+                guid = str(elem.GuidValue).lower()
+        except Exception:
+            guid = None
+        existing[d.Name] = {'definition': d, 'binding': binding, 'guid': guid}
+    return existing
+
+
 def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                      file_label, update_existing=False):
-    """Insert shared parameters into an already-open document.
+    """Insert (or, in update mode, ReInsert) shared parameters into an
+    already-open document.
 
     Returns (added_count, updated_count). Does NOT open, close, or save --
     the caller owns the document lifecycle (batch files vs. the active doc).
@@ -69,21 +96,12 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
     Each spec in `param_specs` carries its own `categories` list (resolved
     from the user's Mapping Group on Step 3). We cache the per-group
     CategorySet for the target doc so we don't rebuild it for every spec.
-
-    `update_existing` is accepted here so the Phase 4 update-mode contract
-    is already threaded through -- the interior logic still only handles
-    fresh Inserts (v1 behavior: an existing name is always skipped) until
-    Phase 4 rewrites this function's existing-name branch.
     """
     added_count   = 0
     updated_count = 0
     skipped_count = 0
 
-    # Build the existing-name set once -- O(n) instead of O(n*m)
-    existing_param_names = set()
-    iterator = target_doc.ParameterBindings.ForwardIterator()
-    while iterator.MoveNext():
-        existing_param_names.add(iterator.Key.Name)
+    existing_bindings = _scan_existing_bindings(target_doc)
 
     # Per-mapping-group CategorySet cache, populated lazily as we see
     # each spec. Categories are resolved against the *target* doc, since
@@ -113,15 +131,82 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                 file_label, spec['definition'].Name)
             pb.update_progress(state['done'], total_steps)
 
-            sp_def     = spec['definition']
-            group_name = spec.get('mapping_group', '?')
+            sp_def      = spec['definition']
+            group_name  = spec.get('mapping_group', '?')
             source_cats = spec.get('categories') or []
 
-            if sp_def.Name in existing_param_names:
-                output.print_md('[SKIP] `{0}` already exists.'.format(sp_def.Name))
-                skipped_count += 1
+            entry = existing_bindings.get(sp_def.Name)
+
+            # ----- existing parameter of this name -------------------------
+            if entry is not None:
+                if not update_existing:
+                    output.print_md('[SKIP] `{0}` already exists.'.format(sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                incoming_guid = str(sp_def.GUID).lower()
+                if entry['guid'] != incoming_guid:
+                    output.print_md(
+                        '[CONFLICT] `{0}` exists with a different GUID (or project '
+                        'parameter). Skipped.'.format(sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                old_binding   = entry['binding']
+                existing_kind = 'Instance' if isinstance(old_binding, DB.InstanceBinding) else 'Type'
+
+                # Union CategorySet: keep every existing category, add any
+                # newly-requested one that isn't already there. Compare by
+                # Id.IntegerValue -- CategorySet.Contains() is flaky in
+                # IronPython interop.
+                new_cat_set  = app.Create.NewCategorySet()
+                existing_ids = set()
+                for c in old_binding.Categories:
+                    new_cat_set.Insert(c)
+                    existing_ids.add(c.Id.IntegerValue)
+                n_new = 0
+                for c in source_cats:
+                    target_cat = DB.Category.GetCategory(target_doc, c.Id)
+                    if target_cat and target_cat.Id.IntegerValue not in existing_ids:
+                        new_cat_set.Insert(target_cat)
+                        existing_ids.add(target_cat.Id.IntegerValue)
+                        n_new += 1
+
+                if n_new == 0:
+                    output.print_md(
+                        '[SKIP unchanged] `{0}` -- already bound to every requested category.'.format(
+                            sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                # Always rebuild with the EXISTING binding kind -- ReInsert can
+                # flip Instance<->Type and orphan values on an already-bound
+                # parameter. The user's requested kind is only honored on a
+                # fresh Insert (see below).
+                if existing_kind == 'Instance':
+                    new_binding = app.Create.NewInstanceBinding(new_cat_set)
+                else:
+                    new_binding = app.Create.NewTypeBinding(new_cat_set)
+
+                try:
+                    success = target_doc.ParameterBindings.ReInsert(
+                        entry['definition'], new_binding, spec['ui_group_id'])
+                    if success:
+                        output.print_md('[UPDATED cats +{0}] `{1}`'.format(n_new, sp_def.Name))
+                        updated_count += 1
+                    else:
+                        output.print_md('[ERROR] ReInsert returned False for `{0}`'.format(sp_def.Name))
+                except Exception as ex:
+                    output.print_md('[ERROR] `{0}`: {1}'.format(sp_def.Name, ex))
+                    continue
+
+                if spec['binding_type'] != existing_kind:
+                    output.print_md(
+                        '[WARN] `{0}` binding type mismatch -- kept existing {1}.'.format(
+                            sp_def.Name, existing_kind))
                 continue
 
+            # ----- fresh insert (no existing binding with this name) -------
             cat_set = _get_cat_set(group_name, source_cats)
             if cat_set.IsEmpty:
                 output.print_md(
@@ -144,6 +229,20 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                             sp_def.Name, spec.get('ui_group_name', '?'),
                             spec['binding_type'], group_name))
                     added_count += 1
+
+                    # Vary-by-group only makes sense on Instance bindings --
+                    # SetAllowVaryBetweenGroups throws on a Type binding.
+                    if spec['binding_type'] == 'Instance' and spec.get('vary_by_group'):
+                        try:
+                            sp_elem = DB.SharedParameterElement.Lookup(target_doc, sp_def.GUID)
+                            if sp_elem is not None:
+                                sp_elem.GetDefinition().SetAllowVaryBetweenGroups(target_doc, True)
+                        except Exception as vex:
+                            output.print_md(
+                                '[WARN] Vary-by-group failed for `{0}`: {1}'.format(sp_def.Name, vex))
+                    elif spec.get('vary_by_group') and spec['binding_type'] != 'Instance':
+                        output.print_md(
+                            '[WARN] `{0}` vary-by-group ignored (Type binding).'.format(sp_def.Name))
                 else:
                     output.print_md('[ERROR] Failed to add: `{0}`'.format(sp_def.Name))
             except Exception as ex:
@@ -251,10 +350,11 @@ def main():
     if window.result_action != 'run':
         return
 
-    rvt_files      = window.result_rvt_files
-    sp_file_path   = window.result_sp_file
-    param_specs    = window.result_param_specs    # list[dict]
-    include_active = window.result_include_active
+    rvt_files       = window.result_rvt_files
+    sp_file_path    = window.result_sp_file
+    param_specs     = window.result_param_specs    # list[dict]
+    include_active  = window.result_include_active
+    update_existing = window.result_update_existing
 
     # ----- report header --------------------------------------------------
     output = script.get_output()
@@ -321,7 +421,8 @@ def main():
                         os.path.basename(file_path)))
                     break
                 _process_file(file_path, param_specs, output, pb, state,
-                              total_steps, os.path.basename(file_path))
+                              total_steps, os.path.basename(file_path),
+                              update_existing=update_existing)
                 # Realign the counter to this file's boundary so skipped files
                 # or an early break inside a file don't desync the bar.
                 state['done'] = (i + 1) * n_params
@@ -331,7 +432,8 @@ def main():
                     break
 
             if not cancelled and include_active:
-                _process_active_doc(doc, param_specs, output, pb, state, total_steps)
+                _process_active_doc(doc, param_specs, output, pb, state, total_steps,
+                                    update_existing=update_existing)
                 state['done'] = total_steps
                 pb.update_progress(state['done'], total_steps)
 
