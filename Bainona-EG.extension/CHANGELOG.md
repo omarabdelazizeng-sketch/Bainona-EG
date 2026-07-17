@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Batch SP Import (v2.0) — configs, update mode, named groups, review
+  step.** The wizard grows a 4th "Review & Run" step (full run summary
+  before anything is touched) and mapping groups become named and
+  unlimited (add/rename/remove replaces the fixed Group 1-5 roster).
+  Targets now include .rte templates and the active document, processed
+  in place and left open — the active file's own path is also
+  auto-skipped from the batch list, fixing a latent v1 bug. A per-row
+  Vary checkbox sets Allow-Vary-Between-Groups on Instance bindings,
+  and an opt-in "Update existing parameters" mode ReInserts onto
+  same-GUID parameters with union categories — the existing
+  Instance/Type kind is always kept (never orphans values) and a name
+  match with a different GUID is reported as a conflict, never rebound.
+  Whole setups round-trip through JSON configs (Save/Load Config...):
+  parameters match by GUID with name fallback, and when the original SP
+  txt is gone the config's embedded definitions can regenerate a
+  temporary SP file via the DefinitionFile API. Recently used SP files
+  live in a combo next to Browse, and option checkboxes persist across
+  sessions. Step 1 gains Size/Modified columns; Step 2 gains a Type
+  column. New file: `bsi_config.py`.
 - **Sheet Manager (v4.4) — remembered parameter columns.** The Columns...
   set now persists to %APPDATA%\Bainona\sheet_manager_columns.json and is
   restored on the next open (names that don't exist in the current project
