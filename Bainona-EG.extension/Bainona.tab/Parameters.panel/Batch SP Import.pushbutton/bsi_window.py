@@ -12,6 +12,7 @@ clr.AddReference('WindowsBase')
 import wpf
 from datetime import datetime
 from pyrevit import forms
+from pyrevit import script as pyscript
 from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
@@ -29,6 +30,9 @@ BINDING_OPTIONS = ['Instance', 'Type']
 # Default mapping group seeded on a fresh window. The roster is otherwise
 # unlimited -- named/added/renamed/removed by the user on Step 2 / Step 3.
 DEFAULT_MAPPING_GROUP = 'Group 1'
+
+# Cap on the recently-used SP files remembered in the pyrevit config.
+MAX_RECENT_SP = 8
 
 
 # =============================================================================
@@ -181,6 +185,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._current_step    = 1
         self._sp_path         = None
 
+        # Per-tool pyrevit config: recent SP files + restored checkbox state.
+        self.config        = pyscript.get_config()
+        self._recent_sp    = []       # list[str], most recent first
+        self._recent_guard = False    # suppresses UIe_recent_sp_selected during refills
+
         # ObservableCollections drive the DataGrids / ListBox
         self._project_collection = ObservableCollection[ProjectItem]()
         self._param_collection   = ObservableCollection[ParameterItem]()
@@ -196,6 +205,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._rebuild_cats_collection()
         self._refresh_all_labels()
         self._update_action_bar()
+        self._load_settings()
 
     # =========================================================================
     # SETUP
@@ -246,6 +256,81 @@ class OA_BatchSPImportWindow(OABaseWindow):
             self._alert('A mapping group named "{0}" already exists.'.format(name))
             return None
         return name
+
+    # =========================================================================
+    # SETTINGS (pyrevit per-tool config -- recents + checkbox restore)
+    # =========================================================================
+
+    def _cfg_get(self, key, default):
+        try:
+            val = getattr(self.config, key)
+            return default if val is None else val
+        except Exception:
+            return default
+
+    def _load_settings(self):
+        recents = self._cfg_get('bsi_recent_sp', [])
+        # pyrevit's ini round-trip hands a 1-item list back as a plain str.
+        if isinstance(recents, str):
+            recents = [recents]
+        self._recent_sp = [p for p in recents if os.path.isfile(p)]
+        self._refresh_recent_combo()
+
+        self.UI_chk_update_existing.IsChecked = bool(self._cfg_get('bsi_update_existing', False))
+        self.UI_chk_include_active.IsChecked  = bool(self._cfg_get('bsi_include_active', False))
+        # Deliberately NOT auto-loading bsi_last_config / the last SP file --
+        # big SP files are slow to open uninvited.
+
+    def _save_settings(self):
+        try:
+            self.config.bsi_recent_sp       = list(self._recent_sp)
+            self.config.bsi_update_existing = bool(self.UI_chk_update_existing.IsChecked)
+            self.config.bsi_include_active  = bool(self.UI_chk_include_active.IsChecked)
+            pyscript.save_config()
+        except Exception:
+            pass
+
+    def _push_recent_sp(self, path):
+        lowered = path.lower()
+        self._recent_sp = [p for p in self._recent_sp if p.lower() != lowered]
+        self._recent_sp.insert(0, path)
+        self._recent_sp = self._recent_sp[:MAX_RECENT_SP]
+        self._refresh_recent_combo()
+        self._save_settings()
+
+    def _refresh_recent_combo(self):
+        self._recent_guard = True
+        try:
+            self.UI_combo_recent_sp.Items.Clear()
+            for p in self._recent_sp:
+                self.UI_combo_recent_sp.Items.Add(p)
+            self.UI_combo_recent_sp.SelectedIndex = -1
+        finally:
+            self._recent_guard = False
+
+    def UIe_recent_sp_selected(self, sender, e):
+        if self._recent_guard:
+            return
+        sel = self.UI_combo_recent_sp.SelectedItem
+        if sel is None:
+            return
+        path = str(sel)
+        try:
+            if not os.path.isfile(path):
+                self._alert('File no longer exists:\n{0}'.format(path))
+                self._recent_sp = [p for p in self._recent_sp
+                                   if p.lower() != path.lower()]
+                self._refresh_recent_combo()
+                self._save_settings()
+                return
+            self._load_sp_file(path)
+        finally:
+            # Reset so the combo acts as a pick-list, not a state display.
+            self._recent_guard = True
+            try:
+                self.UI_combo_recent_sp.SelectedIndex = -1
+            finally:
+                self._recent_guard = False
 
     # =========================================================================
     # STEP NAVIGATION
@@ -561,6 +646,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._all_params.sort(key=lambda x: x.DisplayName)
 
         self._sp_path = sp_path
+        self._push_recent_sp(sp_path)
         self.UI_txt_sp_path.Text = sp_path
         try:
             self.UI_txt_sp_path.Foreground = self.FindResource('TextLight')
@@ -568,6 +654,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
             pass
 
         self._rebuild_params_collection()
+        self._save_settings()
 
     def UIe_btn_params_all(self, sender, e):
         for item in self._all_params:
@@ -837,6 +924,24 @@ class OA_BatchSPImportWindow(OABaseWindow):
             'parameters'    : parameters,
         }
 
+    def _seed_config_dialog_dir(self, dlg):
+        """Point a config Open/Save dialog at the last-used config's folder."""
+        last = self._cfg_get('bsi_last_config', None)
+        if last:
+            try:
+                folder = os.path.dirname(last)
+                if os.path.isdir(folder):
+                    dlg.InitialDirectory = folder
+            except Exception:
+                pass
+
+    def _remember_last_config(self, path):
+        try:
+            self.config.bsi_last_config = path
+            pyscript.save_config()
+        except Exception:
+            pass
+
     def UIe_btn_save_config(self, sender, e):
         if not self._sp_path:
             self._alert('Load a Shared Parameter file before saving a config.')
@@ -846,6 +951,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         dlg.Filter     = 'Batch SP Import Config (*.json)|*.json'
         dlg.DefaultExt = 'json'
         dlg.FileName   = 'batch_sp_import_config'
+        self._seed_config_dialog_dir(dlg)
         if dlg.ShowDialog() != True:
             return
         try:
@@ -853,6 +959,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         except Exception as ex:
             self._alert('Could not save config:\n{0}'.format(ex))
             return
+        self._remember_last_config(dlg.FileName)
         self.UI_status_label.Text = 'Config saved: {0}'.format(dlg.FileName)
 
     def UIe_btn_load_config(self, sender, e):
@@ -860,6 +967,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         dlg.Title       = 'Load Batch SP Import Config'
         dlg.Filter      = 'Batch SP Import Config (*.json)|*.json'
         dlg.Multiselect = False
+        self._seed_config_dialog_dir(dlg)
         if dlg.ShowDialog() != True:
             return
         try:
@@ -867,6 +975,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         except Exception as ex:
             self._alert(str(ex))
             return
+        self._remember_last_config(dlg.FileName)
         self._apply_config_state(data)
 
     def _apply_config_state(self, data):
@@ -1069,6 +1178,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.result_include_active  = bool(self.UI_chk_include_active.IsChecked)
         self.result_update_existing = bool(self.UI_chk_update_existing.IsChecked)
         self.result_param_specs     = param_specs
+        self._save_settings()
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):
