@@ -155,6 +155,48 @@ def collect_param_names(sheets):
     return sorted(names)
 
 
+def collect_writable_param_data(doc, sheets):
+    """(sorted names, {sheet_id_int: {name: value}}) for every WRITABLE
+    String / Integer / Double instance parameter across `sheets` -- the set
+    Sheet Manager can offer as editable grid columns. Read-only collection.
+
+    Names containing [ or ] are skipped: they would break the WPF indexer
+    binding paths the dynamic columns use.
+    """
+    names = set()
+    values = {}
+    for s in sheets:
+        row = {}
+        try:
+            for p in s.Parameters:
+                try:
+                    n = p.Definition.Name
+                except Exception:
+                    continue
+                if not n or n in ('Sheet Number', 'Sheet Name'):
+                    continue
+                if '[' in n or ']' in n or ',' in n or '^' in n:
+                    continue
+                try:
+                    if p.IsReadOnly:
+                        continue
+                    st = p.StorageType
+                except Exception:
+                    continue
+                if st not in (StorageType.String, StorageType.Integer,
+                              StorageType.Double):
+                    continue
+                names.add(n)
+                row[n] = param_value_string(p)
+        except Exception:
+            pass
+        try:
+            values[s.Id.IntegerValue] = row
+        except Exception:
+            pass
+    return sorted(names), values
+
+
 def collect_sheet_rows(doc, sheets, param_names):
     """Snapshot rows for export: [{SheetNumber, SheetName, <param>: value}].
     Read-only."""

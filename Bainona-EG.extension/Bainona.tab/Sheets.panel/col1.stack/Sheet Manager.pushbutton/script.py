@@ -4,13 +4,20 @@
 
 __title__  = 'Sheet Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 3.0
-Date    = 12.06.2026
+__doc__ = """Version = 4.0
+Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
 Manage EXISTING sheets in one editable grid:
 
+  * Sheet Number / Sheet Name -- edit directly in the grid (v4.0). Changed
+    cells are tinted gold and committed on Apply.
+  * Parameter columns -- Columns... adds any writable sheet parameter as an
+    editable column (Drawn By, Checked By, dates, project params...).
+  * CSV round-trip -- Export CSV writes the grid as displayed; Import CSV
+    STAGES values back into the grid (matched by Sheet Number) for review.
+    Nothing touches the model until Apply.
   * Target Title Block -- pick a different title block per row; highlight a
     range of rows (Shift / Ctrl-click) to change them all at once. Sheets with
     no title block get the chosen one placed at the origin.
@@ -18,15 +25,21 @@ Manage EXISTING sheets in one editable grid:
     the ticked rows. The "Assigned Revisions" column shows each sheet's current
     additional revisions.
 
-Click Apply Changes to commit both title-block and revision changes.
+Click Apply Changes to commit everything.
 
 To CREATE new sheets (from views or a CSV) use the separate Sheet Creator button.
 
 _____________________________________________________________________
 Notes:
 
-- All writes run after the window closes: title blocks and revisions each in
-  their own transaction, with per-sheet error capture.
+- All writes run after the window closes: cell edits (numbers / names /
+  parameters), title blocks, and revisions each in their own transaction,
+  with per-sheet error capture.
+- Renumbering runs in two passes (temp numbers first) so swaps like
+  A-101 <-> A-102 cannot collide; duplicate / blank staged numbers are
+  blocked in the window before it even closes.
+- Import CSV never creates sheets -- unknown numbers are reported and
+  skipped (that is Sheet Creator's job).
 - Placeholder sheets are excluded.
 
 _____________________________________________________________________
@@ -61,6 +74,7 @@ from oa_utils import (
     iter_with_progress,
 )
 from bainona.legend import activate_symbol
+import bec_sheet_csv
 from sm_window import (
     OA_SheetManagerWindow,
     NONE_LABEL,
@@ -169,6 +183,129 @@ def _collect_revisions():
         except Exception:
             sheet_rev_map[s.Id.IntegerValue] = []
     return revisions, sheet_rev_map
+
+
+# =============================================================================
+# STEP 3a0 -- APPLY CELL EDITS  (numbers / names / parameters, v4.0)
+# =============================================================================
+
+# Characters Revit forbids in sheet number / name (same set Sheet Creator uses).
+_FORBIDDEN = u'\\:{}[]|;<>?`~'
+
+
+def _clean(text):
+    if not text:
+        return text
+    return ''.join(c for c in text if c not in _FORBIDDEN)
+
+
+def _write_sheet_param(sheet, name, value):
+    """Typed parameter write; empty string BLANKS a text parameter (that is
+    what clearing a grid cell means in the Manager). Raises on trouble."""
+    from Autodesk.Revit.DB import StorageType
+    param = sheet.LookupParameter(name)
+    if param is None:
+        raise Exception('no parameter "{0}"'.format(name))
+    if param.IsReadOnly:
+        raise Exception('parameter "{0}" is read-only'.format(name))
+    st = param.StorageType
+    value = (value or u'').strip()
+    if st == StorageType.String:
+        param.Set(value)
+    elif st == StorageType.Integer:
+        low = value.lower()
+        if low in ('yes', 'true', 'y'):
+            param.Set(1)
+        elif low in ('no', 'false', 'n'):
+            param.Set(0)
+        elif value:
+            param.Set(int(value))
+        else:
+            raise Exception('parameter "{0}": cannot blank a number'.format(name))
+    elif st == StorageType.Double:
+        if not value:
+            raise Exception('parameter "{0}": cannot blank a number'.format(name))
+        if not param.SetValueString(value):
+            param.Set(float(value))
+    else:
+        raise Exception('parameter "{0}": unsupported type'.format(name))
+
+
+def _apply_cell_changes(changes):
+    """changes: { sheet_id_int: {'number': str, 'name': str,
+                                 'params': {name: value}} }
+
+    Renumbering is two-pass (temp numbers first) so swaps cannot collide.
+    Returns (renumbered, renamed, params_set, failed, errors).
+    """
+    renumbered = renamed = params_set = failed = 0
+    errors = []
+
+    t = Transaction(doc, 'Sheet Manager -- Edit Numbers / Names / Parameters')
+    try:
+        t.Start()
+
+        sheets = {}
+        for sheet_id in changes:
+            sheets[sheet_id] = doc.GetElement(ElementId(sheet_id))
+
+        # Pass 1 -- park every changed number on a temp value.
+        renumber = [(sid, c['number']) for sid, c in changes.items() if 'number' in c]
+        for i, (sid, _final) in enumerate(renumber):
+            sheet = sheets.get(sid)
+            if sheet is None:
+                continue
+            try:
+                sheet.SheetNumber = u'~BEC{0}~'.format(i)
+            except Exception as ex:
+                errors.append('sheet id {0}: temp renumber -- {1}'.format(sid, str(ex)))
+
+        # Pass 2 -- final numbers, then names and parameters.
+        for sheet_id, cells in iter_with_progress(
+                list(changes.items()), 'Applying cell edits'):
+            sheet = sheets.get(sheet_id)
+            if sheet is None:
+                failed += 1
+                errors.append('sheet id {0}: not found'.format(sheet_id))
+                continue
+            tag = _sheet_tag(sheet)
+            row_failed = False
+            if 'number' in cells:
+                try:
+                    sheet.SheetNumber = _clean(cells['number'])
+                    renumbered += 1
+                except Exception as ex:
+                    row_failed = True
+                    errors.append('{0}: renumber -- {1}'.format(tag, str(ex)))
+            if 'name' in cells:
+                try:
+                    sheet.Name = _clean(cells['name'])
+                    renamed += 1
+                except Exception as ex:
+                    row_failed = True
+                    errors.append('{0}: rename -- {1}'.format(tag, str(ex)))
+            for pname, value in cells.get('params', {}).items():
+                try:
+                    _write_sheet_param(sheet, pname, value)
+                    params_set += 1
+                except Exception as ex:
+                    row_failed = True
+                    errors.append('{0}: {1}'.format(tag, str(ex)))
+            if row_failed:
+                failed += 1
+            else:
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Edited: {0}'.format(tag))
+
+        t.Commit()
+        return renumbered, renamed, params_set, failed, errors
+
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Cell edits rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, 0, 0, len(changes), [str(ex)]
 
 
 # =============================================================================
@@ -298,6 +435,9 @@ def main():
     try:
         sheet_infos, name_to_intid = _build_sheet_infos()
         revisions, sheet_rev_map   = _collect_revisions()
+        pnames, pvalues = bec_sheet_csv.collect_writable_param_data(
+            doc, get_all_sheets(doc))
+        param_data = {'names': pnames, 'values': pvalues}
     except Exception as ex:
         output.print_md('**[ERROR] [1] Collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -324,7 +464,8 @@ def main():
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
     try:
-        window = OA_SheetManagerWindow(sheet_infos, name_to_intid, revisions, sheet_rev_map)
+        window = OA_SheetManagerWindow(sheet_infos, name_to_intid, revisions,
+                                       sheet_rev_map, param_data)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -336,13 +477,21 @@ def main():
         output.print_md('**[SKIP] User cancelled.**')
         return
 
-    # [3] Apply title blocks + revisions
-    tb_changes  = dict(window.result_tb_changes)
-    rev_changes = dict(window.result_rev_changes)
+    # [3] Apply cell edits + title blocks + revisions
+    cell_changes = dict(window.result_cell_changes)
+    tb_changes   = dict(window.result_tb_changes)
+    rev_changes  = dict(window.result_rev_changes)
 
+    renumbered = renamed = params_set = cell_fail = 0
     swapped = placed = tb_fail = 0
     rev_updated = rev_fail = 0
     errors = []
+
+    if cell_changes:
+        output.print_md('**[3] Applying cell edits on {0} sheet(s)...**'.format(len(cell_changes)))
+        renumbered, renamed, params_set, cell_fail, cell_errs = \
+            _apply_cell_changes(cell_changes)
+        errors += cell_errs
 
     if tb_changes:
         output.print_md('**[3] Applying title blocks to {0} sheet(s)...**'.format(len(tb_changes)))
@@ -355,24 +504,32 @@ def main():
         errors += rev_errs
 
     # [4] Summary
+    total_fail = cell_fail + tb_fail + rev_fail
     output.print_md('---')
     output.print_md(
         '## Summary\n| Result | Count |\n|---|---|\n'
-        '| [OK] Title block swapped | {0} |\n'
-        '| [OK] Title block placed  | {1} |\n'
-        '| [OK] Revisions updated   | {2} |\n'
-        '| [ERROR] Failed           | {3} |'.format(
-            swapped, placed, rev_updated, tb_fail + rev_fail))
+        '| [OK] Sheets renumbered   | {0} |\n'
+        '| [OK] Sheets renamed      | {1} |\n'
+        '| [OK] Parameters set      | {2} |\n'
+        '| [OK] Title block swapped | {3} |\n'
+        '| [OK] Title block placed  | {4} |\n'
+        '| [OK] Revisions updated   | {5} |\n'
+        '| [ERROR] Failed           | {6} |'.format(
+            renumbered, renamed, params_set,
+            swapped, placed, rev_updated, total_fail))
     _dump_errors(errors)
 
     TaskDialog.Show(
         'Sheet Manager -- Done',
         'Done.\n\n'
-        'Title block swapped : {0}\n'
-        'Title block placed  : {1}\n'
-        'Revisions updated   : {2}\n'
-        'Failed              : {3}'.format(
-            swapped, placed, rev_updated, tb_fail + rev_fail))
+        'Renumbered / renamed: {0} / {1}\n'
+        'Parameters set      : {2}\n'
+        'Title block swapped : {3}\n'
+        'Title block placed  : {4}\n'
+        'Revisions updated   : {5}\n'
+        'Failed              : {6}'.format(
+            renumbered, renamed, params_set,
+            swapped, placed, rev_updated, total_fail))
 
 
 if __name__ == '__main__':

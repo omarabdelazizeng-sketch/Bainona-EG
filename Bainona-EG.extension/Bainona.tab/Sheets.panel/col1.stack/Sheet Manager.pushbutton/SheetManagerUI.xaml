@@ -16,6 +16,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="48"/>
             </Grid.RowDefinitions>
@@ -73,13 +74,30 @@
                 </Grid>
             </Border>
 
+            <!-- ================= TOOLBAR 2 : data tools (v4.0) ================= -->
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <StackPanel Orientation="Horizontal" Margin="20,8">
+                    <Button Content="Columns..."  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_columns"
+                            ToolTip="Add / remove editable sheet-parameter columns"/>
+                    <Button Content="Import CSV"  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_import_csv"
+                            ToolTip="Stage values from a CSV into the grid (matched by Sheet Number) -- nothing is written until Apply"/>
+                    <Button Content="Export CSV"  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_csv"
+                            ToolTip="Write the grid (including staged edits) to a CSV for editing in Excel"/>
+                    <Button Content="Clear Edits" MinWidth="90"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_edits"
+                            ToolTip="Discard all staged cell edits (tinted cells)"/>
+                    <TextBlock Text="Edit Number / Name / parameter cells directly -- changed cells are tinted and committed on Apply."
+                               Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
             <!-- ================= DATAGRID ================= -->
-            <Grid Grid.Row="2" Margin="20,15,20,12">
+            <Grid Grid.Row="3" Margin="20,15,20,12">
                 <DataGrid x:Name="UI_sheets_grid"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
                           CanUserSortColumns="False"
                           SelectionMode="Extended"
+                          CellEditEnding="UIe_cell_edit_ending"
                           Background="{DynamicResource CyberBlack}"
                           RowBackground="{DynamicResource CyberBlack}"
                           AlternatingRowBackground="{DynamicResource DeepSlate}"
@@ -104,6 +122,23 @@
                             <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
                             <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
                         </Style>
+                        <!-- staged-edit tint (v4.0): gold cell until Apply -->
+                        <Style x:Key="NumberCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Dirty[BEC_Number]}" Value="True">
+                                    <Setter Property="Background" Value="#F2E3B3"/>
+                                    <Setter Property="Foreground" Value="#6B4E00"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                        <Style x:Key="NameCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Dirty[BEC_Name]}" Value="True">
+                                    <Setter Property="Background" Value="#F2E3B3"/>
+                                    <Setter Property="Foreground" Value="#6B4E00"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
                     </DataGrid.Resources>
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Select" Width="60" CanUserReorder="False" CanUserResize="False">
@@ -116,8 +151,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Sheet Number" Binding="{Binding SheetNumber}" Width="120" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
-                        <DataGridTextColumn Header="Sheet Name"   Binding="{Binding SheetName}"   Width="*"   IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                        <DataGridTextColumn Header="Sheet Number" Binding="{Binding SheetNumber, UpdateSourceTrigger=PropertyChanged}" Width="120" ElementStyle="{StaticResource NumberCellStyle}"/>
+                        <DataGridTextColumn Header="Sheet Name"   Binding="{Binding SheetName, UpdateSourceTrigger=PropertyChanged}"   Width="*"   ElementStyle="{StaticResource NameCellStyle}"/>
                         <DataGridTextColumn Header="Current Title Block" Binding="{Binding CurrentTitleBlock}" Width="230" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
                         <DataGridTemplateColumn Header="Target Title Block" Width="240">
                             <DataGridTemplateColumn.CellTemplate>
@@ -138,7 +173,7 @@
             </Grid>
 
             <!-- ================= FOOTER / ACTION ================= -->
-            <Border Grid.Row="3" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+            <Border Grid.Row="4" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                     <Button Content="Apply Changes" Width="150" Height="32" HorizontalAlignment="Right" VerticalAlignment="Center"

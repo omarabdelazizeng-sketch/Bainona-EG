@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager (v4.0) — editable grid with staged edits + CSV round-trip.**
+  Sheet Number and Sheet Name are now edited directly in the grid; changed
+  cells tint gold and only commit on Apply. "Columns..." adds any writable
+  sheet parameter (Drawn By, Checked By, project params...) as an editable
+  column. "Export CSV" writes the grid as displayed; "Import CSV" STAGES
+  values back in (matched by Sheet Number, never creates sheets) so every
+  bulk edit gets reviewed before it touches the model; "Clear Edits" discards
+  the staging. Renumbering applies in two passes (temp numbers first) so
+  swaps like A-101 ↔ A-102 can't collide, and duplicate/blank staged numbers
+  are blocked before the window even closes. Cell edits, title blocks, and
+  revisions each commit in their own transaction with per-sheet error
+  capture. Title-block cascade + revision Add/Remove flows unchanged.
 - **Sheet Creator (v2.2) — CSV round-trip with parameter columns and view
   placement.** The From CSV tab now exports too: "Export Sheets to CSV..."
   writes every existing sheet with the parameter columns you pick, ready to
