@@ -10,14 +10,17 @@ clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
 import wpf
+from datetime import datetime
 from pyrevit import forms
 from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 from System.Collections.Generic import List as NetList
-from Microsoft.Win32 import OpenFileDialog
+from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
+
+import bsi_config
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'BatchSPImportUI.xaml')
 
@@ -764,6 +767,253 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
     def UIe_update_existing_changed(self, sender, e):
         self._refresh_review()
+
+    # =========================================================================
+    # CONFIG SAVE / LOAD (JSON round-trip -- file I/O only, no Revit calls)
+    # =========================================================================
+
+    def _collect_config_state(self):
+        """Snapshot current window state into the bsi_config schema dict."""
+        # Flush whatever the user has on-screen for the active group before
+        # reading _mapping_groups, so a save mid-Step-3-edit isn't stale.
+        self._save_cats_to_active_group()
+
+        cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+        by_name   = {g.Name: g for g in self._mapping_groups}
+
+        mapping_groups = []
+        for name in self._group_names:
+            g   = by_name.get(name)
+            ids = g.SelectedCategoryIds if g is not None else set()
+            mapping_groups.append({
+                'name': name,
+                'categories': [{'id': i, 'name': cat_names.get(i, '')} for i in sorted(ids)],
+            })
+
+        parameters = []
+        for p in self._all_params:
+            if not p.IsSelected:
+                continue
+            try:
+                datatype = p.Definition.GetDataType().TypeId
+            except Exception:
+                datatype = ''
+            forge_id = self._group_options.get(p.UIGroupLabel)
+            ui_group_typeid = forge_id.TypeId if forge_id is not None else ''
+            try:
+                visible = bool(p.Definition.Visible)
+            except Exception:
+                visible = True
+            try:
+                description = p.Definition.Description or ''
+            except Exception:
+                description = ''
+            parameters.append({
+                'guid'           : str(p.Definition.GUID),
+                'name'           : p.Name,
+                'sp_group'       : p.GroupName,
+                'datatype'       : datatype,
+                'binding_type'   : p.BindingType,
+                'ui_group_label' : p.UIGroupLabel,
+                'ui_group_typeid': ui_group_typeid,
+                'mapping_group'  : p.MappingGroup,
+                'vary_by_group'  : bool(p.VaryByGroup),
+                'visible'        : visible,
+                'description'    : description,
+            })
+
+        return {
+            'schema' : bsi_config.SCHEMA_ID,
+            'version': bsi_config.CONFIG_VERSION,
+            'saved'  : datetime.now().isoformat(),
+            'sp_file': self._sp_path or '',
+            'options': {
+                'update_existing'   : bool(self.UI_chk_update_existing.IsChecked),
+                'include_active_doc': bool(self.UI_chk_include_active.IsChecked),
+            },
+            'projects'      : [p.Path for p in self._projects],
+            'group_names'   : list(self._group_names),
+            'mapping_groups': mapping_groups,
+            'parameters'    : parameters,
+        }
+
+    def UIe_btn_save_config(self, sender, e):
+        if not self._sp_path:
+            self._alert('Load a Shared Parameter file before saving a config.')
+            return
+        dlg            = SaveFileDialog()
+        dlg.Title      = 'Save Batch SP Import Config'
+        dlg.Filter     = 'Batch SP Import Config (*.json)|*.json'
+        dlg.DefaultExt = 'json'
+        dlg.FileName   = 'batch_sp_import_config'
+        if dlg.ShowDialog() != True:
+            return
+        try:
+            bsi_config.save_config_file(dlg.FileName, self._collect_config_state())
+        except Exception as ex:
+            self._alert('Could not save config:\n{0}'.format(ex))
+            return
+        self.UI_status_label.Text = 'Config saved: {0}'.format(dlg.FileName)
+
+    def UIe_btn_load_config(self, sender, e):
+        dlg             = OpenFileDialog()
+        dlg.Title       = 'Load Batch SP Import Config'
+        dlg.Filter      = 'Batch SP Import Config (*.json)|*.json'
+        dlg.Multiselect = False
+        if dlg.ShowDialog() != True:
+            return
+        try:
+            data = bsi_config.load_config_file(dlg.FileName)
+        except Exception as ex:
+            self._alert(str(ex))
+            return
+        self._apply_config_state(data)
+
+    def _apply_config_state(self, data):
+        """Apply a loaded config dict onto the window, in dependency order:
+        options -> projects -> group roster -> mapping-group categories ->
+        SP file -> parameters. Parameters can only be matched once the SP
+        file is loaded, so step 5 bails out early (with an alert) when it
+        can't find the original file on disk.
+        """
+        unmatched_params      = []
+        unresolved_cat_count  = 0
+
+        # [1] Options
+        options = data.get('options') or {}
+        self.UI_chk_update_existing.IsChecked = bool(options.get('update_existing', False))
+        self.UI_chk_include_active.IsChecked  = bool(options.get('include_active_doc', False))
+
+        # [2] Projects -- opt-in, so loading a config never silently
+        # replaces whatever the user already staged on Step 1.
+        projects = data.get('projects') or []
+        if projects and self._confirm(
+                'Config contains {0} project path(s). Add them to Step 1?'.format(len(projects))):
+            self._add_paths(projects)
+
+        # [3] Mapping-group roster -- config roster plus any stray param
+        # mapping_group name that isn't already listed, order preserved.
+        cfg_group_names = list(data.get('group_names') or [])
+        for cfg_p in data.get('parameters') or []:
+            gname = cfg_p.get('mapping_group')
+            if gname and gname not in cfg_group_names:
+                cfg_group_names.append(gname)
+        seen = set()
+        ordered_names = []
+        for n in cfg_group_names:
+            if n not in seen:
+                seen.add(n)
+                ordered_names.append(n)
+        self._group_names = ordered_names or [DEFAULT_MAPPING_GROUP]
+        self._refresh_group_roster_ui()
+
+        # [4] Mapping-group categories -- pre-seed self._mapping_groups so
+        # SelectedCategoryIds survives even before the user visits Step 3;
+        # _rebuild_mapping_groups() reuses these by name once they do.
+        by_id       = {c.Category.Id.IntegerValue: c for c in self._all_cats}
+        by_name     = {c.Name: c for c in self._all_cats}
+        existing_mg = {g.Name: g for g in self._mapping_groups}
+        new_mapping_groups = []
+        for mg in data.get('mapping_groups') or []:
+            name = mg.get('name')
+            if not name:
+                continue
+            item = existing_mg.get(name) or MappingGroupItem(name)
+            ids = set()
+            for cat_entry in (mg.get('categories') or []):
+                cid   = cat_entry.get('id')
+                cname = cat_entry.get('name')
+                if cid in by_id:
+                    ids.add(cid)
+                elif cname in by_name:
+                    ids.add(by_name[cname].Category.Id.IntegerValue)
+                else:
+                    unresolved_cat_count += 1
+            item.SelectedCategoryIds = ids
+            new_mapping_groups.append(item)
+        if new_mapping_groups:
+            self._mapping_groups = new_mapping_groups
+            self._rebuild_groups_collection()
+
+        # [5] SP file -- everything past this point needs parameter rows,
+        # which only exist once a shared-parameter file is loaded.
+        sp_file = data.get('sp_file') or ''
+        if sp_file and os.path.isfile(sp_file):
+            self._load_sp_file(sp_file)
+        else:
+            self._alert(
+                'SP file not found: {0}\n\nBrowse for the file, then load the '
+                'config again.'.format(sp_file))
+            return
+
+        # [6] Parameters -- match by GUID first, name as a fallback (a file
+        # re-saved elsewhere keeps its GUIDs but names can drift).
+        by_guid   = {}
+        by_name_p = {}
+        for p in self._all_params:
+            try:
+                by_guid[str(p.Definition.GUID).lower()] = p
+            except Exception:
+                pass
+            by_name_p[p.Name] = p
+
+        ui_group_by_typeid = {}
+        for label, fid in self._group_options.items():
+            try:
+                ui_group_by_typeid[fid.TypeId] = label
+            except Exception:
+                pass
+
+        for p in self._all_params:
+            p.IsSelected = False
+
+        for cfg_p in (data.get('parameters') or []):
+            guid = (cfg_p.get('guid') or '').lower()
+            name = cfg_p.get('name')
+            row  = by_guid.get(guid) or by_name_p.get(name)
+            if row is None:
+                unmatched_params.append(name or guid)
+                continue
+
+            row.IsSelected = True
+
+            binding_type = cfg_p.get('binding_type')
+            if binding_type in BINDING_OPTIONS:
+                row.BindingType = binding_type
+
+            mapping_group = cfg_p.get('mapping_group')
+            if mapping_group in self._group_names:
+                row.MappingGroup = mapping_group
+
+            row.VaryByGroup = bool(cfg_p.get('vary_by_group', False))
+
+            # Prefer the stored ForgeTypeId (version-stable); fall back to
+            # the stored label text if this Revit version doesn't know it.
+            ui_group_label = ui_group_by_typeid.get(cfg_p.get('ui_group_typeid'))
+            if not ui_group_label:
+                stored_label = cfg_p.get('ui_group_label')
+                if stored_label in self._group_labels:
+                    ui_group_label = stored_label
+            if ui_group_label:
+                row.UIGroupLabel = ui_group_label
+
+        # [7] Push everything out to the UI + report anything that didn't match.
+        self._rebuild_params_collection()
+        self._refresh_all_labels()
+        self._update_action_bar()
+
+        report = []
+        if unmatched_params:
+            shown = unmatched_params[:15]
+            extra = ' ...' if len(unmatched_params) > 15 else ''
+            report.append(
+                '{0} parameter(s) from the config were not found in this SP file:\n{1}{2}'.format(
+                    len(unmatched_params), ', '.join(shown), extra))
+        if unresolved_cat_count:
+            report.append('{0} category reference(s) in the config could not be resolved.'.format(
+                unresolved_cat_count))
+        if report:
+            self._alert('\n\n'.join(report))
 
     # =========================================================================
     # ACTION BAR

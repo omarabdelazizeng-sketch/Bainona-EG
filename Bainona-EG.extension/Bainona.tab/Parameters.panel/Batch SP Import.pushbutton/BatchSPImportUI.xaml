@@ -523,7 +523,11 @@
             <!-- ================= ACTION BAR ================= -->
             <Border Grid.Row="3" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
-                    <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" FontFamily="{DynamicResource FontBody}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Button x:Name="UI_btn_load_config" Content="Load Config..." Width="110" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_load_config"/>
+                        <Button x:Name="UI_btn_save_config" Content="Save Config..." Width="110" Height="32" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_save_config"/>
+                        <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" FontFamily="{DynamicResource FontBody}" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="UI_btn_cancel" Content="Cancel" Width="90"  Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button x:Name="UI_btn_back"   Content="&#x2190; Back" Width="100" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_back" Visibility="Collapsed"/>
