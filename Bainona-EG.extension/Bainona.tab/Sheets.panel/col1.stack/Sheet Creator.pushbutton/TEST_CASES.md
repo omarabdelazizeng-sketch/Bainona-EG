@@ -28,6 +28,14 @@ Run after deploying to `main`. v2.1 touches `lib/bec_sheet_engine.py`, so a
 - [ ] Template mode with no template selected → blocked with a message, window
       stays open.
 
+## Auto-number (v2.3)
+- [ ] 3 cards, prefix `A-`, start `101`, step `1` → Number cards → cards read
+      A-101, A-102, A-103 (in card order).
+- [ ] Start `001` → padding kept: A-001, A-002...
+- [ ] Step `2` → A-101, A-103, A-105.
+- [ ] Non-numeric start/step → blocked with a message.
+- [ ] No cards → friendly message.
+
 ## From CSV — round-trip (v2.2)
 - [ ] **Export Sheets to CSV...** → column picker lists sheet parameters →
       file opens in Excel with SheetNumber, SheetName + picked columns

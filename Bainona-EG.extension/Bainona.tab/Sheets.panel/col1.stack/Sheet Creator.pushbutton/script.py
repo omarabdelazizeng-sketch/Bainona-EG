@@ -4,7 +4,7 @@
 
 __title__  = 'Sheet Creator'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.2
+__doc__ = """Version = 2.3
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
@@ -32,6 +32,8 @@ How-To:
     3. Layout bar: keep "Simple stack", or pick "Copy from template sheet"
        to drop each card's views onto the template's viewport positions
        (optionally re-placing the template's legends and schedules too).
+       Auto-number (v2.3): prefix + start + step fills every card's
+       SheetNumber in card order (leading zeros on Start set the padding).
     4. Pick a title block, click Generate Sheets.
 
   From CSV:

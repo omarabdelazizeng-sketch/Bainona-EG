@@ -455,6 +455,40 @@ class OA_SheetCreatorWindow(OABaseWindow):
             return                      # fires during wpf.LoadComponent
         self._sync_layout_controls()
 
+    # ---- auto-number (v2.3) ---------------------------------------------------
+    def UIe_btn_autonumber(self, sender, e):
+        """Fill every card's SheetNumber box: prefix + counter, in card order.
+        Leading zeros on the start value set the zero-padding (001 -> 3 digits)."""
+        prefix    = (self.UI_num_prefix.Text or u'').strip()
+        start_txt = (self.UI_num_start.Text or u'').strip()
+        step_txt  = (self.UI_num_step.Text or u'').strip() or u'1'
+        try:
+            start = int(start_txt)
+            step  = int(step_txt)
+        except Exception:
+            MessageBox.Show('Start and Step must be whole numbers.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        width = len(start_txt) if start_txt.startswith(u'0') else 0
+        n, count = start, 0
+        for it in self.UI_cards_host.Items:
+            if not (isinstance(it, Border) and it.Tag == 'card'):
+                continue
+            main   = it.Child
+            dock   = main.Children[0]
+            tb_num = dock.Children[0]
+            num = u'{0}'.format(n)
+            if width:
+                num = num.zfill(width)
+            self._set_box(tb_num, prefix + num)
+            n += step
+            count += 1
+        if count == 0:
+            MessageBox.Show('Add at least one card first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        self._update_status()
+
     # ---- fast path ----------------------------------------------------------
     def UIe_btn_one_per_view(self, sender, e):
         made = 0

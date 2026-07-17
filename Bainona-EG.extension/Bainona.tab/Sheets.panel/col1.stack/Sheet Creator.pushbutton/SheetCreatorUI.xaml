@@ -157,6 +157,19 @@
                                           VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,12,0"/>
                                 <CheckBox x:Name="UI_chk_keep_schedules" Content="Keep schedules" IsChecked="True" IsEnabled="False"
                                           VerticalAlignment="Center" Foreground="{DynamicResource TextLight}"/>
+                                <Border Width="1" Background="{DynamicResource BorderLight}" Margin="14,2,14,2"/>
+                                <TextBlock Text="Auto-number:" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+                                <TextBox x:Name="UI_num_prefix" Width="60" Height="24" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Prefix, e.g. A-"/>
+                                <TextBox x:Name="UI_num_start" Width="48" Height="24" Text="101" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Start (leading zeros are kept, e.g. 001)"/>
+                                <TextBox x:Name="UI_num_step" Width="36" Height="24" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Step"/>
+                                <Button Content="Number cards" Height="24" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_autonumber"
+                                        ToolTip="Fill every card's SheetNumber: prefix + counter, in card order"/>
                             </StackPanel>
                         </Border>
 

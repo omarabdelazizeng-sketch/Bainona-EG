@@ -37,6 +37,19 @@ Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
 - [ ] Import with an unknown column header → reported as ignored.
 - [ ] Import auto-adds parameter columns present in the file (if writable).
 
+## Build Number / Build Name (v4.2)
+- [ ] Tick 3 sheets → Build Number... → pattern `A-{#}`, start 101, pad 3 →
+      preview shows `A-101, A-102, A-103`; Stage on ticked → cells tint gold;
+      Apply → numbers written.
+- [ ] Pattern `{Drawn By}-{#}` → parameter value substituted per sheet
+      (empty when the parameter is blank).
+- [ ] Pattern `{Name}` in Build Number (no counter) on 2 sheets with the same
+      name → blocked with "duplicate numbers" message.
+- [ ] Build Name with pattern `{Number} - {Name}` → names staged accordingly.
+- [ ] Unknown token `{Nope}` resolves to empty string, no crash.
+- [ ] Counter fields rejecting non-numbers show the hint in the preview box.
+- [ ] Cancel stages nothing.
+
 ## Duplicate... (v4.1)
 - [ ] Tick 2 sheets → Duplicate... → 2 copies each → 4 new sheets, numbers
       are source + `*` (de-duplicated), names identical.

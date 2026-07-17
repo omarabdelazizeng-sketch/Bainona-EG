@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Sheet Manager (v4.2) — Build Number / Build Name.** Stage numbers or
+  names on the ticked sheets from a token pattern with live preview:
+  `{#}` counter (start / step / zero-pad), `{Number}`, `{Name}`, and
+  `{any parameter name}` (e.g. `A-{Drawn By}-{#}`). Results land as staged
+  (tinted) edits through the v4.0 grid, so one Apply commits them; patterns
+  that would produce duplicate numbers are blocked in the dialog.
+- **Sheet Creator (v2.3) — auto-number bar.** Prefix + start + step fills
+  every card's SheetNumber in card order; leading zeros on the start value
+  set the padding (001 → three digits). Ends the blank-number / `*`-suffix
+  workflow for batch creation.
 - **Sheet Manager (v4.1) — sheet duplication.** Tick sheets → Duplicate... →
   N copies each, with options mirroring the best of SheetGen: duplicate views
   (with detailing, placed at the source positions), keep legends / schedules
