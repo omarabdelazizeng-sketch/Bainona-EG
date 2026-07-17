@@ -85,6 +85,8 @@
                             ToolTip="Write the grid (including staged edits) to a CSV for editing in Excel"/>
                     <Button Content="Clear Edits" MinWidth="90"  Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_edits"
                             ToolTip="Discard all staged cell edits (tinted cells)"/>
+                    <Button Content="Duplicate..." MinWidth="100" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_duplicate"
+                            ToolTip="Duplicate the ticked sheets (views / legends / schedules / revisions / title block values)"/>
                     <TextBlock Text="Edit Number / Name / parameter cells directly -- changed cells are tinted and committed on Apply."
                                Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>

@@ -29,7 +29,8 @@ from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 import bec_sheet_csv
 
-PATH_XAML = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
+PATH_XAML     = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
+PATH_DUP_XAML = os.path.join(os.path.dirname(__file__), 'SheetDuplicateUI.xaml')
 
 # Placeholder labels shown in the grid. Never valid swap targets -- selecting
 # either as a row's Target means "leave this sheet's title block alone".
@@ -163,6 +164,47 @@ class SheetRow(object):
 
 
 # =============================================================================
+# DUPLICATE OPTIONS DIALOG  (data collection only, no Revit writes)
+# =============================================================================
+
+class OA_SheetDuplicateDialog(OABaseWindow):
+    """Options for Duplicate... -- copies count + what to carry over.
+
+    Read result_ok / result_opts after ShowDialog(); opts keys mirror
+    bec_sheet_engine.duplicate_sheet plus 'copies'."""
+
+    def __init__(self):
+        wpf.LoadComponent(self, PATH_DUP_XAML)
+        super(OA_SheetDuplicateDialog, self).__init__()   # injects OAStyles
+        self.result_ok   = False
+        self.result_opts = {}
+
+    def UIe_btn_cancel(self, sender, e):
+        self.result_ok = False
+        self.Close()
+
+    def UIe_btn_ok(self, sender, e):
+        try:
+            copies = int((self.UI_copies.Text or '').strip())
+        except Exception:
+            copies = 0
+        if copies < 1 or copies > 50:
+            MessageBox.Show('Copies must be a whole number between 1 and 50.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        self.result_ok   = True
+        self.result_opts = {
+            'copies':          copies,
+            'duplicate_views': bool(self.UI_chk_views.IsChecked),
+            'keep_legends':    bool(self.UI_chk_legends.IsChecked),
+            'keep_schedules':  bool(self.UI_chk_schedules.IsChecked),
+            'copy_revisions':  bool(self.UI_chk_revisions.IsChecked),
+            'copy_tb_params':  bool(self.UI_chk_tbparams.IsChecked),
+        }
+        self.Close()
+
+
+# =============================================================================
 # WINDOW CLASS
 # =============================================================================
 
@@ -178,6 +220,10 @@ class OA_SheetManagerWindow(OABaseWindow):
           result_cell_changes = { sheet_id_int: {'number': str, 'name': str,
                                                  'params': {name: value}} }
                                (only the keys that actually changed; v4.0)
+      result_action == 'duplicate'   (v4.1)
+          result_dup_ids  = [sheet_id_int] (the ticked rows)
+          result_dup_opts = {copies, duplicate_views, keep_legends,
+                             keep_schedules, copy_revisions, copy_tb_params}
       result_action is None    -> user cancelled
     """
 
@@ -199,6 +245,8 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.result_tb_changes   = {}
         self.result_rev_changes  = {}
         self.result_cell_changes = {}
+        self.result_dup_ids      = []
+        self.result_dup_opts     = {}
 
         self._tb_name_to_id = tb_name_to_id
         param_data = param_data or {'names': [], 'values': {}}
@@ -528,6 +576,41 @@ class OA_SheetManagerWindow(OABaseWindow):
             return
         MessageBox.Show('Exported {0} sheet(s).\n\n{1}'.format(len(out), dlg.FileName),
                         self.Title, MessageBoxButton.OK)
+
+    # ---- duplicate (v4.1) ------------------------------------------------------
+    def _has_pending_changes(self):
+        if self._staged_cell_count():
+            return True
+        for r in self._rows:
+            if r.tb_changed() or r.rev_changed():
+                return True
+        return False
+
+    def UIe_btn_duplicate(self, sender, e):
+        rows = [r for r in self._rows if r.IsSelected]
+        if not rows:
+            MessageBox.Show('Tick one or more sheets first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        if self._has_pending_changes():
+            MessageBox.Show(
+                'You have staged edits (tinted cells, title block targets or '
+                'revision changes).\n\nApply them first, then duplicate -- '
+                'duplication runs on its own and would discard the staging.',
+                self.Title, MessageBoxButton.OK)
+            return
+        dlg = OA_SheetDuplicateDialog()
+        try:
+            dlg.Owner = self
+        except Exception:
+            pass
+        dlg.ShowDialog()
+        if not dlg.result_ok:
+            return
+        self.result_action   = 'duplicate'
+        self.result_dup_ids  = [r.Id for r in rows]
+        self.result_dup_opts = dlg.result_opts
+        self.Close()
 
     def UIe_btn_clear_edits(self, sender, e):
         n = self._staged_cell_count()

@@ -4,7 +4,7 @@
 
 __title__  = 'Sheet Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 4.0
+__doc__ = """Version = 4.1
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
@@ -24,6 +24,10 @@ Manage EXISTING sheets in one editable grid:
   * Revisions -- tick sheets, pick a project revision, and Add / Remove it to
     the ticked rows. The "Assigned Revisions" column shows each sheet's current
     additional revisions.
+  * Duplicate... (v4.1) -- tick sheets and duplicate them N times with options:
+    duplicate views (with detailing), keep legends / schedules (re-placed at
+    the same positions), copy revisions, copy title block parameter values.
+    Copies get the source number with a * suffix.
 
 Click Apply Changes to commit everything.
 
@@ -75,6 +79,7 @@ from oa_utils import (
 )
 from bainona.legend import activate_symbol
 import bec_sheet_csv
+from bec_sheet_engine import duplicate_sheet
 from sm_window import (
     OA_SheetManagerWindow,
     NONE_LABEL,
@@ -371,6 +376,58 @@ def _do_apply(changes):
 
 
 # =============================================================================
+# STEP 3a2 -- DUPLICATE SHEETS  (v4.1, single tx, per-sheet error capture)
+# =============================================================================
+
+def _do_duplicate(sheet_ids, opts):
+    """sheet_ids: [int]; opts from the Duplicate... dialog (incl. 'copies').
+    Returns (created, failed, errors)."""
+    created, failed = 0, 0
+    errors = []
+    copies = opts.get('copies', 1)
+
+    t = Transaction(doc, 'Sheet Manager -- Duplicate Sheets')
+    try:
+        t.Start()
+        taken = set()
+        for s in get_all_sheets(doc):
+            try:
+                taken.add(s.SheetNumber)
+            except Exception:
+                pass
+
+        for sheet_id in iter_with_progress(list(sheet_ids), 'Duplicating sheets'):
+            sheet = doc.GetElement(ElementId(sheet_id))
+            if sheet is None:
+                failed += 1
+                errors.append('sheet id {0}: not found'.format(sheet_id))
+                continue
+            tag = _sheet_tag(sheet)
+            for _i in range(copies):
+                try:
+                    new_sheet, errs = duplicate_sheet(doc, sheet, opts, taken)
+                    created += 1
+                    errors.extend([u'{0}: {1}'.format(tag, m) for m in errs])
+                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] Duplicated {0} -> {1}'.format(
+                        tag, _sheet_tag(new_sheet)))
+                except Exception as ex:
+                    failed += 1
+                    errors.append('{0}: {1}'.format(tag, str(ex)))
+                    output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
+
+        t.Commit()
+        return created, failed, errors
+
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Duplicate sheets rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(sheet_ids), [str(ex)]
+
+
+# =============================================================================
 # STEP 3b -- ASSIGN REVISIONS
 # =============================================================================
 
@@ -471,6 +528,25 @@ def main():
         output.print_md('**[ERROR] [2] UI failed to load:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show('Sheet Manager', 'UI failed:\n' + str(ex))
+        return
+
+    if window.result_action == 'duplicate':
+        dup_ids  = list(window.result_dup_ids)
+        dup_opts = dict(window.result_dup_opts)
+        output.print_md('**[3] Duplicating {0} sheet(s) x {1} cop(ies)...**'.format(
+            len(dup_ids), dup_opts.get('copies', 1)))
+        created, dup_fail, dup_errs = _do_duplicate(dup_ids, dup_opts)
+        output.print_md('---')
+        output.print_md(
+            '## Summary\n| Result | Count |\n|---|---|\n'
+            '| [OK] Sheets created | {0} |\n| [ERROR] Failed | {1} |'.format(
+                created, dup_fail))
+        _dump_errors(dup_errs)
+        TaskDialog.Show(
+            'Sheet Manager -- Done',
+            'Duplication done.\n\nSheets created: {0}\nFailed: {1}\n\n'
+            'Copies carry a * suffix -- renumber them in the grid.'.format(
+                created, dup_fail))
         return
 
     if window.result_action != 'apply':

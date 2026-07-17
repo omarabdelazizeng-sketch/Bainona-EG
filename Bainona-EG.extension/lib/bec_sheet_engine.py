@@ -18,6 +18,7 @@
 #   get_sheet_layout(doc, sheet)        -- read a template sheet's layout
 #   place_views_on_sheet(...)           -- place views at slots / stack (no tx)
 #   place_template_extras(...)          -- re-place legends + schedules (no tx)
+#   duplicate_sheet(...)                -- duplicate a sheet + contents (no tx)
 
 import clr
 
@@ -32,10 +33,13 @@ from Autodesk.Revit.DB import (
     Line,
     ScheduleSheetInstance,
     SetComparisonResult,
+    StorageType,
     Transaction,
     UnitTypeId,
     UnitUtils,
+    ViewDuplicateOption,
     Viewport,
+    ViewSheet,
     ViewType,
     XYZ,
 )
@@ -921,3 +925,157 @@ def place_template_extras(doc, sheet, layout, keep_legends, keep_schedules):
             except Exception as ex:
                 errors.append('schedule id {0} -- {1}'.format(sid, str(ex)))
     return placed, errors
+
+
+# =============================================================================
+# PUBLIC OP -- Sheet Manager: duplicate sheet (no tx -- caller owns it)
+# =============================================================================
+
+def _copy_instance_params(src, dst, errors):
+    """Copy writable instance-parameter values from one FamilyInstance to
+    another (title blocks). Failures are reported per parameter, not fatal."""
+    for p in src.Parameters:
+        try:
+            name = p.Definition.Name
+        except Exception:
+            continue
+        try:
+            if p.IsReadOnly:
+                continue
+            st = p.StorageType
+            q = dst.LookupParameter(name)
+            if q is None or q.IsReadOnly:
+                continue
+            if st == StorageType.String:
+                v = p.AsString()
+                if v is not None:
+                    q.Set(v)
+            elif st == StorageType.Integer:
+                q.Set(p.AsInteger())
+            elif st == StorageType.Double:
+                q.Set(p.AsDouble())
+            elif st == StorageType.ElementId:
+                q.Set(p.AsElementId())
+        except Exception as ex:
+            errors.append(u'title block param "{0}" -- {1}'.format(name, str(ex)))
+
+
+def _sheet_title_block_instances(doc, sheet):
+    return list(FilteredElementCollector(doc, sheet.Id)
+                .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .WhereElementIsNotElementType()
+                .ToElements())
+
+
+def duplicate_sheet(doc, source_sheet, opts, taken_numbers):
+    """Duplicate `source_sheet` once (same title block type; number = source
+    number de-duplicated with '*' against `taken_numbers`, which the new
+    number is added to; same name).
+
+    opts (all bool):
+      duplicate_views -- View.Duplicate(WithDetailing) each plain view and
+                         place the copy at the source viewport centre
+      keep_legends    -- re-place the same legends at the same centres
+      keep_schedules  -- re-place the same schedules (revision schedules skipped)
+      copy_revisions  -- copy the additional-revision set
+      copy_tb_params  -- copy title block instance parameter values
+
+    Caller owns the transaction. Returns (new_sheet, errors:[str]).
+    """
+    errors = []
+
+    tbs = _sheet_title_block_instances(doc, source_sheet)
+    tb_type_id = ElementId.InvalidElementId
+    if tbs:
+        try:
+            tb_type_id = tbs[0].GetTypeId()
+        except Exception:
+            pass
+    new_sheet = ViewSheet.Create(doc, tb_type_id)
+
+    num = source_sheet.SheetNumber
+    guard = 0
+    while num in taken_numbers and guard < 200:
+        num += '*'
+        guard += 1
+    try:
+        new_sheet.SheetNumber = num
+        taken_numbers.add(num)
+    except Exception as ex:
+        taken_numbers.add(new_sheet.SheetNumber)
+        errors.append('number -- {0}'.format(str(ex)))
+    try:
+        new_sheet.Name = source_sheet.Name
+    except Exception as ex:
+        errors.append('name -- {0}'.format(str(ex)))
+
+    for vp in _sheet_viewports(doc, source_sheet):
+        view = doc.GetElement(vp.ViewId)
+        if view is None:
+            continue
+        try:
+            center = vp.GetBoxCenter()
+        except Exception:
+            continue
+        try:
+            is_legend = (view.ViewType == ViewType.Legend)
+        except Exception:
+            is_legend = False
+        if is_legend:
+            if not opts.get('keep_legends'):
+                continue
+            try:
+                if Viewport.CanAddViewToSheet(doc, new_sheet.Id, view.Id):
+                    Viewport.Create(doc, new_sheet.Id, view.Id, center)
+                else:
+                    errors.append(u'legend "{0}" cannot be placed'.format(_view_name(view)))
+            except Exception as ex:
+                errors.append(u'legend "{0}" -- {1}'.format(_view_name(view), str(ex)))
+        else:
+            if not opts.get('duplicate_views'):
+                continue
+            try:
+                dup_id = view.Duplicate(ViewDuplicateOption.WithDetailing)
+                Viewport.Create(doc, new_sheet.Id, dup_id, center)
+            except Exception as ex:
+                errors.append(u'view "{0}" -- {1}'.format(_view_name(view), str(ex)))
+
+    if opts.get('keep_schedules'):
+        try:
+            insts = (FilteredElementCollector(doc, source_sheet.Id)
+                     .OfClass(ScheduleSheetInstance)
+                     .ToElements())
+            for inst in insts:
+                try:
+                    if inst.IsTitleblockRevisionSchedule:
+                        continue
+                except Exception:
+                    pass
+                try:
+                    ScheduleSheetInstance.Create(
+                        doc, new_sheet.Id, inst.ScheduleId, inst.Point)
+                except Exception as ex:
+                    errors.append('schedule id {0} -- {1}'.format(
+                        inst.ScheduleId.IntegerValue, str(ex)))
+        except Exception:
+            pass
+
+    if opts.get('copy_revisions'):
+        try:
+            new_sheet.SetAdditionalRevisionIds(
+                source_sheet.GetAdditionalRevisionIds())
+        except Exception as ex:
+            errors.append('revisions -- {0}'.format(str(ex)))
+
+    if opts.get('copy_tb_params') and tbs:
+        try:
+            doc.Regenerate()          # make the new title block queryable
+        except Exception:
+            pass
+        new_tbs = _sheet_title_block_instances(doc, new_sheet)
+        if new_tbs:
+            _copy_instance_params(tbs[0], new_tbs[0], errors)
+        else:
+            errors.append('title block params -- no title block on the copy')
+
+    return new_sheet, errors
