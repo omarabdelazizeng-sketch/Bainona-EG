@@ -10,6 +10,7 @@ clr.AddReference('WindowsBase')
 
 import wpf
 from pyrevit import forms
+from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
@@ -74,6 +75,12 @@ class ParameterItem(object):
         self.BindingType       = BINDING_OPTIONS[0]
         self.AvailableMappingGroups = list(group_names)
         self.MappingGroup      = group_names[0]
+        # Data type label for the Step 2 "Type" column. GetDataType() throws
+        # for some legacy specs / older Revit versions -- degrade to blank.
+        try:
+            self.DataTypeLabel = LabelUtils.GetLabelForSpec(definition.GetDataType())
+        except Exception:
+            self.DataTypeLabel = ''
 
 
 class MappingGroupItem(object):
@@ -114,6 +121,15 @@ class OA_BatchSPImportWindow(OABaseWindow):
         """
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_BatchSPImportWindow, self).__init__()   # injects OAStyles
+
+        # 4-step wizard -- panels/chips indexed 0..3 for steps 1..4.
+        self._step_panels = [self.UI_panel_step1, self.UI_panel_step2,
+                             self.UI_panel_step3, self.UI_panel_step4]
+        self._step_chips  = [(self.UI_step1_chip, self.UI_step1_text),
+                             (self.UI_step2_chip, self.UI_step2_text),
+                             (self.UI_step3_chip, self.UI_step3_text),
+                             (self.UI_step4_chip, self.UI_step4_text)]
+        self.MAX_STEP = 4
 
         # ----- results consumed by script.py after ShowDialog() returns -----
         # result_action       : 'run' | None
@@ -215,10 +231,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # reflects whatever the user did on Step 2 (toggling rows, reassigning).
         if step == 3:
             self._rebuild_mapping_groups()
+        if step == 4:
+            self._refresh_review()
         self._current_step = step
-        self.UI_panel_step1.Visibility = Visibility.Visible if step == 1 else Visibility.Collapsed
-        self.UI_panel_step2.Visibility = Visibility.Visible if step == 2 else Visibility.Collapsed
-        self.UI_panel_step3.Visibility = Visibility.Visible if step == 3 else Visibility.Collapsed
+        for idx, panel in enumerate(self._step_panels, 1):
+            panel.Visibility = Visibility.Visible if idx == step else Visibility.Collapsed
         self._refresh_step_chips()
         self._update_action_bar()
         self._refresh_status()
@@ -289,12 +306,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         white_brush = self.FindResource('TextOnNavy')
         border_med  = self.FindResource('BorderMedium')
 
-        chips = [
-            (self.UI_step1_chip, self.UI_step1_text, 1),
-            (self.UI_step2_chip, self.UI_step2_text, 2),
-            (self.UI_step3_chip, self.UI_step3_text, 3),
-        ]
-        for chip_border, chip_text, idx in chips:
+        for idx, (chip_border, chip_text) in enumerate(self._step_chips, 1):
             num_block = chip_border.Child.Children[0]  # number TextBlock
             if idx == self._current_step:
                 chip_border.Background      = active_bg
@@ -307,14 +319,14 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 num_block.Foreground        = muted_brush
 
     def _update_action_bar(self):
-        # Back visible on step 2 + 3.
+        # Back visible on steps 2-4.
         self.UI_btn_back.Visibility = (Visibility.Visible if self._current_step > 1
                                        else Visibility.Collapsed)
-        # On step 3 the primary action is Run Import; otherwise Next.
-        if self._current_step == 3:
+        # Run Import only lives on the last step (Review); Next everywhere else.
+        if self._current_step == self.MAX_STEP:
             self.UI_btn_next.Visibility = Visibility.Collapsed
             self.UI_btn_run.Visibility  = Visibility.Visible
-            self.UI_btn_run.IsEnabled   = self._is_step_valid(3)
+            self.UI_btn_run.IsEnabled   = self._is_step_valid(self.MAX_STEP)
         else:
             self.UI_btn_run.Visibility  = Visibility.Collapsed
             self.UI_btn_next.Visibility = Visibility.Visible
@@ -332,6 +344,9 @@ class OA_BatchSPImportWindow(OABaseWindow):
             if not self._mapping_groups:
                 return False
             return all(g.SelectedCategoryIds for g in self._mapping_groups)
+        if step == 4:
+            # Review has no controls of its own -- it inherits Step 3's gate.
+            return self._is_step_valid(3)
         return False
 
     # =========================================================================
@@ -407,13 +422,15 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 return
             n_sel = sum(1 for p in self._all_params if p.IsSelected)
             self.UI_status_label.Text = '{0} parameter(s) selected.'.format(n_sel)
-        else:
+        elif self._current_step == 3:
             if not self._mapping_groups:
                 self.UI_status_label.Text = 'No mapping groups in use. Go back and select parameters.'
                 return
             parts = ['{0}: {1}'.format(g.Name, len(g.SelectedCategoryIds))
                      for g in self._mapping_groups]
             self.UI_status_label.Text = u' \xb7 '.join(parts)
+        else:
+            self.UI_status_label.Text = 'Review the summary, then Run Import.'
 
     # =========================================================================
     # STEP 1 HANDLERS
@@ -669,6 +686,57 @@ class OA_BatchSPImportWindow(OABaseWindow):
         return str(sel) if sel is not None else None
 
     # =========================================================================
+    # STEP 4 -- REVIEW (read-only summary, no Revit calls)
+    # =========================================================================
+
+    def _refresh_review(self):
+        """Build the Step 4 summary text from current window state only.
+
+        UI_chk_include_active / UI_chk_update_existing don't exist yet on the
+        wizard's first shipped version of this method (they land in Phases
+        3-4) -- read them defensively so Phase 2 alone still works.
+        """
+        lines = [u'TARGET FILES']
+        ready_projects = [p for p in self._projects if p.IsSelected and p.IsReady]
+        if not ready_projects:
+            lines.append(u'  (none)')
+        else:
+            for p in ready_projects:
+                lines.append(u'  {0}'.format(p.Path))
+        try:
+            include_active = bool(self.UI_chk_include_active.IsChecked)
+        except Exception:
+            include_active = False
+        if include_active:
+            lines.append(u'  (+ active document)')
+
+        lines.append(u'')
+        lines.append(u'SP FILE')
+        lines.append(u'  {0}'.format(self._sp_path or '(none)'))
+
+        lines.append(u'')
+        lines.append(u'OPTIONS')
+        try:
+            update_existing = bool(self.UI_chk_update_existing.IsChecked)
+        except Exception:
+            update_existing = False
+        lines.append(u'  Update existing parameters: {0}'.format(
+            'Yes' if update_existing else 'No'))
+
+        cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+        for g in self._mapping_groups:
+            lines.append(u'')
+            lines.append(u'GROUP: {0}'.format(g.Name))
+            names = sorted(cat_names[i] for i in g.SelectedCategoryIds if i in cat_names)
+            lines.append(u'  Categories: {0}'.format(', '.join(names) if names else '(none)'))
+            for p in self._all_params:
+                if p.IsSelected and p.MappingGroup == g.Name:
+                    lines.append(u'  {0}  |  {1}  |  {2}'.format(
+                        p.Name, p.BindingType, p.UIGroupLabel))
+
+        self.UI_txt_review.Text = u'\n'.join(lines)
+
+    # =========================================================================
     # ACTION BAR
     # =========================================================================
 
@@ -677,11 +745,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
             self._go_to_step(self._current_step - 1)
 
     def UIe_btn_next(self, sender, e):
-        if self._current_step < 3 and self._is_step_valid(self._current_step):
+        if self._current_step < self.MAX_STEP and self._is_step_valid(self._current_step):
             self._go_to_step(self._current_step + 1)
 
     def UIe_btn_run(self, sender, e):
-        if not self._is_step_valid(3):
+        if not self._is_step_valid(self.MAX_STEP):
             return
 
         # Build a per-group {name -> [Category]} lookup so each spec can carry
