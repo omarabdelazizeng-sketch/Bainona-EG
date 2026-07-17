@@ -4,7 +4,7 @@
 
 __title__  = 'Sheet Creator'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.3
+__doc__ = """Version = 2.4
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
@@ -53,6 +53,10 @@ Notes:
   (top row first, left to right); extra views continue in the classic
   two-column stack. Legends / schedules are re-placed at the template's
   positions when their checkboxes are ticked.
+- Placeholders (v2.4): "Create new rows as placeholder sheets" makes every
+  NEW CSV row a placeholder (no title block; Views column skipped + reported;
+  parameters still applied). Existing rows update normally. Manage / convert
+  placeholders in Sheet Manager's Placeholders tab.
 - CSV round-trip (v2.2): reserved headers SheetNumber / SheetName / Views;
   every other header must match a Revit sheet parameter name exactly
   (e.g. "Drawn By"). Empty cells never blank an existing value. Read-only /
@@ -75,6 +79,7 @@ import traceback
 
 from Autodesk.Revit.DB import (
     ElementId,
+    FilteredElementCollector,
     Transaction,
     ViewSheet,
 )
@@ -126,8 +131,10 @@ def _clean(text):
 
 
 def _existing_sheet_numbers():
+    """Every taken sheet number -- INCLUDING placeholder sheets, which share
+    the same number namespace (get_all_sheets excludes them)."""
     nums = set()
-    for s in get_all_sheets(doc):
+    for s in FilteredElementCollector(doc).OfClass(ViewSheet).ToElements():
         try:
             nums.add(s.SheetNumber)
         except Exception:
@@ -153,9 +160,13 @@ def _activate_and_regen(sym_id):
     return sym
 
 
-def _new_sheet(tb_id, number, name, taken):
-    """Create a ViewSheet, set its (cleaned, de-duplicated) number/name."""
-    sheet = ViewSheet.Create(doc, ElementId(tb_id))
+def _new_sheet(tb_id, number, name, taken, placeholder=False):
+    """Create a ViewSheet (or placeholder), set its (cleaned, de-duplicated)
+    number/name."""
+    if placeholder:
+        sheet = ViewSheet.CreatePlaceholder(doc)
+    else:
+        sheet = ViewSheet.Create(doc, ElementId(tb_id))
     name = _clean(name)
     if name:
         try:
@@ -273,11 +284,13 @@ def _view_name_map():
     return result
 
 
-def _create_from_csv(rows, headers, tb_id):
+def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
     """rows: [ {header: value} ] -- upsert by SheetNumber (v2.2).
 
     Existing number -> update name / parameters / add views.
-    Unknown number  -> create a new sheet with the picked title block.
+    Unknown number  -> create a new sheet with the picked title block, or a
+                       placeholder sheet when as_placeholders is set (v2.4:
+                       no title block, Views column skipped + reported).
     """
     created, updated, failed = 0, 0, 0
     params_set, views_placed = 0, 0
@@ -286,7 +299,8 @@ def _create_from_csv(rows, headers, tb_id):
     t = Transaction(doc, 'Sheet Creator -- Create/Update from CSV')
     try:
         t.Start()
-        _activate_and_regen(tb_id)
+        if tb_id is not None:
+            _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
         existing = {}
         for s in get_all_sheets(doc):
@@ -310,7 +324,8 @@ def _create_from_csv(rows, headers, tb_id):
                         except Exception as nex:
                             errors.append('{0}: rename -- {1}'.format(number, str(nex)))
                 else:
-                    sheet = _new_sheet(tb_id, number, name, taken)
+                    sheet = _new_sheet(tb_id, number, name, taken,
+                                       placeholder=as_placeholders)
                     created += 1
                     existing[sheet.SheetNumber] = sheet
                 tag = _sheet_tag(sheet)
@@ -320,6 +335,10 @@ def _create_from_csv(rows, headers, tb_id):
                 errors.extend([u'{0}: {1}'.format(tag, m) for m in perrs])
 
                 wanted = bec_sheet_csv.views_from_row(r)
+                if wanted and sheet.IsPlaceholder:
+                    errors.append(u'{0}: Views column skipped (placeholder sheets '
+                                  u'cannot host views)'.format(tag))
+                    wanted = []
                 if wanted:
                     vids = []
                     for vn in wanted:
@@ -451,7 +470,8 @@ def main():
         tb_id   = window.result_csv_tb_id
         output.print_md('**[3] Processing {0} CSV row(s)...**'.format(len(rows)))
         created, updated, params_set, views_placed, failed, errors = \
-            _create_from_csv(rows, headers, tb_id)
+            _create_from_csv(rows, headers, tb_id,
+                             as_placeholders=window.result_csv_placeholders)
         output.print_md('---')
         output.print_md(
             '## Summary\n| Result | Count |\n|---|---|\n'

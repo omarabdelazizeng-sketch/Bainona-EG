@@ -219,7 +219,12 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="TitleBlock" Width="70" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
-                            <ComboBox Grid.Column="1" x:Name="UI_combo_csv_tb" Height="28" HorizontalAlignment="Left" Width="280" VerticalContentAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <ComboBox x:Name="UI_combo_csv_tb" Height="28" Width="280" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
+                                <CheckBox x:Name="UI_chk_csv_placeholders" Content="Create new rows as placeholder sheets" IsChecked="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}"
+                                          ToolTip="New rows become placeholder sheets (no title block, no views). Existing rows still update normally. Manage/convert them in Sheet Manager's Placeholders tab."/>
+                            </StackPanel>
                         </Grid>
 
                         <!-- preview (columns generated from the CSV header row) -->
