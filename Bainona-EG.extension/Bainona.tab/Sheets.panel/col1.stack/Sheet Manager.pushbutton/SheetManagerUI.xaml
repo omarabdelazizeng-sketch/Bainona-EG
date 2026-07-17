@@ -79,6 +79,10 @@
                 <StackPanel Orientation="Horizontal" Margin="20,8">
                     <Button Content="Columns..."  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_columns"
                             ToolTip="Add / remove editable sheet-parameter columns"/>
+                    <Button Content="Build Number..." MinWidth="110" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_build_number"
+                            ToolTip="Stage numbers on the ticked sheets from a token pattern ({#} counter, {any parameter})"/>
+                    <Button Content="Build Name..." MinWidth="100" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_build_name"
+                            ToolTip="Stage names on the ticked sheets from a token pattern"/>
                     <Button Content="Import CSV"  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_import_csv"
                             ToolTip="Stage values from a CSV into the grid (matched by Sheet Number) -- nothing is written until Apply"/>
                     <Button Content="Export CSV"  MinWidth="90"  Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_csv"

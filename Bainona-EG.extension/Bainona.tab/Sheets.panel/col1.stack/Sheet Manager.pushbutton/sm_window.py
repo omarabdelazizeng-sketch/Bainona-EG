@@ -11,6 +11,7 @@
 # script.py does all Revit API work after ShowDialog() returns.
 
 import os
+import re
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -29,8 +30,38 @@ from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 import bec_sheet_csv
 
-PATH_XAML     = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
-PATH_DUP_XAML = os.path.join(os.path.dirname(__file__), 'SheetDuplicateUI.xaml')
+PATH_XAML       = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
+PATH_DUP_XAML   = os.path.join(os.path.dirname(__file__), 'SheetDuplicateUI.xaml')
+PATH_BUILD_XAML = os.path.join(os.path.dirname(__file__), 'SheetBuildUI.xaml')
+
+# {token} pattern for Build Number / Build Name (v4.2).
+_TOKEN_RE = re.compile(r'\{([^{}]+)\}')
+
+
+def build_pattern_values(rows, pattern, start, step, pad):
+    """Resolve a token pattern per SheetRow (STAGED values, pure Python).
+
+    Tokens: {#} counter · {Number} staged number · {Name} staged name ·
+    {<param name>} staged parameter value (unknown names resolve to '').
+    Returns one string per row, counter advancing row by row.
+    """
+    out = []
+    counter = start
+    for r in rows:
+        def _sub(match):
+            key = match.group(1).strip()
+            if key == '#':
+                text = u'{0}'.format(counter)
+                return text.zfill(pad) if pad > 0 else text
+            low = key.lower()
+            if low == 'number':
+                return r.SheetNumber or u''
+            if low == 'name':
+                return r.SheetName or u''
+            return r._param_value(key)
+        out.append(_TOKEN_RE.sub(_sub, pattern))
+        counter += step
+    return out
 
 # Placeholder labels shown in the grid. Never valid swap targets -- selecting
 # either as a row's Target means "leave this sheet's title block alone".
@@ -201,6 +232,97 @@ class OA_SheetDuplicateDialog(OABaseWindow):
             'copy_revisions':  bool(self.UI_chk_revisions.IsChecked),
             'copy_tb_params':  bool(self.UI_chk_tbparams.IsChecked),
         }
+        self.Close()
+
+
+# =============================================================================
+# BUILD NUMBER / BUILD NAME DIALOG  (v4.2 -- pure Python, stages only)
+# =============================================================================
+
+class OA_SheetBuildDialog(OABaseWindow):
+    """Token-pattern builder for the ticked rows. Computes result_values
+    (parallel to `rows`) from the pattern + counter; the MAIN window stages
+    them -- this dialog never touches the rows or the doc."""
+
+    def __init__(self, rows, mode):
+        wpf.LoadComponent(self, PATH_BUILD_XAML)
+        super(OA_SheetBuildDialog, self).__init__()   # injects OAStyles
+        self._rows = rows                    # ticked SheetRows, grid order
+        self._mode = mode                    # 'number' / 'name'
+        self.result_ok     = False
+        self.result_values = []
+        title = 'Build Number' if mode == 'number' else 'Build Name'
+        self.UI_header_title.Text = title
+        self.Title = title
+        self.UI_pattern.Text = u'{Number}' if mode == 'number' else u'{Name}'
+        self._ui_ready = True
+        self._refresh_preview()
+
+    def _read_inputs(self):
+        pattern = self.UI_pattern.Text or u''
+        try:
+            start = int((self.UI_start.Text or '').strip())
+        except Exception:
+            start = None
+        try:
+            step = int((self.UI_step.Text or '').strip())
+        except Exception:
+            step = None
+        try:
+            pad = int((self.UI_pad.Text or '').strip())
+        except Exception:
+            pad = None
+        return pattern, start, step, pad
+
+    def _refresh_preview(self):
+        pattern, start, step, pad = self._read_inputs()
+        if start is None or step is None or pad is None:
+            self.UI_preview.Text = 'Counter start / step / pad must be whole numbers.'
+            return
+        if not pattern.strip():
+            self.UI_preview.Text = 'Enter a pattern.'
+            return
+        values = build_pattern_values(self._rows, pattern, start, step, pad)
+        lines = []
+        for r, v in list(zip(self._rows, values))[:8]:
+            src = r.SheetNumber if self._mode == 'number' else r.SheetName
+            lines.append(u'{0}  ->  {1}'.format(src, v))
+        if len(values) > 8:
+            lines.append(u'... and {0} more'.format(len(values) - 8))
+        self.UI_preview.Text = u'\n'.join(lines)
+
+    def UIe_inputs_changed(self, sender, e):
+        if not getattr(self, '_ui_ready', False):
+            return
+        self._refresh_preview()
+
+    def UIe_btn_cancel(self, sender, e):
+        self.result_ok = False
+        self.Close()
+
+    def UIe_btn_ok(self, sender, e):
+        pattern, start, step, pad = self._read_inputs()
+        if start is None or step is None or pad is None or not pattern.strip():
+            MessageBox.Show('Fix the pattern / counter inputs first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        values = build_pattern_values(self._rows, pattern, start, step, pad)
+        if self._mode == 'number':
+            dupes = set()
+            seen = set()
+            for v in values:
+                if v in seen:
+                    dupes.add(v)
+                seen.add(v)
+            if dupes:
+                MessageBox.Show(
+                    'Pattern produces duplicate numbers: {0}\n\n'
+                    'Add a {{#}} counter token to make them unique.'.format(
+                        u', '.join(sorted(dupes)[:5])),
+                    self.Title, MessageBoxButton.OK)
+                return
+        self.result_ok     = True
+        self.result_values = values
         self.Close()
 
 
@@ -576,6 +698,36 @@ class OA_SheetManagerWindow(OABaseWindow):
             return
         MessageBox.Show('Exported {0} sheet(s).\n\n{1}'.format(len(out), dlg.FileName),
                         self.Title, MessageBoxButton.OK)
+
+    # ---- Build Number / Build Name (v4.2) --------------------------------------
+    def _build_into(self, mode):
+        rows = [r for r in self._rows if r.IsSelected]
+        if not rows:
+            MessageBox.Show('Tick one or more sheets first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        dlg = OA_SheetBuildDialog(rows, mode)
+        try:
+            dlg.Owner = self
+        except Exception:
+            pass
+        dlg.ShowDialog()
+        if not dlg.result_ok:
+            return
+        for r, value in zip(rows, dlg.result_values):
+            if mode == 'number':
+                r.SheetNumber = value
+            else:
+                r.SheetName = value
+            r.recompute_dirty()
+        self._refresh_in_place()
+        self._refresh_status_label()
+
+    def UIe_btn_build_number(self, sender, e):
+        self._build_into('number')
+
+    def UIe_btn_build_name(self, sender, e):
+        self._build_into('name')
 
     # ---- duplicate (v4.1) ------------------------------------------------------
     def _has_pending_changes(self):

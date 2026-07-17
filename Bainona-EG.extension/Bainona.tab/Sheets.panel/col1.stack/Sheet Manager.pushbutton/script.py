@@ -4,7 +4,7 @@
 
 __title__  = 'Sheet Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 4.1
+__doc__ = """Version = 4.2
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
@@ -15,6 +15,9 @@ Manage EXISTING sheets in one editable grid:
     cells are tinted gold and committed on Apply.
   * Parameter columns -- Columns... adds any writable sheet parameter as an
     editable column (Drawn By, Checked By, dates, project params...).
+  * Build Number / Build Name (v4.2) -- stage numbers/names on the ticked
+    sheets from a token pattern: {#} counter (start/step/pad), {Number},
+    {Name}, {any parameter name}. Live preview; duplicate numbers blocked.
   * CSV round-trip -- Export CSV writes the grid as displayed; Import CSV
     STAGES values back into the grid (matched by Sheet Number) for review.
     Nothing touches the model until Apply.
