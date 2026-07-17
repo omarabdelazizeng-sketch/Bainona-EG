@@ -55,6 +55,13 @@ Run after deploying to `main`. v2.1 touches `lib/bec_sheet_engine.py`, so a
       unknown or ambiguous view names reported.
 - [ ] Preview grid shows every CSV column, not just number/name.
 
+## Placeholders (v2.4)
+- [ ] "Create new rows as placeholder sheets" ticked → new CSV rows become
+      placeholders (visible in the Project Browser as placeholders, no title
+      block); existing rows still update normally.
+- [ ] Placeholder rows with a Views column → views skipped + reported.
+- [ ] With the checkbox ticked, no title block selection is required.
+
 ## General
 - [ ] Whole run is a single Ctrl+Z.
 - [ ] Cancel (✕) creates nothing.

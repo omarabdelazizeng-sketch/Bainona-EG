@@ -33,6 +33,7 @@ import bec_sheet_csv
 PATH_XAML       = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
 PATH_DUP_XAML   = os.path.join(os.path.dirname(__file__), 'SheetDuplicateUI.xaml')
 PATH_BUILD_XAML = os.path.join(os.path.dirname(__file__), 'SheetBuildUI.xaml')
+PATH_CONV_XAML  = os.path.join(os.path.dirname(__file__), 'SheetConvertUI.xaml')
 
 # {token} pattern for Build Number / Build Name (v4.2).
 _TOKEN_RE = re.compile(r'\{([^{}]+)\}')
@@ -194,6 +195,102 @@ class SheetRow(object):
         return sorted(self._rev_ids)
 
 
+class PlaceholderRow(object):
+    """One placeholder row (v4.3). Same Dirty keys as SheetRow so the shared
+    tint styles apply. IsNew rows are created on Apply; deletions are staged
+    by moving the row out of the grid into the window's _ph_deleted list."""
+
+    def __init__(self, ph_id, number, name, is_new=False):
+        self.Id          = ph_id       # None for staged-new rows
+        self.SheetNumber = number
+        self.SheetName   = name
+        self.OrigNumber  = number
+        self.OrigName    = name
+        self.IsSelected  = False
+        self.IsNew       = is_new
+        self.StatusLabel = u''
+        self.Dirty = Dictionary[String, Object]()
+        self.recompute_dirty()
+
+    def recompute_dirty(self):
+        num_dirty  = self.IsNew or (self.SheetNumber or u'') != (self.OrigNumber or u'')
+        name_dirty = self.IsNew or (self.SheetName or u'')   != (self.OrigName or u'')
+        self.Dirty[DIRTY_NUMBER] = num_dirty
+        self.Dirty[DIRTY_NAME]   = name_dirty
+        if self.IsNew:
+            self.StatusLabel = u'to create'
+        elif num_dirty or name_dirty:
+            self.StatusLabel = u'edited'
+        else:
+            self.StatusLabel = u''
+
+    def dirty_count(self):
+        if self.IsNew:
+            return 1
+        n = 0
+        if (self.SheetNumber or u'') != (self.OrigNumber or u''):
+            n += 1
+        if (self.SheetName or u'') != (self.OrigName or u''):
+            n += 1
+        return n
+
+    def cell_changes(self):
+        out = {}
+        if (self.SheetNumber or u'') != (self.OrigNumber or u''):
+            out['number'] = (self.SheetNumber or u'').strip()
+        if (self.SheetName or u'') != (self.OrigName or u''):
+            out['name'] = (self.SheetName or u'').strip()
+        return out
+
+    def reset_edits(self):
+        self.SheetNumber = self.OrigNumber
+        self.SheetName   = self.OrigName
+        self.recompute_dirty()
+
+
+# =============================================================================
+# CONVERT PLACEHOLDERS DIALOG  (data collection only, no Revit writes)
+# =============================================================================
+
+class OA_SheetConvertDialog(OABaseWindow):
+    """Options for Convert Ticked... -- title block + optional template.
+    Read result_ok / result_tb_label / result_template_label / result_opts
+    after ShowDialog()."""
+
+    def __init__(self, tb_labels, template_labels):
+        wpf.LoadComponent(self, PATH_CONV_XAML)
+        super(OA_SheetConvertDialog, self).__init__()   # injects OAStyles
+        self.result_ok             = False
+        self.result_tb_label       = None
+        self.result_template_label = None
+        self.result_opts           = {}
+        self.UI_combo_tb.Items.Add(NONE_LABEL)
+        for lbl in tb_labels:
+            self.UI_combo_tb.Items.Add(lbl)
+        self.UI_combo_tb.SelectedIndex = 1 if tb_labels else 0
+        self.UI_combo_template.Items.Add(NONE_LABEL)
+        for lbl in template_labels:
+            self.UI_combo_template.Items.Add(lbl)
+        self.UI_combo_template.SelectedIndex = 0
+
+    def UIe_btn_cancel(self, sender, e):
+        self.result_ok = False
+        self.Close()
+
+    def UIe_btn_ok(self, sender, e):
+        tb_label = self.UI_combo_tb.SelectedItem
+        t_label  = self.UI_combo_template.SelectedItem
+        self.result_ok             = True
+        self.result_tb_label       = None if tb_label is None else str(tb_label)
+        self.result_template_label = None if t_label is None else str(t_label)
+        self.result_opts = {
+            'duplicate_views': bool(self.UI_chk_views.IsChecked),
+            'keep_legends':    bool(self.UI_chk_legends.IsChecked),
+            'keep_schedules':  bool(self.UI_chk_schedules.IsChecked),
+        }
+        self.Close()
+
+
 # =============================================================================
 # DUPLICATE OPTIONS DIALOG  (data collection only, no Revit writes)
 # =============================================================================
@@ -346,11 +443,19 @@ class OA_SheetManagerWindow(OABaseWindow):
           result_dup_ids  = [sheet_id_int] (the ticked rows)
           result_dup_opts = {copies, duplicate_views, keep_legends,
                              keep_schedules, copy_revisions, copy_tb_params}
+      result_action == 'apply' also carries the placeholder staging (v4.3):
+          result_ph_new    = [ {'number', 'name'} ] placeholders to create
+          result_ph_delete = [ ph_id_int ] placeholders to delete
+          (existing-placeholder number/name edits ride in result_cell_changes)
+      result_action == 'convert_placeholders'   (v4.3)
+          result_conv_ids  = [ph_id_int]
+          result_conv_opts = {titleblock_id (int/None), template_id (int/None),
+                              duplicate_views, keep_legends, keep_schedules}
       result_action is None    -> user cancelled
     """
 
     def __init__(self, sheet_infos, tb_name_to_id, revisions=None, sheet_rev_map=None,
-                 param_data=None):
+                 param_data=None, ph_infos=None, template_name_to_id=None):
         """
         sheet_infos   : list of (id_int, number, name, current_tb, available_tbs)
         tb_name_to_id : { "Family : Type": symbol_id_int }
@@ -358,6 +463,8 @@ class OA_SheetManagerWindow(OABaseWindow):
         sheet_rev_map : { sheet_id_int: [rev_id_int, ...] } current additional revs
         param_data    : {'names': [param name], 'values': {sheet_id: {name: value}}}
                         writable-parameter snapshot for the Columns... feature
+        ph_infos      : [(ph_id_int, number, name)] existing placeholder sheets
+        template_name_to_id : {label: sheet_id_int} sheets usable as templates
         """
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetManagerWindow, self).__init__()   # injects OAStyles
@@ -369,8 +476,13 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.result_cell_changes = {}
         self.result_dup_ids      = []
         self.result_dup_opts     = {}
+        self.result_ph_new       = []
+        self.result_ph_delete    = []
+        self.result_conv_ids     = []
+        self.result_conv_opts    = {}
 
-        self._tb_name_to_id = tb_name_to_id
+        self._tb_name_to_id       = tb_name_to_id
+        self._template_name_to_id = template_name_to_id or {}
         param_data = param_data or {'names': [], 'values': {}}
         self._param_names  = list(param_data.get('names') or [])
         self._param_values = param_data.get('values') or {}
@@ -406,6 +518,15 @@ class OA_SheetManagerWindow(OABaseWindow):
         self._apply_filter()
         self.UI_sheets_grid.ItemsSource = self._collection
         self._suppress_then_clear()
+
+        # ---- placeholders tab (v4.3) ----------------------------------------
+        self._ph_rows = [PlaceholderRow(pid, num, name)
+                         for (pid, num, name) in (ph_infos or [])]
+        self._ph_deleted = []                 # ids staged for deletion
+        self._ph_collection = ObservableCollection[PlaceholderRow]()
+        for r in self._ph_rows:
+            self._ph_collection.Add(r)
+        self.UI_ph_grid.ItemsSource = self._ph_collection
 
         self._refresh_status_label()
 
@@ -550,11 +671,24 @@ class OA_SheetManagerWindow(OABaseWindow):
     def _after_cell_edit(self):
         for r in self._rows:
             r.recompute_dirty()
+        for r in self._ph_rows:
+            r.recompute_dirty()
         self._refresh_in_place()
+        try:
+            self.UI_ph_grid.CommitEdit()
+        except Exception:
+            pass
+        try:
+            self.UI_ph_grid.Items.Refresh()
+        except Exception:
+            pass
         self._refresh_status_label()
 
     def _staged_cell_count(self):
-        return sum(r.dirty_count() for r in self._rows)
+        n = sum(r.dirty_count() for r in self._rows)
+        n += sum(r.dirty_count() for r in self._ph_rows)
+        n += len(self._ph_deleted)
+        return n
 
     # ---- parameter columns (Columns...) --------------------------------------
     def _add_param_column(self, name):
@@ -736,7 +870,7 @@ class OA_SheetManagerWindow(OABaseWindow):
         for r in self._rows:
             if r.tb_changed() or r.rev_changed():
                 return True
-        return False
+        return False           # _staged_cell_count already covers placeholders
 
     def UIe_btn_duplicate(self, sender, e):
         rows = [r for r in self._rows if r.IsSelected]
@@ -770,8 +904,98 @@ class OA_SheetManagerWindow(OABaseWindow):
             return
         for r in self._rows:
             r.reset_edits()
+        # placeholders: restore staged deletions, drop staged creations
+        for r in self._ph_deleted:
+            self._ph_rows.append(r)
+            self._ph_collection.Add(r)
+        self._ph_deleted = []
+        for r in [x for x in self._ph_rows if x.IsNew]:
+            self._ph_rows.remove(r)
+            self._ph_collection.Remove(r)
+        for r in self._ph_rows:
+            r.reset_edits()
         self._refresh_in_place()
+        try:
+            self.UI_ph_grid.Items.Refresh()
+        except Exception:
+            pass
         self._refresh_status_label()
+
+    # ---- placeholders tab (v4.3) -----------------------------------------------
+    def _refresh_ph_grid(self):
+        try:
+            self.UI_ph_grid.CommitEdit()
+        except Exception:
+            pass
+        try:
+            self.UI_ph_grid.Items.Refresh()
+        except Exception:
+            pass
+        self._refresh_status_label()
+
+    def UIe_btn_ph_all(self, sender, e):
+        for r in self._ph_rows:
+            r.IsSelected = True
+        self._refresh_ph_grid()
+
+    def UIe_btn_ph_none(self, sender, e):
+        for r in self._ph_rows:
+            r.IsSelected = False
+        self._refresh_ph_grid()
+
+    def UIe_btn_ph_new(self, sender, e):
+        row = PlaceholderRow(None, u'', u'', is_new=True)
+        self._ph_rows.append(row)
+        self._ph_collection.Add(row)
+        self._refresh_ph_grid()
+
+    def UIe_btn_ph_delete(self, sender, e):
+        rows = [r for r in self._ph_rows if r.IsSelected]
+        if not rows:
+            MessageBox.Show('Tick one or more placeholder rows first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        for r in rows:
+            self._ph_rows.remove(r)
+            self._ph_collection.Remove(r)
+            if not r.IsNew:
+                self._ph_deleted.append(r)   # staged; deleted on Apply
+        self._refresh_ph_grid()
+
+    def UIe_btn_ph_convert(self, sender, e):
+        rows = [r for r in self._ph_rows if r.IsSelected and not r.IsNew]
+        if not rows:
+            MessageBox.Show(
+                'Tick one or more EXISTING placeholder rows first '
+                '(rows staged "to create" must be applied before converting).',
+                self.Title, MessageBoxButton.OK)
+            return
+        if self._has_pending_changes():
+            MessageBox.Show(
+                'You have staged edits pending.\n\nApply them first, then '
+                'convert -- conversion runs on its own and would discard the '
+                'staging.',
+                self.Title, MessageBoxButton.OK)
+            return
+        tb_labels = sorted(self._tb_name_to_id.keys())
+        t_labels  = sorted(self._template_name_to_id.keys())
+        dlg = OA_SheetConvertDialog(tb_labels, t_labels)
+        try:
+            dlg.Owner = self
+        except Exception:
+            pass
+        dlg.ShowDialog()
+        if not dlg.result_ok:
+            return
+        tb_id = self._tb_name_to_id.get(dlg.result_tb_label)
+        template_id = self._template_name_to_id.get(dlg.result_template_label)
+        opts = dict(dlg.result_opts)
+        opts['titleblock_id'] = tb_id
+        opts['template_id']   = template_id
+        self.result_action    = 'convert_placeholders'
+        self.result_conv_ids  = [r.Id for r in rows]
+        self.result_conv_opts = opts
+        self.Close()
 
     # ---- revisions (add / remove to ticked rows) ----------------------------
     def _selected_revision_id(self):
@@ -830,7 +1054,13 @@ class OA_SheetManagerWindow(OABaseWindow):
             self.UI_sheets_grid.CommitEdit()
         except Exception:
             pass
+        try:
+            self.UI_ph_grid.CommitEdit()
+        except Exception:
+            pass
         for r in self._rows:
+            r.recompute_dirty()
+        for r in self._ph_rows:
             r.recompute_dirty()
 
         tb_changes   = {}
@@ -847,29 +1077,48 @@ class OA_SheetManagerWindow(OABaseWindow):
             if cells:
                 cell_changes[item.Id] = cells
 
-        if not tb_changes and not rev_changes and not cell_changes:
+        # placeholders (v4.3): edits fold into cell_changes; creates/deletes
+        # travel on their own result keys.
+        ph_new    = []
+        ph_delete = [r.Id for r in self._ph_deleted]
+        for item in self._ph_rows:
+            if item.IsNew:
+                ph_new.append({'number': (item.SheetNumber or u'').strip(),
+                               'name':   (item.SheetName or u'').strip()})
+            else:
+                cells = item.cell_changes()
+                if cells:
+                    cell_changes[item.Id] = cells
+
+        if (not tb_changes and not rev_changes and not cell_changes
+                and not ph_new and not ph_delete):
             MessageBox.Show(
                 'No changes detected.\n\n'
                 '- Edit Sheet Number / Name / a parameter column directly in '
                 'the grid (or Import CSV), and/or\n'
                 '- Pick a different Target Title Block on a row (highlight rows '
                 'first to change several at once), and/or\n'
-                '- Tick sheets, pick a revision, and use Add / Remove to ticked.',
+                '- Tick sheets, pick a revision, and use Add / Remove to ticked, '
+                'and/or\n'
+                '- Stage placeholder rows on the Placeholders tab.',
                 self.Title, MessageBoxButton.OK)
             return
 
-        # Fast-fail duplicate numbers before the window closes: final number
-        # set = staged numbers of all rows.
+        # Fast-fail duplicate numbers before the window closes. Sheets and
+        # placeholders share one number namespace; staged-deleted placeholders
+        # free theirs, staged-new ones claim theirs (blank = Revit default).
         final = {}
         dupes = set()
-        for r in self._rows:
+        all_rows = list(self._rows) + list(self._ph_rows)
+        for r in all_rows:
             num = (r.SheetNumber or u'').strip()
             if not num:
                 continue
             if num in final:
                 dupes.add(num)
             final[num] = r
-        blank = [r.OrigNumber for r in self._rows if not (r.SheetNumber or u'').strip()]
+        blank = [r.OrigNumber for r in self._rows
+                 if not (r.SheetNumber or u'').strip()]
         if dupes or blank:
             msg = ''
             if dupes:
@@ -886,6 +1135,8 @@ class OA_SheetManagerWindow(OABaseWindow):
         self.result_tb_changes   = tb_changes
         self.result_rev_changes  = rev_changes
         self.result_cell_changes = cell_changes
+        self.result_ph_new       = ph_new
+        self.result_ph_delete    = ph_delete
         self.Close()
 
     def UIe_header_btn_close(self, sender, e):

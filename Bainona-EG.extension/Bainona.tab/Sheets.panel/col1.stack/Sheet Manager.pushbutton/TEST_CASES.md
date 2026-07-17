@@ -65,6 +65,24 @@ Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
       telling you to Apply first.
 - [ ] Copies count outside 1-50 → blocked in the dialog.
 
+## Placeholders tab (v4.3)
+- [ ] Existing placeholder sheets are listed with number / name.
+- [ ] New Placeholder → row appears "to create" (tinted); Apply → placeholder
+      exists in the Project Browser.
+- [ ] Edit a placeholder's number/name → tinted "edited"; Apply → written.
+- [ ] Delete Ticked → rows leave the grid (staged); Apply → deleted from the
+      model. Clear Edits BEFORE Apply restores them.
+- [ ] Duplicate number staged across a SHEET and a PLACEHOLDER → Apply blocked
+      in-window (shared namespace).
+- [ ] Convert Ticked... with a title block + no template → real sheets with
+      the same number / name / parameter values; placeholders gone.
+- [ ] Convert with a template + "Populate views" → duplicated views placed at
+      the template's positions; legends/schedules follow their checkboxes.
+- [ ] Convert with title block "— none —" → real sheet without a title block.
+- [ ] Convert while staged edits pend → blocked with a message.
+- [ ] Apply order sanity: delete placeholder P-100 and renumber a sheet to
+      P-100 in the same Apply → succeeds (deletes run first).
+
 ## Title blocks + revisions (regression, unchanged behaviour)
 - [ ] Per-row Target Title Block swap still works; highlight-and-cascade still
       changes all highlighted rows.

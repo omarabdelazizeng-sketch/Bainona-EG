@@ -4,12 +4,21 @@
 
 __title__  = 'Sheet Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 4.2
+__doc__ = """Version = 4.3
 Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
-Manage EXISTING sheets in one editable grid:
+Manage EXISTING sheets in one editable grid (Sheets tab), plus a
+Placeholders tab (v4.3):
+
+  * Placeholders -- list / create / edit / delete placeholder sheets (staged,
+    committed on Apply) and Convert Ticked... into real sheets: pick a title
+    block and optionally populate content from a template sheet. Conversion
+    creates the real sheet, carries over number / name / parameter values and
+    deletes the placeholder (Revit has no direct conversion API).
+
+Sheets tab:
 
   * Sheet Number / Sheet Name -- edit directly in the grid (v4.0). Changed
     cells are tinted gold and committed on Apply.
@@ -47,7 +56,9 @@ Notes:
   blocked in the window before it even closes.
 - Import CSV never creates sheets -- unknown numbers are reported and
   skipped (that is Sheet Creator's job).
-- Placeholder sheets are excluded.
+- The Sheets tab excludes placeholder sheets; they live on their own
+  Placeholders tab (v4.3). Apply order: placeholder deletes -> cell edits ->
+  placeholder creates -> title blocks -> revisions.
 
 _____________________________________________________________________
 TODO:
@@ -82,7 +93,12 @@ from oa_utils import (
 )
 from bainona.legend import activate_symbol
 import bec_sheet_csv
-from bec_sheet_engine import duplicate_sheet
+from bec_sheet_engine import (
+    duplicate_sheet,
+    get_placeholder_sheets,
+    create_placeholder,
+    convert_placeholder,
+)
 from sm_window import (
     OA_SheetManagerWindow,
     NONE_LABEL,
@@ -431,6 +447,127 @@ def _do_duplicate(sheet_ids, opts):
 
 
 # =============================================================================
+# STEP 3a3 -- PLACEHOLDERS  (v4.3: staged deletes / creates + convert)
+# =============================================================================
+
+def _all_sheet_numbers():
+    nums = set()
+    from Autodesk.Revit.DB import FilteredElementCollector, ViewSheet
+    for s in FilteredElementCollector(doc).OfClass(ViewSheet).ToElements():
+        try:
+            nums.add(s.SheetNumber)
+        except Exception:
+            pass
+    return nums
+
+
+def _do_ph_deletes(ph_ids):
+    """Delete staged placeholder rows. Returns (deleted, failed, errors)."""
+    deleted, failed = 0, 0
+    errors = []
+    t = Transaction(doc, 'Sheet Manager -- Delete Placeholders')
+    try:
+        t.Start()
+        for pid in ph_ids:
+            try:
+                el = doc.GetElement(ElementId(pid))
+                if el is None:
+                    failed += 1
+                    errors.append('placeholder id {0}: not found'.format(pid))
+                    continue
+                doc.Delete(el.Id)
+                deleted += 1
+            except Exception as ex:
+                failed += 1
+                errors.append('placeholder id {0}: {1}'.format(pid, str(ex)))
+        t.Commit()
+        return deleted, failed, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Placeholder deletes rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(ph_ids), [str(ex)]
+
+
+def _do_ph_creates(rows):
+    """rows: [{'number','name'}]. Returns (created, failed, errors)."""
+    created, failed = 0, 0
+    errors = []
+    t = Transaction(doc, 'Sheet Manager -- Create Placeholders')
+    try:
+        t.Start()
+        taken = _all_sheet_numbers()
+        for r in rows:
+            try:
+                ph, errs = create_placeholder(
+                    doc, _clean(r.get('number', '')), _clean(r.get('name', '')), taken)
+                created += 1
+                errors.extend(errs)
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Placeholder created: {0}'.format(
+                    _sheet_tag(ph)))
+            except Exception as ex:
+                failed += 1
+                errors.append('placeholder "{0} / {1}": {2}'.format(
+                    r.get('number', ''), r.get('name', ''), str(ex)))
+        t.Commit()
+        return created, failed, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Placeholder creates rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(rows), [str(ex)]
+
+
+def _do_convert(ph_ids, opts):
+    """Convert placeholders to real sheets. Returns (converted, failed, errors)."""
+    converted, failed = 0, 0
+    errors = []
+    tb_id       = opts.get('titleblock_id')
+    template_id = opts.get('template_id')
+
+    t = Transaction(doc, 'Sheet Manager -- Convert Placeholders')
+    try:
+        t.Start()
+        if tb_id:
+            sym = doc.GetElement(ElementId(tb_id))
+            if sym is not None:
+                activate_symbol(sym)
+            doc.Regenerate()
+        taken = _all_sheet_numbers()
+        for pid in iter_with_progress(list(ph_ids), 'Converting placeholders'):
+            ph = doc.GetElement(ElementId(pid))
+            if ph is None:
+                failed += 1
+                errors.append('placeholder id {0}: not found'.format(pid))
+                continue
+            tag = _sheet_tag(ph)
+            try:
+                sheet, errs = convert_placeholder(
+                    doc, ph, tb_id, template_id, opts, taken)
+                converted += 1
+                errors.extend([u'{0}: {1}'.format(tag, m) for m in errs])
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Converted: {0}'.format(
+                    _sheet_tag(sheet)))
+            except Exception as ex:
+                failed += 1
+                errors.append('{0}: {1}'.format(tag, str(ex)))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
+        t.Commit()
+        return converted, failed, errors
+    except Exception as ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        output.print_md('**[ERROR] Convert placeholders rolled back:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(ph_ids), [str(ex)]
+
+
+# =============================================================================
 # STEP 3b -- ASSIGN REVISIONS
 # =============================================================================
 
@@ -498,6 +635,16 @@ def main():
         pnames, pvalues = bec_sheet_csv.collect_writable_param_data(
             doc, get_all_sheets(doc))
         param_data = {'names': pnames, 'values': pvalues}
+        ph_infos = [(p.Id.IntegerValue, p.SheetNumber, p.Name)
+                    for p in get_placeholder_sheets(doc)]
+        template_map = {}
+        for s in get_all_sheets(doc):
+            try:
+                if s.GetAllViewports().Count > 0:
+                    template_map['{0} - {1}'.format(s.SheetNumber, s.Name)] = \
+                        s.Id.IntegerValue
+            except Exception:
+                pass
     except Exception as ex:
         output.print_md('**[ERROR] [1] Collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -525,7 +672,8 @@ def main():
     output.print_md('**[2] Launching UI...**')
     try:
         window = OA_SheetManagerWindow(sheet_infos, name_to_intid, revisions,
-                                       sheet_rev_map, param_data)
+                                       sheet_rev_map, param_data,
+                                       ph_infos, template_map)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -552,25 +700,60 @@ def main():
                 created, dup_fail))
         return
 
+    if window.result_action == 'convert_placeholders':
+        conv_ids  = list(window.result_conv_ids)
+        conv_opts = dict(window.result_conv_opts)
+        output.print_md('**[3] Converting {0} placeholder(s)...**'.format(len(conv_ids)))
+        converted, conv_fail, conv_errs = _do_convert(conv_ids, conv_opts)
+        output.print_md('---')
+        output.print_md(
+            '## Summary\n| Result | Count |\n|---|---|\n'
+            '| [OK] Converted to sheets | {0} |\n| [ERROR] Failed | {1} |'.format(
+                converted, conv_fail))
+        _dump_errors(conv_errs)
+        TaskDialog.Show(
+            'Sheet Manager -- Done',
+            'Conversion done.\n\nConverted: {0}\nFailed: {1}'.format(
+                converted, conv_fail))
+        return
+
     if window.result_action != 'apply':
         output.print_md('**[SKIP] User cancelled.**')
         return
 
-    # [3] Apply cell edits + title blocks + revisions
+    # [3] Apply: placeholder deletes -> cell edits -> placeholder creates ->
+    #     title blocks -> revisions. Deletes go first so freed numbers are
+    #     available to renumbers; creates go after edits so staged numbers
+    #     have already moved off any value a new placeholder claims.
     cell_changes = dict(window.result_cell_changes)
     tb_changes   = dict(window.result_tb_changes)
     rev_changes  = dict(window.result_rev_changes)
+    ph_new       = list(window.result_ph_new)
+    ph_delete    = list(window.result_ph_delete)
 
     renumbered = renamed = params_set = cell_fail = 0
     swapped = placed = tb_fail = 0
     rev_updated = rev_fail = 0
+    ph_created = ph_deleted = ph_fail = 0
     errors = []
+
+    if ph_delete:
+        output.print_md('**[3] Deleting {0} placeholder(s)...**'.format(len(ph_delete)))
+        ph_deleted, f, errs = _do_ph_deletes(ph_delete)
+        ph_fail += f
+        errors += errs
 
     if cell_changes:
         output.print_md('**[3] Applying cell edits on {0} sheet(s)...**'.format(len(cell_changes)))
         renumbered, renamed, params_set, cell_fail, cell_errs = \
             _apply_cell_changes(cell_changes)
         errors += cell_errs
+
+    if ph_new:
+        output.print_md('**[3] Creating {0} placeholder(s)...**'.format(len(ph_new)))
+        ph_created, f, errs = _do_ph_creates(ph_new)
+        ph_fail += f
+        errors += errs
 
     if tb_changes:
         output.print_md('**[3] Applying title blocks to {0} sheet(s)...**'.format(len(tb_changes)))
@@ -583,18 +766,20 @@ def main():
         errors += rev_errs
 
     # [4] Summary
-    total_fail = cell_fail + tb_fail + rev_fail
+    total_fail = cell_fail + tb_fail + rev_fail + ph_fail
     output.print_md('---')
     output.print_md(
         '## Summary\n| Result | Count |\n|---|---|\n'
-        '| [OK] Sheets renumbered   | {0} |\n'
-        '| [OK] Sheets renamed      | {1} |\n'
-        '| [OK] Parameters set      | {2} |\n'
-        '| [OK] Title block swapped | {3} |\n'
-        '| [OK] Title block placed  | {4} |\n'
-        '| [OK] Revisions updated   | {5} |\n'
-        '| [ERROR] Failed           | {6} |'.format(
-            renumbered, renamed, params_set,
+        '| [OK] Sheets renumbered    | {0} |\n'
+        '| [OK] Sheets renamed       | {1} |\n'
+        '| [OK] Parameters set       | {2} |\n'
+        '| [OK] Placeholders created | {3} |\n'
+        '| [OK] Placeholders deleted | {4} |\n'
+        '| [OK] Title block swapped  | {5} |\n'
+        '| [OK] Title block placed   | {6} |\n'
+        '| [OK] Revisions updated    | {7} |\n'
+        '| [ERROR] Failed            | {8} |'.format(
+            renumbered, renamed, params_set, ph_created, ph_deleted,
             swapped, placed, rev_updated, total_fail))
     _dump_errors(errors)
 
@@ -603,11 +788,12 @@ def main():
         'Done.\n\n'
         'Renumbered / renamed: {0} / {1}\n'
         'Parameters set      : {2}\n'
-        'Title block swapped : {3}\n'
-        'Title block placed  : {4}\n'
-        'Revisions updated   : {5}\n'
-        'Failed              : {6}'.format(
-            renumbered, renamed, params_set,
+        'Placeholders +/-    : {3} / {4}\n'
+        'Title block swapped : {5}\n'
+        'Title block placed  : {6}\n'
+        'Revisions updated   : {7}\n'
+        'Failed              : {8}'.format(
+            renumbered, renamed, params_set, ph_created, ph_deleted,
             swapped, placed, rev_updated, total_fail))
 
 

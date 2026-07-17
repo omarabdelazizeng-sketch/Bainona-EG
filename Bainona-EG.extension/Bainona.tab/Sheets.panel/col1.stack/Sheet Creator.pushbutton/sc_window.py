@@ -83,6 +83,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self.result_csv_rows     = []
         self.result_csv_headers  = []
         self.result_csv_tb_id    = None
+        self.result_csv_placeholders = False
         self.result_layout_mode   = 'stack'
         self.result_template_id   = None
         self.result_keep_legends  = True
@@ -624,15 +625,17 @@ class OA_SheetCreatorWindow(OABaseWindow):
             MessageBox.Show('Pick a CSV with at least one data row first.',
                             self.Title, MessageBoxButton.OK)
             return
+        as_placeholders = bool(self.UI_chk_csv_placeholders.IsChecked)
         tb_label = self.UI_combo_csv_tb.SelectedItem
         tb_id = self._tb_name_to_id.get(str(tb_label)) if tb_label is not None else None
-        if tb_id is None:
+        if tb_id is None and not as_placeholders:
             MessageBox.Show('Pick a title block first.', self.Title, MessageBoxButton.OK)
             return
         self.result_action     = 'create_from_csv'
         self.result_csv_rows    = list(self._csv_rows)
         self.result_csv_headers = list(self._csv_headers)
         self.result_csv_tb_id   = tb_id
+        self.result_csv_placeholders = as_placeholders
         self.Close()
 
     def UIe_btn_export_csv(self, sender, e):
