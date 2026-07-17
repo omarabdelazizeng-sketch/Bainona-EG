@@ -41,7 +41,7 @@ Bainona-EG.extension/
 │   │   ├── RampBuilder.pushbutton/        ✅ DONE
 │   │   └── Tread Numbers.pushbutton/      ✅ DONE v2.1  (native text + detail-line circle stair tread numbering; plan + section)
 │   ├── Parameters.panel/
-│   │   └── Batch SP Import.pushbutton/    ✅ DONE
+│   │   └── Batch SP Import.pushbutton/    ✅ DONE v2.0
 │   ├── Sheets.panel/
 │   │   └── col1.stack/
 │   │       ├── Sheet Creator.pushbutton/       ✅ DONE v1.0  (create sheets: From Views · From CSV)
@@ -101,7 +101,7 @@ Status as of 2026-06-12:
 | — | Family Reloader | ✅ Done | |
 | — | RampBuilder | ✅ Done | model.panel |
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per tread from `GetStairsPath()` (count = `StairsRun.ActualTreadsNumber`), continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
-| — | Batch SP Import | ✅ Done | Parameters.panel |
+| — | Batch SP Import | ✅ Done v2.0 | Parameters.panel; 4-step wizard (Projects · Parameters · Categories · Review & Run) batch-importing shared parameters into many .rvt/.rte files and/or the active document in place. Named unlimited mapping groups (add/rename/remove), per-row Type column + vary-by-group, opt-in update-existing mode (GUID-matched ReInsert, union categories, keeps existing binding kind, `[CONFLICT]` on GUID mismatch), JSON config save/load (GUID-first param matching, embedded-definition SP-file regeneration when the original txt is gone), recent-SP-files combo + persisted checkbox state. Files: `script.py` · `bsi_window.py` · `bsi_config.py` · `BatchSPImportUI.xaml` |
 | — | Builder Work Manager | ✅ Done v1.0 | Coordination.panel |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
