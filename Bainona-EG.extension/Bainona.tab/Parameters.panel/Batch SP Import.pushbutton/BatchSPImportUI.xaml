@@ -340,7 +340,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Vary" Width="55" ToolTip="Allow value to vary between model groups (Instance bindings only)">
+                            <DataGridTemplateColumn Header="Vary" Width="55">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding VaryByGroup, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
