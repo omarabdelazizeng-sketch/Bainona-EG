@@ -15,6 +15,126 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   output matches Revit's native tool. The 'Aligned to run' slope calculation was
   corrected to keep dividing by the tread count (the going is per tread).
   **Existing sheets numbered with the old build must be re-run.**
+- **Ramp Builder (v5.1) — right-angle and other sharp corners.** A ramp
+  drawn along two lines meeting at 90 degrees came out with a diagonal
+  cut across the corner instead of a clean L, and on wider ramps the
+  boundary crossed itself and floor creation failed outright. Corner
+  points were being offset along the straight chord between their two
+  neighbours using a plain unit normal — fine for a smoothly tessellated
+  arc, wrong at a real vertex, where it both leaned the corner toward
+  the longer leg and left the ramp pinched to 71% of its width through a
+  right-angle turn. Corners between straight legs are now properly
+  mitered, so the full width carries around the turn; very sharp
+  hairpins are capped so the boundary cannot shoot off to infinity.
+  Straight runs and curved paths are unchanged. Where a corner simply
+  cannot be built — the ramp is wider than the corner has room to turn
+  in, so the inside edge would fold back no matter what — the tool now
+  says so up front, naming the corner and the run it needs, instead of
+  letting Revit fail with an unhelpful error.
+
+### Added
+- **Batch SP Import (v2.0) — configs, update mode, named groups, review
+  step.** The wizard grows a 4th "Review & Run" step (full run summary
+  before anything is touched) and mapping groups become named and
+  unlimited (add/rename/remove replaces the fixed Group 1-5 roster).
+  Targets now include .rte templates and the active document, processed
+  in place and left open — the active file's own path is also
+  auto-skipped from the batch list, fixing a latent v1 bug. A per-row
+  Vary checkbox sets Allow-Vary-Between-Groups on Instance bindings,
+  and an opt-in "Update existing parameters" mode ReInserts onto
+  same-GUID parameters with union categories — the existing
+  Instance/Type kind is always kept (never orphans values) and a name
+  match with a different GUID is reported as a conflict, never rebound.
+  Whole setups round-trip through JSON configs (Save/Load Config...):
+  parameters match by GUID with name fallback, and when the original SP
+  txt is gone the config's embedded definitions can regenerate a
+  temporary SP file via the DefinitionFile API. Recently used SP files
+  live in a combo next to Browse, and option checkboxes persist across
+  sessions. Step 1 gains Size/Modified columns; Step 2 gains a Type
+  column. New file: `bsi_config.py`.
+- **Sheet Manager (v4.4) — remembered parameter columns.** The Columns...
+  set now persists to %APPDATA%\Bainona\sheet_manager_columns.json and is
+  restored on the next open (names that don't exist in the current project
+  are skipped). The file is plain JSON, so a column profile can be shared
+  between machines.
+- **Sheet Manager (v4.3) — Placeholders tab.** List, create, edit, and delete
+  placeholder sheets in the same staged workflow as the Sheets tab (tinted
+  rows, one Apply, sheets + placeholders validated as one number namespace,
+  deletes applied before renumbers so freed numbers are reusable in the same
+  Apply). **Convert Ticked...** turns placeholders into real sheets: pick a
+  title block (or none) and optionally populate content from a template
+  sheet (duplicate views with detailing / keep legends / keep schedules).
+  Conversion carries number, name, and parameter values over and deletes the
+  placeholder — the same strategy SheetGen uses, since Revit has no direct
+  conversion API. This whole tab is a paid feature in SheetGen; here it's
+  free. The window is now two tabs: Sheets + Placeholders.
+- **Sheet Creator (v2.4) — CSV rows as placeholders.** A "Create new rows as
+  placeholder sheets" checkbox on the From CSV tab makes every NEW row a
+  placeholder (no title block required, Views column skipped + reported,
+  parameter columns still applied). Existing rows update normally.
+- **Sheet Manager (v4.2) — Build Number / Build Name.** Stage numbers or
+  names on the ticked sheets from a token pattern with live preview:
+  `{#}` counter (start / step / zero-pad), `{Number}`, `{Name}`, and
+  `{any parameter name}` (e.g. `A-{Drawn By}-{#}`). Results land as staged
+  (tinted) edits through the v4.0 grid, so one Apply commits them; patterns
+  that would produce duplicate numbers are blocked in the dialog.
+- **Sheet Creator (v2.3) — auto-number bar.** Prefix + start + step fills
+  every card's SheetNumber in card order; leading zeros on the start value
+  set the padding (001 → three digits). Ends the blank-number / `*`-suffix
+  workflow for batch creation.
+- **Sheet Manager (v4.1) — sheet duplication.** Tick sheets → Duplicate... →
+  N copies each, with options mirroring the best of SheetGen: duplicate views
+  (with detailing, placed at the source positions), keep legends / schedules
+  (the same elements re-placed; title-block revision schedules excluded),
+  copy revisions, copy title block parameter values (Drawn By, dates...).
+  Copies take the source number with a `*` suffix for renumbering in the
+  grid. Engine: `duplicate_sheet` in `lib/bec_sheet_engine.py`.
+- **Sheet Manager (v4.0) — editable grid with staged edits + CSV round-trip.**
+  Sheet Number and Sheet Name are now edited directly in the grid; changed
+  cells tint gold and only commit on Apply. "Columns..." adds any writable
+  sheet parameter (Drawn By, Checked By, project params...) as an editable
+  column. "Export CSV" writes the grid as displayed; "Import CSV" STAGES
+  values back in (matched by Sheet Number, never creates sheets) so every
+  bulk edit gets reviewed before it touches the model; "Clear Edits" discards
+  the staging. Renumbering applies in two passes (temp numbers first) so
+  swaps like A-101 ↔ A-102 can't collide, and duplicate/blank staged numbers
+  are blocked before the window even closes. Cell edits, title blocks, and
+  revisions each commit in their own transaction with per-sheet error
+  capture. Title-block cascade + revision Add/Remove flows unchanged.
+- **Sheet Creator (v2.2) — CSV round-trip with parameter columns and view
+  placement.** The From CSV tab now exports too: "Export Sheets to CSV..."
+  writes every existing sheet with the parameter columns you pick, ready to
+  edit in Excel. On import, rows whose SheetNumber already exists UPDATE that
+  sheet (rename, write parameter columns, add views) and unknown numbers
+  CREATE sheets — so export → edit → import is a true round-trip. Extra CSV
+  headers map to sheet parameters by exact Revit name ("Drawn By"), a Views
+  column ("Plan L1|Section A") places views, empty cells never blank existing
+  values, and unknown/read-only parameters or ambiguous view names are
+  reported per sheet instead of failing the run. Preview grid now mirrors all
+  CSV columns. Shared engine: new `lib/bec_sheet_csv.py` (also used by Sheet
+  Manager in an upcoming phase). Old two-column CSVs still work unchanged.
+- **Sheet Creator (v2.1) — template-based view placement.** New Layout bar on
+  the From Views tab: keep the classic "Simple stack", or pick "Copy from
+  template sheet" to drop each card's views onto an existing sheet's viewport
+  positions (reading order — top row first, left to right; extra views
+  continue in the stack). Optional "Keep legends" / "Keep schedules" re-place
+  the template's legends and schedules at the same spots on every new sheet
+  (title-block revision schedules excluded). A template is just any sheet
+  with views placed — the combo lists them automatically. First piece of the
+  SheetGen-parity roadmap.
+
+### Fixed
+- **Validator — clean trees no longer report 2 phantom errors.**
+  `dev-scripts/validate.py` now skips any folder named `_template` (the
+  WPF_Tool scaffold used by the /new-tool command contains deliberate
+  placeholder syntax), so its 2 SyntaxErrors and missing icon.png no longer
+  block every PR run. A clean tree now reports 0 errors again.
+- **Sheet Layout (Position Crop + Match Title, v1.0.1) — Reference-match scope
+  now actually filters.** The Reference-match radio behaved exactly like All
+  sheets: every sheet was targeted and non-matching ones only showed up as
+  skip-report noise. It now targets only sheets that host at least one
+  viewport of the reference viewport's view type. Selected / All scopes are
+  unchanged.
 - **Tread Numbers — section circles now sit above the tread.** In section /
   elevation views the Offset field lifts each number/circle straight up (view
   Up direction) instead of nudging perpendicular to the slope, and sections

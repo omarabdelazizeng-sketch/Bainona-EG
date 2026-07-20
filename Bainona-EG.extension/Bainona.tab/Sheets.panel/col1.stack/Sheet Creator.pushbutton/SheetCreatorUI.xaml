@@ -83,6 +83,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="16,14,16,8">
@@ -139,7 +140,40 @@
                             </DockPanel>
                         </Grid>
 
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
+                        <!-- layout bar (v2.1): stack vs copy-from-template-sheet -->
+                        <Border Grid.Row="1" Margin="16,0,16,6" Background="{DynamicResource BgPage}"
+                                BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Layout:" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="UI_rb_layout_stack" Content="Simple stack" GroupName="sc_layout" IsChecked="True"
+                                             VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,14,0"
+                                             Checked="UIe_layout_mode_changed"/>
+                                <RadioButton x:Name="UI_rb_layout_template" Content="Copy from template sheet" GroupName="sc_layout"
+                                             VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,8,0"
+                                             Checked="UIe_layout_mode_changed"/>
+                                <ComboBox x:Name="UI_combo_template" Width="260" Height="26" VerticalContentAlignment="Center"
+                                          IsEnabled="False" Margin="0,0,14,0"/>
+                                <CheckBox x:Name="UI_chk_keep_legends" Content="Keep legends" IsChecked="True" IsEnabled="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" Margin="0,0,12,0"/>
+                                <CheckBox x:Name="UI_chk_keep_schedules" Content="Keep schedules" IsChecked="True" IsEnabled="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}"/>
+                                <Border Width="1" Background="{DynamicResource BorderLight}" Margin="14,2,14,2"/>
+                                <TextBlock Text="Auto-number:" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0"/>
+                                <TextBox x:Name="UI_num_prefix" Width="60" Height="24" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Prefix, e.g. A-"/>
+                                <TextBox x:Name="UI_num_start" Width="48" Height="24" Text="101" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Start (leading zeros are kept, e.g. 001)"/>
+                                <TextBox x:Name="UI_num_step" Width="36" Height="24" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Margin="0,0,6,0"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                         ToolTip="Step"/>
+                                <Button Content="Number cards" Height="24" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_autonumber"
+                                        ToolTip="Fill every card's SheetNumber: prefix + counter, in card order"/>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
                             <Button Content="Generate Sheets" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_generate_views"/>
                         </StackPanel>
                     </Grid>
@@ -171,8 +205,12 @@
                             <Button Grid.Column="2" Content="Browse..." Width="90" Height="28" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_csv"/>
                         </Grid>
 
-                        <TextBlock Grid.Row="1" Margin="70,0,0,12" Foreground="{DynamicResource TextMuted}" FontSize="12"
-                                   Text="Expected columns (header row required):  SheetNumber , SheetName"/>
+                        <StackPanel Grid.Row="1" Margin="70,0,0,12">
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12"
+                                       Text="Columns (header row required):  SheetNumber , SheetName , Views (name1|name2) , plus any sheet parameter name (e.g. Drawn By)"/>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,3,0,0"
+                                       Text="Import matches existing sheets by SheetNumber (updates name / parameters / adds views); unknown numbers create new sheets."/>
+                        </StackPanel>
 
                         <!-- title block -->
                         <Grid Grid.Row="2" Margin="0,0,0,12">
@@ -181,12 +219,17 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="TitleBlock" Width="70" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
-                            <ComboBox Grid.Column="1" x:Name="UI_combo_csv_tb" Height="28" HorizontalAlignment="Left" Width="280" VerticalContentAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <ComboBox x:Name="UI_combo_csv_tb" Height="28" Width="280" VerticalContentAlignment="Center" Margin="0,0,16,0"/>
+                                <CheckBox x:Name="UI_chk_csv_placeholders" Content="Create new rows as placeholder sheets" IsChecked="False"
+                                          VerticalAlignment="Center" Foreground="{DynamicResource TextLight}"
+                                          ToolTip="New rows become placeholder sheets (no title block, no views). Existing rows still update normally. Manage/convert them in Sheet Manager's Placeholders tab."/>
+                            </StackPanel>
                         </Grid>
 
-                        <!-- preview -->
+                        <!-- preview (columns generated from the CSV header row) -->
                         <DataGrid Grid.Row="3" x:Name="UI_csv_preview"
-                                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"
+                                  AutoGenerateColumns="True" CanUserAddRows="False" CanUserSortColumns="False"
                                   IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
                                   Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource CyberBlack}"
                                   AlternatingRowBackground="{DynamicResource DeepSlate}"
@@ -202,14 +245,11 @@
                                     <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                 </Style>
                             </DataGrid.Resources>
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Sheet Number" Binding="{Binding Number}" Width="160"/>
-                                <DataGridTextColumn Header="Sheet Name"   Binding="{Binding Name}"   Width="*"/>
-                            </DataGrid.Columns>
                         </DataGrid>
 
                         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                            <Button Content="Create Sheets from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_create_csv"/>
+                            <Button Content="Export Sheets to CSV..." Width="170" Height="32" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_csv"/>
+                            <Button Content="Create / Update from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_create_csv"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>

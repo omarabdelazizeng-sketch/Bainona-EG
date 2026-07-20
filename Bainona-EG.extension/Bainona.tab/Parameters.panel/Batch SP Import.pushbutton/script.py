@@ -59,103 +59,227 @@ def _open_target(file_path):
     return target_doc, None
 
 
-def _process_file(file_path, param_specs, output, pb, state, total_steps,
-                  file_label):
-    """Open file, insert shared parameters, save. Returns added_count.
+def _scan_existing_bindings(target_doc):
+    """Scan the target doc's ParameterBindings once (O(n) instead of O(n*m)).
+
+    Returns {param_name: {'definition': Definition, 'binding': ElementBinding,
+    'guid': lowercase_str_or_None}}. `guid` is None for project parameters
+    (no backing SharedParameterElement) or when the lookup fails -- those
+    can never match an incoming shared parameter's GUID, so update mode
+    always reports them as a [CONFLICT] rather than silently rebinding a
+    different definition.
+    """
+    existing = {}
+    iterator = target_doc.ParameterBindings.ForwardIterator()
+    while iterator.MoveNext():
+        d       = iterator.Key
+        binding = iterator.Current
+        guid = None
+        try:
+            elem = target_doc.GetElement(d.Id)
+            if isinstance(elem, DB.SharedParameterElement):
+                guid = str(elem.GuidValue).lower()
+        except Exception:
+            guid = None
+        existing[d.Name] = {'definition': d, 'binding': binding, 'guid': guid}
+    return existing
+
+
+def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
+                     file_label, update_existing=False):
+    """Insert (or, in update mode, ReInsert) shared parameters into an
+    already-open document.
+
+    Returns (added_count, updated_count). Does NOT open, close, or save --
+    the caller owns the document lifecycle (batch files vs. the active doc).
 
     Each spec in `param_specs` carries its own `categories` list (resolved
     from the user's Mapping Group on Step 3). We cache the per-group
     CategorySet for the target doc so we don't rebuild it for every spec.
+    """
+    added_count   = 0
+    updated_count = 0
+    skipped_count = 0
+
+    existing_bindings = _scan_existing_bindings(target_doc)
+
+    # Per-mapping-group CategorySet cache, populated lazily as we see
+    # each spec. Categories are resolved against the *target* doc, since
+    # Category objects are doc-bound.
+    cat_set_cache = {}
+
+    def _get_cat_set(group_name, source_cats):
+        cs = cat_set_cache.get(group_name)
+        if cs is not None:
+            return cs
+        cs = app.Create.NewCategorySet()
+        for c in source_cats:
+            target_cat = DB.Category.GetCategory(target_doc, c.Id)
+            if target_cat:
+                cs.Insert(target_cat)
+        cat_set_cache[group_name] = cs
+        return cs
+
+    t = Transaction(target_doc, 'Batch Import Shared Parameters')
+    try:
+        t.Start()
+        for spec in param_specs:
+            if pb.cancelled:
+                break
+            state['done'] += 1
+            pb.title = 'Importing: {0}  |  {1}  ({{value}} of {{max_value}})'.format(
+                file_label, spec['definition'].Name)
+            pb.update_progress(state['done'], total_steps)
+
+            sp_def      = spec['definition']
+            group_name  = spec.get('mapping_group', '?')
+            source_cats = spec.get('categories') or []
+
+            entry = existing_bindings.get(sp_def.Name)
+
+            # ----- existing parameter of this name -------------------------
+            if entry is not None:
+                if not update_existing:
+                    output.print_md('[SKIP] `{0}` already exists.'.format(sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                incoming_guid = str(sp_def.GUID).lower()
+                if entry['guid'] != incoming_guid:
+                    output.print_md(
+                        '[CONFLICT] `{0}` exists with a different GUID (or project '
+                        'parameter). Skipped.'.format(sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                old_binding   = entry['binding']
+                existing_kind = 'Instance' if isinstance(old_binding, DB.InstanceBinding) else 'Type'
+
+                # Union CategorySet: keep every existing category, add any
+                # newly-requested one that isn't already there. Compare by
+                # Id.IntegerValue -- CategorySet.Contains() is flaky in
+                # IronPython interop.
+                new_cat_set  = app.Create.NewCategorySet()
+                existing_ids = set()
+                for c in old_binding.Categories:
+                    new_cat_set.Insert(c)
+                    existing_ids.add(c.Id.IntegerValue)
+                n_new = 0
+                for c in source_cats:
+                    target_cat = DB.Category.GetCategory(target_doc, c.Id)
+                    if target_cat and target_cat.Id.IntegerValue not in existing_ids:
+                        new_cat_set.Insert(target_cat)
+                        existing_ids.add(target_cat.Id.IntegerValue)
+                        n_new += 1
+
+                if n_new == 0:
+                    output.print_md(
+                        '[SKIP unchanged] `{0}` -- already bound to every requested category.'.format(
+                            sp_def.Name))
+                    skipped_count += 1
+                    continue
+
+                # Always rebuild with the EXISTING binding kind -- ReInsert can
+                # flip Instance<->Type and orphan values on an already-bound
+                # parameter. The user's requested kind is only honored on a
+                # fresh Insert (see below).
+                if existing_kind == 'Instance':
+                    new_binding = app.Create.NewInstanceBinding(new_cat_set)
+                else:
+                    new_binding = app.Create.NewTypeBinding(new_cat_set)
+
+                try:
+                    success = target_doc.ParameterBindings.ReInsert(
+                        entry['definition'], new_binding, spec['ui_group_id'])
+                    if success:
+                        output.print_md('[UPDATED cats +{0}] `{1}`'.format(n_new, sp_def.Name))
+                        updated_count += 1
+                    else:
+                        output.print_md('[ERROR] ReInsert returned False for `{0}`'.format(sp_def.Name))
+                except Exception as ex:
+                    output.print_md('[ERROR] `{0}`: {1}'.format(sp_def.Name, ex))
+                    continue
+
+                if spec['binding_type'] != existing_kind:
+                    output.print_md(
+                        '[WARN] `{0}` binding type mismatch -- kept existing {1}.'.format(
+                            sp_def.Name, existing_kind))
+                continue
+
+            # ----- fresh insert (no existing binding with this name) -------
+            cat_set = _get_cat_set(group_name, source_cats)
+            if cat_set.IsEmpty:
+                output.print_md(
+                    '[SKIP] `{0}` -- mapping group "{1}" has no categories that map to this document.'.format(
+                        sp_def.Name, group_name))
+                skipped_count += 1
+                continue
+
+            if spec['binding_type'] == 'Instance':
+                binding = app.Create.NewInstanceBinding(cat_set)
+            else:
+                binding = app.Create.NewTypeBinding(cat_set)
+
+            try:
+                success = target_doc.ParameterBindings.Insert(
+                    sp_def, binding, spec['ui_group_id'])
+                if success:
+                    output.print_md(
+                        '[OK] Added `{0}` (Group: {1}, Binding: {2}, Mapping: {3})'.format(
+                            sp_def.Name, spec.get('ui_group_name', '?'),
+                            spec['binding_type'], group_name))
+                    added_count += 1
+
+                    # Vary-by-group only makes sense on Instance bindings --
+                    # SetAllowVaryBetweenGroups throws on a Type binding.
+                    if spec['binding_type'] == 'Instance' and spec.get('vary_by_group'):
+                        try:
+                            sp_elem = DB.SharedParameterElement.Lookup(target_doc, sp_def.GUID)
+                            if sp_elem is not None:
+                                sp_elem.GetDefinition().SetAllowVaryBetweenGroups(target_doc, True)
+                        except Exception as vex:
+                            output.print_md(
+                                '[WARN] Vary-by-group failed for `{0}`: {1}'.format(sp_def.Name, vex))
+                    elif spec.get('vary_by_group') and spec['binding_type'] != 'Instance':
+                        output.print_md(
+                            '[WARN] `{0}` vary-by-group ignored (Type binding).'.format(sp_def.Name))
+                else:
+                    output.print_md('[ERROR] Failed to add: `{0}`'.format(sp_def.Name))
+            except Exception as ex:
+                output.print_md('[ERROR] `{0}`: {1}'.format(sp_def.Name, ex))
+        t.Commit()
+    except Exception as t_ex:
+        if t.HasStarted():
+            try: t.RollBack()
+            except Exception: pass
+        raise t_ex
+
+    return added_count, updated_count
+
+
+def _process_file(file_path, param_specs, output, pb, state, total_steps,
+                  file_label, update_existing=False):
+    """Open file, insert shared parameters, save/sync, close.
+
+    Returns (added_count, updated_count).
     """
     output.print_md('### Processing: {0}'.format(os.path.basename(file_path)))
 
     target_doc, skip = _open_target(file_path)
     if skip:
         output.print_md('[SKIP] {0}'.format(skip))
-        return 0
+        return 0, 0
     if target_doc is None:
-        return 0
+        return 0, 0
 
     added_count   = 0
-    skipped_count = 0
+    updated_count = 0
     try:
-        # Build the existing-name set once -- O(n) instead of O(n*m)
-        existing_param_names = set()
-        iterator = target_doc.ParameterBindings.ForwardIterator()
-        while iterator.MoveNext():
-            existing_param_names.add(iterator.Key.Name)
+        added_count, updated_count = _import_into_doc(
+            target_doc, param_specs, output, pb, state, total_steps,
+            file_label, update_existing=update_existing)
 
-        # Per-mapping-group CategorySet cache, populated lazily as we see
-        # each spec. Categories are resolved against the *target* doc, since
-        # Category objects are doc-bound.
-        cat_set_cache = {}
-
-        def _get_cat_set(group_name, source_cats):
-            cs = cat_set_cache.get(group_name)
-            if cs is not None:
-                return cs
-            cs = app.Create.NewCategorySet()
-            for c in source_cats:
-                target_cat = DB.Category.GetCategory(target_doc, c.Id)
-                if target_cat:
-                    cs.Insert(target_cat)
-            cat_set_cache[group_name] = cs
-            return cs
-
-        t = Transaction(target_doc, 'Batch Import Shared Parameters')
-        try:
-            t.Start()
-            for spec in param_specs:
-                if pb.cancelled:
-                    break
-                state['done'] += 1
-                pb.title = 'Importing: {0}  |  {1}  ({{value}} of {{max_value}})'.format(
-                    file_label, spec['definition'].Name)
-                pb.update_progress(state['done'], total_steps)
-
-                sp_def     = spec['definition']
-                group_name = spec.get('mapping_group', '?')
-                source_cats = spec.get('categories') or []
-
-                if sp_def.Name in existing_param_names:
-                    output.print_md('[SKIP] `{0}` already exists.'.format(sp_def.Name))
-                    skipped_count += 1
-                    continue
-
-                cat_set = _get_cat_set(group_name, source_cats)
-                if cat_set.IsEmpty:
-                    output.print_md(
-                        '[SKIP] `{0}` -- mapping group "{1}" has no categories that map to this document.'.format(
-                            sp_def.Name, group_name))
-                    skipped_count += 1
-                    continue
-
-                if spec['binding_type'] == 'Instance':
-                    binding = app.Create.NewInstanceBinding(cat_set)
-                else:
-                    binding = app.Create.NewTypeBinding(cat_set)
-
-                try:
-                    success = target_doc.ParameterBindings.Insert(
-                        sp_def, binding, spec['ui_group_id'])
-                    if success:
-                        output.print_md(
-                            '[OK] Added `{0}` (Group: {1}, Binding: {2}, Mapping: {3})'.format(
-                                sp_def.Name, spec.get('ui_group_name', '?'),
-                                spec['binding_type'], group_name))
-                        added_count += 1
-                    else:
-                        output.print_md('[ERROR] Failed to add: `{0}`'.format(sp_def.Name))
-                except Exception as ex:
-                    output.print_md('[ERROR] `{0}`: {1}'.format(sp_def.Name, ex))
-            t.Commit()
-        except Exception as t_ex:
-            if t.HasStarted():
-                try: t.RollBack()
-                except Exception: pass
-            raise t_ex
-
-        if added_count > 0:
+        if added_count or updated_count:
             save_method = get_save_method(target_doc)
             if save_method == 'sync':
                 do_sync(target_doc, output)
@@ -174,7 +298,35 @@ def _process_file(file_path, param_specs, output, pb, state, total_steps,
         except Exception:
             pass
 
-    return added_count
+    return added_count, updated_count
+
+
+def _process_active_doc(doc, param_specs, output, pb, state, total_steps,
+                        update_existing=False):
+    """Import shared parameters into the already-open active document in
+    place, then save/sync. The document is left open (Family Reloader
+    `process_open_doc` precedent -- do NOT close a doc we don't own).
+
+    Returns (added_count, updated_count).
+    """
+    output.print_md('### Processing: {0} (active document)'.format(
+        doc.Title or 'Untitled'))
+
+    added_count, updated_count = _import_into_doc(
+        doc, param_specs, output, pb, state, total_steps,
+        'Active document', update_existing=update_existing)
+
+    if added_count or updated_count:
+        save_method = get_save_method(doc)
+        if save_method == 'sync':
+            do_sync(doc, output)
+        else:
+            do_save(doc)
+        output.print_md('[OK] Saved active document.')
+    else:
+        output.print_md('[WARN] No new parameters added to the active document. Not saved.')
+
+    return added_count, updated_count
 
 
 def main():
@@ -198,15 +350,36 @@ def main():
     if window.result_action != 'run':
         return
 
-    rvt_files     = window.result_rvt_files
-    sp_file_path  = window.result_sp_file
-    param_specs   = window.result_param_specs    # list[dict]
+    rvt_files       = window.result_rvt_files
+    sp_file_path    = window.result_sp_file
+    param_specs     = window.result_param_specs    # list[dict]
+    include_active  = window.result_include_active
+    update_existing = window.result_update_existing
 
     # ----- report header --------------------------------------------------
     output = script.get_output()
     output.print_md('# Batch Shared Parameter Import Report')
     output.print_md('**SP File:** `{0}`'.format(sp_file_path))
     output.print_md('**Parameters:** {0}'.format(len(param_specs)))
+
+    # The active document can never be batch-opened -- Revit already holds
+    # it locked, and OpenDocumentFile() on its own path would either fail or
+    # hand back a second, desynced Document object. Always drop it from the
+    # file list; _process_active_doc() handles it in place when opted in.
+    doc_path      = doc.PathName
+    doc_path_norm = os.path.normcase(os.path.normpath(doc_path)) if doc_path else None
+    filtered_files = []
+    for fp in rvt_files:
+        if doc_path_norm and os.path.normcase(os.path.normpath(fp)) == doc_path_norm:
+            if include_active:
+                output.print_md('[SKIP] {0} is the active document; handled in place.'.format(
+                    os.path.basename(fp)))
+            else:
+                output.print_md('[SKIP] {0} is currently open in Revit.'.format(
+                    os.path.basename(fp)))
+            continue
+        filtered_files.append(fp)
+    rvt_files = filtered_files
 
     # Per-mapping-group category breakdown (one line per group in use).
     seen_groups = []
@@ -229,7 +402,7 @@ def main():
     # One flat bar across files x parameters; the title shows the current file
     # and parameter, the bar advances 1..(files * params).
     n_params    = max(1, len(param_specs))
-    total_steps = len(rvt_files) * n_params
+    total_steps = (len(rvt_files) + (1 if include_active else 0)) * n_params
     cancelled   = False
 
     # app.SharedParametersFilename was set inside the wizard's _load_sp_file.
@@ -248,7 +421,8 @@ def main():
                         os.path.basename(file_path)))
                     break
                 _process_file(file_path, param_specs, output, pb, state,
-                              total_steps, os.path.basename(file_path))
+                              total_steps, os.path.basename(file_path),
+                              update_existing=update_existing)
                 # Realign the counter to this file's boundary so skipped files
                 # or an early break inside a file don't desync the bar.
                 state['done'] = (i + 1) * n_params
@@ -256,6 +430,12 @@ def main():
                 if pb.cancelled:
                     cancelled = True
                     break
+
+            if not cancelled and include_active:
+                _process_active_doc(doc, param_specs, output, pb, state, total_steps,
+                                    update_existing=update_existing)
+                state['done'] = total_steps
+                pb.update_progress(state['done'], total_steps)
 
         if cancelled:
             output.print_md('### Batch process cancelled by user.')

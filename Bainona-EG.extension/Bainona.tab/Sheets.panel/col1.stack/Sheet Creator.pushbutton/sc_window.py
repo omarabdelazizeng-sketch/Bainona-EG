@@ -16,6 +16,7 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Data')
 
 import wpf
 from System.Windows import (
@@ -28,11 +29,12 @@ from System.Windows.Controls import (
 )
 from System.Windows.Input import Cursors
 from System.Windows.Media import VisualTreeHelper, SolidColorBrush, ColorConverter
-from System.Windows.Forms import OpenFileDialog, DialogResult
-from System.Collections.ObjectModel import ObservableCollection
+from System.Windows.Forms import OpenFileDialog, SaveFileDialog, DialogResult
+from System.Data import DataTable
 
 from Autodesk.Revit.DB import ViewType
 from bainona.wpf import OABaseWindow
+import bec_sheet_csv
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SheetCreatorUI.xaml')
 
@@ -46,13 +48,6 @@ _C_TEXT      = '#1A2433'   # TextPrimary
 _C_MUTED     = '#9AA7B8'   # placeholder grey
 
 
-class CsvRow(object):
-    """One previewed row of the From CSV tab."""
-    def __init__(self, number, name):
-        self.Number = number
-        self.Name   = name
-
-
 class OA_SheetCreatorWindow(OABaseWindow):
     """
     Data-collection window. No Revit writes happen here.
@@ -61,13 +56,23 @@ class OA_SheetCreatorWindow(OABaseWindow):
       result_action == 'create_from_views'
           result_cards         = [ {number, name, view_ids:[int]} ]
           result_views_tb_id   = title block symbol id (int)
+          result_layout_mode   = 'stack' / 'template'
+          result_template_id   = template sheet id (int) / None
+          result_keep_legends  = bool (template mode only)
+          result_keep_schedules= bool (template mode only)
       result_action == 'create_from_csv'
-          result_csv_rows      = [ {number, name} ]
+          result_csv_rows      = [ {header: value} ] (bec_sheet_csv.parse rows)
+          result_csv_headers   = [header] in file order
           result_csv_tb_id     = title block symbol id (int)
       result_action is None    -> user cancelled
+
+    csv_export_data (optional ctor arg) powers "Export Sheets to CSV..." --
+    a read-only snapshot {'param_names': [...], 'rows': [{header: value}]}
+    collected by script.py up front, so no Revit calls happen in handlers.
     """
 
-    def __init__(self, tb_name_to_id, placeable_views):
+    def __init__(self, tb_name_to_id, placeable_views, template_name_to_id=None,
+                 csv_export_data=None):
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_SheetCreatorWindow, self).__init__()   # injects OAStyles
 
@@ -76,10 +81,18 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self.result_cards        = []
         self.result_views_tb_id  = None
         self.result_csv_rows     = []
+        self.result_csv_headers  = []
         self.result_csv_tb_id    = None
+        self.result_csv_placeholders = False
+        self.result_layout_mode   = 'stack'
+        self.result_template_id   = None
+        self.result_keep_legends  = True
+        self.result_keep_schedules = True
 
         # ---- shared data ---------------------------------------------------
-        self._tb_name_to_id = tb_name_to_id
+        self._tb_name_to_id       = tb_name_to_id
+        self._template_name_to_id = template_name_to_id or {}
+        self._csv_export_data     = csv_export_data or {'param_names': [], 'rows': []}
 
         # ---- title block combos -------------------------------------------
         labels = sorted(self._tb_name_to_id.keys())
@@ -89,6 +102,19 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if labels:
             self.UI_combo_views_tb.SelectedIndex = 0
             self.UI_combo_csv_tb.SelectedIndex   = 0
+
+        # ---- template sheet combo (layout bar) ------------------------------
+        t_labels = sorted(self._template_name_to_id.keys())
+        for lbl in t_labels:
+            self.UI_combo_template.Items.Add(lbl)
+        if t_labels:
+            self.UI_combo_template.SelectedIndex = 0
+        else:
+            # no sheet in the project has a viewport yet -> nothing to copy
+            self.UI_rb_layout_template.IsEnabled = False
+            self.UI_rb_layout_template.ToolTip = (
+                'No sheet with placed views found -- create one sheet manually '
+                'first to use it as a layout template.')
 
         # ---- From Views ----------------------------------------------------
         self._list_item_by_vid = {}   # view_id_int -> ListBoxItem
@@ -102,10 +128,11 @@ class OA_SheetCreatorWindow(OABaseWindow):
         self._add_card('', '')          # start with one empty card
 
         # ---- From CSV ------------------------------------------------------
-        self._csv_rows       = []
-        self._csv_collection = ObservableCollection[CsvRow]()
-        self.UI_csv_preview.ItemsSource = self._csv_collection
+        self._csv_rows    = []       # [ {header: value} ]
+        self._csv_headers = []
 
+        self._ui_ready = True          # radio Checked fires during XAML parse
+        self._sync_layout_controls()
         self._update_status()
 
     # =========================================================================
@@ -417,6 +444,52 @@ class OA_SheetCreatorWindow(OABaseWindow):
                     dz.Children.Add(chip)
         self._update_status()
 
+    # ---- layout bar (v2.1) ---------------------------------------------------
+    def _sync_layout_controls(self):
+        is_template = bool(self.UI_rb_layout_template.IsChecked)
+        self.UI_combo_template.IsEnabled     = is_template
+        self.UI_chk_keep_legends.IsEnabled   = is_template
+        self.UI_chk_keep_schedules.IsEnabled = is_template
+
+    def UIe_layout_mode_changed(self, sender, e):
+        if not getattr(self, '_ui_ready', False):
+            return                      # fires during wpf.LoadComponent
+        self._sync_layout_controls()
+
+    # ---- auto-number (v2.3) ---------------------------------------------------
+    def UIe_btn_autonumber(self, sender, e):
+        """Fill every card's SheetNumber box: prefix + counter, in card order.
+        Leading zeros on the start value set the zero-padding (001 -> 3 digits)."""
+        prefix    = (self.UI_num_prefix.Text or u'').strip()
+        start_txt = (self.UI_num_start.Text or u'').strip()
+        step_txt  = (self.UI_num_step.Text or u'').strip() or u'1'
+        try:
+            start = int(start_txt)
+            step  = int(step_txt)
+        except Exception:
+            MessageBox.Show('Start and Step must be whole numbers.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        width = len(start_txt) if start_txt.startswith(u'0') else 0
+        n, count = start, 0
+        for it in self.UI_cards_host.Items:
+            if not (isinstance(it, Border) and it.Tag == 'card'):
+                continue
+            main   = it.Child
+            dock   = main.Children[0]
+            tb_num = dock.Children[0]
+            num = u'{0}'.format(n)
+            if width:
+                num = num.zfill(width)
+            self._set_box(tb_num, prefix + num)
+            n += step
+            count += 1
+        if count == 0:
+            MessageBox.Show('Add at least one card first.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        self._update_status()
+
     # ---- fast path ----------------------------------------------------------
     def UIe_btn_one_per_view(self, sender, e):
         made = 0
@@ -484,9 +557,25 @@ class OA_SheetCreatorWindow(OABaseWindow):
             MessageBox.Show('Pick a title block first.', self.Title, MessageBoxButton.OK)
             return
 
+        layout_mode = 'template' if self.UI_rb_layout_template.IsChecked else 'stack'
+        template_id = None
+        if layout_mode == 'template':
+            t_label = self.UI_combo_template.SelectedItem
+            template_id = self._template_name_to_id.get(str(t_label)) \
+                if t_label is not None else None
+            if template_id is None:
+                MessageBox.Show(
+                    'Pick a template sheet first (or switch back to Simple stack).',
+                    self.Title, MessageBoxButton.OK)
+                return
+
         self.result_action     = 'create_from_views'
         self.result_cards       = cards_out
         self.result_views_tb_id = tb_id
+        self.result_layout_mode   = layout_mode
+        self.result_template_id   = template_id
+        self.result_keep_legends  = bool(self.UI_chk_keep_legends.IsChecked)
+        self.result_keep_schedules = bool(self.UI_chk_keep_schedules.IsChecked)
         self.Close()
 
     # =========================================================================
@@ -501,62 +590,95 @@ class OA_SheetCreatorWindow(OABaseWindow):
         path = dlg.FileName
         self.UI_csv_path.Text = path
         try:
-            rows = self._read_csv(path)
+            headers, rows = bec_sheet_csv.parse(path)
         except Exception as ex:
             MessageBox.Show('Could not read CSV:\n{0}'.format(str(ex)),
                             self.Title, MessageBoxButton.OK)
             return
-        self._csv_rows = rows
-        self._csv_collection.Clear()
-        for num, name in rows:
-            self._csv_collection.Add(CsvRow(num, name))
+        self._csv_headers = headers
+        self._csv_rows    = rows
+        self._show_csv_preview(headers, rows)
         self._update_status()
 
-    def _read_csv(self, path):
-        import csv
-        with open(path, 'rb') as f:
-            raw = list(csv.reader(f))
-        if not raw:
-            return []
-        start = 0
-        joined = ' '.join(raw[0]).lower()
-        if 'sheet' in joined and ('number' in joined or 'name' in joined):
-            start = 1
-        out = []
-        for row in raw[start:]:
-            if not row:
-                continue
-            num  = self._dec(row[0]) if len(row) > 0 else ''
-            name = self._dec(row[1]) if len(row) > 1 else ''
-            num, name = num.strip(), name.strip()
-            if not num and not name:
-                continue
-            out.append((num, name))
-        return out
-
-    def _dec(self, s):
-        try:
-            return s.decode('utf-8')
-        except Exception:
-            try:
-                return s.decode('latin-1')
-            except Exception:
-                return s
+    def _show_csv_preview(self, headers, rows):
+        """Bind the parsed CSV to the preview grid via a DataTable so the
+        columns mirror the file's header row."""
+        table = DataTable('csv')
+        seen = set()
+        cols = []
+        for h in headers:
+            name = h or 'Column'
+            while name in seen:
+                name += ' (2)'
+            seen.add(name)
+            cols.append((name, h))
+            table.Columns.Add(name)
+        for row in rows:
+            dr = table.NewRow()
+            for name, h in cols:
+                dr[name] = row.get(h, u'')
+            table.Rows.Add(dr)
+        self.UI_csv_preview.ItemsSource = table.DefaultView
 
     def UIe_btn_create_csv(self, sender, e):
         if not self._csv_rows:
             MessageBox.Show('Pick a CSV with at least one data row first.',
                             self.Title, MessageBoxButton.OK)
             return
+        as_placeholders = bool(self.UI_chk_csv_placeholders.IsChecked)
         tb_label = self.UI_combo_csv_tb.SelectedItem
         tb_id = self._tb_name_to_id.get(str(tb_label)) if tb_label is not None else None
-        if tb_id is None:
+        if tb_id is None and not as_placeholders:
             MessageBox.Show('Pick a title block first.', self.Title, MessageBoxButton.OK)
             return
-        self.result_action   = 'create_from_csv'
-        self.result_csv_rows  = [{'number': n, 'name': m} for (n, m) in self._csv_rows]
-        self.result_csv_tb_id = tb_id
+        self.result_action     = 'create_from_csv'
+        self.result_csv_rows    = list(self._csv_rows)
+        self.result_csv_headers = list(self._csv_headers)
+        self.result_csv_tb_id   = tb_id
+        self.result_csv_placeholders = as_placeholders
         self.Close()
+
+    def UIe_btn_export_csv(self, sender, e):
+        """Write the project's existing sheets to a CSV for round-trip
+        editing. Pure Python on the snapshot passed in by script.py -- the
+        window never touches the Revit doc."""
+        data = self._csv_export_data
+        if not data.get('rows'):
+            MessageBox.Show('This project has no sheets to export yet.',
+                            self.Title, MessageBoxButton.OK)
+            return
+        param_names = list(data.get('param_names') or [])
+        chosen = []
+        if param_names:
+            try:
+                from pyrevit import forms
+                picked = forms.SelectFromList.show(
+                    param_names, multiselect=True,
+                    title='Sheet parameters to export as columns',
+                    button_name='Export')
+            except Exception:
+                picked = None
+            if picked is None:
+                return                      # user cancelled the picker
+            chosen = list(picked)
+        headers = [u'SheetNumber', u'SheetName'] + chosen
+
+        dlg = SaveFileDialog()
+        dlg.Title    = 'Sheet Creator -- export sheets to CSV'
+        dlg.Filter   = 'CSV files (*.csv)|*.csv'
+        dlg.FileName = 'sheets.csv'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        try:
+            bec_sheet_csv.write_csv(dlg.FileName, headers, data['rows'])
+        except Exception as ex:
+            MessageBox.Show('Export failed:\n{0}'.format(str(ex)),
+                            self.Title, MessageBoxButton.OK)
+            return
+        MessageBox.Show(
+            'Exported {0} sheet(s) with {1} parameter column(s).\n\n{2}'.format(
+                len(data['rows']), len(chosen), dlg.FileName),
+            self.Title, MessageBoxButton.OK)
 
     # =========================================================================
     # FOOTER / STATUS + CLOSE

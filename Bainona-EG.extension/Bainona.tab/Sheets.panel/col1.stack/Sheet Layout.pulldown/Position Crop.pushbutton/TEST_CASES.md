@@ -20,4 +20,10 @@ on the sheet, not the view's crop region. Single undo step.
 - [ ] Sheet with **multiple title blocks** → skipped + reported.
 - [ ] Scope radios (Selected / All / Reference-match) pick the intended target
       set; the reference sheet is never moved onto itself.
+- [ ] **Reference-match scope** (v1.0.1): with a FloorPlan reference, sheets
+      hosting only Sections/Elevations are NOT targeted (they no longer appear
+      in the skip report — they are filtered out up front); sheets with at
+      least one FloorPlan viewport are targeted.
+- [ ] **Reference-match with a bad reference** (0 or 2+ viewports): behaves as
+      before — the engine reports "reference must have exactly one viewport".
 - [ ] Single **Ctrl+Z** undoes the whole run.

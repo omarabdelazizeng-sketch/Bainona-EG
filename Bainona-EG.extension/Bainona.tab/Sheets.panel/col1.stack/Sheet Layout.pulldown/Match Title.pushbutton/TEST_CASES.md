@@ -17,6 +17,12 @@ Run after deploying to `main` and **pyRevit → Reload**. Moves the viewport
 - [ ] Reference sheet must have exactly one viewport (otherwise reported).
 - [ ] Scope radios (Selected / All / Reference-match) pick the intended target
       set; the reference sheet is excluded from targets.
+- [ ] **Reference-match scope** (v1.0.1): with a FloorPlan reference, sheets
+      hosting only Sections/Elevations are NOT targeted (filtered out up
+      front, not just skip-reported); sheets with at least one FloorPlan
+      viewport are targeted.
+- [ ] **Reference-match with a bad reference** (0 or 2+ viewports): behaves as
+      before — the engine reports "reference must have exactly one viewport".
 - [ ] Single **Ctrl+Z** undoes the whole run.
 
 ## Compensation rule (v1)

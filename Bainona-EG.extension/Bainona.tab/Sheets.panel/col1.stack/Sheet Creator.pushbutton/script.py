@@ -4,8 +4,8 @@
 
 __title__  = 'Sheet Creator'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 12.06.2026
+__doc__ = """Version = 2.4
+Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
@@ -13,7 +13,12 @@ Create new sheets, two ways (one window, two tabs):
 
   From Views -- drag unplaced project views onto sheet cards (many views
                 per sheet), or tick views and create one sheet each.
-  From CSV   -- create one blank sheet per row of a SheetNumber/SheetName CSV.
+  From CSV   -- round-trip: export existing sheets to CSV, edit in Excel,
+                import back. Rows with a known SheetNumber UPDATE that sheet
+                (name / parameters / added views); unknown numbers CREATE
+                new sheets. Extra columns map to sheet parameters by exact
+                Revit parameter name; a Views column (name1|name2) places
+                views.
 
 To manage EXISTING sheets (swap title blocks, assign revisions) use the
 separate Sheet Manager button.
@@ -24,11 +29,18 @@ How-To:
   From Views:
     1. Drag views from the list onto a card (or "+ Add Card" for a new one).
     2. Or tick views and click "One sheet per ticked view".
-    3. Pick a title block, click Generate Sheets.
+    3. Layout bar: keep "Simple stack", or pick "Copy from template sheet"
+       to drop each card's views onto the template's viewport positions
+       (optionally re-placing the template's legends and schedules too).
+       Auto-number (v2.3): prefix + start + step fills every card's
+       SheetNumber in card order (leading zeros on Start set the padding).
+    4. Pick a title block, click Generate Sheets.
 
   From CSV:
-    1. Browse to a CSV (SheetNumber, SheetName columns, header row).
-    2. Pick a title block, click Create Sheets from CSV.
+    1. (Optional) Export Sheets to CSV... -- pick the parameter columns you
+       want, edit the file in Excel, add rows for new sheets.
+    2. Browse to the CSV (header row required).
+    3. Pick a title block (used for NEW rows), click Create / Update from CSV.
 
 _____________________________________________________________________
 Notes:
@@ -36,11 +48,24 @@ Notes:
 - All sheet / viewport creation runs after the window closes, inside a single
   transaction with per-item error capture.
 - Sheet numbers that already exist are made unique automatically (suffix *).
+- Template layout (v2.1): a "template" is just an existing sheet with views
+  placed. Card views land on the template's viewport centres in reading order
+  (top row first, left to right); extra views continue in the classic
+  two-column stack. Legends / schedules are re-placed at the template's
+  positions when their checkboxes are ticked.
+- Placeholders (v2.4): "Create new rows as placeholder sheets" makes every
+  NEW CSV row a placeholder (no title block; Views column skipped + reported;
+  parameters still applied). Existing rows update normally. Manage / convert
+  placeholders in Sheet Manager's Placeholders tab.
+- CSV round-trip (v2.2): reserved headers SheetNumber / SheetName / Views;
+  every other header must match a Revit sheet parameter name exactly
+  (e.g. "Drawn By"). Empty cells never blank an existing value. Read-only /
+  unknown parameters and unknown / ambiguous view names are reported per
+  sheet, not fatal. Shared logic lives in lib/bec_sheet_csv.py.
 
 _____________________________________________________________________
 TODO:
-[FEATURE] - Per-card view layout / scale control (currently a simple stack)
-[FEATURE] - CSV column for views per sheet
+[FEATURE] - Per-view scale control on placement
 
 _____________________________________________________________________
 """
@@ -54,10 +79,9 @@ import traceback
 
 from Autodesk.Revit.DB import (
     ElementId,
+    FilteredElementCollector,
     Transaction,
-    Viewport,
     ViewSheet,
-    XYZ,
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
@@ -69,6 +93,12 @@ from oa_utils import (
 )
 from bainona.views import get_placeable_views
 from bainona.legend import activate_symbol
+from bec_sheet_engine import (
+    get_sheet_layout,
+    place_views_on_sheet,
+    place_template_extras,
+)
+import bec_sheet_csv
 from sc_window import OA_SheetCreatorWindow
 
 output = pyscript.get_output()
@@ -101,8 +131,10 @@ def _clean(text):
 
 
 def _existing_sheet_numbers():
+    """Every taken sheet number -- INCLUDING placeholder sheets, which share
+    the same number namespace (get_all_sheets excludes them)."""
     nums = set()
-    for s in get_all_sheets(doc):
+    for s in FilteredElementCollector(doc).OfClass(ViewSheet).ToElements():
         try:
             nums.add(s.SheetNumber)
         except Exception:
@@ -128,9 +160,13 @@ def _activate_and_regen(sym_id):
     return sym
 
 
-def _new_sheet(tb_id, number, name, taken):
-    """Create a ViewSheet, set its (cleaned, de-duplicated) number/name."""
-    sheet = ViewSheet.Create(doc, ElementId(tb_id))
+def _new_sheet(tb_id, number, name, taken, placeholder=False):
+    """Create a ViewSheet (or placeholder), set its (cleaned, de-duplicated)
+    number/name."""
+    if placeholder:
+        sheet = ViewSheet.CreatePlaceholder(doc)
+    else:
+        sheet = ViewSheet.Create(doc, ElementId(tb_id))
     name = _clean(name)
     if name:
         try:
@@ -154,7 +190,8 @@ def _new_sheet(tb_id, number, name, taken):
 # STEP 3a -- CREATE SHEETS FROM VIEW CARDS
 # =============================================================================
 
-def _create_from_views(cards, tb_id):
+def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
+                       keep_legends=True, keep_schedules=True):
     """cards: [ {number, name, view_ids:[int]} ]"""
     created, placed, failed = 0, 0, 0
     errors = []
@@ -165,30 +202,40 @@ def _create_from_views(cards, tb_id):
         _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
 
+        # Template layout (v2.1): read the template sheet's viewport slots
+        # once; every card reuses them. Falls back to the stack on trouble.
+        layout = None
+        if layout_mode == 'template' and template_id is not None:
+            template_sheet = doc.GetElement(ElementId(template_id))
+            if template_sheet is not None:
+                layout = get_sheet_layout(doc, template_sheet)
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[OK] Template layout: {0} slot(s), '
+                    '{1} legend(s), {2} schedule(s)'.format(
+                        len(layout['slots']), len(layout['legends']),
+                        len(layout['schedules'])))
+            else:
+                errors.append('template sheet unavailable -- '
+                              'fell back to the simple stack layout')
+        slots = layout['slots'] if layout else None
+
         for card in iter_with_progress(list(cards), 'Creating sheets from views'):
             try:
                 sheet = _new_sheet(tb_id, card.get('number', ''), card.get('name', ''), taken)
                 created += 1
                 tag = _sheet_tag(sheet)
 
-                # Simple stacked layout: two columns, stepping down the sheet.
-                col, row = 0, 0
-                for vid in card.get('view_ids', []):
-                    view_id = ElementId(vid)
-                    try:
-                        if Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
-                            x = 0.5 + col * 1.4
-                            y = 1.6 - row * 0.9
-                            Viewport.Create(doc, sheet.Id, view_id, XYZ(x, y, 0))
-                            placed += 1
-                            col += 1
-                            if col >= 2:
-                                col = 0
-                                row += 1
-                        else:
-                            errors.append('{0}: view id {1} cannot be placed (already on a sheet or unsupported)'.format(tag, vid))
-                    except Exception as vex:
-                        errors.append('{0}: view id {1} -- {2}'.format(tag, vid, str(vex)))
+                n, errs = place_views_on_sheet(
+                    doc, sheet, card.get('view_ids', []), slots)
+                placed += n
+                errors.extend(['{0}: {1}'.format(tag, m) for m in errs])
+
+                if layout is not None:
+                    n2, errs2 = place_template_extras(
+                        doc, sheet, layout, keep_legends, keep_schedules)
+                    placed += n2
+                    errors.extend(['{0}: {1}'.format(tag, m) for m in errs2])
+
                 output.print_md('&nbsp;&nbsp;&nbsp;[OK] Created: {0}'.format(tag))
             except Exception as ex:
                 failed += 1
@@ -212,30 +259,109 @@ def _create_from_views(cards, tb_id):
 # STEP 3b -- CREATE SHEETS FROM CSV
 # =============================================================================
 
-def _create_from_csv(rows, tb_id):
-    """rows: [ {number, name} ]"""
-    created, failed = 0, 0
+def _row_key(row, key):
+    """Fetch a reserved column (SheetNumber / SheetName) from a parsed row,
+    whatever its capitalisation in the file."""
+    for h in row.keys():
+        if bec_sheet_csv._norm_header(h) == key:
+            return (row.get(h) or u'').strip()
+    return u''
+
+
+def _view_name_map():
+    """{view name: view id int} for every placeable view; ambiguous names map
+    to None so they can be reported instead of placing the wrong view."""
+    result = {}
+    for v in get_placeable_views(doc):
+        try:
+            name = v.Name
+        except Exception:
+            continue
+        if name in result:
+            result[name] = None       # duplicate name -> ambiguous
+        else:
+            result[name] = v.Id.IntegerValue
+    return result
+
+
+def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
+    """rows: [ {header: value} ] -- upsert by SheetNumber (v2.2).
+
+    Existing number -> update name / parameters / add views.
+    Unknown number  -> create a new sheet with the picked title block, or a
+                       placeholder sheet when as_placeholders is set (v2.4:
+                       no title block, Views column skipped + reported).
+    """
+    created, updated, failed = 0, 0, 0
+    params_set, views_placed = 0, 0
     errors = []
 
-    t = Transaction(doc, 'Sheet Creator -- Create from CSV')
+    t = Transaction(doc, 'Sheet Creator -- Create/Update from CSV')
     try:
         t.Start()
-        _activate_and_regen(tb_id)
+        if tb_id is not None:
+            _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
+        existing = {}
+        for s in get_all_sheets(doc):
+            try:
+                existing[s.SheetNumber] = s
+            except Exception:
+                pass
+        view_names = _view_name_map()
 
         for r in iter_with_progress(list(rows), 'Creating sheets from CSV'):
+            number = _row_key(r, 'sheetnumber')
+            name   = _row_key(r, 'sheetname')
             try:
-                sheet = _new_sheet(tb_id, r.get('number', ''), r.get('name', ''), taken)
-                created += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Created: {0}'.format(_sheet_tag(sheet)))
+                sheet = existing.get(number) if number else None
+                is_update = sheet is not None
+                if is_update:
+                    updated += 1
+                    if name and name != sheet.Name:
+                        try:
+                            sheet.Name = _clean(name)
+                        except Exception as nex:
+                            errors.append('{0}: rename -- {1}'.format(number, str(nex)))
+                else:
+                    sheet = _new_sheet(tb_id, number, name, taken,
+                                       placeholder=as_placeholders)
+                    created += 1
+                    existing[sheet.SheetNumber] = sheet
+                tag = _sheet_tag(sheet)
+
+                n, perrs = bec_sheet_csv.apply_row(doc, sheet, r, headers)
+                params_set += n
+                errors.extend([u'{0}: {1}'.format(tag, m) for m in perrs])
+
+                wanted = bec_sheet_csv.views_from_row(r)
+                if wanted and sheet.IsPlaceholder:
+                    errors.append(u'{0}: Views column skipped (placeholder sheets '
+                                  u'cannot host views)'.format(tag))
+                    wanted = []
+                if wanted:
+                    vids = []
+                    for vn in wanted:
+                        vid = view_names.get(vn, 'missing')
+                        if vid == 'missing':
+                            errors.append(u'{0}: view "{1}" not found or not placeable'.format(tag, vn))
+                        elif vid is None:
+                            errors.append(u'{0}: view name "{1}" is ambiguous (several views share it)'.format(tag, vn))
+                        else:
+                            vids.append(vid)
+                    n2, verrs = place_views_on_sheet(doc, sheet, vids)
+                    views_placed += n2
+                    errors.extend([u'{0}: {1}'.format(tag, m) for m in verrs])
+
+                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}: {1}'.format(
+                    'Updated' if is_update else 'Created', tag))
             except Exception as ex:
                 failed += 1
-                errors.append('row "{0} / {1}": {2}'.format(
-                    r.get('number', ''), r.get('name', ''), str(ex)))
+                errors.append('row "{0} / {1}": {2}'.format(number, name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(str(ex)))
 
         t.Commit()
-        return created, failed, errors
+        return created, updated, params_set, views_placed, failed, errors
 
     except Exception as ex:
         if t.HasStarted():
@@ -243,7 +369,7 @@ def _create_from_csv(rows, tb_id):
             except Exception: pass
         output.print_md('**[ERROR] Create-from-CSV rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 0, len(rows), [str(ex)]
+        return 0, 0, 0, 0, len(rows), [str(ex)]
 
 
 # =============================================================================
@@ -266,6 +392,22 @@ def main():
         tb_types      = get_title_block_types(doc)               # {label: ElementId}
         name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
         placeable     = get_placeable_views(doc)
+        template_map  = {}                                       # {label: sheet id int}
+        all_sheets    = get_all_sheets(doc)
+        for s in all_sheets:
+            try:
+                if s.GetAllViewports().Count > 0:
+                    template_map['{0} - {1}'.format(s.SheetNumber, s.Name)] = \
+                        s.Id.IntegerValue
+            except Exception:
+                pass
+        # Read-only snapshot powering "Export Sheets to CSV..." so the window
+        # never has to touch the doc from a handler.
+        export_params = bec_sheet_csv.collect_param_names(all_sheets)
+        csv_export_data = {
+            'param_names': export_params,
+            'rows': bec_sheet_csv.collect_sheet_rows(doc, all_sheets, export_params),
+        }
     except Exception as ex:
         output.print_md('**[ERROR] [1] Collection failed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -287,7 +429,8 @@ def main():
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
     try:
-        window = OA_SheetCreatorWindow(name_to_intid, placeable)
+        window = OA_SheetCreatorWindow(name_to_intid, placeable, template_map,
+                                       csv_export_data)
         window.ShowDialog()
     except Exception as ex:
         output.print_md('**[ERROR] [2] UI failed to load:**')
@@ -305,7 +448,12 @@ def main():
         cards = list(window.result_cards)
         tb_id = window.result_views_tb_id
         output.print_md('**[3] Creating {0} sheet(s) from views...**'.format(len(cards)))
-        created, placed, failed, errors = _create_from_views(cards, tb_id)
+        created, placed, failed, errors = _create_from_views(
+            cards, tb_id,
+            layout_mode=window.result_layout_mode,
+            template_id=window.result_template_id,
+            keep_legends=window.result_keep_legends,
+            keep_schedules=window.result_keep_schedules)
         output.print_md('---')
         output.print_md(
             '## Summary\n| Result | Count |\n|---|---|\n'
@@ -317,17 +465,25 @@ def main():
                             created, placed, failed))
 
     elif action == 'create_from_csv':
-        rows  = list(window.result_csv_rows)
-        tb_id = window.result_csv_tb_id
-        output.print_md('**[3] Creating {0} sheet(s) from CSV...**'.format(len(rows)))
-        created, failed, errors = _create_from_csv(rows, tb_id)
+        rows    = list(window.result_csv_rows)
+        headers = list(window.result_csv_headers)
+        tb_id   = window.result_csv_tb_id
+        output.print_md('**[3] Processing {0} CSV row(s)...**'.format(len(rows)))
+        created, updated, params_set, views_placed, failed, errors = \
+            _create_from_csv(rows, headers, tb_id,
+                             as_placeholders=window.result_csv_placeholders)
         output.print_md('---')
         output.print_md(
             '## Summary\n| Result | Count |\n|---|---|\n'
-            '| [OK] Sheets created | {0} |\n| [ERROR] Failed | {1} |'.format(created, failed))
+            '| [OK] Sheets created | {0} |\n| [OK] Sheets updated | {1} |\n'
+            '| [OK] Parameters set | {2} |\n| [OK] Viewports placed | {3} |\n'
+            '| [ERROR] Failed | {4} |'.format(
+                created, updated, params_set, views_placed, failed))
         _dump_errors(errors)
         TaskDialog.Show('Sheet Creator -- Done',
-                        'Sheets created from CSV.\n\nSheets: {0}\nFailed: {1}'.format(created, failed))
+                        'CSV processed.\n\nCreated: {0}\nUpdated: {1}\n'
+                        'Parameters set: {2}\nViewports placed: {3}\nFailed: {4}'.format(
+                            created, updated, params_set, views_placed, failed))
 
 
 if __name__ == '__main__':

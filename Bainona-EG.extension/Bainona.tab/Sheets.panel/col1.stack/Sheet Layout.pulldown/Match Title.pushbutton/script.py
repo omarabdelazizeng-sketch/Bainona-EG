@@ -4,8 +4,8 @@
 
 __title__  = 'Match\nTitle'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 05.06.2026
+__doc__ = """Version = 1.0.1
+Date    = 16.07.2026
 _____________________________________________________________________
 Description:
 
@@ -28,6 +28,8 @@ Notes:
 - Horizontal length compensation: each title's real width is measured via
   GetLabelOutline() and the X offset is adjusted so the title centreline sits
   at the reference's relative position, regardless of view-name length.
+- Reference-match scope targets only sheets that host at least one viewport
+  of the reference viewport's view type.
 - All changes run in one transaction (single Ctrl+Z).
 _____________________________________________________________________
 """
@@ -58,6 +60,35 @@ def _collect_sheets():
     return items
 
 
+def _reference_view_type(ref_sheet):
+    """View-type string of the reference sheet's single viewport, or None
+    when the reference has zero / multiple viewports (the engine reports
+    that case itself)."""
+    vps = [doc.GetElement(vid) for vid in ref_sheet.GetAllViewports()]
+    vps = [vp for vp in vps if vp is not None]
+    if len(vps) != 1:
+        return None
+    view = doc.GetElement(vps[0].ViewId)
+    try:
+        return str(view.ViewType)
+    except Exception:
+        return None
+
+
+def _sheet_has_view_type(sheet, type_str):
+    for vid in sheet.GetAllViewports():
+        vp = doc.GetElement(vid)
+        if vp is None:
+            continue
+        view = doc.GetElement(vp.ViewId)
+        try:
+            if str(view.ViewType) == type_str:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def _resolve_targets(window, all_ids):
     if window.result_scope == 'selected':
         ids = list(window.result_selected_ids)
@@ -70,6 +101,11 @@ def _resolve_targets(window, all_ids):
         el = doc.GetElement(ElementId(i))
         if el is not None:
             targets.append(el)
+    if window.result_scope == 'refmatch' and window.result_reference_id is not None:
+        ref = doc.GetElement(ElementId(window.result_reference_id))
+        ref_type = _reference_view_type(ref) if ref is not None else None
+        if ref_type is not None:
+            targets = [s for s in targets if _sheet_has_view_type(s, ref_type)]
     return targets
 
 
