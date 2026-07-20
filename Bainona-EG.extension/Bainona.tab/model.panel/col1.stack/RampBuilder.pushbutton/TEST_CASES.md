@@ -34,6 +34,17 @@
 - [ ] Pass case → report shows green ALL PASSED
 - [ ] Fail case → report shows red COMPLIANCE FAILED with failing checks
 
+### Sharp corners (v5.1)
+- [ ] Two lines meeting at 90° → L-shaped ramp, full width maintained around
+      the corner, no diagonal cut across the boundary
+- [ ] 90° corner with Left and with Right alignment → corner still square
+- [ ] Acute corner (~45°) → boundary mitered, no self-intersection
+- [ ] Ramp wider than the shortest leg at a corner → clear "too wide for the
+      corner" dialog, no floor created, no Revit error
+- [ ] Straight single line → boundary identical to v5.0 (no regression)
+- [ ] Arc / spline path → smooth boundary, corner guard does not misfire
+- [ ] Straight line joining an arc at an angle → created, no false rejection
+
 ### Edge cases
 - [ ] Path of zero length → TaskDialog error, not crash
 - [ ] SlabShapeEditor not available for selected floor type → graceful message

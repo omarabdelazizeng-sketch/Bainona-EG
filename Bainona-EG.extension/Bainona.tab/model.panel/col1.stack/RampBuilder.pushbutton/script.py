@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 5.0
-Date    = 10.05.2026
+__doc__ = """Version = 5.1
+Date    = 20.07.2026
 
 Creates a single sloped floor along one or more connected model lines or curves.
 Supports arcs, splines, and straight lines.
 Cross-sections are kept perfectly horizontal using DrawPoint per tessellated row.
+Corners between straight legs are mitered, so right-angle paths keep their full
+width through the turn.
 
 TO-DO:
 - Add drawing ramps from 2 unparallel lines
@@ -27,6 +29,10 @@ from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 
 # Target spacing between sample points on curves (200 mm in feet).
 _CURVE_SAMPLE_SPACING = 0.200 / 0.3048
+
+# Cap on how far a mitered corner may extend, as a multiple of the offset.
+# Stops a near-180 degree hairpin from throwing the boundary out to infinity.
+_MITER_LIMIT = 4.0
 
 lib_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib'))
 if lib_path not in __import__('sys').path:
@@ -157,10 +163,80 @@ def _tessellate_curve(curve, spacing=_CURVE_SAMPLE_SPACING):
 # PATH TESSELLATION AND OFFSET
 # =============================================================================
 
+def _unit_2d(dx, dy):
+    """Normalise a 2D vector. Returns None if it is degenerate."""
+    L = math.sqrt(dx * dx + dy * dy)
+    if L < 1e-9:
+        return None
+    return dx / L, dy / L
+
+
+def _corner_normal(t_in, t_out):
+    """Offset direction at a vertex between two unit tangents.
+
+    Returns a vector that is NOT unit length: it is the bisector of the two
+    segment normals scaled by 1 / cos(half-turn), so that offsetting a point
+    by `normal * distance` lands on the intersection of the two offset lines
+    (a proper miter joint). On a straight run this collapses to the plain unit
+    normal, so tessellated curves behave exactly as before.
+    """
+    n_in  = (-t_in[1],  t_in[0])
+    n_out = (-t_out[1], t_out[0])
+
+    m = _unit_2d(n_in[0] + n_out[0], n_in[1] + n_out[1])
+    if m is None:
+        # 180 degree reversal -- no miter exists, fall back to a square end.
+        return n_out
+
+    cos_half = m[0] * n_out[0] + m[1] * n_out[1]
+    scale = _MITER_LIMIT if cos_half < 1e-6 else min(1.0 / cos_half, _MITER_LIMIT)
+    return m[0] * scale, m[1] * scale
+
+
+def _find_tight_corner(raw, tangents, off_l, off_r):
+    """Return (index, needed_len, available_len) for the first corner whose
+    inside boundary folds back on itself, or None if every corner fits.
+
+    At a vertex turning through angle t, the inside offset edge eats
+    `offset * tan(t / 2)` off each adjoining segment. If that exceeds the
+    segment length the offset polyline reverses direction and the floor
+    boundary self-intersects, which Floor.Create rejects.
+    """
+    for i in range(1, len(raw) - 1):
+        t_in, t_out = tangents[i]
+        cross = t_in[0] * t_out[1] - t_in[1] * t_out[0]
+        dot   = t_in[0] * t_out[0] + t_in[1] * t_out[1]
+        turn  = abs(math.atan2(cross, dot))
+        if turn < 1e-6:
+            continue
+
+        # Inside of the turn: left when turning left (cross > 0), else right.
+        inner = off_l if cross > 0 else off_r
+        if inner < 1e-9:
+            continue
+
+        d_prev = math.sqrt((raw[i].X - raw[i-1].X) ** 2 + (raw[i].Y - raw[i-1].Y) ** 2)
+        d_next = math.sqrt((raw[i+1].X - raw[i].X) ** 2 + (raw[i+1].Y - raw[i].Y) ** 2)
+
+        # Only judge real straight-line corners. On a tessellated curve the
+        # adjoining segments are one sample step long, which says nothing about
+        # how much run is actually available.
+        if min(d_prev, d_next) < _CURVE_SAMPLE_SPACING * 1.5:
+            continue
+
+        needed = inner * math.tan(min(turn, math.pi - 1e-6) / 2.0)
+        avail  = min(d_prev, d_next)
+        if needed > avail:
+            return i, needed, avail
+
+    return None
+
+
 def _build_path_data(chain, off_l, off_r, level_z):
     """Tessellate the full path and compute per-point left/right offsets.
 
-    Returns (path_pts, left_pts, right_pts, cum_dists, total_len).
+    Returns (path_pts, left_pts, right_pts, cum_dists, total_len, tight).
+    `tight` is None, or the corner report from _find_tight_corner.
     All points have Z = level_z (flat boundary; slope applied via DrawPoint).
     """
     raw = []
@@ -177,7 +253,7 @@ def _build_path_data(chain, off_l, off_r, level_z):
             raw.append(pt)
 
     if not raw:
-        return [], [], [], [], 0.0
+        return [], [], [], [], 0.0, None
 
     cum = [0.0]
     for i in range(1, len(raw)):
@@ -185,31 +261,39 @@ def _build_path_data(chain, off_l, off_r, level_z):
         cum.append(cum[-1] + d)
     total_len = cum[-1]
 
+    n = len(raw)
+
+    # Per-point (incoming, outgoing) unit tangents. At the ends both are the
+    # single adjoining segment, which gives a square start/end cap.
+    seg = []
+    for i in range(1, n):
+        t = _unit_2d(raw[i].X - raw[i-1].X, raw[i].Y - raw[i-1].Y)
+        seg.append(t or (seg[-1] if seg else (1.0, 0.0)))
+
+    if not seg:
+        seg = [(1.0, 0.0)]
+
+    tangents = []
+    for i in range(n):
+        t_in  = seg[i - 1] if i > 0     else seg[0]
+        t_out = seg[i]     if i < n - 1 else seg[-1]
+        tangents.append((t_in, t_out))
+
     path_pts  = []
     left_pts  = []
     right_pts = []
-    n = len(raw)
 
     for i, pt in enumerate(raw):
-        if i == 0:
-            dx = raw[1].X - pt.X if n > 1 else 1.0
-            dy = raw[1].Y - pt.Y if n > 1 else 0.0
-        elif i == n - 1:
-            dx = pt.X - raw[i - 1].X
-            dy = pt.Y - raw[i - 1].Y
-        else:
-            dx = raw[i + 1].X - raw[i - 1].X
-            dy = raw[i + 1].Y - raw[i - 1].Y
-
-        L = math.sqrt(dx * dx + dy * dy)
-        tx, ty = (dx / L, dy / L) if L > 1e-9 else (1.0, 0.0)
-        nx, ny = -ty, tx
+        t_in, t_out = tangents[i]
+        nx, ny = _corner_normal(t_in, t_out)
 
         path_pts.append( XYZ(pt.X,              pt.Y,              level_z))
         left_pts.append( XYZ(pt.X - nx * off_l, pt.Y - ny * off_l, level_z))
         right_pts.append(XYZ(pt.X + nx * off_r, pt.Y + ny * off_r, level_z))
 
-    return path_pts, left_pts, right_pts, cum, total_len
+    tight = _find_tight_corner(raw, tangents, off_l, off_r)
+
+    return path_pts, left_pts, right_pts, cum, total_len, tight
 
 
 # =============================================================================
@@ -307,11 +391,24 @@ def main():
 
         chain = _sort_chain(elems)
 
-        path_pts, left_pts, right_pts, cum_dists, total_len = \
+        path_pts, left_pts, right_pts, cum_dists, total_len, tight = \
             _build_path_data(chain, off_l, off_r, level_z)
 
         if not path_pts or total_len < 1e-6:
             TaskDialog.Show('Ramp Builder', 'Selected path has zero length.')
+            return
+
+        if tight is not None:
+            idx, needed, avail = tight
+            unit = _get_unit_label()
+            TaskDialog.Show('Ramp Builder',
+                'The ramp is too wide for the corner at point {0}.\n\n'
+                'That corner needs {1:.0f} {3} of straight run on each side to '
+                'turn without the floor boundary folding over itself, but only '
+                '{2:.0f} {3} is available.\n\n'
+                'Reduce the width, move the corner further from its neighbours, '
+                'or use a filleted (arc) corner.'.format(
+                    idx + 1, _from_internal(needed), _from_internal(avail), unit))
             return
 
         loop  = _build_loop(left_pts, right_pts)

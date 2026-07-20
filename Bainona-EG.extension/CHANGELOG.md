@@ -6,6 +6,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Fixed
+- **Ramp Builder (v5.1) — right-angle and other sharp corners.** A ramp
+  drawn along two lines meeting at 90 degrees came out with a diagonal
+  cut across the corner instead of a clean L, and on wider ramps the
+  boundary crossed itself and floor creation failed outright. Corner
+  points were being offset along the straight chord between their two
+  neighbours using a plain unit normal — fine for a smoothly tessellated
+  arc, wrong at a real vertex, where it both leaned the corner toward
+  the longer leg and left the ramp pinched to 71% of its width through a
+  right-angle turn. Corners between straight legs are now properly
+  mitered, so the full width carries around the turn; very sharp
+  hairpins are capped so the boundary cannot shoot off to infinity.
+  Straight runs and curved paths are unchanged. Where a corner simply
+  cannot be built — the ramp is wider than the corner has room to turn
+  in, so the inside edge would fold back no matter what — the tool now
+  says so up front, naming the corner and the run it needs, instead of
+  letting Revit fail with an unhelpful error.
+
 ### Added
 - **Batch SP Import (v2.0) — configs, update mode, named groups, review
   step.** The wizard grows a 4th "Review & Run" step (full run summary
