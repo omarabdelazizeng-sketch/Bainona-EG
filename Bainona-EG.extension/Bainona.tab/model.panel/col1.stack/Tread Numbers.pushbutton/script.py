@@ -52,8 +52,9 @@ _____________________________________________________________________
 Notes:
 
 - Numbers count RISERS (StairsRun.ActualRisersNumber), matching Revit's
-  native stair annotation. A run has one more riser than tread, so each
-  number sits on a riser line rather than at a tread centre.
+  native stair annotation. Each number is centred on the tread it leads
+  onto -- between the riser lines, not on them. The top riser's number
+  therefore sits on the landing / upper floor the run arrives at.
 - Text size is a paper size (constant on the sheet); the circle radius is
   scaled by the view scale so it stays constant relative to the text.
 - Annotations are placed once; re-run after editing the stair to refresh.
@@ -387,6 +388,20 @@ def _eval_at_distance(curves, dist):
     return None, None
 
 
+def _eval_along(curves, total, dist):
+    """(point, unit_tangent) at arc-length `dist`, extrapolating past the end of
+    the path when `dist` > `total`. The top riser's number sits half a tread
+    BEYOND the run (on the landing / upper floor it leads onto), and
+    _eval_at_distance clamps to the run end, which would pile it on the last
+    riser line instead."""
+    if dist <= total:
+        return _eval_at_distance(curves, dist)
+    pt, tan = _eval_at_distance(curves, total)
+    if pt is None or tan is None:
+        return pt, tan
+    return pt.Add(tan.Multiply(dist - total)), tan
+
+
 def _display_indices(rule, nth, count):
     """Which 0-based item indices (out of `count`) get a number, per Display Rule.
     The number shown is still the item's own index+base, so a filtered set keeps
@@ -440,11 +455,14 @@ def _placement_points(run, p, transform, view):
 
     # Number RISERS, not treads, to match Revit's native stair annotation. A run
     # has one more riser than tread (the top "tread" is the floor slab), so
-    # counting treads numbered every stair one short. Riser i sits at the riser
-    # LINE (i / tread_count along the path), not at a tread centre.
+    # counting treads numbered every stair one short.
     n = max(1, int(run.ActualRisersNumber))
     n_treads = max(1, int(run.ActualTreadsNumber))
-    params = [i / float(n_treads) for i in range(n)]    # riser lines, bottom->top
+    # Number i labels the step you arrive at after climbing riser i, so it is
+    # drawn CENTRED on that tread -- between the riser lines, not on them. The
+    # top riser leads onto the landing / upper floor, so its number sits half a
+    # tread past the run end (hence _eval_along, which extrapolates).
+    params = [(i + 0.5) / n_treads for i in range(n)]
     keep = _display_indices(p['display_rule'], p.get('nth', 2), n)
     offset  = p['offset_ft']
     aligned = (p['orientation'] == 'aligned')
@@ -454,7 +472,7 @@ def _placement_points(run, p, transform, view):
         view_z = _view_elevation(view)
         items = []
         for i in keep:
-            raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
+            raw_pt, raw_tan = _eval_along(curves, total, params[i] * total)
             if raw_pt is None:
                 continue
             pt = transform.OfPoint(raw_pt)
@@ -488,7 +506,7 @@ def _placement_points(run, p, transform, view):
 
     items = []
     for i in keep:
-        raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
+        raw_pt, raw_tan = _eval_along(curves, total, params[i] * total)
         if raw_pt is None:
             continue
         # Riser i spans i..(i+1) riser heights above the run base; number it at
