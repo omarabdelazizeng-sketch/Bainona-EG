@@ -7,12 +7,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **Tread Numbers — numbering was one short on every stair.** The tool counted
+  treads (`ActualTreadsNumber`) while Revit's native stair annotation counts
+  risers, and a run has one more riser than tread (the top "tread" is the floor
+  slab). Every stair therefore came out one number short. It now counts risers
+  and places each number on the riser line rather than at a tread centre, so the
+  output matches Revit's native tool. The 'Aligned to run' slope calculation was
+  corrected to keep dividing by the tread count (the going is per tread).
+  **Existing sheets numbered with the old build must be re-run.**
 - **Tread Numbers — section circles now sit above the tread.** In section /
   elevation views the Offset field lifts each number/circle straight up (view
   Up direction) instead of nudging perpendicular to the slope, and sections
   start with a sensible default lift (scaled to the view) so the circles clear
   the nosing line out of the box. Positive = above, negative = below. Plan
   Offset is unchanged (nudges across the run).
+- **Tread Numbers — section circles sat too far above the tread.** The default
+  section lift was a magic 5 mm (paper), which left the circle floating a clear
+  1.5 mm above the nosing. It is now derived from the circle radius, so the
+  circle rests on the nosing line instead. Override it with Offset as before.
 
 ### Added
 - **Tread Numbers (v2.1) — section / elevation support.** The tool now runs in

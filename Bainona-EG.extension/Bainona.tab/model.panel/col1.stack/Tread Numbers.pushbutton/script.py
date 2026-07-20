@@ -25,8 +25,9 @@ Works in PLAN and SECTION/ELEVATION views. In plans the numbers flatten
 onto the level; in sections they climb the run in the view plane and (when
 'Aligned to run' is set) follow the apparent slope.
 
-Reads the geometry of the stairs you pick, computes each tread position
-from the run's stairs-path, and places one number per tread. Numbering
+Reads the geometry of the stairs you pick, computes each riser position
+from the run's stairs-path, and places one number per riser (matching
+Revit's native stair annotation, which counts risers). Numbering
 runs CONTINUOUSLY up through every run of a stair (run 1 = 1-9, run 2 =
 10-18, ...). Each stair's numbers are grouped into their own detail group.
 
@@ -50,8 +51,9 @@ How-To:
 _____________________________________________________________________
 Notes:
 
-- Treads per run come straight from StairsRun.ActualTreadsNumber (the
-  stairs-path divides into exactly that many tread-depth segments).
+- Numbers count RISERS (StairsRun.ActualRisersNumber), matching Revit's
+  native stair annotation. A run has one more riser than tread, so each
+  number sits on a riser line rather than at a tread centre.
 - Text size is a paper size (constant on the sheet); the circle radius is
   scaled by the view scale so it stays constant relative to the text.
 - Annotations are placed once; re-run after editing the stair to refresh.
@@ -126,6 +128,10 @@ SECTION_VIEW_TYPES = (
 ALLOWED_VIEW_TYPES = PLAN_VIEW_TYPES + SECTION_VIEW_TYPES
 
 OST_STAIRS_INT = -2000120   # BuiltInCategory.OST_Stairs
+
+# Paper mm. Must track the UI_circle_radius default in TreadNumberUI.xaml -- the
+# section lift is derived from it so the circle rests on the nosing line.
+DEFAULT_CIRCLE_RADIUS_MM = 3.5
 
 
 # =============================================================================
@@ -413,9 +419,9 @@ def _view_elevation(view):
 
 
 def _placement_points(run, p, transform, view):
-    """Return (items, tread_count) for one run, where items is a list of
-    (host XYZ point, rotation_radians, rotation_axis_vector, tread_index) for the
-    numbers to place. tread_count is the run's full tread count so the continuous
+    """Return (items, riser_count) for one run, where items is a list of
+    (host XYZ point, rotation_radians, rotation_axis_vector, riser_index) for the
+    numbers to place. riser_count is the run's full riser count so the continuous
     counter advances correctly even when a Display Rule hides some.
 
     Honors params `p`: display_rule, nth, offset_ft (nudge off the run line),
@@ -423,7 +429,7 @@ def _placement_points(run, p, transform, view):
     `transform` (identity for host stairs, the link transform for linked).
 
     Plan views: numbers flatten onto the level and rotate about vertical (Z).
-    Section/elevation views: each tread rises by (i+1) risers, the point is
+    Section/elevation views: each riser rises by (i+1) riser heights, the point is
     projected onto the section plane, and 'aligned' follows the apparent slope
     (rotation about the view normal)."""
     loop = run.GetStairsPath()
@@ -432,8 +438,13 @@ def _placement_points(run, p, transform, view):
     if total <= 1e-9:
         return [], 0
 
-    n = max(1, int(run.ActualTreadsNumber))
-    params = [(i + 0.5) / n for i in range(n)]          # tread centres along path
+    # Number RISERS, not treads, to match Revit's native stair annotation. A run
+    # has one more riser than tread (the top "tread" is the floor slab), so
+    # counting treads numbered every stair one short. Riser i sits at the riser
+    # LINE (i / tread_count along the path), not at a tread centre.
+    n = max(1, int(run.ActualRisersNumber))
+    n_treads = max(1, int(run.ActualTreadsNumber))
+    params = [i / float(n_treads) for i in range(n)]    # riser lines, bottom->top
     keep = _display_indices(p['display_rule'], p.get('nth', 2), n)
     offset  = p['offset_ft']
     aligned = (p['orientation'] == 'aligned')
@@ -463,12 +474,13 @@ def _placement_points(run, p, transform, view):
         return items, n
 
     # ---- Section / elevation views: rise up the view plane ------------------
-    risers = max(1, int(run.ActualRisersNumber))
     try:
-        riser_h = (run.TopElevation - run.BaseElevation) / risers
+        riser_h = (run.TopElevation - run.BaseElevation) / n
     except Exception:
         riser_h = 0.0
-    step_run = total / n                                    # horizontal going per tread
+    # Going is measured per TREAD, so divide by the tread count -- dividing by the
+    # riser count here would skew the apparent slope used by 'Aligned to run'.
+    step_run = total / n_treads
     right  = view.RightDirection
     up     = view.UpDirection
     normal = view.ViewDirection
@@ -479,8 +491,9 @@ def _placement_points(run, p, transform, view):
         raw_pt, raw_tan = _eval_at_distance(curves, params[i] * total)
         if raw_pt is None:
             continue
-        # Tread i sits (i+1) risers above the run base; the path curves are at
-        # base elevation, so lift the raw point before mapping to host space.
+        # Riser i spans i..(i+1) riser heights above the run base; number it at
+        # its top edge. The path curves sit at base elevation, so lift the raw
+        # point before mapping to host space.
         raw3d = XYZ(raw_pt.X, raw_pt.Y, raw_pt.Z + (i + 1) * riser_h)
         q = transform.OfPoint(raw3d)
         # Project onto the section plane (drop the depth component).
@@ -576,10 +589,12 @@ def main():
         doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType)),
         BuiltInParameter.TEXT_FONT) or 'Arial'
     # In section/elevation views the numbers otherwise sit ON the sloped nosing
-    # line; start them lifted above the tread (scaled to the view so the lift
-    # tracks the paper-size circle). Plans default to 0 (centred on the path).
+    # line. Lift by exactly one circle radius so the circle rests on the nosing
+    # rather than floating clear of it; scaled to the view because the offset is
+    # model mm while the radius is paper mm. Plans default to 0 (on the path).
     vs = view.Scale if view.Scale and view.Scale > 0 else 100
-    default_offset = 5.0 * vs if view.ViewType in SECTION_VIEW_TYPES else 0.0
+    default_offset = (DEFAULT_CIRCLE_RADIUS_MM * vs
+                      if view.ViewType in SECTION_VIEW_TYPES else 0.0)
 
     output.print_md('**[2] Launching options...**')
     try:
@@ -656,8 +671,8 @@ def main():
 
     total_tasks = sum(len(items) for _, items in stair_tasks)
     if not total_tasks:
-        output.print_md('**[SKIP] No treads computed on the selected stair(s).**')
-        TaskDialog.Show(__title__, 'No treads found on the selected stair(s).')
+        output.print_md('**[SKIP] No risers computed on the selected stair(s).**')
+        TaskDialog.Show(__title__, 'No risers found on the selected stair(s).')
         return
 
     # Flatten for the progress bar; each task carries its stair's id bucket so a
