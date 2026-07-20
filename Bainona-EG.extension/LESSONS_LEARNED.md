@@ -883,4 +883,60 @@ Revit instances, open one, Reload; if it persists, clear the pyRevit cache.
 
 ---
 
-*Last updated: 2026-06-16 — Deployment lessons: .bat needs CRLF (+ .gitattributes), no parens in echo inside if-blocks (use goto), sync with robocopy /MIR not manual copy (duplicate bundle -> "name already exists" stack error)*
+## Revit API — Stairs: risers vs treads
+
+### Stair numbering counts RISERS; a run has one more riser than tread
+**Button:** Tread Numbers
+**Verified:** 2026-07-20, in Revit, against the native tool
+
+```
+run.ActualRisersNumber == run.ActualTreadsNumber + 1
+```
+
+The top "tread" of a run is the landing / floor slab it arrives at, so Revit
+doesn't count it as a tread. Revit's **native** stair annotation numbers
+**risers**, so anything counting `ActualTreadsNumber` comes out **one short on
+every stair** — not an edge case, and it looks plausible enough to ship
+unnoticed. This escaped to a colleague's sheets before anyone caught it.
+
+Count and position are two separate decisions, and it's easy to fix one and
+silently break the other:
+
+```python
+n        = max(1, int(run.ActualRisersNumber))    # how many numbers
+n_treads = max(1, int(run.ActualTreadsNumber))    # what they're spaced by
+
+# Number i labels the step you arrive at after climbing riser i ->
+# centre it on that tread, BETWEEN the riser lines, not on them.
+params = [(i + 0.5) / n_treads for i in range(n)]
+```
+
+Dividing by the riser count here instead would skew the spacing (and, in
+sections, the apparent slope) — **the going is measured per tread.**
+
+### `GetStairsPath()` evaluation must extrapolate past the run end
+
+Because there are `n_treads + 1` numbers spaced every `1 / n_treads`, the top
+riser's number lands at param **> 1.0** — half a tread past the end of the
+stairs path, on the landing the run arrives at. A typical arc-length evaluator
+clamps:
+
+```python
+t = min(1.0, max(0.0, t))    # <- silently piles the top number on the last riser line
+```
+
+That produces one wrong number with no error — easy to miss on a busy plan.
+Extrapolate along the end tangent instead when `dist > total`
+(`_eval_along` in the Tread Numbers `script.py`). Caveat: this follows the
+**last curve's** tangent, so it's exact for a straight final leg but drifts if a
+run ends mid-curve (winders).
+
+**Wider lesson:** when simplifying a tool's UI, check whether an option being
+dropped is *cosmetic* or *semantic*. The Tread/Riser toggle looked like a
+placement option and was removed with the justify/offset controls during a v2.1
+UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
+off-by-one.
+
+---
+
+*Last updated: 2026-07-20 — Stairs: native numbering counts risers (treads + 1); centre numbers on treads, not riser lines; path evaluation must extrapolate past the run end for the top riser*
