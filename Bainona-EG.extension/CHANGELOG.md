@@ -15,6 +15,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   output matches Revit's native tool. The 'Aligned to run' slope calculation was
   corrected to keep dividing by the tread count (the going is per tread).
   **Existing sheets numbered with the old build must be re-run.**
+- **Tread Numbers — numbers sat on the riser lines instead of between them.**
+  Switching the count to risers also moved every number onto a riser line, so
+  the circles straddled the tread edges. Each number is now centred on the tread
+  it leads onto — between the riser lines. The top riser's number sits on the
+  landing / upper floor the run arrives at, which needs a point half a tread
+  past the end of the stairs path, so path evaluation now extrapolates beyond
+  the run end rather than clamping to it (which would have piled that number
+  onto the last riser line).
 - **Ramp Builder (v5.1) — right-angle and other sharp corners.** A ramp
   drawn along two lines meeting at 90 degrees came out with a diagonal
   cut across the corner instead of a clean L, and on wider ramps the
