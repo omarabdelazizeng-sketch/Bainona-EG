@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet Manager — Visual Guide</title>
+<style>
+  :root{
+    --navy:#1A3A6B; --navy-light:#2A5298; --gold:#C9A227; --danger:#DC2626;
+    --green:#0E7C5A;
+    --bg:#F4F6FA; --card:#FFFFFF; --alt:#EEF1F6; --slate:#F0F4FA;
+    --text:#1A2433; --muted:#6B7A90; --border:#D1D9E6;
+    --shadow:0 1px 3px rgba(26,58,107,.08), 0 8px 24px rgba(26,58,107,.06);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:"Century Gothic","Trebuchet MS","Segoe UI",system-ui,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 90px}
+
+  /* ---------- header ---------- */
+  header{background:var(--navy);color:#fff;padding:38px 0 34px;margin-bottom:34px}
+  header .wrap{padding-bottom:0}
+  .badge{display:inline-block;background:#fff;color:var(--navy);font-weight:700;
+    font-size:13px;padding:5px 11px;border-radius:5px;letter-spacing:.5px}
+  header h1{margin:14px 0 6px;font-size:34px;letter-spacing:-.4px}
+  header p{margin:0;opacity:.85;max-width:720px;font-size:16px}
+
+  /* ---------- the golden rule ---------- */
+  .rule{
+    background:linear-gradient(180deg,#FFFBEF,#FFF7E2);
+    border:1px solid #E8D48A;border-left:5px solid var(--gold);
+    border-radius:10px;padding:22px 26px;margin:0 0 38px;box-shadow:var(--shadow);
+  }
+  .rule h2{margin:0 0 8px;font-size:20px;color:#7A5E00}
+  .rule p{margin:0 0 10px}
+  .rule p:last-child{margin-bottom:0}
+
+  /* ---------- flow strip ---------- */
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:26px 0 0}
+  .step{
+    flex:1 1 170px;background:var(--card);border:1px solid var(--border);
+    border-radius:9px;padding:14px 16px;position:relative;text-align:center;
+  }
+  .step .n{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;
+    font-size:13px;font-weight:700;margin-bottom:8px
+  }
+  .step h4{margin:0 0 4px;font-size:14px}
+  .step p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .arrow{display:flex;align-items:center;color:var(--border);font-size:22px;padding:0 8px}
+  .step.commit{border-color:var(--navy);background:#F5F8FD}
+  .step.commit .n{background:var(--green)}
+
+  /* ---------- section ---------- */
+  section{margin:46px 0 0}
+  h2.sec{
+    font-size:23px;margin:0 0 6px;padding-bottom:10px;
+    border-bottom:2px solid var(--border);display:flex;align-items:center;gap:10px
+  }
+  h2.sec .chip{
+    font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;
+    background:var(--alt);color:var(--navy);border:1px solid var(--border);
+    padding:3px 9px;border-radius:20px
+  }
+  .lede{color:var(--muted);margin:8px 0 22px;max-width:820px}
+
+  /* ---------- fake UI ---------- */
+  .ui{
+    background:var(--card);border:1px solid var(--border);border-radius:10px;
+    overflow:hidden;box-shadow:var(--shadow);margin:0 0 8px
+  }
+  .ui-bar{
+    display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+    padding:11px 14px;background:var(--slate);border-bottom:1px solid var(--border)
+  }
+  .ui-bar + .ui-bar{background:var(--alt)}
+  .btn{
+    background:#fff;border:1px solid var(--navy);color:var(--navy);
+    border-radius:4px;padding:5px 12px;font-size:12.5px;white-space:nowrap;
+    font-family:inherit;position:relative
+  }
+  .btn.primary{background:var(--navy);color:#fff}
+  .btn.live{border-color:var(--danger);color:var(--danger)}
+  .combo{
+    background:#fff;border:1px solid var(--border);border-radius:4px;
+    padding:5px 26px 5px 10px;font-size:12.5px;color:var(--muted);position:relative
+  }
+  .combo::after{content:"⌄";position:absolute;right:9px;top:2px;font-size:14px}
+  .lbl{font-size:12.5px;color:var(--muted)}
+  .spacer{flex:1}
+  .callout{
+    position:absolute;top:-9px;left:-9px;width:20px;height:20px;border-radius:50%;
+    background:var(--gold);color:#fff;font-size:11px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 0 2px #fff
+  }
+  .ui-note{font-size:12.5px;color:var(--muted);margin:0 0 26px;padding-left:2px}
+
+  /* ---------- cards ---------- */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+  .card{
+    background:var(--card);border:1px solid var(--border);border-left:4px solid var(--navy-light);
+    border-radius:9px;padding:16px 18px;box-shadow:var(--shadow)
+  }
+  .card.live{border-left-color:var(--danger);background:#FFFAFA}
+  .card.passive{border-left-color:var(--border)}
+  .card h3{
+    margin:0 0 8px;font-size:15px;display:flex;align-items:center;
+    gap:8px;flex-wrap:wrap
+  }
+  .card h3 .num{
+    background:var(--gold);color:#fff;border-radius:50%;width:19px;height:19px;
+    font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto
+  }
+  .card p{margin:0 0 9px;font-size:13.5px}
+  .card p:last-child{margin-bottom:0}
+  .card .tag{
+    display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.5px;
+    text-transform:uppercase;padding:2px 8px;border-radius:20px;vertical-align:middle
+  }
+  .tag.staged{background:#E8F0FB;color:var(--navy)}
+  .tag.now{background:#FDECEC;color:var(--danger)}
+  .tag.view{background:var(--alt);color:var(--muted)}
+  .eg{
+    background:var(--alt);border-radius:6px;padding:9px 11px;font-size:12.5px;
+    color:var(--text);margin:9px 0 0
+  }
+  .eg code{
+    font-family:"Consolas","Courier New",monospace;background:#fff;
+    border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:12px
+  }
+  .eg .k{color:var(--muted)}
+
+  /* ---------- grid anatomy ---------- */
+  table.anat{width:100%;border-collapse:collapse;background:var(--card);
+    border:1px solid var(--border);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+  table.anat th{
+    background:var(--alt);text-align:left;font-size:12px;letter-spacing:.4px;
+    text-transform:uppercase;color:var(--navy);padding:11px 14px;border-bottom:1px solid var(--border)
+  }
+  table.anat td{padding:11px 14px;border-bottom:1px solid var(--border);font-size:13.5px;vertical-align:top}
+  table.anat tr:last-child td{border-bottom:0}
+  table.anat td:first-child{font-weight:700;white-space:nowrap;width:210px}
+  .pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;
+    background:var(--alt);color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .pill.edit{background:#E8F0FB;color:var(--navy)}
+
+  /* ---------- token table ---------- */
+  .tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:6px}
+  .token{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:11px 13px}
+  .token code{font-family:"Consolas",monospace;background:var(--navy);color:#fff;
+    padding:2px 7px;border-radius:3px;font-size:12.5px}
+  .token p{margin:7px 0 0;font-size:12.5px;color:var(--muted)}
+
+  /* ---------- warning box ---------- */
+  .warn{
+    background:#FFF5F5;border:1px solid #F3C2C2;border-left:5px solid var(--danger);
+    border-radius:9px;padding:16px 20px;margin:22px 0 0
+  }
+  .warn h4{margin:0 0 6px;color:#9B1C1C;font-size:15px}
+  .warn p{margin:0;font-size:13.5px}
+
+  footer{margin-top:60px;padding-top:20px;border-top:1px solid var(--border);
+    color:var(--muted);font-size:12.5px;text-align:center}
+
+  @media (max-width:640px){
+    .arrow{display:none}
+    header h1{font-size:26px}
+    table.anat td:first-child{width:auto}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="badge">BEC</span>
+    <h1>Sheet Manager — What Every Button Does</h1>
+    <p>A plain-language tour of the Sheet Manager window. No Revit experience assumed.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ============ GOLDEN RULE ============ -->
+  <div class="rule">
+    <h2>⚑ Read this first — the one rule that explains everything</h2>
+    <p><strong>Clicking buttons in this window does not change your Revit model.</strong>
+       You are filling in a shopping list. Cells you change turn a different colour
+       ("tinted"), and the model is only touched when you press <strong>Apply Changes</strong>.</p>
+    <p>Two buttons break that rule and run instantly — <strong>Duplicate…</strong> and
+       <strong>Convert Ticked…</strong>. They are marked in red throughout this guide.</p>
+    <p>Also: Sheet Manager only edits sheets that <em>already exist</em>. To make new ones,
+       use the separate <strong>Sheet Creator</strong> button.</p>
+
+    <div class="flow">
+      <div class="step"><span class="n">1</span><h4>Tick sheets</h4><p>Choose which rows you want to act on</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><span class="n">2</span><h4>Make changes</h4><p>Type, or use the bulk buttons</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><span class="n">3</span><h4>Review</h4><p>Changed cells are tinted — check them</p></div>
+      <div class="arrow">→</div>
+      <div class="step commit"><span class="n">✓</span><h4>Apply Changes</h4><p>Now, and only now, Revit is written to</p></div>
+    </div>
+  </div>
+
+  <!-- ============ ROW 1 ============ -->
+  <section>
+    <h2 class="sec">Toolbar Row 1 <span class="chip">Selecting &amp; Revisions</span></h2>
+    <p class="lede">This row does two jobs: choosing which sheets you're working on, and
+       stamping revisions onto them.</p>
+
+    <div class="ui">
+      <div class="ui-bar">
+        <button class="btn"><span class="callout">1</span>Select All</button>
+        <button class="btn"><span class="callout">2</span>Select None</button>
+        <span class="lbl" style="margin-left:10px">Revision:</span>
+        <span class="combo"><span class="callout">3</span>Seq 1 | Date 1 | Revision 1</span>
+        <button class="btn"><span class="callout">4</span>Add to ticked</button>
+        <button class="btn"><span class="callout">5</span>Remove from ticked</button>
+        <span class="spacer"></span>
+        <span class="lbl">Search:</span>
+        <span class="combo" style="min-width:150px"><span class="callout">6</span>&nbsp;</span>
+      </div>
+    </div>
+    <p class="ui-note">↑ A simplified drawing of the real toolbar. Numbers match the cards below.</p>
+
+    <div class="cards">
+      <div class="card passive">
+        <h3><span class="num">1</span>Select All <span class="tag view">View only</span></h3>
+        <p>Ticks the checkbox on every sheet in the list. Nothing is changed — you're
+           just saying "these are the ones I mean".</p>
+      </div>
+      <div class="card passive">
+        <h3><span class="num">2</span>Select None <span class="tag view">View only</span></h3>
+        <p>Unticks everything. Your safety reset before starting a new bulk action.</p>
+      </div>
+      <div class="card passive">
+        <h3><span class="num">3</span>Revision dropdown <span class="tag view">View only</span></h3>
+        <p>Just a chooser — it says <em>which</em> revision you mean. Picking one on its
+           own does nothing at all; it only matters when you press one of the two
+           buttons beside it.</p>
+      </div>
+      <div class="card">
+        <h3><span class="num">4</span>Add to ticked <span class="tag staged">Staged</span></h3>
+        <p>Stamps the chosen revision onto every ticked sheet at once.</p>
+        <p>The manual equivalent: opening each sheet's properties, finding the revision
+           list, and ticking that revision — 20 times over.</p>
+      </div>
+      <div class="card">
+        <h3><span class="num">5</span>Remove from ticked <span class="tag staged">Staged</span></h3>
+        <p>The opposite — un-stamps that revision from the ticked sheets.</p>
+      </div>
+      <div class="card passive">
+        <h3><span class="num">6</span>Search box <span class="tag view">View only</span></h3>
+        <p>Filters the list as you type so you can find a sheet fast. It hides rows;
+           it never changes or deselects them.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ROW 2 ============ -->
+  <section>
+    <h2 class="sec">Toolbar Row 2 <span class="chip">Bulk Editing</span></h2>
+    <p class="lede">The heavy machinery. Everything here works on the sheets you ticked
+       in Row 1.</p>
+
+    <div class="ui">
+      <div class="ui-bar">
+        <button class="btn"><span class="callout">7</span>Columns…</button>
+        <button class="btn"><span class="callout">8</span>Build Number…</button>
+        <button class="btn"><span class="callout">9</span>Build Name…</button>
+        <button class="btn"><span class="callout">10</span>Import CSV</button>
+        <button class="btn"><span class="callout">11</span>Export CSV</button>
+        <button class="btn"><span class="callout">12</span>Clear Edits</button>
+        <button class="btn live"><span class="callout">13</span>Duplicate…</button>
+      </div>
+    </div>
+    <p class="ui-note">↑ The red outline marks the button that runs immediately.</p>
+
+    <div class="cards">
+      <div class="card">
+        <h3><span class="num">7</span>Columns… <span class="tag view">View only</span></h3>
+        <p>Opens a list of every sheet parameter in your project — Drawn By, Discipline,
+           Sheet Issue Date, your own shared parameters, and so on.</p>
+        <p>Whatever you tick becomes an extra <strong>editable column</strong> in the grid.
+           So to fill in "Drawn By" across 40 sheets, you add that column here first.</p>
+        <div class="eg">Your choice is remembered the next time you open Sheet Manager.</div>
+      </div>
+
+      <div class="card">
+        <h3><span class="num">8</span>Build Number… <span class="tag staged">Staged</span></h3>
+        <p>A recipe generator for sheet <strong>numbers</strong>. Tick some sheets, open it,
+           type a pattern, and watch a live preview before committing.</p>
+        <div class="eg">
+          Pattern <code>A-1{#}</code> · start <code>01</code> · step <code>1</code><br>
+          <span class="k">A101 → A-101 &nbsp;·&nbsp; A102 → A-102 &nbsp;·&nbsp; A201 → A-103</span>
+        </div>
+        <p style="margin-top:9px">It refuses to run if the recipe would give two sheets the
+           same number.</p>
+      </div>
+
+      <div class="card">
+        <h3><span class="num">9</span>Build Name… <span class="tag staged">Staged</span></h3>
+        <p>Exactly the same tool, but it writes the sheet <strong>name</strong> instead of
+           the number. Same recipe box, same live preview.</p>
+      </div>
+
+      <div class="card">
+        <h3><span class="num">10</span>Import CSV <span class="tag staged">Staged</span></h3>
+        <p>Reads a spreadsheet and pours the values into the grid. It matches each CSV row
+           to a sheet <strong>by sheet number</strong>.</p>
+        <p>Rows whose number matches nothing are skipped and reported — remember, this tool
+           never creates sheets.</p>
+        <div class="eg">Extra columns that match real parameters are added to the grid
+           automatically. Still nothing written until Apply.</div>
+      </div>
+
+      <div class="card">
+        <h3><span class="num">11</span>Export CSV <span class="tag view">View only</span></h3>
+        <p>The reverse — writes the grid out to a <code>.csv</code> so you can work in Excel.</p>
+        <p><strong>Note:</strong> it exports what is <em>on screen</em>, which includes edits
+           you've staged but not yet applied.</p>
+      </div>
+
+      <div class="card">
+        <h3><span class="num">12</span>Clear Edits <span class="tag view">Safe</span></h3>
+        <p>Your undo-before-committing. Throws away every staged change — tinted cells snap
+           back, staged placeholder deletions return, staged new placeholders vanish.</p>
+        <p>Completely safe: your model was never touched, so there is nothing to undo in Revit.</p>
+      </div>
+
+      <div class="card live">
+        <h3><span class="num">13</span>Duplicate… <span class="tag now">Runs now</span></h3>
+        <p>Tick some sheets, click it, and a dialog asks how many copies (1–50) and what to
+           carry over:</p>
+        <div class="eg">
+          ☐ duplicate the views &nbsp; ☐ keep legends &nbsp; ☐ keep schedules<br>
+          ☐ copy revisions &nbsp; ☐ copy title block parameters
+        </div>
+        <p style="margin-top:9px">Because it runs on its own, it will <strong>refuse</strong>
+           while you have unapplied edits sitting in the grid, and tell you to Apply first.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TOKENS ============ -->
+  <section>
+    <h2 class="sec">Recipe pieces <span class="chip">Build Number / Build Name</span></h2>
+    <p class="lede">Anything in curly braces gets replaced per sheet. Everything else is
+       typed through literally.</p>
+    <div class="tokens">
+      <div class="token">
+        <code>{#}</code>
+        <p>An auto-counter. You set where it starts, how much it steps, and how many
+           digits to pad to (so 1 can print as 001).</p>
+      </div>
+      <div class="token">
+        <code>{Number}</code>
+        <p>That sheet's current number — useful for adding a prefix or suffix to what's
+           already there.</p>
+      </div>
+      <div class="token">
+        <code>{Name}</code>
+        <p>That sheet's current name.</p>
+      </div>
+      <div class="token">
+        <code>{Discipline}</code>
+        <p>Any parameter name works. Unknown names simply come out blank.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GRID ============ -->
+  <section>
+    <h2 class="sec">The grid itself <span class="chip">Anatomy</span></h2>
+    <p class="lede">Some columns you can type into directly; others are read-only summaries.</p>
+
+    <table class="anat">
+      <tr><th>Column</th><th>What it is</th></tr>
+      <tr>
+        <td>Select</td>
+        <td><span class="pill">Tick box</span> The checkbox that "Add to ticked", "Build…"
+            and "Duplicate" all act on.</td>
+      </tr>
+      <tr>
+        <td>Sheet Number</td>
+        <td><span class="pill edit">Editable</span> Type straight into the cell. It tints
+            when changed.</td>
+      </tr>
+      <tr>
+        <td>Sheet Name</td>
+        <td><span class="pill edit">Editable</span> Same — type directly, tints when changed.</td>
+      </tr>
+      <tr>
+        <td>Appears In Sheet List</td>
+        <td><span class="pill">Read-only</span> Yes / No — whether this sheet shows up in a
+            Sheet List schedule.</td>
+      </tr>
+      <tr>
+        <td>Current Title Block</td>
+        <td><span class="pill">Read-only</span> What the sheet has right now.</td>
+      </tr>
+      <tr>
+        <td>Target Title Block</td>
+        <td><span class="pill edit">Dropdown</span> Pick a different one to queue a swap.
+            Leaving it alone (or on "— none —") means "don't touch this sheet's title block".</td>
+      </tr>
+      <tr>
+        <td>Assigned Revisions</td>
+        <td><span class="pill">Read-only</span> A summary of the revisions on the sheet.
+            A dash means none.</td>
+      </tr>
+      <tr>
+        <td>…your parameter columns</td>
+        <td><span class="pill edit">Editable</span> Anything you added via
+            <strong>Columns…</strong> appears here and can be typed into.</td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- ============ PLACEHOLDERS ============ -->
+  <section>
+    <h2 class="sec">The Placeholders tab <span class="chip">Second tab</span></h2>
+    <p class="lede">A <strong>placeholder sheet</strong> is a sheet number and name reserved
+       in Revit with no actual sheet behind it — a slot in the drawing register for something
+       you haven't drawn yet.</p>
+
+    <div class="ui">
+      <div class="ui-bar">
+        <button class="btn"><span class="callout">14</span>All</button>
+        <button class="btn"><span class="callout">15</span>None</button>
+        <button class="btn"><span class="callout">16</span>New Placeholder</button>
+        <button class="btn"><span class="callout">17</span>Delete Ticked</button>
+        <button class="btn live"><span class="callout">18</span>Convert Ticked…</button>
+      </div>
+    </div>
+    <p class="ui-note">&nbsp;</p>
+
+    <div class="cards">
+      <div class="card passive">
+        <h3><span class="num">14</span>All &nbsp;/&nbsp; <span class="num">15</span>None
+            <span class="tag view">View only</span></h3>
+        <p>Tick or untick every placeholder row, same as the Sheets tab.</p>
+      </div>
+      <div class="card">
+        <h3><span class="num">16</span>New Placeholder <span class="tag staged">Staged</span></h3>
+        <p>Adds a blank row for you to type a number and name into. It is actually created
+           in Revit when you hit Apply.</p>
+      </div>
+      <div class="card">
+        <h3><span class="num">17</span>Delete Ticked <span class="tag staged">Staged</span></h3>
+        <p>Removes the ticked placeholder rows. Still reversible with
+           <strong>Clear Edits</strong> right up until you Apply.</p>
+      </div>
+      <div class="card live">
+        <h3><span class="num">18</span>Convert Ticked… <span class="tag now">Runs now</span></h3>
+        <p>Turns reserved placeholders into real, drawable sheets.</p>
+        <p>It asks which title block to give them, optionally a view template, and whether to
+           duplicate views / keep legends / keep schedules.</p>
+        <p>Like Duplicate, it refuses to run while you have unapplied edits waiting.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FOOTER BAR ============ -->
+  <section>
+    <h2 class="sec">The bottom bar <span class="chip">Commit</span></h2>
+
+    <div class="ui">
+      <div class="ui-bar" style="background:var(--slate)">
+        <span class="lbl">22 sheet(s) &nbsp;·&nbsp; 2 selected</span>
+        <span class="spacer"></span>
+        <button class="btn primary">Apply Changes</button>
+      </div>
+    </div>
+
+    <div class="cards" style="margin-top:14px">
+      <div class="card">
+        <h3>Apply Changes <span class="tag now">Writes to Revit</span></h3>
+        <p>The commit button. Everything staged — renumbers, renames, parameter values,
+           title block swaps, revision stamps, placeholder creates and deletes — is written
+           to the model in one go.</p>
+        <p>You then get a report of what succeeded and what failed.</p>
+      </div>
+      <div class="card passive">
+        <h3>The ✕ in the corner <span class="tag view">Discards</span></h3>
+        <p>Closes the window without applying anything. Every staged edit is thrown away and
+           your model is left exactly as it was.</p>
+      </div>
+    </div>
+
+    <div class="warn">
+      <h4>⚠ The two buttons that don't wait for Apply</h4>
+      <p><strong>Duplicate…</strong> and <strong>Convert Ticked…</strong> close the window and
+         run against Revit straight away. That is why both refuse to start while you have
+         staged edits pending — those edits would be lost. Apply first, then duplicate or
+         convert.</p>
+    </div>
+  </section>
+
+  <footer>
+    Bainona-EG Extension &nbsp;·&nbsp; Sheet Manager &nbsp;·&nbsp; visual guide
+  </footer>
+
+</div>
+</body>
+</html>
