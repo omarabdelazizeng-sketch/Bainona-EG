@@ -95,6 +95,7 @@ from Autodesk.Revit.DB import (
     RevitLinkInstance,
     RevitLinkType,
     Transaction,
+    WorksetId,
     WorksharingUtils,
 )
 from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
@@ -601,6 +602,36 @@ def _instance_workset_int(element_id):
         return None
 
 
+def _workset_name_for_int(ws_int):
+    """Workset name for a raw workset id, or '?' if it cannot be resolved."""
+    if ws_int is None:
+        return '?'
+    try:
+        ws = doc.GetWorksetTable().GetWorkset(WorksetId(ws_int))
+        return ws.Name if ws is not None else '?'
+    except Exception:
+        return '?'
+
+
+def _type_workset_note(element_id):
+    """
+    Reports the workset of the RevitLinkType behind an instance. The type is a
+    SEPARATE element with its own workset -- the grid (and this tool's writes)
+    deal in instances, so this makes the difference visible in the log rather
+    than leaving a 'nothing changed' report unexplained.
+    """
+    try:
+        el = doc.GetElement(element_id)
+        if el is None:
+            return '?'
+        lt = doc.GetElement(el.GetTypeId())
+        if lt is None:
+            return '?'
+        return _workset_name_for_int(lt.WorksetId.IntegerValue)
+    except Exception:
+        return '?'
+
+
 def _write_worksets(inst_specs, tx_name):
     """
     Writes ELEM_PARTITION_PARAM on every instance in inst_specs, in a single
@@ -701,7 +732,9 @@ def _write_worksets(inst_specs, tx_name):
         actual_int = _instance_workset_int(eid)
         if actual_int == target_int:
             ok += 1
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Workset set: {0}'.format(name))
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[OK] {0} -- instance now on `{1}`; its link TYPE is on `{2}`'.format(
+                    name, _workset_name_for_int(actual_int), _type_workset_note(eid)))
         else:
             fail += 1
             errors.append(
@@ -1018,6 +1051,14 @@ def _export_report(link_data):
 
 def main():
     output.print_md('## Link Manager')
+    # Which copy of this file is Revit actually running? There are worktrees
+    # under the extension search path holding older copies of this same
+    # bundle, so "the fix did not work" and "the fix was never loaded" look
+    # identical without this line.
+    try:
+        output.print_md('`v1.4 | running: {0}`'.format(os.path.abspath(__file__)))  # noqa: F821
+    except Exception:
+        output.print_md('`v1.4 | running: <path unavailable>`')
 
     # [1a] Collect worksets first (empty dict if not workshared) -- the grid's
     #      editable Workset column needs the names to build its dropdowns.
