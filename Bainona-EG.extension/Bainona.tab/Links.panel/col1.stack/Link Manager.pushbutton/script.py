@@ -4,8 +4,8 @@
 
 __title__  = 'Link Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.3
-Date    = 01.07.2026
+__doc__ = """Version = 1.4
+Date    = 22.08.2026
 _____________________________________________________________________
 Description:
 
@@ -22,11 +22,17 @@ How-To:
 2. Tick the links you want to act on (or use Select All / Only Missing).
 3. Click one of: Reload | Reload All | Unload | Remove | Set Workset |
    Apply Levels | Pin All | Unpin All | Repath, or Export the table.
+   To move links to different worksets in one go, edit the Workset cell
+   on each row (no ticking needed) and click Apply Worksets.
 4. Check the output panel for a per-link report.
 
 _____________________________________________________________________
 Notes:
 
+- v1.4 makes the Workset column editable per row (same ComboBox pattern
+  as Level): pick a workset on any rows you want, then Apply Worksets
+  writes every one of them in a single transaction. The toolbar's
+  Set Workset (one target for all ticked links) still works as before.
 - v1.3 is an internal audit pass: link names in the output log now
   resolve via Element.Name.GetValue (so per-link messages show the real
   name, not "id 12345"); the action dispatch was consolidated; no
@@ -41,8 +47,10 @@ Notes:
   link does not abort the rest of the batch.
 - Remove runs as a single bulk transaction because doc.Delete already
   removes the type plus all its instances in one call.
-- Set Workset, Apply Levels, and Pin/Unpin each run one transaction
-  across all selected links' instances.
+- Set Workset, Apply Worksets, Apply Levels, and Pin/Unpin each run one
+  transaction across all affected links' instances.
+- Workset changes apply to the link INSTANCES (which is what the grid
+  reads); the RevitLinkType element keeps its own workset.
 - Repath previews every change and only writes paths that resolve on
   disk; cloud / BIM 360 links are skipped.
 
@@ -316,10 +324,13 @@ def _read_source_modified(path, path_status):
         return u'—'
 
 
-def _build_link_data_list():
+def _build_link_data_list(workset_names):
     """
     Collects every non-nested RevitLinkType and wraps each in a LinkData.
     Reads Level and Workset from instances for display in the grid.
+
+    workset_names: sorted list of user workset names (empty on a
+    non-workshared doc) -- feeds the editable Workset combo in each row.
     """
     name_map = get_link_type_name_map(doc, output)
 
@@ -333,7 +344,8 @@ def _build_link_data_list():
                   .ToElements())
     level_names = sorted([lv.Name for lv in all_levels])
     # Add placeholders if needed by the items
-    display_levels = [u'\u2014', 'Multiple'] + level_names
+    display_levels   = [u'\u2014', 'Multiple'] + level_names
+    display_worksets = [u'\u2014', 'Multiple'] + list(workset_names)
 
     items = []
     for lt in link_types:
@@ -355,7 +367,8 @@ def _build_link_data_list():
 
         items.append(LinkData(id_val, name, status, path_status, path,
                               count, level, workset, attachment, pinned,
-                              source_size, source_modified, display_levels))
+                              source_size, source_modified, display_levels,
+                              display_worksets))
 
     # Sort: missing first, then by name
     items.sort(key=lambda it: (it.PathStatus != 'Missing', it.Name.lower()))
@@ -548,35 +561,24 @@ def _do_remove(link_ids):
         return 0, len(id_name_pairs), [str(ex)]
 
 
-def _do_change_workset(link_ids, target_workset_id):
+def _write_worksets(inst_specs, tx_name):
     """
-    Moves all instances of the selected link types to target_workset_id.
-    Runs in a single transaction.
+    Writes ELEM_PARTITION_PARAM on every instance in inst_specs, in a single
+    transaction so one Undo reverts the whole batch.
+
+    inst_specs : [(RevitLinkInstance, link_name, target_workset_id)]
+    tx_name    : undo-stack description
     Returns (ok_count, fail_count, error_lines).
     """
     ok, fail, errors = 0, 0, []
 
-    # Collect (instance, link_name) pairs up-front for logging
-    inst_pairs = []
-    for raw_id in link_ids:
-        eid = ElementId(raw_id)
-        lt  = doc.GetElement(eid)
-        if lt is None:
-            fail += 1
-            errors.append('id {0}: not found in document'.format(raw_id))
-            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
-            continue
-        name = _link_name(lt, raw_id)
-        for inst in _instances_for_type(eid):
-            inst_pairs.append((inst, name))
-
-    if not inst_pairs:
+    if not inst_specs:
         return ok, fail, errors
 
-    t = Transaction(doc, 'Link Manager -- Set Workset')
+    t = Transaction(doc, tx_name)
     try:
         t.Start()
-        for inst, name in inst_pairs:
+        for inst, name, ws_id in inst_specs:
             try:
                 param = inst.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
                 if param is None or param.IsReadOnly:
@@ -584,7 +586,7 @@ def _do_change_workset(link_ids, target_workset_id):
                     errors.append('{0}: workset parameter is read-only or missing'.format(name))
                     output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
                     continue
-                param.Set(target_workset_id.IntegerValue)
+                param.Set(ws_id.IntegerValue)
                 ok += 1
                 output.print_md('&nbsp;&nbsp;&nbsp;[OK] Workset set: {0}'.format(name))
             except Exception as ex:
@@ -597,9 +599,78 @@ def _do_change_workset(link_ids, target_workset_id):
         if t.HasStarted():
             try: t.RollBack()
             except Exception: pass
-        output.print_md('**[ERROR] Set Workset transaction rolled back:**')
+        output.print_md('**[ERROR] Workset transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 0, len(inst_pairs), [str(ex)]
+        return 0, len(inst_specs), [str(ex)]
+
+
+def _do_change_workset(link_ids, target_workset_id):
+    """
+    Moves all instances of the selected link types to target_workset_id
+    (toolbar "Set Workset" -- one target for every ticked link).
+    Returns (ok_count, fail_count, error_lines).
+    """
+    fail, errors = 0, []
+
+    # Collect (instance, link_name, workset_id) triples up-front for logging
+    inst_specs = []
+    for raw_id in link_ids:
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail += 1
+            errors.append('id {0}: not found in document'.format(raw_id))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
+            continue
+        name = _link_name(lt, raw_id)
+        for inst in _instances_for_type(eid):
+            inst_specs.append((inst, name, target_workset_id))
+
+    ok, w_fail, w_errors = _write_worksets(inst_specs, 'Link Manager -- Set Workset')
+    return ok, fail + w_fail, errors + w_errors
+
+
+def _do_change_worksets(workset_changes, workset_dict):
+    """
+    Applies per-row Workset edits made in the grid.
+    workset_changes : {link_type_id: new_workset_name}
+    workset_dict    : {name: WorksetId}
+    Every instance of each link type moves to that link's own target workset,
+    all inside one transaction.
+    Returns (ok_count, fail_count, error_lines).
+    """
+    fail, errors = 0, []
+
+    inst_specs = []
+    for raw_id, new_ws_name in workset_changes.items():
+        target_ws_id = workset_dict.get(new_ws_name)
+        if target_ws_id is None:
+            fail += 1
+            errors.append('id {0}: Workset "{1}" not found'.format(raw_id, new_ws_name))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Workset not found: {0}'.format(new_ws_name))
+            continue
+
+        eid = ElementId(raw_id)
+        lt  = doc.GetElement(eid)
+        if lt is None:
+            fail += 1
+            errors.append('id {0}: not found in document'.format(raw_id))
+            output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: not found in document'.format(raw_id))
+            continue
+
+        name = _link_name(lt, raw_id)
+        instances = _instances_for_type(eid)
+        if not instances:
+            fail += 1
+            errors.append('{0}: no placed instances to move'.format(name))
+            output.print_md('&nbsp;&nbsp;&nbsp;[WARN] No instances placed: {0}'.format(name))
+            continue
+
+        for inst in instances:
+            inst_specs.append((inst, '{0} -> {1}'.format(name, new_ws_name), target_ws_id))
+
+    ok, w_fail, w_errors = _write_worksets(inst_specs, 'Link Manager -- Apply Worksets')
+    return ok, fail + w_fail, errors + w_errors
 
 
 def _do_set_pinned(link_ids, pin_state):
@@ -838,10 +909,20 @@ def _export_report(link_data):
 def main():
     output.print_md('## Link Manager')
 
-    # [1] Collect current links
+    # [1a] Collect worksets first (empty dict if not workshared) -- the grid's
+    #      editable Workset column needs the names to build its dropdowns.
+    workset_dict = {}
+    if doc.IsWorkshared:
+        try:
+            workset_dict = get_user_worksets(doc, output)
+        except Exception:
+            workset_dict = {}
+    workset_names = sorted(workset_dict.keys())
+
+    # [1b] Collect current links
     output.print_md('**[1] Collecting links...**')
     try:
-        link_data = _build_link_data_list()
+        link_data = _build_link_data_list(workset_names)
     except Exception as ex:
         output.print_md('**[ERROR] [1] Failed to collect links:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -853,14 +934,6 @@ def main():
         TaskDialog.Show('Link Manager', 'No RVT links in this document.')
         return
     output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} link(s) found'.format(len(link_data)))
-
-    # [1b] Collect worksets (empty dict if not workshared)
-    workset_dict = {}
-    if doc.IsWorkshared:
-        try:
-            workset_dict = get_user_worksets(doc, output)
-        except Exception:
-            workset_dict = {}
 
     # [2] Show UI
     output.print_md('**[2] Launching UI...**')
@@ -884,6 +957,9 @@ def main():
     if action == 'apply_levels':
         output.print_md('**[3] Action:** `apply_levels` on **{0}** link(s)'.format(
             len(window.result_level_changes)))
+    elif action == 'apply_worksets':
+        output.print_md('**[3] Action:** `apply_worksets` on **{0}** link(s)'.format(
+            len(window.result_workset_changes)))
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
@@ -913,6 +989,13 @@ def main():
             return
         output.print_md('**Target workset:** `{0}`'.format(ws_name))
         ok, fail, errors = _do_change_workset(ids, ws_id)
+    elif action == 'apply_worksets':
+        # Per-row grid edits. No confirm gate -- moving a link between
+        # worksets changes no geometry, and it is one undoable transaction.
+        workset_changes = window.result_workset_changes
+        output.print_md('**Target workset(s):** `{0}`'.format(
+            ', '.join(sorted(set(workset_changes.values())))))
+        ok, fail, errors = _do_change_worksets(workset_changes, workset_dict)
     elif action in ('pin', 'unpin'):
         ok, fail, errors = _do_set_pinned(ids, action == 'pin')
     elif action == 'repath':

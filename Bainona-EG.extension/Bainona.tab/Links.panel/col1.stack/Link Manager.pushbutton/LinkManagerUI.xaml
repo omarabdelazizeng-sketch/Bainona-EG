@@ -174,11 +174,21 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Workset"
-                                            Binding="{Binding Workset}"
-                                            Width="130"
-                                            IsReadOnly="True"
-                                            ElementStyle="{StaticResource CellCenter}"/>
+                        <!-- Workset: editable per row (same pattern as Level).
+                             Edits stage in the row object; "Apply Worksets"
+                             writes them. Non-workshared docs get a one-item
+                             list, so the combo has nothing to change. -->
+                        <DataGridTemplateColumn Header="Workset" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding AvailableWorksets}"
+                                              SelectedItem="{Binding Workset, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                              Background="Transparent" BorderThickness="0"
+                                              Foreground="{DynamicResource TextLight}"
+                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <!-- Phase A read-only audit columns: pure reads, no sorting -->
                         <DataGridTextColumn Header="Attachment"
                                             Binding="{Binding Attachment}"
@@ -220,6 +230,7 @@
                         <Button Content="Remove" Width="90"  Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove"/>
                         <Button Content="Repath..." Width="95" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_repath"/>
                         <Button Content="Apply Levels" Width="110" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_apply_levels"/>
+                        <Button x:Name="UI_btn_apply_worksets" Content="Apply Worksets" Width="125" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_apply_worksets"/>
                         <Button Content="Reload" Width="100" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_reload"/>
                     </StackPanel>
                 </Grid>

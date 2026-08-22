@@ -34,7 +34,7 @@ Bainona-EG.extension/
 │   │   └── Report Bug.pushbutton/         ✅ DONE
 │   ├── Links.panel/
 │   │   └── col1.stack/
-│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.3
+│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.4
 │   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
 │   │       └── Place Link All Coords.pushbutton/ ✅ DONE
 │   ├── model.panel/
@@ -106,7 +106,7 @@ Status as of 2026-06-12:
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
-| 3 | Link Manager | ✅ Done v1.3 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns |
+| 3 | Link Manager | ✅ Done v1.4 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/**Apply Worksets**/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns; Level **and Workset** editable per row |
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
@@ -328,21 +328,24 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ---
 
-## Link Manager — Current State (v1.3)
+## Link Manager — Current State (v1.4)
 
 Files: `Bainona-EG.extension/Bainona.tab/Links.panel/col1.stack/Link Manager.pushbutton/`
 
-- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_levels`, `_do_set_pinned`, `_do_repath`, `_export_report`)
-- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, Attachment, Pinned, SourceSize, SourceModified, AvailableLevels) + `OA_LinkManagerWindow`
+- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_worksets`, `_do_change_levels`, `_do_set_pinned`, `_do_repath`, `_export_report`); both workset paths share the one-transaction writer `_write_worksets`
+- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, OriginalWorkset, Attachment, Pinned, SourceSize, SourceModified, AvailableLevels, AvailableWorksets) + `OA_LinkManagerWindow`
 - `rp_window.py` — `RepathRow` + `OA_RepathWindow` (Bulk Repath sub-dialog; pure-Python find/replace preview, no Revit writes)
 - `LinkManagerUI.xaml` — 1500×640 window · `RepathUI.xaml` — repath sub-dialog
 
-DataGrid columns: Select · Link Name · Status · Attachment · Path Status · Instances · Level (editable ComboBox) · Workset · Pinned · Source Size · Source Modified · Path
+DataGrid columns: Select · Link Name · Status · Attachment · Path Status · Instances · Level (editable ComboBox) · Workset (editable ComboBox) · Pinned · Source Size · Source Modified · Path
 
-Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox) · Apply Levels (with confirm) · Pin All · Unpin All · Repath (dry-run preview then per-link `LoadFrom`) · Export (CSV / branded HTML)
+Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (toolbar ComboBox — one target for all ticked links) · Apply Worksets (per-row grid edits, each link to its own workset, one transaction, no confirm) · Apply Levels (with confirm) · Pin All · Unpin All · Repath (dry-run preview then per-link `LoadFrom`) · Export (CSV / branded HTML)
 
 Level is read via `FAMILY_LEVEL_PARAM` first, then falls back to nearest level by Z elevation.
-Workset picker is hidden automatically on non-workshared documents.
+Workset is read from, and written to, the link INSTANCES (`ELEM_PARTITION_PARAM`); the
+`RevitLinkType` element keeps its own workset. Worksets are collected before the rows are
+built so each row's dropdown carries the full user-workset list.
+Workset picker and the Apply Worksets button are hidden automatically on non-workshared documents.
 Repath skips cloud / RSN / BIM 360 links and only writes paths that resolve on disk.
 
 Backlog (in `script.py` TODO):
