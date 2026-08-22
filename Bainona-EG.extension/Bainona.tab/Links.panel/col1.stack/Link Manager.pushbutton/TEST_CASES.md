@@ -52,6 +52,15 @@
 - [ ] Non-workshared model → Workset dropdown has nothing to pick and the
       Apply Worksets button is hidden
 - [ ] Search filter active → edits made on filtered-out rows still apply
+- [ ] **PINNED link → workset actually changes, and the link is still pinned
+      afterwards** (Revit refuses workset moves on pinned elements; the tool
+      unpins, writes, re-pins inside the one transaction)
+- [ ] Undo after applying → workset AND pin state both revert in one step
+- [ ] Link owned by another user → reported as a failure naming the owner,
+      never as a success
+- [ ] Reported "Succeeded" count matches what Revit's Properties palette shows
+      for every link (writes are re-read after commit, so a refused write can
+      never be counted as OK)
 
 ### Apply Levels
 - [ ] Change a link's Level in the grid → Apply Levels shows a confirm dialog

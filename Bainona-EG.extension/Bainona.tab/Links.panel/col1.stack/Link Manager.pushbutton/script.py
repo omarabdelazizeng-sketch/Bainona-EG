@@ -33,6 +33,12 @@ Notes:
   as Level): pick a workset on any rows you want, then Apply Worksets
   writes every one of them in a single transaction. The toolbar's
   Set Workset (one target for all ticked links) still works as before.
+- Workset writes are VERIFIED: Parameter.Set() returns False instead of
+  throwing when Revit refuses a workset move, so an instance only counts
+  as succeeded once it has been re-read off the model on the target
+  workset. Links are checked out first, and a pinned link is unpinned
+  for the write and re-pinned straight after (Revit will not move a
+  pinned element between worksets) -- all inside the one transaction.
 - v1.3 is an internal audit pass: link names in the output log now
   resolve via Element.Name.GetValue (so per-link messages show the real
   name, not "id 12345"); the action dispatch was consolidated; no
@@ -75,6 +81,7 @@ from datetime import datetime
 
 clr.AddReference('PresentationFramework')
 
+from System.Collections.Generic import List
 from Microsoft.Win32 import SaveFileDialog
 from Autodesk.Revit.DB import (
     AttachmentType,
@@ -88,6 +95,7 @@ from Autodesk.Revit.DB import (
     RevitLinkInstance,
     RevitLinkType,
     Transaction,
+    WorksharingUtils,
 )
 from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
 from pyrevit import script as pyscript
@@ -561,6 +569,38 @@ def _do_remove(link_ids):
         return 0, len(id_name_pairs), [str(ex)]
 
 
+def _workset_block_reason(inst, was_pinned):
+    """
+    Best-effort explanation for a workset write Revit refused. Parameter.Set()
+    reports rejection by returning False, with no message of its own, so we
+    assemble the likely causes ourselves.
+    """
+    bits = []
+    if was_pinned:
+        bits.append('pinned')
+    if doc.IsWorkshared:
+        try:
+            info = WorksharingUtils.GetWorksharingTooltipInfo(doc, inst.Id)
+            if info is not None and info.Owner:
+                bits.append('owned by {0}'.format(info.Owner))
+        except Exception:
+            pass
+    if not bits:
+        return 'Revit gave no reason -- check the target workset is not owned by another user'
+    return ', '.join(bits)
+
+
+def _instance_workset_int(element_id):
+    """Re-reads an instance's workset straight from the model. None if gone."""
+    try:
+        el = doc.GetElement(element_id)
+        if el is None:
+            return None
+        return el.WorksetId.IntegerValue
+    except Exception:
+        return None
+
+
 def _write_worksets(inst_specs, tx_name):
     """
     Writes ELEM_PARTITION_PARAM on every instance in inst_specs, in a single
@@ -569,32 +609,85 @@ def _write_worksets(inst_specs, tx_name):
     inst_specs : [(RevitLinkInstance, link_name, target_workset_id)]
     tx_name    : undo-stack description
     Returns (ok_count, fail_count, error_lines).
+
+    Nothing is counted as OK until the instance has been RE-READ off the model
+    after the commit and actually sits on the target workset. Parameter.Set()
+    returns False rather than throwing when Revit refuses a workset move, so a
+    success count that trusts the call alone reports writes that never landed.
     """
     ok, fail, errors = 0, 0, []
 
     if not inst_specs:
         return ok, fail, errors
 
+    # Take ownership first. CheckoutElements must run with NO open transaction,
+    # and an element we do not own silently refuses the write.
+    if doc.IsWorkshared:
+        try:
+            id_list = List[ElementId]([inst.Id for inst, _nm, _ws in inst_specs])
+            WorksharingUtils.CheckoutElements(doc, id_list)
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] Could not check out every link instance: {0}'.format(str(ex)))
+
+    verify = []   # [(element_id, link_name, target_workset_int)]
+
     t = Transaction(doc, tx_name)
     try:
         t.Start()
         for inst, name, ws_id in inst_specs:
+            was_pinned = False
             try:
                 param = inst.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
-                if param is None or param.IsReadOnly:
+                if param is None:
                     fail += 1
-                    errors.append('{0}: workset parameter is read-only or missing'.format(name))
-                    output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
+                    errors.append('{0}: no workset parameter on this instance'.format(name))
+                    output.print_md('&nbsp;&nbsp;&nbsp;[WARN] No workset param: {0}'.format(name))
                     continue
-                param.Set(ws_id.IntegerValue)
-                ok += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Workset set: {0}'.format(name))
+
+                # Revit will not move a PINNED element between worksets, and
+                # links are commonly pinned. Unpin for the write and restore
+                # the flag straight after -- same transaction, so one Undo
+                # puts the workset AND the pin back.
+                try:
+                    was_pinned = inst.Pinned
+                    if was_pinned:
+                        inst.Pinned = False
+                except Exception:
+                    was_pinned = False
+
+                if param.IsReadOnly:
+                    fail += 1
+                    errors.append('{0}: workset parameter is read-only ({1})'.format(
+                        name, _workset_block_reason(inst, was_pinned)))
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
+                    continue
+
+                wrote = param.Set(ws_id.IntegerValue)
+
+                if not wrote:
+                    fail += 1
+                    errors.append('{0}: Revit refused the workset change ({1})'.format(
+                        name, _workset_block_reason(inst, was_pinned)))
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;[ERROR] Refused by Revit: {0} -- {1}'.format(
+                            name, _workset_block_reason(inst, was_pinned)))
+                    continue
+
+                verify.append((inst.Id, name, ws_id.IntegerValue))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Set workset failed: {0} -- {1}'.format(name, str(ex)))
+            finally:
+                # Restore the pin whatever happened above
+                if was_pinned:
+                    try:
+                        inst.Pinned = True
+                    except Exception:
+                        pass
         t.Commit()
-        return ok, fail, errors
     except Exception as ex:
         if t.HasStarted():
             try: t.RollBack()
@@ -602,6 +695,23 @@ def _write_worksets(inst_specs, tx_name):
         output.print_md('**[ERROR] Workset transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         return 0, len(inst_specs), [str(ex)]
+
+    # Post-commit verification -- the only thing that earns an OK
+    for eid, name, target_int in verify:
+        actual_int = _instance_workset_int(eid)
+        if actual_int == target_int:
+            ok += 1
+            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Workset set: {0}'.format(name))
+        else:
+            fail += 1
+            errors.append(
+                '{0}: write reported success but the instance still reads workset id {1}'.format(
+                    name, actual_int))
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[ERROR] Did not stick: {0} (still on workset id {1})'.format(
+                    name, actual_int))
+
+    return ok, fail, errors
 
 
 def _do_change_workset(link_ids, target_workset_id):
