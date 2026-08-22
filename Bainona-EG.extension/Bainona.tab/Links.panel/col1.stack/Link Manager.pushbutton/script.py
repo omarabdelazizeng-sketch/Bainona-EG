@@ -615,21 +615,21 @@ def _workset_name_for_int(ws_int):
 
 def _type_workset_note(element_id):
     """
-    Reports the workset of the RevitLinkType behind an instance. The type is a
-    SEPARATE element with its own workset -- the grid (and this tool's writes)
-    deal in instances, so this makes the difference visible in the log rather
-    than leaving a 'nothing changed' report unexplained.
+    Workset of the RevitLinkType behind an instance, for the log. The type is a
+    SEPARATE element with its own workset, so showing both makes a 'nothing
+    changed' reading explainable instead of mysterious.
+    Returns None when element_id IS a type (nothing further to report).
     """
     try:
         el = doc.GetElement(element_id)
         if el is None:
-            return '?'
+            return None
         lt = doc.GetElement(el.GetTypeId())
         if lt is None:
-            return '?'
+            return None
         return _workset_name_for_int(lt.WorksetId.IntegerValue)
     except Exception:
-        return '?'
+        return None
 
 
 def _write_worksets(inst_specs, tx_name):
@@ -637,7 +637,8 @@ def _write_worksets(inst_specs, tx_name):
     Writes ELEM_PARTITION_PARAM on every instance in inst_specs, in a single
     transaction so one Undo reverts the whole batch.
 
-    inst_specs : [(RevitLinkInstance, link_name, target_workset_id)]
+    inst_specs : [(element, label, target_workset_id)] -- the link instances
+                 AND their RevitLinkType, which carries its own workset
     tx_name    : undo-stack description
     Returns (ok_count, fail_count, error_lines).
 
@@ -732,9 +733,15 @@ def _write_worksets(inst_specs, tx_name):
         actual_int = _instance_workset_int(eid)
         if actual_int == target_int:
             ok += 1
-            output.print_md(
-                '&nbsp;&nbsp;&nbsp;[OK] {0} -- instance now on `{1}`; its link TYPE is on `{2}`'.format(
-                    name, _workset_name_for_int(actual_int), _type_workset_note(eid)))
+            now_on   = _workset_name_for_int(actual_int)
+            type_ws  = _type_workset_note(eid)
+            if type_ws:
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[OK] {0} -- now on `{1}` (its link type is on `{2}`)'.format(
+                        name, now_on, type_ws))
+            else:
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[OK] {0} -- now on `{1}`'.format(name, now_on))
         else:
             fail += 1
             errors.append(
@@ -768,6 +775,8 @@ def _do_change_workset(link_ids, target_workset_id):
         name = _link_name(lt, raw_id)
         for inst in _instances_for_type(eid):
             inst_specs.append((inst, name, target_workset_id))
+        # Move the link type too -- see _do_change_worksets for why
+        inst_specs.append((lt, '{0} (link type)'.format(name), target_workset_id))
 
     ok, w_fail, w_errors = _write_worksets(inst_specs, 'Link Manager -- Set Workset')
     return ok, fail + w_fail, errors + w_errors
@@ -804,13 +813,17 @@ def _do_change_worksets(workset_changes, workset_dict):
         name = _link_name(lt, raw_id)
         instances = _instances_for_type(eid)
         if not instances:
-            fail += 1
-            errors.append('{0}: no placed instances to move'.format(name))
             output.print_md('&nbsp;&nbsp;&nbsp;[WARN] No instances placed: {0}'.format(name))
-            continue
 
         for inst in instances:
             inst_specs.append((inst, '{0} -> {1}'.format(name, new_ws_name), target_ws_id))
+
+        # The RevitLinkType carries its OWN workset, separate from its
+        # instances. Revit puts both on the active workset when a link is
+        # placed, so move both here -- otherwise the workset appears
+        # unchanged wherever Revit shows the type rather than the instance.
+        inst_specs.append(
+            (lt, '{0} (link type) -> {1}'.format(name, new_ws_name), target_ws_id))
 
     ok, w_fail, w_errors = _write_worksets(inst_specs, 'Link Manager -- Apply Worksets')
     return ok, fail + w_fail, errors + w_errors
