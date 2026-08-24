@@ -23,7 +23,8 @@ Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed fro
 Bainona-EG.extension/
 ├── Bainona.tab/                     ← one ribbon tab
 │   ├── Coordination.panel/
-│   │   └── Builder Work Manager.pushbutton/     ✅ DONE v1.0
+│   │   ├── Builder Work Manager.pushbutton/     ✅ DONE v1.0
+│   │   └── Scope Box Copy.pushbutton/           ✅ DONE v1.0
 │   ├── Dev.panel/
 │   │   └── Column1.stack/
 │   │       ├── About Bainona.pushbutton/  ✅ DONE
@@ -103,6 +104,7 @@ Status as of 2026-06-12:
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per **riser** from `GetStairsPath()` (count = `StairsRun.ActualRisersNumber` = treads + 1, matching Revit's native tool — counting treads numbered every stair one short), each **centred on the tread it leads onto** at `(i+0.5)/tread_count` along the path; the top riser's number sits past the run end on the landing, so path evaluation extrapolates rather than clamps. Continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
 | — | Batch SP Import | ✅ Done v2.0 | Parameters.panel; 4-step wizard (Projects · Parameters · Categories · Review & Run) batch-importing shared parameters into many .rvt/.rte files and/or the active document in place. Named unlimited mapping groups (add/rename/remove), per-row Type column + vary-by-group, opt-in update-existing mode (GUID-matched ReInsert, union categories, keeps existing binding kind, `[CONFLICT]` on GUID mismatch), JSON config save/load (GUID-first param matching, embedded-definition SP-file regeneration when the original txt is gone), recent-SP-files combo + persisted checkbox state. Files: `script.py` · `bsi_window.py` · `bsi_config.py` · `BatchSPImportUI.xaml` |
 | — | Builder Work Manager | ✅ Done v1.0 | Coordination.panel |
+| — | Scope Box Copy | ✅ Done v1.0 | Coordination.panel; **copies scope boxes between OPEN models** (local and ACC alike — no cloud-specific code, because there is no Revit API to browse an ACC folder, so cloud targets must be opened from the Revit start page first). Source combo over `app.Documents` (linked + family docs excluded) → tick boxes → tick targets. `In Targets` column previews name collisions. Collision policy **Skip** / **Replace**; Replace scans `OfClass(View)` (**templates included**) for `VIEWER_VOLUME_OF_INTEREST_CROP` *before* deleting, then re-points every affected view at the new box — the whole reason the tool exists, since Revit has **no API to resize a scope box** so a changed box can only be pushed by delete-and-recopy. Placement basis **internal origin** (`Transform.Identity`) or **shared coordinates** (`bainona.geometry.shared_coords_transform`, warns on mismatch). Copies run **one box per `CopyElements` call** (return order is undocumented) and names are **force-set afterwards** — Revit appends a silent `Name 1` suffix on a clash rather than throwing. Pinned state carried over; new boxes land on the target's active workset (reported). Save/sync opt-in, OFF by default, `do_sync(comment='Scope Box Copy -- Bainona-EG')`. Modal `ShowDialog` + synchronous batch loop — **no** ExternalEvent/modeless machinery needed, since `CopyElements` drives no UI dialog. Targets are never closed (we don't own them). Files: `script.py` · `sbc_window.py` · `ScopeBoxCopyUI.xaml` |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
@@ -269,7 +271,10 @@ Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGo
 | `get_link_instances_by_name(doc, name_map, name, output)` | `[RevitLinkInstance]` | Case-insensitive |
 | `get_all_views(doc)` | `[View]` | Non-template, non-Undefined |
 | `get_view_templates(doc)` | `{name → ElementId}` | |
-| `get_scope_boxes(doc, output)` | `{name → ElementId}` | OST_VolumeOfInterest |
+| `get_scope_boxes(doc, output)` | `{name → ElementId}` | OST_VolumeOfInterest; collapses duplicate names |
+| `get_scope_box_elements(doc)` | `[Element]` | `bainona.views`; sorted by name, keeps duplicates |
+| `get_element_name(elem)` | `str` | `bainona.views`; safe `.Name` read, `''` on throw |
+| `shared_coords_transform(src, tgt)` | `(Transform, warning)` | `bainona.geometry`; source-internal → target-internal preserving shared coords |
 | `get_user_worksets(doc, output)` | `{name → WorksetId}` | Workshared only |
 | `make_unique_view_name(doc, name)` | `str` | Appends (2), (3)… |
 | `get_all_levels(doc)` | `[Level]` | Sorted by elevation |

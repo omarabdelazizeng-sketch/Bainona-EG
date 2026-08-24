@@ -1,0 +1,53 @@
+# Bainona-EG -- Scope Box Copy.pushbutton
+# bundle.yaml
+
+title: Scope Box Copy
+tooltip: >
+  Version = 1.0
+  Date    = 25.08.2026
+
+  Pushes scope boxes from one open model into any number of other open
+  models, so a federated set shares one zone grid. Works with local and
+  ACC / BIM 360 models alike -- both are just open documents to the tool.
+
+  How-To:
+    1. Open every model you want to push into (local from disk, cloud
+       from the Revit start page), then click the button.
+    2. Pick the SOURCE model at the top. Tick the scope boxes to copy.
+    3. Tick the TARGET models on the right. The "In Targets" column shows
+       how many of them already hold a box of that name.
+    4. Choose what happens on a name clash and where the boxes land.
+    5. Click Copy Scope Boxes and read the report.
+
+  On name clash:
+    Skip existing    -- leave the target's box alone, only add missing ones.
+    Replace existing -- delete the old box and re-copy it. Every view AND
+                        view template that pointed at the old box is
+                        re-pointed at the new one automatically, so a
+                        replace never silently unlinks a view.
+
+  Placement:
+    Internal origin     -- copies to identical internal coordinates. Correct
+                           when the models were split from one master or
+                           started from the same template.
+    Shared coordinates  -- lands the boxes at matching survey coordinates.
+                           Correct when a target was set up independently
+                           and later acquired coordinates. A warning names
+                           any model whose project position differs.
+
+  Notes:
+    * Only models already OPEN in this Revit session are offered. There is
+      no Revit API to browse an ACC folder, so cloud targets must be opened
+      first.
+    * Revit has no API to resize a scope box, which is why changed boxes
+      are pushed by Replace rather than edited in place.
+    * New boxes land on whichever workset is active in each target model.
+      The report names it.
+    * "Save / sync target models when done" is OFF by default -- review the
+      result first, then save each model yourself.
+
+  Last Updates:
+    - [25.08.2026] v1.0 -- First release.
+
+author: Omar Abdelaziz
+min_revit_ver: 2022

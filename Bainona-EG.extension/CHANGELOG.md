@@ -6,6 +6,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Added
+- **Scope Box Copy (v1.0) — new tool, Coordination panel.** Pushes scope boxes
+  from one open model into any number of other open models, so a federated set
+  shares one zone grid. Local and ACC / BIM 360 models are treated identically —
+  both are just open documents — which sidesteps the fact that there is no Revit
+  API to browse an ACC folder (cloud targets must be opened from the Revit start
+  page first). Pick a source model, tick the boxes, tick the targets; an
+  "In Targets" column shows how many targets already hold a box of each name.
+  On a name clash, **Skip** leaves the target alone and **Replace** deletes and
+  re-copies — recording every view *and view template* pointing at the old box
+  beforehand and re-pointing them at the replacement, so a replace can never
+  silently unlink a view. Placement is either **internal origin** (identical
+  internal coordinates — correct for models split from one master) or **shared
+  coordinates** (matching survey coordinates — correct for an independently
+  set-up consultant model), with a warning naming any target whose project
+  position differs. Copies are made one box at a time because `CopyElements`
+  does not guarantee the order of the ids it returns, and each result has its
+  name forced afterwards — Revit appends a silent `SB-Zone A 1` suffix on a
+  clash rather than throwing. Pinned state carries over. Saving is opt-in and
+  off by default. Files: `script.py` · `sbc_window.py` · `ScopeBoxCopyUI.xaml`.
+
+### Changed
+- **`bainona.worksets.do_sync` takes a `comment` argument.** The sync comment
+  was hardcoded to `Reload families -- Bainona-EG`, so every model touched by
+  Batch SP Import or Standards Manager got that line in its sync history
+  regardless of what had actually been done. It now defaults to the same string
+  (existing callers are unchanged) and accepts a per-tool override.
+- **`bainona.views` gains `get_scope_box_elements` and `get_element_name`.**
+  `get_scope_boxes` returns `{name: ElementId}` and so silently collapses
+  duplicate names — the wrong shape wherever a name collision is the thing being
+  reasoned about. It is left untouched for View Manager.
+- **`bainona.geometry` gains `shared_coords_transform`.** The shared-coordinate
+  transform math previously lived only inside Place Link All Coords.
+
 ### Fixed
 - **Tread Numbers — numbering was one short on every stair.** The tool counted
   treads (`ActualTreadsNumber`) while Revit's native stair annotation counts

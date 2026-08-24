@@ -51,9 +51,20 @@ def do_save(doc):
     doc.Save(opts)
 
 
-def do_sync(doc, output):
+# Kept as the default so existing callers (Family Reloader, Batch SP Import,
+# Standards Manager) sync with the exact comment they always have.
+DEFAULT_SYNC_COMMENT = 'Reload families -- Bainona-EG'
+
+
+def do_sync(doc, output, comment=None):
     """
     Syncs the local copy back to central. Use when get_save_method() returns 'sync'.
+    Works for both network centrals and cloud (ACC / BIM 360) workshared models.
+
+    `comment` is the message written to the sync history. Pass a tool-specific
+    string -- it is what a coordinator sees in the model's sync log. Defaults
+    to DEFAULT_SYNC_COMMENT for back-compatibility with existing callers.
+
     RelinquishOwnership is intentionally skipped -- SynchronizeWithCentral
     handles relinquishing internally; calling it explicitly throws a managed
     exception when no elements are explicitly borrowed.
@@ -61,7 +72,7 @@ def do_sync(doc, output):
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-1] Building sync options...')
     transact_opts     = TransactWithCentralOptions()
     sync_opts         = SynchronizeWithCentralOptions()
-    sync_opts.Comment = 'Reload families -- Bainona-EG'
+    sync_opts.Comment = comment or DEFAULT_SYNC_COMMENT
     sync_opts.Compact = False
 
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-2] Calling SynchronizeWithCentral...')

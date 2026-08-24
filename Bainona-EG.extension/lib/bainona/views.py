@@ -82,6 +82,38 @@ def get_scope_boxes(doc, output):
         return {}
 
 
+def get_scope_box_elements(doc):
+    """
+    Returns a list of every Scope Box Element in the model, sorted by name.
+
+    get_scope_boxes() returns { name: ElementId } and so silently collapses
+    duplicate names -- the wrong shape for any tool where a name collision is
+    the thing being reasoned about. This returns the elements themselves so
+    callers can read geometry and detect duplicates.
+    Returns an empty list if none exist or the collector fails.
+    """
+    try:
+        collector = FilteredElementCollector(doc).OfCategory(
+            BuiltInCategory.OST_VolumeOfInterest).WhereElementIsNotElementType()
+        boxes = [sb for sb in collector if sb is not None]
+    except Exception:
+        return []
+
+    boxes.sort(key=lambda sb: (get_element_name(sb) or '').lower())
+    return boxes
+
+
+def get_element_name(elem):
+    """
+    Safe Element.Name read. Returns '' when the property throws (some Revit
+    element types raise rather than returning None).
+    """
+    try:
+        return elem.Name or ''
+    except Exception:
+        return ''
+
+
 def make_unique_view_name(doc, desired_name):
     """
     Returns desired_name if no view already uses it.
