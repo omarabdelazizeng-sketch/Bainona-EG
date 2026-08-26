@@ -6,6 +6,81 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Added
+- **Ramp Builder v6.0 — build a ramp from its outline, with more than one
+  slope.** The tool now asks how you want to define the ramp before it picks
+  anything. The original way is unchanged and is now called *Centreline +
+  Width*. The new way, *Boundary + Slope Path*, covers the two shapes the old
+  one could not:
+  - **Irregular ramps whose width varies.** Pick the closed outline of the ramp
+    — any shape, edges need not be parallel — instead of a centreline and a
+    single width number. This also retires the long-standing "ramps from 2
+    unparallel lines" to-do.
+  - **Car ramps with a transition at each end.** Pick one line per slope
+    segment, end to end, then type a slope per segment (`12%`, `1:8` or
+    `0.125`). Mark one segment **solve** and the tool works out its slope so
+    the ramp lands exactly on the top level — the way a car ramp is actually
+    designed: "I need to get from −3.00 to 0.00, my transitions are 2 m at 6%,
+    what does the main run have to be?"
+
+  Elevation is a function of distance along the slope axis, so cross-sections
+  stay horizontal however irregular the outline is. Point rows are forced onto
+  every slope change so the creases come out sharp, and interior rows are laid
+  across the ramp so wide or irregular ramps do not twist. The narrowest
+  measured width is reported and fed to the compliance check.
+
+  The dialog shows the resolved slope for every segment and, live, whether the
+  ramp lands on the top level or misses it and by how much. Because which way
+  the axis runs depends on how the lines were drawn and picked — something you
+  cannot see — a **"Ramp runs the other way"** tick swaps which end sits at the
+  base level; row 1 always means the segment at the base.
+
+  Slope-axis segments must be in line with each other in this version. Build a
+  turning ramp as two straight ramps meeting at a landing.
+
+  V1 limits: straight slope axis only, boundary picked as model lines, no
+  openings in the ramp.
+- **Ramp Builder — a vehicular design standard.** The three standards that
+  shipped are all pedestrian accessibility at 1:12, which fails every car ramp.
+  `Vehicular_Generic.json` is a starting point to edit to whatever your project
+  actually requires — it is explicitly not a code citation. Standards gained two
+  optional keys, `max_run_length` and `max_transition_slope`; a standard that
+  omits them simply skips those checks.
+- **Ramp Builder — per-segment compliance checking.** A multi-slope ramp is now
+  judged one segment at a time. Averaging slope over the whole ramp hides a
+  steep middle behind shallow transitions: a 2 m / 12 m / 2 m ramp at 2% / 17% /
+  2% averages 13.3% and passes a 15% limit, while its main run is over it.
+- **Offline tests for the ramp geometry and compliance logic.** The pure maths
+  keeps every Revit import inside a function, so `dev-scripts/test_rb_geometry.py`
+  and `dev-scripts/test_ramp_standards.py` run in plain CPython — 145 checks
+  covering slope parsing, the profile solver, station projection, rib clipping,
+  crease insertion, axis reversal and the unit handling, with no Revit needed.
+
+### Fixed
+- **Ramp Builder — compliance limits were compared against the wrong units.**
+  Standards are written in metres, but the measured values are in the
+  document's display units. A millimetre model compared a 1200 mm width against
+  a `min_width` of `0.9` and passed; so did an imperial model comparing feet.
+  Limits are now converted into the document's unit before anything is
+  compared. **This is stricter than before — ramps that previously passed a
+  width or rise check may now correctly fail.**
+- **Ramp Builder — rejected slab shape points were silent.** `_draw_point`
+  swallowed every exception, so a ramp that came out flat gave no clue why. It
+  now reports how many points Revit refused, and points at the curved-edge
+  workaround.
+- **Ramp Builder — dead module path.** `script.py` was appending
+  `Bainona.tab/lib` to `sys.path`, a folder that has not existed since the
+  `col1.stack` restructure. Removed; pyRevit already puts the real `lib/` on the
+  path.
+
+### Removed
+- **Dead ramp modules in `lib/`.** `lib/ramp_logic.py` (an early implementation
+  using the `ModifySubElement` approach that LESSONS_LEARNED records as warping
+  the slab) and `lib/ramp_standards.py` + `lib/Standards/` were unreferenced.
+  The latter also *shadowed* the Ramp Builder bundle's own `ramp_standards`
+  module — `import ramp_standards` resolved to the bundle copy only by
+  sys.path ordering, which is not something to leave sitting there.
+
 ### Fixed
 - **Tread Numbers — numbering was one short on every stair.** The tool counted
   treads (`ActualTreadsNumber`) while Revit's native stair annotation counts

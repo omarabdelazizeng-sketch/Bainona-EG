@@ -3,13 +3,21 @@
 
 title: "Ramp\nBuilder"
 tooltip: |
-  Version = 5.0
-  Date    = 10.05.2026
+  Version = 6.0
+  Date    = 26.08.2026
 
-  Creates a single sloped floor along one or more connected model lines or curves.
-  Supports arcs, splines, and straight lines.
-  Cross-sections are kept perfectly horizontal using DrawPoint per tessellated row.
+  Builds a sloped floor as a ramp. Two ways in:
 
-  TO-DO:
-  - Add drawing ramps from 2 unparallel lines
+  Centreline + Width
+  Pick a path, give it one width and one slope. The boundary is offset from
+  the path and mitered at corners.
+
+  Boundary + Slope Path
+  Pick the closed outline of the ramp -- any shape, the width can vary --
+  then pick one line per slope segment along the fall. Type a slope per
+  segment and let the tool solve one of them so the ramp lands exactly on
+  the top level. This is the car-ramp case: shallow transition, steep main
+  run, shallow transition.
+
+  Cross-sections stay horizontal in both modes.
 author: Omar Abdelaziz

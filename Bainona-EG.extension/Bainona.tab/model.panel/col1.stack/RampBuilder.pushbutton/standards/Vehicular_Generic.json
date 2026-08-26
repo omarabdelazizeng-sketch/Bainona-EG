@@ -1,0 +1,8 @@
+{
+  "name": "Vehicular Generic",
+  "code_name": "Vehicular - generic starting point (edit to suit your code)",
+  "max_slope": 0.15,
+  "max_transition_slope": 0.075,
+  "min_width": 3.0,
+  "max_rise": 100.0
+}
