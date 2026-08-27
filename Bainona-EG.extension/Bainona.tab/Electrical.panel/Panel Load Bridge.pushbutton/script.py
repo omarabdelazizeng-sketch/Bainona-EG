@@ -7,10 +7,17 @@ evaluate linked elements at all. So a linked DP can never be circuited to a
 host SMDB directly. The only way to get a native panel schedule in a
 federated model is a host-side stand-in per linked DP.
 
-That is already the manual workflow. This tool automates it: read each linked
-DP's per-classification connected load, replicate a hand-built template DP
-(plus its load carriers), write the loads in, and circuit it to the SMDB on
-its level. Revit then does all the electrical maths itself.
+That is already the manual workflow. This tool automates it, one board at a
+time:
+
+    1. pick the SMDB to fill
+    2. the tool reads the stand-in DP already circuited to it as its template
+    3. it lists every linked DP on that board's level
+    4. it builds them, on a workset of your choosing
+
+Working board-by-board -- rather than sweeping the whole project at once --
+is what removes the template picker (the template is whatever is already on
+the board) and removes any per-row target to get wrong.
 
 All Revit writes live in this file. plb_window.py is pure UI.
 """
@@ -35,6 +42,7 @@ from Autodesk.Revit.DB import (
     StorageType,
     Transaction,
     TransactionGroup,
+    Workset,
 )
 from Autodesk.Revit.DB.Electrical import ElectricalSystem
 from Autodesk.Revit.UI import TaskDialog
@@ -44,9 +52,11 @@ from pyrevit import script as pyscript
 from bainona import electrical as elec
 from bainona.links import get_loaded_link_instances_by_type
 from bainona.params import set_param
+from bainona.worksets import get_user_worksets
 from oa_utils import get_all_levels, iter_with_progress, nearest_level
 
 from plb_window import (
+    DEFAULT_WORKSET_NAME,
     STATUS_ERROR,
     STATUS_OK,
     STATUS_WARN,
@@ -54,7 +64,8 @@ from plb_window import (
     OA_PanelBridgeSetupWindow,
     OA_PanelBridgeWindow,
     SmdbChoice,
-    TemplateChoice,
+    TemplateInfo,
+    WorksetChoice,
 )
 
 doc = __revit__.ActiveUIDocument.Document          # noqa: F821
@@ -81,7 +92,7 @@ LOAD_PARAM_CANDIDATES = (
 # =============================================================================
 
 class _SwallowWarnings(IFailuresPreprocessor):
-    """Delete warnings so a 200-panel batch does not stall on modal dialogs.
+    """Delete warnings so a large batch does not stall on modal dialogs.
 
     Errors are left alone -- they still surface and roll the transaction back,
     which is what we want. Only advisory warnings are suppressed.
@@ -140,6 +151,17 @@ def _comments(elem):
         return p.AsString() or ''
     except Exception:
         return ''
+
+
+def _level_of(elem, levels):
+    """(level id int, level name) for a host element, by nearest elevation."""
+    pt = _location_point(elem)
+    if pt is None:
+        return (ElementId.InvalidElementId.IntegerValue, '')
+    lvl = nearest_level(doc, pt.Z, levels)
+    if lvl is None:
+        return (ElementId.InvalidElementId.IntegerValue, '')
+    return (lvl.Id.IntegerValue, _elem_name(lvl))
 
 
 def _is_type_level_param(elem, param_name):
@@ -204,9 +226,7 @@ class TemplateSpec(object):
     def __init__(self, dp_elem):
         self.dp = dp_elem
         self.dp_id = dp_elem.Id
-        self.carriers = {}          # classification -> {'id', 'load_param', 'type_level'}
-        self.feeder_panel_name = ''
-        self.has_dist_system = elec.has_distribution_system(dp_elem)
+        self.carriers = {}          # classification -> {'id','load_param','type_level'}
         self.problems = []
 
     def carrier_ids(self):
@@ -223,6 +243,11 @@ class TemplateSpec(object):
 
     def any_type_level(self):
         return any(i['type_level'] for i in self.carriers.values())
+
+    def load_param_summary(self):
+        names = sorted(set(i['load_param'] for i in self.carriers.values()
+                           if i['load_param']))
+        return ', '.join(names)
 
 
 def carriers_by_classification(dp_elem):
@@ -255,14 +280,13 @@ def discover_template(dp_elem):
 
     mapped = carriers_by_classification(dp_elem)
     if not mapped:
-        spec.problems.append(
-            'no classified circuits found on the template')
+        spec.problems.append('no classified circuits found on this DP')
 
     for classification, carrier in mapped.items():
         load_param = _detect_load_param(carrier)
         if load_param is None:
             spec.problems.append(
-                'no writable load parameter found on the {0} carrier'.format(
+                'no writable load parameter on the {0} carrier'.format(
                     classification))
         spec.carriers[classification] = {
             'id': carrier.Id,
@@ -270,76 +294,142 @@ def discover_template(dp_elem):
             'type_level': (load_param is not None
                            and _is_type_level_param(carrier, load_param)),
         }
-
-    feeder = elec.get_feeder_circuit(dp_elem)
-    if feeder is not None:
-        try:
-            spec.feeder_panel_name = feeder.PanelName or ''
-        except Exception:
-            spec.feeder_panel_name = ''
-
     return spec
 
 
-def collect_template_choices():
-    """Every host panel that could serve as a template, with its structure."""
+def detect_template_on(smdb_elem):
+    """The stand-in DP already circuited to this SMDB, read as a template.
+
+    This is what makes the SMDB-first workflow work without a template
+    picker: the board already carries an example of what to build.
+    Returns (TemplateInfo, TemplateSpec) or (None, None).
+    """
+    for candidate in elec.get_fed_panels(smdb_elem):
+        spec = discover_template(candidate)
+        if not spec.carriers:
+            continue
+        info = TemplateInfo(
+            candidate.Id.IntegerValue,
+            elec.get_panel_name(candidate) or _elem_name(candidate),
+            len(spec.carriers),
+            spec.describe(),
+            elec.has_distribution_system(candidate),
+            False,
+            spec.load_param_summary(),
+            spec.problems,
+        )
+        return (info, spec)
+    return (None, None)
+
+
+def collect_smdb_choices(levels):
+    """Every host panel offered as a board to fill, with its template.
+
+    Panels this tool built are excluded -- a stand-in must never become a
+    target. Boards with no stand-in on them yet are still listed, marked
+    unusable, so the user sees their board and gets told what is missing
+    rather than wondering why it vanished.
+    """
     choices = []
     specs = {}
     for equip in elec.collect_electrical_equipment(doc):
-        if not elec.is_panel(equip):
+        if _comments(equip).startswith(COMMENTS_TAG):
             continue
-        spec = discover_template(equip)
-        if not spec.carriers:
-            continue
-        name = elec.get_panel_name(equip) or _elem_name(equip)
-        label = u'{0}  [{1}]'.format(name, _elem_name(equip))
-        choices.append(TemplateChoice(
+        info, spec = detect_template_on(equip)
+        level_id, level_name = _level_of(equip, levels)
+        choices.append(SmdbChoice(
             equip.Id.IntegerValue,
-            label,
-            spec.carrier_ids(),
-            spec.describe(),
-            spec.has_dist_system,
-            spec.feeder_panel_name,
-            spec.any_type_level(),
-            ', '.join(sorted(set(
-                i['load_param'] for i in spec.carriers.values()
-                if i['load_param']))),
+            elec.get_panel_name(equip) or _elem_name(equip),
+            level_id,
+            level_name,
+            elec.get_max_slots(equip),
+            info,
         ))
-        specs[equip.Id.IntegerValue] = spec
+        if spec is not None:
+            specs[equip.Id.IntegerValue] = spec
+
+    # Usable boards first, then by level and name -- so the default selection
+    # lands on something that can actually be built.
+    choices.sort(key=lambda s: (not s.is_usable(), s.LevelName, s.Name))
     return (choices, specs)
 
 
 # =============================================================================
-# SMDB COLLECTION
+# WORKSETS
 # =============================================================================
 
-def collect_smdbs(template_dp_id, levels):
-    """Host panels that can receive stand-in DPs, keyed for level matching.
+def collect_workset_choices():
+    """User worksets, with an offer to create the default one if absent.
 
-    The template DP itself and anything this tool previously built are
-    excluded -- a stand-in must never become a target.
+    Putting the stand-ins on their own workset is what lets the whole set be
+    hidden in one click and kept out of schedules -- which matters because a
+    schedule with "Include elements in links" ticked would otherwise see both
+    the linked DPs and the stand-ins.
     """
+    if not doc.IsWorkshared:
+        return []
+    existing = get_user_worksets(doc, output)
     out = []
-    for equip in elec.collect_electrical_equipment(doc):
-        if equip.Id.IntegerValue == template_dp_id:
-            continue
-        if _comments(equip).startswith(COMMENTS_TAG):
-            continue
-        pt = _location_point(equip)
-        level_id = ElementId.InvalidElementId
-        level_name = ''
-        if pt is not None:
-            lvl = nearest_level(doc, pt.Z, levels)
-            if lvl is not None:
-                level_id = lvl.Id
-                level_name = _elem_name(lvl)
-        name = elec.get_panel_name(equip) or _elem_name(equip)
-        out.append(SmdbChoice(equip.Id.IntegerValue, name,
-                              level_id.IntegerValue, level_name,
-                              elec.get_max_slots(equip)))
-    out.sort(key=lambda s: (s.LevelName, s.Name))
+    for name in sorted(existing.keys()):
+        out.append(WorksetChoice(existing[name].IntegerValue, name))
+
+    if DEFAULT_WORKSET_NAME in existing:
+        for index, choice in enumerate(out):
+            if choice.Name == DEFAULT_WORKSET_NAME:
+                out.insert(0, out.pop(index))
+                break
+    else:
+        out.insert(0, WorksetChoice(None, DEFAULT_WORKSET_NAME,
+                                    create_name=DEFAULT_WORKSET_NAME))
     return out
 
+
+def ensure_workset(choice):
+    """Create the chosen workset if it does not exist. Returns its id int."""
+    if choice is None:
+        return None
+    if not choice.CreateName:
+        return choice.Id
+
+    created = {'id': None}
+
+    def _work():
+        ws = Workset.Create(doc, choice.CreateName)
+        created['id'] = ws.Id.IntegerValue
+
+    t = Transaction(doc, 'Panel Load Bridge -- create workset')
+    _quiet(t)
+    try:
+        t.Start()
+        _work()
+        t.Commit()
+    except Exception as ex:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not create workset '
+                        '"{0}": {1}'.format(choice.CreateName, ex))
+        return None
+    return created['id']
+
+
+def _set_workset(elem, workset_id):
+    """Move one element onto the chosen workset. Best-effort."""
+    if workset_id is None:
+        return
+    try:
+        p = elem.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
+        if p is not None and not p.IsReadOnly:
+            p.Set(workset_id)
+    except Exception:
+        pass
+
+
+# =============================================================================
+# EXISTING STAND-INS
+# =============================================================================
 
 def collect_existing_standins():
     """{(link_instance_id, linked_dp_id): host element} already built by us."""
@@ -360,24 +450,27 @@ def collect_existing_standins():
 
 
 # =============================================================================
-# LINK SCANNING
+# LINK SCANNING  (scoped to the chosen board's level)
 # =============================================================================
 
-def scan_links(smdbs, levels, existing):
-    """Read every linked DP once per link TYPE and build the mapping rows.
+def scan_links(smdb_choice, template_name, levels, existing):
+    """Read every linked DP on this board's level.
 
-    Reading per link type rather than per placement is the whole performance
-    story: one apartment file placed 40 times is one document sweep, not 40.
+    Reads once per link TYPE rather than per placement: one apartment file
+    placed forty times is one document sweep, not forty.
+
+    Rows whose linked DP name matches the template's panel name are flagged
+    as the template's own source, because building those would put that
+    flat's load on the board twice -- the template is already circuited to it.
     """
     grouped, unloaded = get_loaded_link_instances_by_type(doc)
 
     rows = []
     classifications = set()
-    scan_notes = []
-
-    smdb_by_level = {}
-    for s in smdbs:
-        smdb_by_level.setdefault(s.LevelId, []).append(s)
+    notes = []
+    target_level = smdb_choice.LevelId
+    wanted = (template_name or u'').strip().lower()
+    matched_template = [False]
 
     for type_id, instances in grouped.items():
         link_doc = None
@@ -401,11 +494,10 @@ def scan_links(smdbs, levels, existing):
         for equip in elec.collect_electrical_equipment(link_doc):
             if not elec.is_panel(equip):
                 continue
-            loads, notes = elec.loads_by_classification(equip)
+            loads, panel_notes = elec.loads_by_classification(equip)
             if not loads:
                 continue
-            panels.append((equip, loads, notes))
-            classifications.update(loads.keys())
+            panels.append((equip, loads, panel_notes))
 
         if not panels:
             continue
@@ -416,39 +508,44 @@ def scan_links(smdbs, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
-            for equip, loads, notes in panels:
-                rows.append(_make_row(
-                    inst, transform, equip, loads, notes, link_name,
-                    smdb_by_level, smdbs, levels, existing))
+            for equip, loads, panel_notes in panels:
+                row = _make_row(inst, transform, equip, loads, panel_notes,
+                                link_name, levels, existing, wanted)
+                if row is None or row.level_id != target_level:
+                    continue
+                # Only count the template match once the row actually
+                # survives the level filter -- otherwise a same-named DP on
+                # another floor would suppress the "untick it yourself"
+                # warning for a row that was never shown.
+                if row.is_template_source:
+                    matched_template[0] = True
+                rows.append(row)
+                classifications.update(loads.keys())
 
     for inst in unloaded:
         try:
-            scan_notes.append('skipped unloaded link: {0}'.format(inst.Name))
+            notes.append('skipped unloaded link: {0}'.format(inst.Name))
         except Exception:
-            scan_notes.append('skipped an unloaded link')
+            notes.append('skipped an unloaded link')
 
-    return (rows, sorted(classifications), scan_notes)
+    return (rows, sorted(classifications), notes, matched_template[0])
 
 
-def _make_row(link_inst, transform, linked_dp, loads, notes, link_name,
-              smdb_by_level, all_smdbs, levels, existing):
+def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
+              levels, existing, wanted_name):
     pt = _location_point(linked_dp)
-    host_pt = transform.OfPoint(pt) if pt is not None else None
+    if pt is None:
+        return None
+    host_pt = transform.OfPoint(pt)
 
-    level_id = ElementId.InvalidElementId.IntegerValue
-    level_name = ''
-    if host_pt is not None:
-        lvl = nearest_level(doc, host_pt.Z, levels)
-        if lvl is not None:
-            level_id = lvl.Id.IntegerValue
-            level_name = _elem_name(lvl)
+    lvl = nearest_level(doc, host_pt.Z, levels)
+    level_id = lvl.Id.IntegerValue if lvl is not None \
+        else ElementId.InvalidElementId.IntegerValue
+    level_name = _elem_name(lvl) if lvl is not None else ''
 
-    # Auto-match by level. With more than one SMDB on a level there is no way
-    # to guess correctly, so pick the first and flag it -- a silent wrong
-    # guess would be worse than an obvious one the user can override.
-    candidates = smdb_by_level.get(level_id, [])
-    target = candidates[0] if candidates else None
-    ambiguous = len(candidates) > 1
+    dp_name = elec.get_panel_name(linked_dp) or _elem_name(linked_dp)
+    is_template_source = bool(
+        wanted_name and dp_name.strip().lower() == wanted_name)
 
     display = {}
     for name, value in loads.items():
@@ -461,19 +558,17 @@ def _make_row(link_inst, transform, linked_dp, loads, notes, link_name,
         link_name=link_name,
         link_instance_id=link_inst.Id.IntegerValue,
         linked_dp_id=linked_dp.Id.IntegerValue,
-        dp_name=elec.get_panel_name(linked_dp) or _elem_name(linked_dp),
+        dp_name=dp_name,
         level_id=level_id,
         level_name=level_name,
         loads_internal=loads,
         load_display=display,
-        notes=notes,
-        available_smdbs=all_smdbs,
-        target_smdb=target,
+        notes=panel_notes,
         existing_id=(existing_elem.Id.IntegerValue
                      if existing_elem is not None else None),
+        is_template_source=is_template_source,
     )
     row.host_point = host_pt
-    row.ambiguous_target = ambiguous
     return row
 
 
@@ -481,48 +576,30 @@ def _make_row(link_inst, transform, linked_dp, loads, notes, link_name,
 # PRE-FLIGHT VALIDATION
 # =============================================================================
 
-def validate_rows(rows, spec, smdbs):
+def validate_rows(rows, spec):
     """Annotate every row with a Status / Severity before anything is built.
 
-    Hard errors block the build. Warnings are advisory and let it proceed --
-    the distinction matters because most real models have a few odd panels
-    and refusing the whole run over them helps nobody.
+    Hard errors block the build; warnings are advisory. The distinction
+    matters because most real models have a few odd panels, and refusing the
+    whole run over them helps nobody.
+
+    There is no target check here any more -- the board was chosen before the
+    grid opened, so there is nothing per-row to get wrong.
     """
-    smdb_by_id = dict((s.Id, s) for s in smdbs)
-
-    # Slot budget: how many stand-ins each SMDB is about to receive.
-    demand = {}
-    for r in rows:
-        if r.TargetSmdb is not None:
-            demand[r.TargetSmdb.Id] = demand.get(r.TargetSmdb.Id, 0) + 1
-
     for r in rows:
         problems = []
         severity = STATUS_OK
 
-        if r.TargetSmdb is None:
-            problems.append('no SMDB on level "{0}"'.format(
-                r.LevelName or '?'))
-            severity = STATUS_ERROR
-        else:
-            smdb = smdb_by_id.get(r.TargetSmdb.Id)
-            if smdb is not None and smdb.SlotCount is not None:
-                needed = demand.get(smdb.Id, 0)
-                if needed > smdb.SlotCount:
-                    problems.append(
-                        '{0} needs {1} slots, has {2}'.format(
-                            smdb.Name, needed, smdb.SlotCount))
-                    severity = STATUS_ERROR
-
-        if getattr(r, 'ambiguous_target', False):
-            problems.append('several SMDBs on this level -- check the target')
-            if severity != STATUS_ERROR:
-                severity = STATUS_WARN
+        if r.is_template_source:
+            problems.append('this is the flat your template DP already '
+                            'represents on this board')
+            severity = STATUS_WARN
 
         missing = [c for c in r.loads_internal if c not in spec.carriers]
         if missing:
             problems.append(
-                'template has no carrier for {0}'.format(', '.join(missing)))
+                'template has no carrier for {0} -- that load will be '
+                'dropped'.format(', '.join(missing)))
             if severity != STATUS_ERROR:
                 severity = STATUS_WARN
 
@@ -534,10 +611,6 @@ def validate_rows(rows, spec, smdbs):
         if r.existing_id is not None:
             problems.append('exists -- will be updated in place')
 
-        if r.host_point is None:
-            problems.append('linked panel has no location point')
-            severity = STATUS_ERROR
-
         r.Severity = severity
         r.Status = u'; '.join(problems) if problems else u'ready'
 
@@ -546,7 +619,7 @@ def validate_rows(rows, spec, smdbs):
 # BUILD
 # =============================================================================
 
-def build_one(row, spec, template_pt):
+def build_one(row, spec, template_pt, target_smdb, workset_id):
     """Create or update one stand-in DP. Assumes an open transaction.
 
     Returns (created_bool, message). Raises on a failure worth aborting for.
@@ -575,6 +648,10 @@ def build_one(row, spec, template_pt):
     _tag(new_dp, row)
     _write_name(new_dp, row)
 
+    _set_workset(new_dp, workset_id)
+    for carrier in new_carriers:
+        _set_workset(carrier, workset_id)
+
     # Did the copy bring the carrier circuits with it? If so we never have to
     # call ElectricalSystem.Create for them, which sidesteps the whole
     # REVIT-180706 0 V defect class for everything except the feeder.
@@ -584,9 +661,7 @@ def build_one(row, spec, template_pt):
         doc.Regenerate()
 
     problems = _write_loads(new_dp, row, spec)
-
-    target = doc.GetElement(ElementId(row.TargetSmdb.Id))
-    _circuit_feeder(new_dp, target)
+    _circuit_feeder(new_dp, target_smdb)
 
     if problems:
         return (True, '; '.join(problems))
@@ -653,7 +728,7 @@ def _circuit_carriers(new_dp, carriers):
 
 
 def _circuit_feeder(new_dp, target_smdb):
-    """Circuit the stand-in DP to its target SMDB."""
+    """Circuit the stand-in DP to the chosen SMDB."""
     if len(elec.get_all_circuits(new_dp)) > len(elec.get_branch_circuits(new_dp)):
         feeder = elec.get_feeder_circuit(new_dp)
         if feeder is not None:
@@ -773,20 +848,26 @@ def main():
     levels = get_all_levels(doc)
     if not levels:
         TaskDialog.Show(__title__, 'This model has no levels, so linked '
-                                   'panels cannot be matched to an SMDB.')
+                                   'panels cannot be matched to a board.')
         return
 
     output.print_md('**[1] Reading host panels...**')
-    template_choices, specs = collect_template_choices()
-    if not template_choices:
+    smdb_choices, specs = collect_smdb_choices(levels)
+    if not smdb_choices:
+        TaskDialog.Show(__title__,
+                        'No electrical equipment found in this model.')
+        return
+
+    if not any(c.is_usable() for c in smdb_choices):
         TaskDialog.Show(
             __title__,
-            'No electrical equipment in this model has circuits assigned '
-            'to it.\n\n'
-            'Build one stand-in DP by hand first -- with its load carriers '
-            'circuited into it -- then run this tool and pick it as the '
-            'template.')
+            'None of the panels in this model has a stand-in DP circuited '
+            'to it, so there is nothing to copy.\n\n'
+            'Build one DP by hand on the board you want to fill -- with its '
+            'load carriers circuited into it -- then run this tool again.')
         return
+
+    workset_choices = collect_workset_choices()
 
     grouped, unloaded = get_loaded_link_instances_by_type(doc)
     link_summary = '{0} loaded link file(s), {1} placement(s)'.format(
@@ -795,61 +876,79 @@ def main():
         link_summary += '\n{0} unloaded link(s) will be skipped'.format(
             len(unloaded))
 
-    setup = OA_PanelBridgeSetupWindow(template_choices, link_summary)
+    setup = OA_PanelBridgeSetupWindow(
+        smdb_choices, workset_choices, doc.IsWorkshared, link_summary)
     setup.ShowDialog()
     if setup.result_action != 'scan':
         output.print_md('**[SKIP] Cancelled.**')
         return
 
-    spec = specs.get(setup.result_template_id)
-    template_choice = None
-    for choice in template_choices:
-        if choice.Id == setup.result_template_id:
-            template_choice = choice
+    smdb_choice = None
+    for choice in smdb_choices:
+        if choice.Id == setup.result_smdb_id:
+            smdb_choice = choice
             break
-    if spec is None or template_choice is None:
-        output.print_md('**[ERROR] Template no longer available.**')
+    spec = specs.get(setup.result_smdb_id)
+    if smdb_choice is None or spec is None:
+        output.print_md('**[ERROR] Board or template no longer available.**')
         return
 
     template_pt = _location_point(spec.dp)
     if template_pt is None:
         TaskDialog.Show(__title__,
-                        'The template DP has no location point, so copies '
-                        'cannot be positioned.')
+                        'The stand-in DP on this board has no location '
+                        'point, so copies cannot be positioned.')
         return
 
-    output.print_md('**[2] Scanning links...**')
-    smdbs = collect_smdbs(setup.result_template_id, levels)
-    if not smdbs:
-        TaskDialog.Show(__title__,
-                        'No SMDB found. This model needs at least one '
-                        'electrical panel to receive the stand-in DPs.')
-        return
-
+    output.print_md('**[2] Scanning links on level "{0}"...**'.format(
+        smdb_choice.LevelName or '?'))
     existing = collect_existing_standins()
-    rows, classifications, scan_notes = scan_links(smdbs, levels, existing)
-    for note in scan_notes:
+    rows, classifications, notes, matched = scan_links(
+        smdb_choice, smdb_choice.Template.Name, levels, existing)
+    for note in notes:
         output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] {0}'.format(note))
 
     if not rows:
-        TaskDialog.Show(__title__,
-                        'No circuited panels were found in any loaded link.')
+        TaskDialog.Show(
+            __title__,
+            'No circuited panels were found in any loaded link on level '
+            '"{0}".\n\n'
+            'This tool is level-scoped: it only offers linked DPs sitting on '
+            'the same level as the board you picked.'.format(
+                smdb_choice.LevelName or '?'))
         return
 
-    validate_rows(rows, spec, smdbs)
-    output.print_md('&nbsp;&nbsp;&nbsp;{0} linked panel(s), '
+    validate_rows(rows, spec)
+    output.print_md('&nbsp;&nbsp;&nbsp;{0} linked DP(s), '
                     '{1} classification(s): {2}'.format(
                         len(rows), len(classifications),
                         ', '.join(classifications)))
+    if not matched:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;**[WARN]** Could not tell which linked DP the '
+            'template "{0}" represents (no name match). Untick that row by '
+            'hand, or its load lands on the board twice.'.format(
+                smdb_choice.Template.Name))
 
-    window = OA_PanelBridgeWindow(rows, classifications, template_choice)
+    workset_id = ensure_workset(setup.result_workset)
+    workset_label = (setup.result_workset.Name
+                     if setup.result_workset is not None else 'active')
+
+    window = OA_PanelBridgeWindow(
+        rows, classifications, smdb_choice, workset_label)
     window.ShowDialog()
     if window.result_action != 'build':
-        output.print_md('**[SKIP] Cancelled at the mapping grid.**')
+        output.print_md('**[SKIP] Cancelled at the grid.**')
+        return
+
+    target_smdb = doc.GetElement(ElementId(smdb_choice.Id))
+    if target_smdb is None:
+        output.print_md('**[ERROR] Target board no longer exists.**')
         return
 
     selected = [r for r in rows if r.IsSelected]
-    output.print_md('**[3] Building {0} panel(s)...**'.format(len(selected)))
+    output.print_md('**[3] Building {0} panel(s) into {1}...**'.format(
+        len(selected), smdb_choice.Name))
 
     created = 0
     updated = 0
@@ -866,7 +965,8 @@ def main():
             _quiet(t)
             try:
                 t.Start()
-                was_created, msg = build_one(row, spec, template_pt)
+                was_created, msg = build_one(
+                    row, spec, template_pt, target_smdb, workset_id)
                 t.Commit()
                 if was_created:
                     created += 1
@@ -897,14 +997,15 @@ def main():
 
     output.print_md('---')
     output.print_md(
-        '## Summary -- Panel Load Bridge\n'
+        '## Summary -- {0}\n'
         '| Result | Count |\n'
         '|---|---|\n'
-        '| [OK]    Created | {0} |\n'
-        '| [OK]    Updated | {1} |\n'
-        '| [SKIP]  Not ticked | {2} |\n'
-        '| [ERROR] Failed  | {3} |'.format(
-            created, updated, len(rows) - len(selected), failed))
+        '| [OK]    Created | {1} |\n'
+        '| [OK]    Updated | {2} |\n'
+        '| [SKIP]  Not ticked | {3} |\n'
+        '| [ERROR] Failed  | {4} |'.format(
+            smdb_choice.Name, created, updated,
+            len(rows) - len(selected), failed))
 
     if log:
         output.print_md('### Details')
@@ -921,9 +1022,9 @@ def main():
         TaskDialog.Show(
             __title__,
             'Panel Load Bridge finished.\n\n'
-            'Created: {0}\nUpdated: {1}\nFailed: {2}\n\n'
-            'Open an SMDB panel schedule to check the totals.'.format(
-                created, updated, failed))
+            'Board: {0}\nCreated: {1}\nUpdated: {2}\nFailed: {3}\n\n'
+            'Open that board\'s panel schedule to check the totals.'.format(
+                smdb_choice.Name, created, updated, failed))
 
     output.print_md('**[4] Done.**')
 

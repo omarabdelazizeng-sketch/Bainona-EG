@@ -10,6 +10,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Panel Load Bridge v1.0 — native SMDB panel schedules in a federated
   model.** New **Electrical** ribbon panel, first tool.
 
+  **Workflow is SMDB-first and level-scoped.** You pick the board you want to
+  fill; the tool reads the stand-in DP already circuited to it as the template,
+  and offers only the linked DPs on that board's level. Working board-by-board
+  rather than sweeping the whole project has three consequences: there is no
+  template to pick (it is whatever is already on the board), there is no
+  per-row target to get wrong, and the grid stays the size of one floor. New
+  panels are created on a **workset you choose** — offering to create
+  `OA_Panel Bridge` if it does not exist — so the whole set can be hidden in
+  one click and kept out of schedules. The row for the flat your template
+  already represents is **unticked automatically**, since building it would put
+  that flat's load on the board twice.
+
   Electrical circuits cannot cross a link boundary: `ElectricalSystem.Create()`
   needs every element in one document, and Revit's electrical engine does not
   evaluate linked elements at all. So a DP inside a linked apartment model can
