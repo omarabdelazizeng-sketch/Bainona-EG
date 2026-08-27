@@ -155,6 +155,47 @@ def get_mep_model(family_instance):
         return None
 
 
+def is_electrical_equipment(element):
+    """True if this element is in the Electrical Equipment category."""
+    try:
+        cat = element.Category
+        if cat is None:
+            return False
+        return cat.Id.IntegerValue == int(
+            BuiltInCategory.OST_ElectricalEquipment)
+    except Exception:
+        return False
+
+
+def get_fed_panels(panel_fi):
+    """Panels this panel FEEDS -- i.e. its downstream sub-panels.
+
+    Walks the panel's own circuits and keeps the electrical-equipment
+    elements on them.  Used to find the hand-built stand-in DP already
+    hanging off an SMDB, which is what makes the SMDB-first workflow able to
+    detect its own template with nothing else to pick.
+    """
+    out = []
+    seen = set()
+    for circuit in get_branch_circuits(panel_fi):
+        try:
+            elements = list(circuit.Elements)
+        except Exception:
+            continue
+        for elem in elements:
+            if not is_electrical_equipment(elem):
+                continue
+            try:
+                key = elem.Id.IntegerValue
+            except Exception:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(elem)
+    return out
+
+
 def is_panel(family_instance):
     """True if this instance behaves like a distribution panel.
 
