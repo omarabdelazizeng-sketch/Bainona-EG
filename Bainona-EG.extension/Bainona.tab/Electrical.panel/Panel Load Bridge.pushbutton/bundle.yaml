@@ -1,0 +1,55 @@
+# Bainona-EG -- Panel Load Bridge.pushbutton
+# bundle.yaml
+
+title: Panel Load Bridge
+tooltip: >
+  Version = 1.0
+  Date    = 27.08.2026
+
+  Builds host-side stand-in DP panels from the DP panels inside LINKED
+  models, circuits them to the correct floor SMDB, and writes their
+  per-classification connected loads -- so the SMDB's own native Revit
+  panel schedule totals and diversifies them.
+
+  Why this is needed:
+    Electrical circuits cannot cross a link boundary. Revit's electrical
+    engine does not evaluate linked elements, and ElectricalSystem.Create()
+    requires every element in one document. So a linked DP can never be
+    circuited directly to a host SMDB -- a host-side stand-in is the only
+    way to get a native panel schedule in the federated model.
+
+  What it automates:
+    Exactly the manual workflow -- create a stand-in DP per linked DP,
+    circuit it to that floor's SMDB, fill in its loads. At 200+ panels
+    that is the whole day; here it is one dialog.
+
+  How-To:
+    1. Build ONE stand-in DP by hand the way you want them all.
+    2. Click the button and pick that DP as the template. The tool reads
+       its structure -- carriers, distribution system, feeder -- and
+       replicates it.
+    3. Review the mapping grid. Each linked DP is auto-matched to the SMDB
+       on its own level; override any row before building.
+    4. Check the Status column, then Build.
+
+  Re-run safety:
+    Stand-ins are tagged Comments = "OA_PANEL_BRIDGE". Re-running UPDATES
+    existing ones in place (loads rewritten) and never duplicates them.
+
+  Notes:
+    * Connected load is written, never post-diversity -- the SMDB applies
+      its own diversity factors, and pushing a diversified figure would
+      apply diversity twice.
+    * The same link file placed N times produces N stand-ins; use the
+      naming pattern to keep panel names unique and the schedule readable.
+    * On Revit 2024.0 / 2024.1 a known Autodesk defect (REVIT-180706) makes
+      code-created circuits come out at 0 V when the family's Voltage and
+      Poles are INSTANCE parameters. The tool detects this and stops rather
+      than building broken circuits. Fixed in 2024.2.
+
+  Last Updates:
+    - [27.08.2026] v1.0 -- First release.
+
+author: Omar Abdelaziz
+min_revit_ver: 2024
+max_revit_ver: 2026

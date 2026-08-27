@@ -109,3 +109,49 @@ def get_link_instances_by_name(doc, name_map, target_name, output):
         if name.replace('.rvt', '').lower() == clean_target:
             result.append(inst)
     return result
+
+
+def get_loaded_link_instances_by_type(doc):
+    """
+    Group every LOADED RevitLinkInstance by its RevitLinkType id.
+
+    Returns (grouped, unloaded) where:
+        grouped  -- { RevitLinkType id int : [RevitLinkInstance, ...] }
+        unloaded -- [RevitLinkInstance, ...] whose document is not available
+
+    Why group by type: one link FILE placed N times shares a single
+    Document, so reading its contents once per type instead of once per
+    instance turns an O(N) document sweep into O(1). The instance list length
+    is then the placement multiplier for that file.
+
+    A link is treated as unloaded when GetLinkDocument() returns None -- that
+    single null test is the reliable gate; there is no need to inspect
+    RevitLinkType load status separately.
+    """
+    grouped = {}
+    unloaded = []
+
+    try:
+        instances = (
+            FilteredElementCollector(doc)
+            .OfClass(RevitLinkInstance)
+            .ToElements()
+        )
+    except Exception:
+        return (grouped, unloaded)
+
+    for inst in instances:
+        try:
+            link_doc = inst.GetLinkDocument()
+        except Exception:
+            link_doc = None
+        if link_doc is None:
+            unloaded.append(inst)
+            continue
+        try:
+            key = inst.GetTypeId().IntegerValue
+        except Exception:
+            continue
+        grouped.setdefault(key, []).append(inst)
+
+    return (grouped, unloaded)
