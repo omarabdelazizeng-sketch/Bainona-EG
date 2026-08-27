@@ -28,6 +28,8 @@ Bainona-EG.extension/
 │   │   └── Column1.stack/
 │   │       ├── About Bainona.pushbutton/  ✅ DONE
 │   │       └── View Logs.pushbutton/      ✅ DONE
+│   ├── Electrical.panel/
+│   │   └── Panel Load Bridge.pushbutton/  ✅ DONE v1.0  (host stand-in DPs from linked panels)
 │   ├── Families.panel/
 │   │   └── Family Reloader.pushbutton/    ✅ DONE
 │   ├── Help.panel/
@@ -103,6 +105,7 @@ Status as of 2026-06-12:
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per **riser** from `GetStairsPath()` (count = `StairsRun.ActualRisersNumber` = treads + 1, matching Revit's native tool — counting treads numbered every stair one short), each **centred on the tread it leads onto** at `(i+0.5)/tread_count` along the path; the top riser's number sits past the run end on the landing, so path evaluation extrapolates rather than clamps. Continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
 | — | Batch SP Import | ✅ Done v2.0 | Parameters.panel; 4-step wizard (Projects · Parameters · Categories · Review & Run) batch-importing shared parameters into many .rvt/.rte files and/or the active document in place. Named unlimited mapping groups (add/rename/remove), per-row Type column + vary-by-group, opt-in update-existing mode (GUID-matched ReInsert, union categories, keeps existing binding kind, `[CONFLICT]` on GUID mismatch), JSON config save/load (GUID-first param matching, embedded-definition SP-file regeneration when the original txt is gone), recent-SP-files combo + persisted checkbox state. Files: `script.py` · `bsi_window.py` · `bsi_config.py` · `BatchSPImportUI.xaml` |
 | — | Builder Work Manager | ✅ Done v1.0 | Coordination.panel |
+| — | Panel Load Bridge | ✅ Done v1.0 | **Electrical.panel** (new panel). Builds host stand-in DP panels from DP panels inside ANY link, circuits them to the SMDB on their level, and writes their per-classification connected load — so the SMDB's own **native** panel schedule totals and diversifies them. Exists because circuits cannot cross a link boundary (`ElectricalSystem.Create()` needs one document; Revit's electrical engine ignores linked elements), so a host-side stand-in is the only route to a federated panel schedule. Pick one hand-built stand-in DP as the **template**; its structure is auto-detected from its own circuits (carrier↔classification, load parameter, distribution system) and replicated. Auto-matches SMDB **by level, overridable** per row; `{Panel}`/`{Link}`/`{Level}`/`{#}` naming with the grid as live preview. Writes **connected** load only (never post-diversity — the SMDB applies its own factors), keeps values in **internal units end to end**, uses `GetAssignedElectricalSystems()` (not `GetElectricalSystems()`, which includes the feeder), and identifies carriers **from circuits, not family types**. Detects **REVIT-180706** (0 V circuits on 2024.0/2024.1) and stops rather than building broken ones. Copies via `ElementTransformUtils.CopyElements`, falling back to `ElectricalSystem.Create` only if the copy drops circuits. One transaction per panel in a `TransactionGroup` + failure preprocessor. Re-runs update in place via `Comments = "OA_PANEL_BRIDGE\|<link>\|<dp>"`. Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml` + shared `lib/bainona/electrical.py` |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
@@ -197,6 +200,13 @@ layout:
 - Default order (no `layout:`) is alphabetical by bundle name.
 
 See `Template.panel/col1.stack/Renamer.pulldown/bundle.yaml` for a 16-button, 5-group example.
+
+**The TAB has one too.** `Bainona.tab/bundle.yaml` carries a `layout:` list of
+panel names, and the same "items not listed are NOT created" rule applies.
+**Adding a new `.panel` folder is not enough — it will silently not appear in
+the ribbon until you also add its name to that list.** Panel folders themselves
+need no `bundle.yaml`; the folder plus the tab-level `layout:` entry is the
+whole registration.
 
 ---
 

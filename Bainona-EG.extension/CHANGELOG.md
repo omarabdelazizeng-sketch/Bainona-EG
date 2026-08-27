@@ -7,6 +7,49 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Panel Load Bridge v1.0 — native SMDB panel schedules in a federated
+  model.** New **Electrical** ribbon panel, first tool.
+
+  Electrical circuits cannot cross a link boundary: `ElectricalSystem.Create()`
+  needs every element in one document, and Revit's electrical engine does not
+  evaluate linked elements at all. So a DP inside a linked apartment model can
+  never be circuited to a host SMDB, and any panel schedule you build in the
+  federated model comes out empty. The only thing that works is a host-side
+  stand-in DP per linked DP — which is exactly the manual workflow this
+  automates, at 200+ panels.
+
+  Point the tool at one stand-in DP you have already built by hand. It reads
+  that DP's structure from its own circuits — which carrier holds which load
+  classification, which parameter drives the load, its distribution system —
+  and replicates it for every DP found in every loaded link. Each stand-in is
+  auto-matched to the SMDB on its own level (overridable per row), named from a
+  `{Panel}` / `{Link}` / `{Level}` / `{#}` token pattern with the grid itself as
+  a live preview, and circuited up. Revit then does all the electrical maths.
+
+  Correctness details that are easy to get wrong and are handled explicitly:
+  - **Connected load is written, never post-diversity.** The SMDB applies its
+    own diversity factors; pushing an already-diversified figure would apply
+    diversity twice and produce plausible-looking wrong numbers.
+  - **Loads stay in internal units end to end**, so the VA conversion factor
+    (×10.7639) can neither be missed nor applied twice.
+  - **`GetAssignedElectricalSystems()`**, not `GetElectricalSystems()` — the
+    latter includes the panel's own feeder, which would inflate every total.
+  - **Carriers are identified from their circuits**, not from family types, so
+    two classifications sharing a type cannot silently drop a load.
+  - **REVIT-180706** (Revit 2024.0/2024.1 creates 0 V circuits when Voltage and
+    Poles are instance parameters) is detected on the first circuit and stops
+    the run rather than building 200 broken ones.
+
+  Copies the template with `ElementTransformUtils.CopyElements` and only falls
+  back to building circuits from scratch if the copy does not preserve them.
+  One transaction per panel inside a `TransactionGroup`, with a failure
+  preprocessor so a 200-panel batch does not stall on modal warnings. Re-runs
+  update in place via a `Comments = "OA_PANEL_BRIDGE|<link>|<dp>"` tag.
+
+  Files: `Electrical.panel/Panel Load Bridge.pushbutton/` (`script.py` ·
+  `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml`) plus a
+  new shared `lib/bainona/electrical.py` and
+  `bainona.links.get_loaded_link_instances_by_type`.
 - **Ramp Builder v6.0 — build a ramp from its outline, with more than one
   slope.** The tool now asks how you want to define the ramp before it picks
   anything. The original way is unchanged and is now called *Centreline +
