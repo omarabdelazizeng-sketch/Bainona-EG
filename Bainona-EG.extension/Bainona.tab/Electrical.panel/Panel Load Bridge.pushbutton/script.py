@@ -393,13 +393,26 @@ def find_distribution_system(name):
     """
     if not name:
         return None
-    for e in FilteredElementCollector(doc).OfClass(DistributionSysType):
-        try:
-            if e.Name == name:
-                return e
-        except Exception:
-            continue
+    for e in _distribution_systems(doc):
+        if _elem_name(e) == name:
+            return e
     return None
+
+
+def _distribution_systems(document):
+    """Every DistributionSysType in a document.
+
+    Names must be read with _elem_name(), never e.Name: on an ElementType
+    IronPython raises 'Ambiguous match found', and when that happened inside
+    a try/except-continue every system was silently skipped and the search
+    reported nothing found -- while the system sat right there in the link.
+    """
+    try:
+        return list(FilteredElementCollector(document)
+                    .OfClass(DistributionSysType)
+                    .ToElements())
+    except Exception:
+        return []
 
 
 # =============================================================================
@@ -675,19 +688,17 @@ def _ensure_distribution_system(link_doc, name):
         return (match, None)
 
     src = None
-    try:
-        for e in FilteredElementCollector(link_doc).OfClass(DistributionSysType):
-            try:
-                if e.Name == name:
-                    src = e
-                    break
-            except Exception:
-                continue
-    except Exception:
-        src = None
+    available = []
+    for e in _distribution_systems(link_doc):
+        found = _elem_name(e)
+        available.append(found)
+        if found == name:
+            src = e
+            break
     if src is None:
-        return (None, 'distribution system "{0}" is in neither this model '
-                      'nor the link'.format(name))
+        return (None, 'distribution system "{0}" not found in the link. '
+                      'The link has: {1}'.format(
+                          name, ', '.join(sorted(available)) or '(none)'))
 
     try:
         ids = List[ElementId]()
