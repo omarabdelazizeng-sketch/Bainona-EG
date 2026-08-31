@@ -562,7 +562,9 @@ def build_one(row, target_smdb, workset_id):
         existing = doc.GetElement(ElementId(row.existing_id))
         if existing is not None:
             problems = _write_loads(existing, row)
-            _write_name(existing, row)
+            name_problem = _write_name(existing, row)
+            if name_problem:
+                problems.append(name_problem)
             return (False, '; '.join(problems) if problems else 'updated',
                     existing)
 
@@ -582,7 +584,7 @@ def build_one(row, target_smdb, workset_id):
         raise Exception('could not copy the DP out of the link')
 
     _tag(new_dp, row)
-    _write_name(new_dp, row)
+    name_problem = _write_name(new_dp, row)
     _set_workset(new_dp, workset_id)
     _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
 
@@ -617,6 +619,8 @@ def build_one(row, target_smdb, workset_id):
     doc.Regenerate()
 
     problems = _write_loads(new_dp, row, carriers)
+    if name_problem:
+        problems.append(name_problem)
     _circuit_feeder(new_dp, target_smdb)
 
     if problems:
@@ -759,16 +763,42 @@ def _guard_voltage(circuit):
 
 
 def _write_name(new_dp, row):
-    for name in ('Panel Name', 'Mark'):
-        ok, _ = set_param(new_dp, name, row.PanelName)
-        if ok:
-            return
+    """Set the stand-in's panel name. Returns a problem string, or None.
+
+    Deliberately does NOT fall back to Mark. An earlier version did, which
+    meant that when the panel-name parameter could not be found the tool
+    quietly wrote the name into a different field -- the schedule kept
+    showing the old name and Mark was overwritten without anyone noticing.
+    Reporting the failure is far better than writing somewhere plausible.
+    """
+    bip = getattr(BuiltInParameter, 'RBS_ELEC_PANEL_NAME', None)
+    if bip is not None:
+        try:
+            p = new_dp.get_Parameter(bip)
+            if p is not None and not p.IsReadOnly:
+                p.Set(row.PanelName)
+                return None
+        except Exception:
+            pass
+
+    ok, _reason = set_param(new_dp, 'Panel Name', row.PanelName)
+    if ok:
+        return None
+
     try:
-        p = new_dp.get_Parameter(BuiltInParameter.RBS_ELEC_PANEL_NAME)
-        if p is not None and not p.IsReadOnly:
-            p.Set(row.PanelName)
+        for p in new_dp.Parameters:
+            try:
+                if p.IsReadOnly:
+                    continue
+                if p.Definition.Name.strip().lower() == 'panel name':
+                    p.Set(row.PanelName)
+                    return None
+            except Exception:
+                continue
     except Exception:
         pass
+
+    return 'panel name could not be set (no writable "Panel Name")'
 
 
 def _write_loads(dp_elem, row, carriers=None):
@@ -885,9 +915,16 @@ def verify_panel(new_dp, row):
     """
     doc.Regenerate()
     actual, _ = elec.loads_by_classification(new_dp)
+
+    # Only judge classifications this panel actually got a carrier for.
+    # Ones with no borrowable device were never written and are already
+    # reported as warnings -- counting them here would abort a run that is
+    # behaving exactly as designed.
+    carried = set(_carriers_of(new_dp).keys())
+
     problems = []
     for classification, wanted in row.loads_internal.items():
-        if wanted <= 0:
+        if wanted <= 0 or classification not in carried:
             continue
         got = actual.get(classification, 0.0)
         if abs(got - wanted) > wanted * VERIFY_TOLERANCE:
@@ -1015,6 +1052,7 @@ def main():
                     verified = True
                     if mismatches:
                         t.Commit()
+                        created += 1      # it was built; the run stops here
                         aborted = (
                             'The first panel does not add up.\n\n{0}\n\n'
                             'The borrowed devices are not accepting a new '
