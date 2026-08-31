@@ -56,6 +56,7 @@ from Autodesk.Revit.DB import (
     IFailuresPreprocessor,
     StorageType,
     Transaction,
+    Transform,
     TransactionGroup,
     Workset,
     XYZ,
@@ -586,7 +587,12 @@ def build_one(row, target_smdb, workset_id):
     _tag(new_dp, row)
     name_problem = _write_name(new_dp, row)
     _set_workset(new_dp, workset_id)
-    _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
+
+    ds_problem = _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
+    if ds_problem:
+        raise Exception(
+            '{0}. Revit refuses every circuit on a panel with no '
+            'distribution system, so nothing was wired.'.format(ds_problem))
 
     # A copied DP arrives with no circuits: circuits are separate elements
     # referencing devices that were not part of the copy. That is exactly
@@ -655,36 +661,87 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     return fallback
 
 
+def _ensure_distribution_system(link_doc, name):
+    """Host DistributionSysType called `name`, borrowed from the link if absent.
+
+    Returns (element, problem). A distribution system is a project-level
+    element, so copying a DP does not bring one -- and the federated model
+    usually has only the board's own system, not the single-phase one an
+    apartment DP runs on. Rather than give up, borrow it the same way every
+    other part is borrowed.
+    """
+    match = find_distribution_system(name)
+    if match is not None:
+        return (match, None)
+
+    src = None
+    try:
+        for e in FilteredElementCollector(link_doc).OfClass(DistributionSysType):
+            try:
+                if e.Name == name:
+                    src = e
+                    break
+            except Exception:
+                continue
+    except Exception:
+        src = None
+    if src is None:
+        return (None, 'distribution system "{0}" is in neither this model '
+                      'nor the link'.format(name))
+
+    try:
+        ids = List[ElementId]()
+        ids.Add(src.Id)
+        ElementTransformUtils.CopyElements(
+            link_doc, ids, doc, Transform.Identity, _copy_options())
+        doc.Regenerate()
+    except Exception as ex:
+        return (None, 'could not copy distribution system "{0}" out of the '
+                      'link: {1}'.format(name, ex))
+
+    match = find_distribution_system(name)
+    if match is None:
+        return (None, 'distribution system "{0}" did not arrive from the '
+                      'link'.format(name))
+    return (match, None)
+
+
 def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     """Give the copied DP the same distribution system it had in the link.
 
-    A distribution system is a project-level element, so the copy does not
-    bring it. Without one Revit refuses every circuit with "the panel and
-    circuit do not match", so this has to happen before any wiring.
+    Returns a problem string, or None. Every failure path used to return
+    silently, which left the panel unset and surfaced later as Revit's
+    opaque "the panel and circuit do not match" -- with nothing to say which
+    of five different things had gone wrong.
     """
     try:
         src = link_doc.GetElement(ElementId(linked_dp_id))
     except Exception:
         src = None
     if src is None:
-        return
+        return 'could not re-read the DP in the link'
+
     name = elec.get_distribution_system_name(link_doc, src)
     if not name:
-        return
-    match = find_distribution_system(name)
+        return 'the DP has no distribution system in the link either'
+
+    match, problem = _ensure_distribution_system(link_doc, name)
     if match is None:
-        return
+        return problem
+
     # Set through the same parameter lookup used to read it, rather than a
     # BuiltInParameter name -- the enum name for this is poorly documented
-    # and getting it wrong silently leaves the panel unset, which then fails
-    # every circuit with "the panel and circuit do not match".
+    # and getting it wrong silently leaves the panel unset.
     p = elec.find_distribution_system_param(new_dp)
-    if p is None or p.IsReadOnly:
-        return
+    if p is None:
+        return 'the copied DP has no Distribution System parameter'
+    if p.IsReadOnly:
+        return "the copied DP's Distribution System is read-only"
     try:
         p.Set(match.Id)
-    except Exception:
-        pass
+    except Exception as ex:
+        return 'could not set distribution system "{0}": {1}'.format(name, ex)
+    return None
 
 
 def _circuit_carriers(new_dp, carriers):
