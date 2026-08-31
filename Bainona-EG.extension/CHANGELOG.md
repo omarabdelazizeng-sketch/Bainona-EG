@@ -7,6 +7,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
+  needs a hand-built example panel to copy. It borrows every part it needs
+  straight out of the linked model: the DP itself, plus one real device per
+  load classification to act as a load carrier.
+
+  This removes the blocker that stopped v1.0 dead. v1.0 required a stand-in DP
+  with purpose-built "load carrier" families circuited into it — families that
+  did not exist and would have had to be authored in the Family Editor first.
+  Borrowing a real socket or light fitting out of the apartment model sidesteps
+  that entirely, and does it *better*: a connector's **load classification is
+  baked in at family-authoring time and cannot be set from a project
+  document**, so a device that already serves that classification upstream
+  already has it right. Its voltage and poles also already agree with the DP it
+  was designed alongside — a hand-authored family would have had to guess, and
+  a mismatch is exactly what makes Revit silently refuse to circuit something.
+
+  **The first panel is verified before the rest are trusted.** A real device may
+  have its load hard-coded rather than parameter-driven, in which case every
+  write silently does nothing and the board reports a plausible but wrong
+  total. After building panel one, the tool reads back what Revit actually
+  computed — through the same code path used to read the link — and stops the
+  run if it disagrees. The failure surfaces on panel 1, not panel 200.
+
+  Where a device holds its load on the **type** rather than the instance, the
+  carrier gets a private duplicated type, so writing one panel's load cannot
+  change every other socket of that type in the model.
+
+  Also fixed while reworking: a carrier with more than one connector used to
+  get a circuit per connector, counting its classification once per connector;
+  and on a re-run the private type collided with itself, silently stopping
+  type-level loads from updating.
+
+  Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml`, plus
+  `electrical.representative_devices()` and
+  `electrical.get_distribution_system_name()`.
+
 - **Panel Load Bridge v1.0 — native SMDB panel schedules in a federated
   model.** New **Electrical** ribbon panel, first tool.
 
