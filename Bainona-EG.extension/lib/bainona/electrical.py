@@ -232,22 +232,15 @@ def representative_devices(panel_fi):
 
 
 def get_distribution_system_name(document, family_instance):
-    """Name of the instance's Distribution System, or '' if none.
+    """Display name of the instance's Distribution System, or ''.
 
-    Needed because a distribution system is a project-level element: its
-    ElementId means nothing across documents, so matching a linked panel's
-    system to a host one has to go by name.
+    A distribution system is a project-level element, so its ElementId means
+    nothing across documents -- matching a linked panel's system to a host
+    one has to go by name. `document` is accepted for call-site clarity but
+    the name is read straight off the parameter.
     """
-    eid = get_distribution_system_id(family_instance)
-    if eid is None or eid == ElementId.InvalidElementId:
-        return ''
-    try:
-        elem = document.GetElement(eid)
-        if elem is None:
-            return ''
-        return elem.Name or ''
-    except Exception:
-        return ''
+    name, _located = distribution_system_info(family_instance)
+    return name
 
 
 def is_panel(family_instance):
@@ -269,33 +262,95 @@ def get_panel_name(family_instance):
     return _lookup_string(family_instance, 'Panel Name')
 
 
-def get_distribution_system_id(family_instance):
-    """ElementId of the instance's Distribution System, or ElementId.InvalidElementId.
+def find_distribution_system_param(family_instance):
+    """The Distribution System Parameter object on this instance, or None.
 
-    The BuiltInParameter name for this is not documented reliably across
-    versions, so this tries the built-in first and falls back to a name
-    lookup.  A panel with no distribution system cannot accept circuits --
-    SelectPanel() throws "The panel and circuit do not match".
+    Tries the built-in enums first, then falls back to scanning every
+    parameter for one named "Distribution System". The fallback matters: the
+    BuiltInParameter name for this is poorly documented and varies, and
+    relying on it alone made the tool report a correctly-configured board as
+    unset.
     """
-    found = _read_param(family_instance,
-                        ('RBS_FAMILY_CONTENT_DISTRIBUTION_SYSTEM',
-                         'RBS_ELEC_DISTRIBUTION_SYSTEM'),
-                        StorageType.ElementId)
-    if found is not None:
-        return found
+    for name in ('RBS_FAMILY_CONTENT_DISTRIBUTION_SYSTEM',
+                 'RBS_ELEC_DISTRIBUTION_SYSTEM'):
+        bip = _bip(name)
+        if bip is None:
+            continue
+        try:
+            p = family_instance.get_Parameter(bip)
+        except Exception:
+            continue
+        if p is not None:
+            return p
     try:
-        p = family_instance.LookupParameter('Distribution System')
-        if p is not None and p.StorageType == StorageType.ElementId:
-            return p.AsElementId()
+        for p in family_instance.Parameters:
+            try:
+                if 'distribution system' in p.Definition.Name.strip().lower():
+                    return p
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def distribution_system_info(family_instance):
+    """(display name, located) for the instance's Distribution System.
+
+    `located` is False when the parameter could not be found at all, which is
+    NOT the same as the system being unset. Callers must not warn in that
+    case -- see has_distribution_system().
+
+    Read through AsValueString() rather than AsElementId() so it works
+    whatever storage type the parameter turns out to use, and so the value
+    can be compared across documents by name.
+    """
+    p = find_distribution_system_param(family_instance)
+    if p is None:
+        return ('', False)
+    text = ''
+    try:
+        text = p.AsValueString() or ''
+    except Exception:
+        text = ''
+    if not text:
+        try:
+            eid = p.AsElementId()
+            if eid is not None and eid.IntegerValue > 0:
+                text = '(set)'
+        except Exception:
+            pass
+    if text.strip().lower() in ('', 'none', '<none>'):
+        return ('', True)
+    return (text, True)
+
+
+def get_distribution_system_id(family_instance):
+    """ElementId of the instance's Distribution System, or InvalidElementId."""
+    p = find_distribution_system_param(family_instance)
+    if p is None:
+        return ElementId.InvalidElementId
+    try:
+        eid = p.AsElementId()
+        if eid is not None:
+            return eid
     except Exception:
         pass
     return ElementId.InvalidElementId
 
 
 def has_distribution_system(family_instance):
-    """True if a Distribution System is assigned to this instance."""
-    eid = get_distribution_system_id(family_instance)
-    return eid is not None and eid != ElementId.InvalidElementId
+    """True unless we positively determined the system is unset.
+
+    Defaults to True when the parameter cannot be located. A false warning
+    that stops someone using a correctly-configured board is worse than a
+    missing one, because a genuinely unset system fails loudly at circuiting
+    anyway with "the panel and circuit do not match".
+    """
+    name, located = distribution_system_info(family_instance)
+    if not located:
+        return True
+    return bool(name)
 
 
 def get_max_slots(family_instance):
