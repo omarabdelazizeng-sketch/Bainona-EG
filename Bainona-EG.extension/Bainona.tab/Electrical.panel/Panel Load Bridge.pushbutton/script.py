@@ -232,60 +232,6 @@ def _level_of(elem, levels):
     return (lvl.Id.IntegerValue, _elem_name(lvl))
 
 
-def _is_type_level_param(elem, param_name):
-    """True if this parameter name resolves on the element's TYPE.
-
-    A type-level load parameter is shared by every instance of that type, so
-    writing one panel's load would change every other panel using it. Where
-    this is true the tool duplicates the type per carrier instead.
-    """
-    try:
-        symbol = elem.Symbol
-    except Exception:
-        return False
-    if symbol is None:
-        return False
-    try:
-        return symbol.LookupParameter(param_name) is not None
-    except Exception:
-        return False
-
-
-def _detect_load_param(elem):
-    """Name of the writable parameter driving this device's apparent load.
-
-    Tries the conventional names first, then any writable Double parameter
-    whose name mentions 'load'. Checks the type as well as the instance,
-    because on real device families the load is often type-level.
-    """
-    for name in LOAD_PARAM_CANDIDATES:
-        try:
-            p = elem.LookupParameter(name)
-        except Exception:
-            p = None
-        if p is not None and p.StorageType == StorageType.Double:
-            return name
-    try:
-        for p in elem.Parameters:
-            if p.StorageType != StorageType.Double:
-                continue
-            pname = p.Definition.Name
-            if 'load' in pname.lower():
-                return pname
-    except Exception:
-        pass
-    try:
-        symbol = elem.Symbol
-        if symbol is not None:
-            for name in LOAD_PARAM_CANDIDATES:
-                p = symbol.LookupParameter(name)
-                if p is not None and p.StorageType == StorageType.Double:
-                    return name
-    except Exception:
-        pass
-    return None
-
-
 # =============================================================================
 # BOARD + WORKSET COLLECTION
 # =============================================================================
@@ -877,24 +823,150 @@ def _write_loads(dp_elem, row, carriers=None):
         if carrier is None:
             problems.append('no carrier for {0}'.format(classification))
             continue
-        param = _detect_load_param(carrier)
-        if param is None:
-            problems.append('{0}: no writable load parameter'.format(
-                classification))
-            continue
+        ok, detail = _apply_load(dp_elem, row, classification, value, carrier)
+        if not ok:
+            problems.append('{0}: {1}'.format(classification, detail))
+    return problems
+
+
+def _panel_load(dp_elem, classification):
+    """What the panel itself currently computes for one classification."""
+    doc.Regenerate()
+    actual, _ = elec.loads_by_classification(dp_elem)
+    return actual.get(classification, 0.0)
+
+
+def _apply_load(dp_elem, row, classification, wanted, carrier):
+    """Write a load onto a carrier and prove the panel actually took it.
+
+    Picking the load parameter by name is what broke here. A real device can
+    carry a perfectly writable parameter called 'Load' that its connector
+    ignores completely: the write succeeds, reading that parameter back
+    agrees, and the panel goes on reporting the family's built-in figure. A
+    name match is a guess; the only thing that settles it is the panel.
+
+    So every plausible parameter is written and then the PANEL is asked what
+    it now computes, through the same code that reads the link. A candidate
+    that does not move the panel is put back the way it was and the next one
+    is tried. Nothing is reported as written unless Revit's own number moved
+    to match.
+
+    Returns (True, label) or (False, reason listing everything tried).
+    """
+    # A zero target proves nothing -- the panel already reads zero when the
+    # write does nothing at all. Probe with a value that must differ from
+    # whatever the device reports today, then put the real zero in after.
+    probe = wanted
+    if probe <= 0.0:
+        probe = _panel_load(dp_elem, classification) + 1.0
+
+    tried = []
+    for scope, name in _load_param_candidates(carrier):
         target = carrier
-        if _is_type_level_param(carrier, param):
+        if scope == 'type':
             target = _private_type(carrier, row, classification)
             if target is None:
-                problems.append('{0}: load is a type parameter and the type '
-                                'could not be duplicated'.format(
-                                    classification))
+                tried.append('{0} (type): could not duplicate the type'.format(
+                    name))
                 continue
-        ok, reason = set_param(target, param, value)
+
+        try:
+            p = target.LookupParameter(name)
+            original = p.AsDouble() if p is not None else None
+        except Exception:
+            p, original = None, None
+        if p is None:
+            continue
+
+        ok, reason = set_param(target, name, probe)
         if not ok:
-            problems.append('{0} load not written ({1})'.format(
-                classification, reason))
-    return problems
+            tried.append('{0} ({1}): {2}'.format(name, scope, reason))
+            continue
+
+        if abs(_panel_load(dp_elem, classification) - probe) <= (
+                abs(probe) * VERIFY_TOLERANCE):
+            if wanted != probe:
+                set_param(target, name, wanted)
+            _remember_load_param(carrier, scope, name)
+            return (True, '{0} ({1})'.format(name, scope))
+
+        tried.append('{0} ({1}): written, but the panel did not '
+                     'change'.format(name, scope))
+        if original is not None:
+            set_param(target, name, original)
+
+    if not tried:
+        return (False, 'the borrowed device has no writable load parameter')
+    return (False, 'no parameter drove the load. Tried -- {0}'.format(
+        '; '.join(tried)))
+
+
+# Which parameter turned out to drive the load, per family. Panel 1 pays for
+# the search; every panel after it goes straight to the answer.
+_LOAD_PARAM_CACHE = {}
+
+
+def _family_key(carrier):
+    try:
+        return carrier.Symbol.Family.Name
+    except Exception:
+        return None
+
+
+def _remember_load_param(carrier, scope, name):
+    key = _family_key(carrier)
+    if key:
+        _LOAD_PARAM_CACHE[key] = (scope, name)
+
+
+def _load_param_candidates(carrier):
+    """Every (scope, name) pair that might drive this device's apparent load.
+
+    Ordered by how likely and how cheap each is: the parameter already proven
+    to work on this family first, then conventional instance names, then any
+    instance parameter that mentions load, then the same two at type level.
+    Type-level writes come last because each one costs a duplicated type.
+    """
+    found = []
+    seen = set()
+
+    def add(scope, name):
+        if name and (scope, name) not in seen:
+            seen.add((scope, name))
+            found.append((scope, name))
+
+    cached = _LOAD_PARAM_CACHE.get(_family_key(carrier))
+    if cached:
+        add(cached[0], cached[1])
+
+    for scope, holder in (('instance', carrier), ('type', _symbol_of(carrier))):
+        if holder is None:
+            continue
+        for name in LOAD_PARAM_CANDIDATES:
+            try:
+                p = holder.LookupParameter(name)
+            except Exception:
+                p = None
+            if p is not None and p.StorageType == StorageType.Double:
+                add(scope, name)
+        try:
+            for p in holder.Parameters:
+                if p.StorageType != StorageType.Double or p.IsReadOnly:
+                    continue
+                pname = p.Definition.Name
+                low = pname.lower()
+                if 'load' in low or 'apparent' in low or 'va' == low:
+                    add(scope, pname)
+        except Exception:
+            pass
+    return found
+
+
+def _symbol_of(carrier):
+    try:
+        return carrier.Symbol
+    except Exception:
+        return None
 
 
 def _carriers_of(dp_elem):
@@ -1107,13 +1179,17 @@ def main():
                     if mismatches:
                         t.Commit()
                         created += 1      # it was built; the run stops here
+                        detail = ''
+                        if msg not in ('created', 'updated'):
+                            detail = '\n\nWhat was tried:\n{0}'.format(msg)
                         aborted = (
-                            'The first panel does not add up.\n\n{0}\n\n'
-                            'The borrowed devices are not accepting a new '
-                            'load value -- their families most likely have '
-                            'it hard-coded rather than adjustable. Nothing '
-                            'further was built.'.format(
-                                '\n'.join(mismatches[:5])))
+                            'The first panel does not add up.\n\n{0}{1}\n\n'
+                            'Every load parameter on the borrowed devices was '
+                            'written and the panel was re-read after each one, '
+                            'and none of them moved its number. Their load is '
+                            'built into the families rather than adjustable. '
+                            'Nothing further was built.'.format(
+                                '\n'.join(mismatches[:5]), detail))
                         break
 
                 t.Commit()
