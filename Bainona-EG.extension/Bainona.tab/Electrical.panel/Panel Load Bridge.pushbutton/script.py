@@ -744,6 +744,47 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     return None
 
 
+def _describe(new_dp, carrier, circuit):
+    """Everything relevant to a "panel and circuit do not match" failure.
+
+    Revit reports every incompatibility -- voltage, poles, distribution
+    system, slot exhaustion, panel configuration -- through one opaque
+    message, and offers no API to ask which. So when a connection is refused
+    we print the numbers on both sides and let the reader see which pair
+    disagrees, instead of guessing at it from the outside.
+    """
+    bits = []
+    try:
+        ds, located = elec.distribution_system_info(new_dp)
+        bits.append('DP distribution system: {0}'.format(
+            ds if ds else ('(unset)' if located else '(unreadable)')))
+    except Exception:
+        bits.append('DP distribution system: (error reading)')
+    try:
+        bits.append('DP: {0}'.format(_elem_name(new_dp)))
+    except Exception:
+        pass
+    try:
+        bits.append('carrier: {0}'.format(_elem_name(carrier)))
+    except Exception:
+        pass
+    for label, attr in (('circuit voltage', 'Voltage'),
+                        ('circuit poles', 'PolesNumber'),
+                        ('circuit classification', 'LoadClassifications')):
+        try:
+            bits.append('{0}: {1}'.format(label, getattr(circuit, attr)))
+        except Exception:
+            bits.append('{0}: (unreadable)'.format(label))
+    try:
+        slots = elec.get_max_slots(new_dp)
+        used = len(elec.get_branch_circuits(new_dp))
+        bits.append('DP slots: {0} declared, {1} already used'.format(
+            slots if slots is not None else '(not reported)', used))
+    except Exception:
+        pass
+    return ' | '.join(bits)
+
+
 def _circuit_carriers(new_dp, carriers):
     """Create one circuit per unused electrical connector on each carrier."""
     for carrier in carriers:
@@ -771,7 +812,8 @@ def _circuit_carriers(new_dp, carriers):
                 circuit.SelectPanel(new_dp)
             except Exception as ex:
                 raise Exception(
-                    'could not connect a carrier to its DP: {0}'.format(ex))
+                    'could not connect a carrier to its DP: {0} [{1}]'.format(
+                        ex, _describe(new_dp, carrier, circuit)))
             break
 
 
@@ -796,7 +838,8 @@ def _circuit_feeder(new_dp, target_smdb):
             circuit.SelectPanel(target_smdb)
             return
         except Exception as ex:
-            raise Exception('could not connect DP to the board: {0}'.format(ex))
+            raise Exception('could not connect DP to the board: {0} [{1}]'
+                            .format(ex, _describe(target_smdb, new_dp, circuit)))
     raise Exception('no free connector on the stand-in DP to feed it from')
 
 
