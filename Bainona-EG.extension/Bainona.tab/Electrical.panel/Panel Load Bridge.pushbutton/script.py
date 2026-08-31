@@ -51,7 +51,6 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
-    FilteredElementCollector,
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     StorageType,
@@ -61,7 +60,7 @@ from Autodesk.Revit.DB import (
     Workset,
     XYZ,
 )
-from Autodesk.Revit.DB.Electrical import DistributionSysType, ElectricalSystem
+from Autodesk.Revit.DB.Electrical import ElectricalSystem
 from Autodesk.Revit.UI import TaskDialog
 
 from pyrevit import script as pyscript
@@ -171,15 +170,37 @@ def _copy_options():
 # =============================================================================
 
 def _elem_name(elem):
-    """Element.Name via clr.Convert -- plain .Name raises 'Ambiguous match
-    found' on FamilySymbol/FamilyInstance in IronPython 2.7."""
-    try:
-        return clr.Convert(elem, Element).Name
-    except Exception:
+    """Best-effort element name, for display and reporting only.
+
+    Plain `.Name` raises "Ambiguous match found" on FamilySymbol and
+    FamilyInstance in IronPython 2.7. Worse, clr.Convert(...).Name returns an
+    EMPTY STRING for some element types -- silently, with no exception. That
+    empty result is what made a by-name search over DistributionSysType match
+    nothing while six of them sat in the document, and it cost two debugging
+    rounds. So try several routes and take the first that yields real text.
+
+    Never rely on this for identity. Match on ElementId.
+    """
+    for reader in (lambda e: Element.Name.GetValue(e),
+                   lambda e: clr.Convert(e, Element).Name,
+                   lambda e: e.Name):
         try:
-            return elem.Name
+            value = reader(elem)
         except Exception:
-            return '<unnamed>'
+            continue
+        if value:
+            return value
+    for bip_name in ('SYMBOL_NAME_PARAM', 'ALL_MODEL_TYPE_NAME'):
+        bip = getattr(BuiltInParameter, bip_name, None)
+        if bip is None:
+            continue
+        try:
+            p = elem.get_Parameter(bip)
+            if p is not None and p.AsString():
+                return p.AsString()
+        except Exception:
+            continue
+    return '<unnamed>'
 
 
 def _location_point(elem):
@@ -383,36 +404,6 @@ def collect_existing_standins():
             continue
         found[key] = equip
     return found
-
-
-def find_distribution_system(name):
-    """Host DistributionSysType matching `name`, or None.
-
-    Matched by name because a distribution system is a project-level element
-    whose ElementId is meaningless across documents.
-    """
-    if not name:
-        return None
-    for e in _distribution_systems(doc):
-        if _elem_name(e) == name:
-            return e
-    return None
-
-
-def _distribution_systems(document):
-    """Every DistributionSysType in a document.
-
-    Names must be read with _elem_name(), never e.Name: on an ElementType
-    IronPython raises 'Ambiguous match found', and when that happened inside
-    a try/except-continue every system was silently skipped and the search
-    reported nothing found -- while the system sat right there in the link.
-    """
-    try:
-        return list(FilteredElementCollector(document)
-                    .OfClass(DistributionSysType)
-                    .ToElements())
-    except Exception:
-        return []
 
 
 # =============================================================================
@@ -674,47 +665,41 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     return fallback
 
 
-def _ensure_distribution_system(link_doc, name):
-    """Host DistributionSysType called `name`, borrowed from the link if absent.
+def _ensure_distribution_system(link_doc, linked_dp):
+    """Bring the linked DP's own distribution system into the host.
 
-    Returns (element, problem). A distribution system is a project-level
-    element, so copying a DP does not bring one -- and the federated model
-    usually has only the board's own system, not the single-phase one an
-    apartment DP runs on. Rather than give up, borrow it the same way every
-    other part is borrowed.
+    Returns (element, problem).
+
+    Identified by ElementId inside the link, never by name. Name matching
+    failed here twice: DistributionSysType names read back EMPTY through
+    every Element.Name route, so a by-name search silently matched nothing
+    even with six systems sitting in the link. The DP already points at the
+    exact element, so ask it rather than go looking.
+
+    CopyElements is called unconditionally. With the UseDestinationTypes
+    handler an already-present system resolves to the host's existing one,
+    so this both imports a missing system and finds an existing one, in a
+    single call and with no string comparison anywhere.
     """
-    match = find_distribution_system(name)
-    if match is not None:
-        return (match, None)
-
-    src = None
-    available = []
-    for e in _distribution_systems(link_doc):
-        found = _elem_name(e)
-        available.append(found)
-        if found == name:
-            src = e
-            break
-    if src is None:
-        return (None, 'distribution system "{0}" not found in the link. '
-                      'The link has: {1}'.format(
-                          name, ', '.join(sorted(available)) or '(none)'))
+    ds_id = elec.get_distribution_system_id(linked_dp)
+    if ds_id is None or ds_id == ElementId.InvalidElementId:
+        return (None, 'the DP has no distribution system in the link either')
 
     try:
         ids = List[ElementId]()
-        ids.Add(src.Id)
-        ElementTransformUtils.CopyElements(
+        ids.Add(ds_id)
+        copied = ElementTransformUtils.CopyElements(
             link_doc, ids, doc, Transform.Identity, _copy_options())
         doc.Regenerate()
     except Exception as ex:
-        return (None, 'could not copy distribution system "{0}" out of the '
-                      'link: {1}'.format(name, ex))
+        return (None, 'could not bring the distribution system across from '
+                      'the link: {0}'.format(ex))
 
-    match = find_distribution_system(name)
-    if match is None:
-        return (None, 'distribution system "{0}" did not arrive from the '
-                      'link'.format(name))
-    return (match, None)
+    for eid in copied:
+        elem = doc.GetElement(eid)
+        if elem is not None:
+            return (elem, None)
+    return (None, 'the distribution system did not arrive from the link')
 
 
 def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
@@ -722,8 +707,7 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
 
     Returns a problem string, or None. Every failure path used to return
     silently, which left the panel unset and surfaced later as Revit's
-    opaque "the panel and circuit do not match" -- with nothing to say which
-    of five different things had gone wrong.
+    opaque "the panel and circuit do not match".
     """
     try:
         src = link_doc.GetElement(ElementId(linked_dp_id))
@@ -732,17 +716,10 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     if src is None:
         return 'could not re-read the DP in the link'
 
-    name = elec.get_distribution_system_name(link_doc, src)
-    if not name:
-        return 'the DP has no distribution system in the link either'
-
-    match, problem = _ensure_distribution_system(link_doc, name)
+    match, problem = _ensure_distribution_system(link_doc, src)
     if match is None:
         return problem
 
-    # Set through the same parameter lookup used to read it, rather than a
-    # BuiltInParameter name -- the enum name for this is poorly documented
-    # and getting it wrong silently leaves the panel unset.
     p = elec.find_distribution_system_param(new_dp)
     if p is None:
         return 'the copied DP has no Distribution System parameter'
@@ -751,49 +728,15 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     try:
         p.Set(match.Id)
     except Exception as ex:
-        return 'could not set distribution system "{0}": {1}'.format(name, ex)
+        return 'could not set the distribution system: {0}'.format(ex)
+
+    # Confirm it actually took. Revit will reject an incompatible system
+    # without raising, and an unset panel refuses every circuit later with a
+    # message that says nothing about why.
+    if not elec.has_distribution_system(new_dp):
+        return ('the distribution system would not attach to the copied DP '
+                '(voltage or poles incompatible with its connector)')
     return None
-
-
-def _describe(new_dp, carrier, circuit):
-    """Everything relevant to a "panel and circuit do not match" failure.
-
-    Revit reports every incompatibility -- voltage, poles, distribution
-    system, slot exhaustion, panel configuration -- through one opaque
-    message, and offers no API to ask which. So when a connection is refused
-    we print the numbers on both sides and let the reader see which pair
-    disagrees, instead of guessing at it from the outside.
-    """
-    bits = []
-    try:
-        ds, located = elec.distribution_system_info(new_dp)
-        bits.append('DP distribution system: {0}'.format(
-            ds if ds else ('(unset)' if located else '(unreadable)')))
-    except Exception:
-        bits.append('DP distribution system: (error reading)')
-    try:
-        bits.append('DP: {0}'.format(_elem_name(new_dp)))
-    except Exception:
-        pass
-    try:
-        bits.append('carrier: {0}'.format(_elem_name(carrier)))
-    except Exception:
-        pass
-    for label, attr in (('circuit voltage', 'Voltage'),
-                        ('circuit poles', 'PolesNumber'),
-                        ('circuit classification', 'LoadClassifications')):
-        try:
-            bits.append('{0}: {1}'.format(label, getattr(circuit, attr)))
-        except Exception:
-            bits.append('{0}: (unreadable)'.format(label))
-    try:
-        slots = elec.get_max_slots(new_dp)
-        used = len(elec.get_branch_circuits(new_dp))
-        bits.append('DP slots: {0} declared, {1} already used'.format(
-            slots if slots is not None else '(not reported)', used))
-    except Exception:
-        pass
-    return ' | '.join(bits)
 
 
 def _circuit_carriers(new_dp, carriers):
