@@ -196,6 +196,60 @@ def get_fed_panels(panel_fi):
     return out
 
 
+def representative_devices(panel_fi):
+    """{load classification name: one terminal device} off a panel's circuits.
+
+    These are the objects Panel Load Bridge borrows out of a linked model to
+    act as load carriers in the host. They matter because a device's family
+    already has the correct load classification baked into its connector --
+    and load classification is the one thing that cannot be set from a
+    project document, only at family-authoring time. Borrowing a real device
+    sidesteps authoring a family entirely.
+
+    Sub-panels are skipped: a panel is not a terminal device, and copying one
+    would nest another board rather than carry a load. Mixed-classification
+    circuits are skipped too, because there is no single classification to
+    file the device under.
+    """
+    found = {}
+    for circuit in get_branch_circuits(panel_fi):
+        names = circuit_classifications(circuit)
+        if len(names) != 1:
+            continue
+        name = names[0]
+        if name in found:
+            continue
+        try:
+            elements = list(circuit.Elements)
+        except Exception:
+            continue
+        for elem in elements:
+            if is_electrical_equipment(elem):
+                continue
+            found[name] = elem
+            break
+    return found
+
+
+def get_distribution_system_name(document, family_instance):
+    """Name of the instance's Distribution System, or '' if none.
+
+    Needed because a distribution system is a project-level element: its
+    ElementId means nothing across documents, so matching a linked panel's
+    system to a host one has to go by name.
+    """
+    eid = get_distribution_system_id(family_instance)
+    if eid is None or eid == ElementId.InvalidElementId:
+        return ''
+    try:
+        elem = document.GetElement(eid)
+        if elem is None:
+            return ''
+        return elem.Name or ''
+    except Exception:
+        return ''
+
+
 def is_panel(family_instance):
     """True if this instance behaves like a distribution panel.
 

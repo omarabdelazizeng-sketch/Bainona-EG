@@ -4,16 +4,15 @@ plb_window.py -- WPF windows and row models for Panel Load Bridge.
 
 Two windows, two phases (see CLAUDE.md "no Revit writes inside ShowDialog"):
     OA_PanelBridgeSetupWindow -- pick the SMDB and the workset
-    OA_PanelBridgeWindow      -- review the DPs on that SMDB's level, then build
+    OA_PanelBridgeWindow      -- review the DPs on that board's level, then build
 
 script.py scans the links between the two ShowDialog() calls and does every
 Revit write after the second one returns.
 
-The workflow is SMDB-first and level-scoped: you pick one board, the tool
-detects its template from whatever stand-in DP is already circuited to it,
-and only offers linked DPs on that board's level.  That removes the template
-picker entirely and, because the target is fixed before the grid opens, there
-is no per-row target to get wrong.
+v2.0 removes the hand-built template entirely. Everything needed is borrowed
+out of the linked model at build time: the DP itself, and one real device per
+load classification to act as a load carrier. Nothing has to be authored, and
+there is no "build one by hand first" step.
 
 NOTHING in this module touches the Revit API. Every value it needs is
 pre-read by script.py and handed in as plain data, which is what keeps the
@@ -69,11 +68,6 @@ def build_panel_names(rows, pattern, start, step, pad):
              {Level} level name      ·  {#} counter
     Everything outside braces is literal. An unknown token resolves to '' so
     a typo degrades to missing text rather than throwing.
-
-    Deliberately NOT reusing Sheet Manager's build_pattern_values: its token
-    vocabulary is sheet-specific ({Number}/{Name}/parameter names) and
-    generalising it would mean editing a shipped, working tool for no gain
-    here.
     """
     out = []
     counter = start
@@ -99,70 +93,24 @@ def build_panel_names(rows, pattern, start, step, pad):
 # DATA CLASSES  (plain objects -- IronPython INotifyPropertyChanged is unreliable)
 # =============================================================================
 
-class TemplateInfo(object):
-    """What was detected about the stand-in DP already sitting on an SMDB.
-
-    Every field is pre-read by script.py; the window only displays them.
-    """
-
-    def __init__(self, elem_id, name, carrier_count, carrier_desc,
-                 has_dist_system, voltage_is_instance, load_param_name,
-                 problems):
-        self.Id = elem_id
-        self.Name = name
-        self.CarrierCount = carrier_count
-        self.CarrierDesc = carrier_desc or ''
-        self.HasDistSystem = has_dist_system
-        self.VoltageIsInstance = voltage_is_instance
-        self.LoadParamName = load_param_name or ''
-        self.Problems = problems or []
-
-    def structure_text(self):
-        """Summary shown under the SMDB picker.
-
-        A wrong template read is the cheapest mistake to make and the most
-        expensive to find later, so this spells out what was detected rather
-        than just confirming something was.
-        """
-        lines = [u'Template DP   : {0}'.format(self.Name)]
-        lines.append(u'Carriers      : {0} element(s), one per classification'
-                     .format(self.CarrierCount))
-        if self.CarrierDesc:
-            lines.append(u'                {0}'.format(self.CarrierDesc))
-        lines.append(u'Dist. system  : {0}'.format(
-            u'assigned' if self.HasDistSystem
-            else u'MISSING -- circuiting will fail'))
-        lines.append(u'Load param    : {0}'.format(
-            self.LoadParamName or u'(not detected)'))
-        if self.VoltageIsInstance:
-            lines.append(u'Voltage/Poles : INSTANCE parameters -- only an '
-                         u'issue below Revit 2024.2')
-        for problem in self.Problems:
-            lines.append(u'  !  {0}'.format(problem))
-        return u'\n'.join(lines)
-
-
 class SmdbChoice(object):
-    """A host SMDB, with the template detected from what is already on it."""
+    """A host panel offered as the board to fill."""
 
     def __init__(self, elem_id, name, level_id, level_name, slot_count,
-                 template):
+                 dist_system):
         self.Id = elem_id
         self.Name = name
         self.LevelId = level_id
         self.LevelName = level_name
         self.SlotCount = slot_count
-        self.Template = template           # TemplateInfo or None
-
-    def is_usable(self):
-        return self.Template is not None
+        self.DistSystem = dist_system or ''
 
     def ToString(self):
         label = self.Name
         if self.LevelName:
             label = u'{0}  ({1})'.format(label, self.LevelName)
-        if self.Template is None:
-            label += u'   -- no stand-in DP on it yet'
+        if not self.DistSystem:
+            label += u'   -- no distribution system set'
         return label
 
 
@@ -187,18 +135,23 @@ class WorksetChoice(object):
 class BridgeRow(object):
     """One linked DP -> one host stand-in to build.
 
-    There is no per-row target: the SMDB is chosen before the grid opens and
+    There is no per-row target: the board is chosen before the grid opens and
     the rows are scoped to its level, so every row goes to the same board.
+
+    device_ids maps a load classification to the id of a real device inside
+    the LINKED document. Those are the elements borrowed at build time to
+    carry each classification's load -- they already have the right
+    classification baked into their family.
 
     Loads is a .NET Dictionary so the dynamic classification columns can bind
     to it by indexer (Loads[PWR]); loads_internal keeps the raw internal-unit
-    values that actually get written, untouched by any display formatting.
+    values that actually get written, untouched by display formatting.
     """
 
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
-                 existing_id=None, is_template_source=False):
-        self.IsSelected = not is_template_source
+                 device_ids, existing_id=None):
+        self.IsSelected = True
         self.LinkName = link_name
         self.DpName = dp_name
         self.LevelName = level_name
@@ -212,9 +165,8 @@ class BridgeRow(object):
         self.level_id = level_id
         self.loads_internal = loads_internal or {}
         self.notes = notes or []
+        self.device_ids = device_ids or {}
         self.existing_id = existing_id
-        self.is_template_source = is_template_source
-        # Filled in by script.py once the link transform is known.
         self.host_point = None
 
         self.Loads = Dictionary[String, Object]()
@@ -224,9 +176,13 @@ class BridgeRow(object):
     def total_internal(self):
         return sum(self.loads_internal.values())
 
+    def missing_devices(self):
+        """Classifications with load but no borrowable device in the link."""
+        return [c for c in self.loads_internal if c not in self.device_ids]
+
 
 # =============================================================================
-# SETUP WINDOW  --  pick the SMDB and the workset
+# SETUP WINDOW  --  pick the board and the workset
 # =============================================================================
 
 class OA_PanelBridgeSetupWindow(OABaseWindow):
@@ -245,13 +201,8 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
         self._smdbs = list(smdb_choices)
 
         self.UI_smdb_combo.ItemsSource = self._smdbs
-        first_usable = 0
-        for index, choice in enumerate(self._smdbs):
-            if choice.is_usable():
-                first_usable = index
-                break
         if self._smdbs:
-            self.UI_smdb_combo.SelectedIndex = first_usable
+            self.UI_smdb_combo.SelectedIndex = 0
 
         if is_workshared and workset_choices:
             self.UI_workset_combo.ItemsSource = list(workset_choices)
@@ -263,32 +214,23 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
                 'active workset.')
 
         self.UI_link_summary.Text = link_summary
-        self._refresh_structure()
+        self._refresh_board_info()
 
     # ---- handlers --------------------------------------------------------
 
     def UIe_smdb_changed(self, sender, e):
-        self._refresh_structure()
+        self._refresh_board_info()
 
     def UIe_btn_scan(self, sender, e):
         choice = self.UI_smdb_combo.SelectedItem
         if choice is None:
-            self._alert('Pick an SMDB first.')
+            self._alert('Pick a board first.')
             return
-        if not choice.is_usable():
-            self._alert(
-                'This SMDB has no stand-in DP circuited to it yet, so there '
-                'is nothing to copy.\n\n'
-                'Build one DP on this board by hand the way you want them '
-                'all -- with its load carriers circuited into it -- then run '
-                'the tool again.')
-            return
-        if not choice.Template.HasDistSystem:
+        if not choice.DistSystem:
             if not self._confirm(
-                    'The stand-in DP on this board has no Distribution '
-                    'System assigned.\n\n'
-                    'Circuiting will fail for every panel copied from it.\n\n'
-                    'Continue anyway?'):
+                    'This board has no Distribution System assigned.\n\n'
+                    'Revit will refuse to connect anything to it, so every '
+                    'panel will fail.\n\nCarry on anyway?'):
                 return
 
         self.result_action = 'scan'
@@ -307,20 +249,24 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
 
     # ---- private ---------------------------------------------------------
 
-    def _refresh_structure(self):
+    def _refresh_board_info(self):
         choice = self.UI_smdb_combo.SelectedItem
         if choice is None:
-            self.UI_structure.Text = (
+            self.UI_board_info.Text = (
                 u'No electrical equipment found in this model.')
             return
-        if choice.Template is None:
-            self.UI_structure.Text = (
-                u'No stand-in DP is circuited to this board yet.\n\n'
-                u'Build one by hand first -- a DP with its load carriers '
-                u'circuited into it, fed from this SMDB. The tool reads that '
-                u'one and copies it for every linked DP on this level.')
-            return
-        self.UI_structure.Text = choice.Template.structure_text()
+        lines = [u'Board          : {0}'.format(choice.Name)]
+        lines.append(u'Level          : {0}'.format(
+            choice.LevelName or u'(could not be determined)'))
+        lines.append(u'Dist. system   : {0}'.format(
+            choice.DistSystem or u'NOT SET -- connecting will fail'))
+        lines.append(u'Breaker slots  : {0}'.format(
+            choice.SlotCount if choice.SlotCount is not None
+            else u'(not reported by the family)'))
+        lines.append(u'')
+        lines.append(u'The tool will look for DP panels on this level inside')
+        lines.append(u'your links, and copy what it needs out of them.')
+        self.UI_board_info.Text = u'\n'.join(lines)
 
 
 # =============================================================================
@@ -356,16 +302,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
                                     u'   ·   Workset: {2}'.format(
             smdb_choice.Name, smdb_choice.LevelName or u'?', workset_label)
 
-        skipped = [r for r in self._all_rows if r.is_template_source]
-        if skipped:
-            self.UI_banner.Text = (
-                u'{0} row unticked automatically: it is the flat your '
-                u'template DP already represents on this board. Building it '
-                u'again would count that flat twice.'.format(len(skipped)))
-            self.UI_banner_row.Visibility = Visibility.Visible
-        else:
-            self.UI_banner_row.Visibility = Visibility.Collapsed
-
+        self.UI_banner_row.Visibility = Visibility.Collapsed
         self._ui_ready = True
         self._apply_names()
         self._refresh_status_label()
@@ -416,18 +353,9 @@ class OA_PanelBridgeWindow(OABaseWindow):
             self._alert('Tick at least one panel to build.')
             return
 
-        template_rows = [r for r in selected if r.is_template_source]
-        if template_rows:
-            if not self._confirm(
-                    'You have ticked the flat your template DP already '
-                    'represents on this board.\n\n'
-                    'Building it will put that flat\'s load on the SMDB '
-                    'twice.\n\nBuild it anyway?'):
-                return
-
-        # Slot budget is advisory, not blocking: the count is what the board
-        # family declares, and we cannot see how many slots are already taken,
-        # so refusing outright would be wrong as often as it was right.
+        # Slot budget is advisory: the count is what the board family
+        # declares, and we cannot see how many slots are already taken, so
+        # refusing outright would be wrong as often as it was right.
         slots = self._smdb.SlotCount
         if slots is not None and len(selected) > slots:
             if not self._confirm(
@@ -453,7 +381,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
             self._alert(
                 'These panel names are used more than once:\n\n{0}\n\n'
                 'Add a {{#}} counter to the naming pattern to make them '
-                'unique -- duplicate panel names make the SMDB schedule '
+                'unique -- duplicate panel names make the board schedule '
                 'unreadable.'.format(', '.join(sorted(dupes)[:6])))
             return
 
@@ -473,10 +401,6 @@ class OA_PanelBridgeWindow(OABaseWindow):
 
     def _set_all(self, value):
         for r in self._all_rows:
-            # Select All must not re-arm the template's own flat -- that is
-            # the one row where ticking it silently doubles a load.
-            if value and r.is_template_source:
-                continue
             r.IsSelected = value
         self._rebuild_collection()
         self._refresh_status_label()

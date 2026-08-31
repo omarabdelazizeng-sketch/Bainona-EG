@@ -3,21 +3,32 @@
 
 Electrical circuits cannot cross a link boundary: ElectricalSystem.Create()
 needs every element in one document, and Revit's electrical engine does not
-evaluate linked elements at all. So a linked DP can never be circuited to a
-host SMDB directly. The only way to get a native panel schedule in a
-federated model is a host-side stand-in per linked DP.
+evaluate linked elements at all. A panel's load is computed purely from what
+is circuited downstream of it, and its load parameters are read-only -- so a
+DP pasted into a federated model with nothing wired into it reports zero.
+That is why a federated panel schedule comes out empty, and why a host-side
+stand-in is the only route to a native one.
 
-That is already the manual workflow. This tool automates it, one board at a
-time:
+v2.0 borrows every part it needs out of the linked model:
 
     1. pick the SMDB to fill
-    2. the tool reads the stand-in DP already circuited to it as its template
-    3. it lists every linked DP on that board's level
-    4. it builds them, on a workset of your choosing
+    2. for each linked DP on that board's level, copy the DP itself plus one
+       real device per load classification out of the link
+    3. wire the devices into the copied DP, and the DP into the board
+    4. write each classification's connected load onto its device
 
-Working board-by-board -- rather than sweeping the whole project at once --
-is what removes the template picker (the template is whatever is already on
-the board) and removes any per-row target to get wrong.
+Borrowing a real device rather than authoring a carrier family matters for
+one specific reason: a connector's load classification is baked in at
+family-authoring time and cannot be set from a project document. A device
+that already serves that classification in the source model already has it
+right, and its voltage and poles already agree with the DP it was designed
+alongside.
+
+The catch is that a real socket may have its load hard-coded rather than
+parameter-driven, in which case writing a value changes nothing and the board
+would report a plausible but wrong total. So the first panel built is
+verified against what Revit actually computes, and the run stops if it does
+not agree.
 
 All Revit writes live in this file. plb_window.py is pure UI.
 """
@@ -33,18 +44,23 @@ from System.Collections.Generic import List
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
+    CopyPasteOptions,
+    DuplicateTypeAction,
     Element,
     ElementId,
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
+    FilteredElementCollector,
+    IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     StorageType,
     Transaction,
     TransactionGroup,
     Workset,
+    XYZ,
 )
-from Autodesk.Revit.DB.Electrical import ElectricalSystem
+from Autodesk.Revit.DB.Electrical import DistributionSysType, ElectricalSystem
 from Autodesk.Revit.UI import TaskDialog
 
 from pyrevit import script as pyscript
@@ -56,7 +72,6 @@ from bainona.worksets import get_user_worksets
 from oa_utils import get_all_levels, iter_with_progress, nearest_level
 
 from plb_window import (
-    DEFAULT_WORKSET_NAME,
     STATUS_ERROR,
     STATUS_OK,
     STATUS_WARN,
@@ -64,8 +79,8 @@ from plb_window import (
     OA_PanelBridgeSetupWindow,
     OA_PanelBridgeWindow,
     SmdbChoice,
-    TemplateInfo,
     WorksetChoice,
+    DEFAULT_WORKSET_NAME,
 )
 
 doc = __revit__.ActiveUIDocument.Document          # noqa: F821
@@ -77,8 +92,8 @@ output = pyscript.get_output()
 # bookkeeping file.
 COMMENTS_TAG = 'OA_PANEL_BRIDGE'
 
-# Parameter names tried, in order, when detecting which parameter on a load
-# carrier drives its connector's apparent load.
+# Parameter names tried, in order, when detecting which parameter on a
+# borrowed device drives its connector's apparent load.
 LOAD_PARAM_CANDIDATES = (
     'Apparent Load',
     'Apparent Power',
@@ -86,9 +101,17 @@ LOAD_PARAM_CANDIDATES = (
     'Electrical Load',
 )
 
+# How far apart borrowed carriers are spread, so they are individually
+# selectable instead of stacked in one spot.
+CARRIER_SPACING_FT = 0.5
+
+# Tolerance on the self-check. Generous enough for rounding and power-factor
+# differences, tight enough that a load that simply did not stick is obvious.
+VERIFY_TOLERANCE = 0.05
+
 
 # =============================================================================
-# FAILURE HANDLING
+# FAILURE / COPY HANDLING
 # =============================================================================
 
 class _SwallowWarnings(IFailuresPreprocessor):
@@ -108,6 +131,20 @@ class _SwallowWarnings(IFailuresPreprocessor):
         return FailureProcessingResult.Continue
 
 
+class _UseDestinationTypes(IDuplicateTypeNamesHandler):
+    """Answer the duplicate-type prompt without a dialog.
+
+    Copying a device out of a link brings its family and type. On the second
+    and every later copy the type already exists in the host, and without
+    this handler Revit stops the batch with a modal question every time.
+    Reusing the destination type is also what we want -- one family per
+    device kind, not two hundred near-identical copies of it.
+    """
+
+    def OnDuplicateTypeNamesFound(self, args):
+        return DuplicateTypeAction.UseDestinationTypes
+
+
 def _quiet(transaction):
     """Attach the warning-swallowing preprocessor to a transaction."""
     try:
@@ -117,6 +154,15 @@ def _quiet(transaction):
         transaction.SetFailureHandlingOptions(opts)
     except Exception:
         pass
+
+
+def _copy_options():
+    opts = CopyPasteOptions()
+    try:
+        opts.SetDuplicateTypeNamesHandler(_UseDestinationTypes())
+    except Exception:
+        pass
+    return opts
 
 
 # =============================================================================
@@ -167,9 +213,9 @@ def _level_of(elem, levels):
 def _is_type_level_param(elem, param_name):
     """True if this parameter name resolves on the element's TYPE.
 
-    A type-level load parameter would make every copied carrier share one
-    value, so the whole batch would silently collapse to a single load. Worth
-    detecting up front rather than discovering it in the schedule.
+    A type-level load parameter is shared by every instance of that type, so
+    writing one panel's load would change every other panel using it. Where
+    this is true the tool duplicates the type per carrier instead.
     """
     try:
         symbol = elem.Symbol
@@ -184,158 +230,54 @@ def _is_type_level_param(elem, param_name):
 
 
 def _detect_load_param(elem):
-    """Name of the writable parameter driving this carrier's apparent load.
+    """Name of the writable parameter driving this device's apparent load.
 
     Tries the conventional names first, then any writable Double parameter
-    whose name mentions 'load'. Returns None if nothing plausible is found.
+    whose name mentions 'load'. Checks the type as well as the instance,
+    because on real device families the load is often type-level.
     """
     for name in LOAD_PARAM_CANDIDATES:
         try:
             p = elem.LookupParameter(name)
         except Exception:
             p = None
-        if p is not None and not p.IsReadOnly and p.StorageType == StorageType.Double:
+        if p is not None and p.StorageType == StorageType.Double:
             return name
     try:
         for p in elem.Parameters:
-            if p.IsReadOnly or p.StorageType != StorageType.Double:
+            if p.StorageType != StorageType.Double:
                 continue
             pname = p.Definition.Name
             if 'load' in pname.lower():
                 return pname
     except Exception:
         pass
+    try:
+        symbol = elem.Symbol
+        if symbol is not None:
+            for name in LOAD_PARAM_CANDIDATES:
+                p = symbol.LookupParameter(name)
+                if p is not None and p.StorageType == StorageType.Double:
+                    return name
+    except Exception:
+        pass
     return None
 
 
 # =============================================================================
-# TEMPLATE DISCOVERY
+# BOARD + WORKSET COLLECTION
 # =============================================================================
 
-class TemplateSpec(object):
-    """Everything needed to replicate one hand-built stand-in DP.
-
-    carriers maps a load classification name to the template element that
-    carries it, so a copied DP can have each classification's load written to
-    the right carrier. The mapping is derived from the template's own
-    circuits -- classification lives in the carrier's family type and is not
-    settable from a project document, so reading it back off the circuit is
-    the only reliable way to know which carrier is which.
-    """
-
-    def __init__(self, dp_elem):
-        self.dp = dp_elem
-        self.dp_id = dp_elem.Id
-        self.carriers = {}          # classification -> {'id','load_param','type_level'}
-        self.problems = []
-
-    def carrier_ids(self):
-        return [info['id'] for info in self.carriers.values()]
-
-    def describe(self):
-        parts = []
-        for name in sorted(self.carriers):
-            info = self.carriers[name]
-            flag = ' [TYPE PARAM]' if info['type_level'] else ''
-            parts.append(u'{0}->{1}{2}'.format(
-                name, info['load_param'] or '?', flag))
-        return u', '.join(parts)
-
-    def any_type_level(self):
-        return any(i['type_level'] for i in self.carriers.values())
-
-    def load_param_summary(self):
-        names = sorted(set(i['load_param'] for i in self.carriers.values()
-                           if i['load_param']))
-        return ', '.join(names)
-
-
-def carriers_by_classification(dp_elem):
-    """{load classification name: carrier element} for one panel.
-
-    Derived from the panel's OWN circuits rather than from family types.
-    Classification is baked into the carrier's family and is not settable
-    from a project document, so the circuit is the only authoritative source
-    -- and unlike a type-id match it stays correct even if two
-    classifications happen to share a family type.
-    """
-    found = {}
-    for circuit in elec.get_branch_circuits(dp_elem):
-        names = elec.circuit_classifications(circuit)
-        if not names:
-            continue
-        try:
-            elements = list(circuit.Elements)
-        except Exception:
-            continue
-        if not elements:
-            continue
-        found[names[0]] = elements[0]
-    return found
-
-
-def discover_template(dp_elem):
-    """Read a hand-built stand-in DP and work out how to replicate it."""
-    spec = TemplateSpec(dp_elem)
-
-    mapped = carriers_by_classification(dp_elem)
-    if not mapped:
-        spec.problems.append('no classified circuits found on this DP')
-
-    for classification, carrier in mapped.items():
-        load_param = _detect_load_param(carrier)
-        if load_param is None:
-            spec.problems.append(
-                'no writable load parameter on the {0} carrier'.format(
-                    classification))
-        spec.carriers[classification] = {
-            'id': carrier.Id,
-            'load_param': load_param,
-            'type_level': (load_param is not None
-                           and _is_type_level_param(carrier, load_param)),
-        }
-    return spec
-
-
-def detect_template_on(smdb_elem):
-    """The stand-in DP already circuited to this SMDB, read as a template.
-
-    This is what makes the SMDB-first workflow work without a template
-    picker: the board already carries an example of what to build.
-    Returns (TemplateInfo, TemplateSpec) or (None, None).
-    """
-    for candidate in elec.get_fed_panels(smdb_elem):
-        spec = discover_template(candidate)
-        if not spec.carriers:
-            continue
-        info = TemplateInfo(
-            candidate.Id.IntegerValue,
-            elec.get_panel_name(candidate) or _elem_name(candidate),
-            len(spec.carriers),
-            spec.describe(),
-            elec.has_distribution_system(candidate),
-            False,
-            spec.load_param_summary(),
-            spec.problems,
-        )
-        return (info, spec)
-    return (None, None)
-
-
 def collect_smdb_choices(levels):
-    """Every host panel offered as a board to fill, with its template.
+    """Every host panel offered as a board to fill.
 
     Panels this tool built are excluded -- a stand-in must never become a
-    target. Boards with no stand-in on them yet are still listed, marked
-    unusable, so the user sees their board and gets told what is missing
-    rather than wondering why it vanished.
+    target.
     """
     choices = []
-    specs = {}
     for equip in elec.collect_electrical_equipment(doc):
         if _comments(equip).startswith(COMMENTS_TAG):
             continue
-        info, spec = detect_template_on(equip)
         level_id, level_name = _level_of(equip, levels)
         choices.append(SmdbChoice(
             equip.Id.IntegerValue,
@@ -343,20 +285,11 @@ def collect_smdb_choices(levels):
             level_id,
             level_name,
             elec.get_max_slots(equip),
-            info,
+            elec.get_distribution_system_name(doc, equip),
         ))
-        if spec is not None:
-            specs[equip.Id.IntegerValue] = spec
+    choices.sort(key=lambda s: (s.LevelName, s.Name))
+    return choices
 
-    # Usable boards first, then by level and name -- so the default selection
-    # lands on something that can actually be built.
-    choices.sort(key=lambda s: (not s.is_usable(), s.LevelName, s.Name))
-    return (choices, specs)
-
-
-# =============================================================================
-# WORKSETS
-# =============================================================================
 
 def collect_workset_choices():
     """User worksets, with an offer to create the default one if absent.
@@ -392,16 +325,12 @@ def ensure_workset(choice):
         return choice.Id
 
     created = {'id': None}
-
-    def _work():
-        ws = Workset.Create(doc, choice.CreateName)
-        created['id'] = ws.Id.IntegerValue
-
     t = Transaction(doc, 'Panel Load Bridge -- create workset')
     _quiet(t)
     try:
         t.Start()
-        _work()
+        ws = Workset.Create(doc, choice.CreateName)
+        created['id'] = ws.Id.IntegerValue
         t.Commit()
     except Exception as ex:
         if t.HasStarted():
@@ -427,10 +356,6 @@ def _set_workset(elem, workset_id):
         pass
 
 
-# =============================================================================
-# EXISTING STAND-INS
-# =============================================================================
-
 def collect_existing_standins():
     """{(link_instance_id, linked_dp_id): host element} already built by us."""
     found = {}
@@ -449,19 +374,32 @@ def collect_existing_standins():
     return found
 
 
+def find_distribution_system(name):
+    """Host DistributionSysType matching `name`, or None.
+
+    Matched by name because a distribution system is a project-level element
+    whose ElementId is meaningless across documents.
+    """
+    if not name:
+        return None
+    for e in FilteredElementCollector(doc).OfClass(DistributionSysType):
+        try:
+            if e.Name == name:
+                return e
+        except Exception:
+            continue
+    return None
+
+
 # =============================================================================
 # LINK SCANNING  (scoped to the chosen board's level)
 # =============================================================================
 
-def scan_links(smdb_choice, template_name, levels, existing):
-    """Read every linked DP on this board's level.
+def scan_links(smdb_choice, levels, existing):
+    """Read every linked DP on this board's level, and the devices to borrow.
 
     Reads once per link TYPE rather than per placement: one apartment file
     placed forty times is one document sweep, not forty.
-
-    Rows whose linked DP name matches the template's panel name are flagged
-    as the template's own source, because building those would put that
-    flat's load on the board twice -- the template is already circuited to it.
     """
     grouped, unloaded = get_loaded_link_instances_by_type(doc)
 
@@ -469,8 +407,6 @@ def scan_links(smdb_choice, template_name, levels, existing):
     classifications = set()
     notes = []
     target_level = smdb_choice.LevelId
-    wanted = (template_name or u'').strip().lower()
-    matched_template = [False]
 
     for type_id, instances in grouped.items():
         link_doc = None
@@ -497,7 +433,14 @@ def scan_links(smdb_choice, template_name, levels, existing):
             loads, panel_notes = elec.loads_by_classification(equip)
             if not loads:
                 continue
-            panels.append((equip, loads, panel_notes))
+            devices = elec.representative_devices(equip)
+            device_ids = {}
+            for cls, dev in devices.items():
+                try:
+                    device_ids[cls] = dev.Id.IntegerValue
+                except Exception:
+                    continue
+            panels.append((equip, loads, panel_notes, device_ids))
 
         if not panels:
             continue
@@ -508,17 +451,11 @@ def scan_links(smdb_choice, template_name, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
-            for equip, loads, panel_notes in panels:
+            for equip, loads, panel_notes, device_ids in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
-                                link_name, levels, existing, wanted)
+                                link_name, levels, existing, device_ids)
                 if row is None or row.level_id != target_level:
                     continue
-                # Only count the template match once the row actually
-                # survives the level filter -- otherwise a same-named DP on
-                # another floor would suppress the "untick it yourself"
-                # warning for a row that was never shown.
-                if row.is_template_source:
-                    matched_template[0] = True
                 rows.append(row)
                 classifications.update(loads.keys())
 
@@ -528,11 +465,11 @@ def scan_links(smdb_choice, template_name, levels, existing):
         except Exception:
             notes.append('skipped an unloaded link')
 
-    return (rows, sorted(classifications), notes, matched_template[0])
+    return (rows, sorted(classifications), notes)
 
 
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, wanted_name):
+              levels, existing, device_ids):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -542,10 +479,6 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
     level_id = lvl.Id.IntegerValue if lvl is not None \
         else ElementId.InvalidElementId.IntegerValue
     level_name = _elem_name(lvl) if lvl is not None else ''
-
-    dp_name = elec.get_panel_name(linked_dp) or _elem_name(linked_dp)
-    is_template_source = bool(
-        wanted_name and dp_name.strip().lower() == wanted_name)
 
     display = {}
     for name, value in loads.items():
@@ -558,15 +491,15 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         link_name=link_name,
         link_instance_id=link_inst.Id.IntegerValue,
         linked_dp_id=linked_dp.Id.IntegerValue,
-        dp_name=dp_name,
+        dp_name=elec.get_panel_name(linked_dp) or _elem_name(linked_dp),
         level_id=level_id,
         level_name=level_name,
         loads_internal=loads,
         load_display=display,
         notes=panel_notes,
+        device_ids=device_ids,
         existing_id=(existing_elem.Id.IntegerValue
                      if existing_elem is not None else None),
-        is_template_source=is_template_source,
     )
     row.host_point = host_pt
     return row
@@ -576,32 +509,22 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
 # PRE-FLIGHT VALIDATION
 # =============================================================================
 
-def validate_rows(rows, spec):
-    """Annotate every row with a Status / Severity before anything is built.
-
-    Hard errors block the build; warnings are advisory. The distinction
-    matters because most real models have a few odd panels, and refusing the
-    whole run over them helps nobody.
-
-    There is no target check here any more -- the board was chosen before the
-    grid opened, so there is nothing per-row to get wrong.
-    """
+def validate_rows(rows):
+    """Annotate every row with a Status / Severity before anything is built."""
     for r in rows:
         problems = []
         severity = STATUS_OK
 
-        if r.is_template_source:
-            problems.append('this is the flat your template DP already '
-                            'represents on this board')
-            severity = STATUS_WARN
-
-        missing = [c for c in r.loads_internal if c not in spec.carriers]
+        missing = r.missing_devices()
         if missing:
             problems.append(
-                'template has no carrier for {0} -- that load will be '
+                'no device to borrow for {0} -- that load will be '
                 'dropped'.format(', '.join(missing)))
-            if severity != STATUS_ERROR:
-                severity = STATUS_WARN
+            severity = STATUS_WARN
+
+        if not r.device_ids:
+            problems.append('nothing to borrow from this DP at all')
+            severity = STATUS_ERROR
 
         if r.notes:
             problems.extend(r.notes)
@@ -619,90 +542,146 @@ def validate_rows(rows, spec):
 # BUILD
 # =============================================================================
 
-def build_one(row, spec, template_pt, target_smdb, workset_id):
+def build_one(row, target_smdb, workset_id):
     """Create or update one stand-in DP. Assumes an open transaction.
 
-    Returns (created_bool, message). Raises on a failure worth aborting for.
+    Returns (created_bool, message, panel_element). Raises on a failure
+    worth aborting for.
     """
     if row.existing_id is not None:
         existing = doc.GetElement(ElementId(row.existing_id))
         if existing is not None:
-            problems = _write_loads(existing, row, spec)
+            problems = _write_loads(existing, row)
             _write_name(existing, row)
-            return (False, '; '.join(problems) if problems else 'updated')
+            return (False, '; '.join(problems) if problems else 'updated',
+                    existing)
 
-    translation = row.host_point - template_pt
+    link_inst = doc.GetElement(ElementId(row.link_instance_id))
+    if link_inst is None:
+        raise Exception('link instance no longer in the model')
+    link_doc = link_inst.GetLinkDocument()
+    if link_doc is None:
+        raise Exception('link is no longer loaded')
+    transform = link_inst.GetTotalTransform()
+    opts = _copy_options()
 
-    ids = List[ElementId]()
-    ids.Add(spec.dp_id)
-    for cid in spec.carrier_ids():
-        ids.Add(cid)
-
-    copied = ElementTransformUtils.CopyElements(doc, ids, translation)
-    doc.Regenerate()
-
-    new_dp, new_carriers = _sort_copies(copied, spec)
+    # --- the DP itself -------------------------------------------------
+    new_dp = _copy_one(link_doc, row.linked_dp_id, transform, opts,
+                       want_equipment=True)
     if new_dp is None:
-        raise Exception('copy did not produce a panel element')
+        raise Exception('could not copy the DP out of the link')
 
     _tag(new_dp, row)
     _write_name(new_dp, row)
-
     _set_workset(new_dp, workset_id)
-    for carrier in new_carriers:
+    _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
+
+    # A copied DP arrives with no circuits: circuits are separate elements
+    # referencing devices that were not part of the copy. That is exactly
+    # what we want -- we rebuild them from borrowed carriers instead.
+    carriers = {}
+    offset = 0
+    for classification in sorted(row.loads_internal.keys()):
+        dev_id = row.device_ids.get(classification)
+        if dev_id is None:
+            continue
+        carrier = _copy_one(link_doc, dev_id, transform, opts,
+                            want_equipment=False)
+        if carrier is None:
+            continue
+        offset += 1
+        try:
+            ElementTransformUtils.MoveElement(
+                doc, carrier.Id, XYZ(CARRIER_SPACING_FT * offset, 0, 0))
+        except Exception:
+            pass
         _set_workset(carrier, workset_id)
+        carriers[classification] = carrier
 
-    # Did the copy bring the carrier circuits with it? If so we never have to
-    # call ElectricalSystem.Create for them, which sidesteps the whole
-    # REVIT-180706 0 V defect class for everything except the feeder.
-    preserved = len(elec.get_branch_circuits(new_dp)) > 0
-    if not preserved:
-        _circuit_carriers(new_dp, new_carriers)
-        doc.Regenerate()
+    if not carriers:
+        raise Exception('no load carriers could be copied out of the link')
 
-    problems = _write_loads(new_dp, row, spec)
+    doc.Regenerate()
+
+    _circuit_carriers(new_dp, carriers.values())
+    doc.Regenerate()
+
+    problems = _write_loads(new_dp, row, carriers)
     _circuit_feeder(new_dp, target_smdb)
 
     if problems:
-        return (True, '; '.join(problems))
-    return (True, 'created' if preserved else 'created (circuits rebuilt)')
+        return (True, '; '.join(problems), new_dp)
+    return (True, 'created', new_dp)
 
 
-def _sort_copies(copied_ids, spec):
-    """Split the copied ids into the DP and its carriers.
+def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
+    """Copy a single element out of a linked document into the host.
 
-    Matched by type id rather than by position, because CopyElements does not
-    document its return order.
+    Returns the copied element, or None. A copy can bring dependents along,
+    so the result is filtered by category rather than assumed to be one id.
     """
-    new_dp = None
-    carriers = []
+    ids = List[ElementId]()
+    ids.Add(ElementId(source_id_int))
     try:
-        template_type = spec.dp.GetTypeId().IntegerValue
-    except Exception:
-        raise Exception('could not read the template DP type')
+        copied = ElementTransformUtils.CopyElements(
+            link_doc, ids, doc, transform, opts)
+    except Exception as ex:
+        raise Exception('copy out of the link failed: {0}'.format(ex))
 
-    for eid in copied_ids:
+    fallback = None
+    for eid in copied:
         elem = doc.GetElement(eid)
         if elem is None:
             continue
+        is_equip = elec.is_electrical_equipment(elem)
+        if is_equip == want_equipment:
+            return elem
+        if fallback is None:
+            fallback = elem
+    return fallback
+
+
+def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
+    """Give the copied DP the same distribution system it had in the link.
+
+    A distribution system is a project-level element, so the copy does not
+    bring it. Without one Revit refuses every circuit with "the panel and
+    circuit do not match", so this has to happen before any wiring.
+    """
+    try:
+        src = link_doc.GetElement(ElementId(linked_dp_id))
+    except Exception:
+        src = None
+    if src is None:
+        return
+    name = elec.get_distribution_system_name(link_doc, src)
+    if not name:
+        return
+    match = find_distribution_system(name)
+    if match is None:
+        return
+    for bip in ('RBS_FAMILY_CONTENT_DISTRIBUTION_SYSTEM',
+                'RBS_ELEC_DISTRIBUTION_SYSTEM'):
+        enum = getattr(BuiltInParameter, bip, None)
+        if enum is None:
+            continue
         try:
-            this_type = elem.GetTypeId().IntegerValue
+            p = new_dp.get_Parameter(enum)
+            if p is not None and not p.IsReadOnly:
+                p.Set(match.Id)
+                return
         except Exception:
-            this_type = None
-        if new_dp is None and this_type == template_type:
-            new_dp = elem
-        else:
-            carriers.append(elem)
-    return (new_dp, carriers)
+            continue
+    try:
+        p = new_dp.LookupParameter('Distribution System')
+        if p is not None and not p.IsReadOnly:
+            p.Set(match.Id)
+    except Exception:
+        pass
 
 
 def _circuit_carriers(new_dp, carriers):
-    """Create one circuit per unused electrical connector on each carrier.
-
-    Uses the Connector overload of Create, not the ElementId overload: with
-    several connectors on one carrier the ElementId form gives no control
-    over which connector is circuited.
-    """
+    """Create one circuit per unused electrical connector on each carrier."""
     for carrier in carriers:
         mep = elec.get_mep_model(carrier)
         if mep is None:
@@ -711,6 +690,10 @@ def _circuit_carriers(new_dp, carriers):
             connectors = list(mep.ConnectorManager.UnusedConnectors)
         except Exception:
             continue
+        # Exactly ONE circuit per carrier. A device with several connectors
+        # would otherwise get a circuit each, all carrying the same
+        # classification, and that classification's load would be counted
+        # once per connector.
         for conn in connectors:
             try:
                 circuit = ElectricalSystem.Create(
@@ -724,20 +707,12 @@ def _circuit_carriers(new_dp, carriers):
                 circuit.SelectPanel(new_dp)
             except Exception as ex:
                 raise Exception(
-                    'could not connect carrier to its DP: {0}'.format(ex))
+                    'could not connect a carrier to its DP: {0}'.format(ex))
+            break
 
 
 def _circuit_feeder(new_dp, target_smdb):
-    """Circuit the stand-in DP to the chosen SMDB."""
-    if len(elec.get_all_circuits(new_dp)) > len(elec.get_branch_circuits(new_dp)):
-        feeder = elec.get_feeder_circuit(new_dp)
-        if feeder is not None:
-            try:
-                feeder.SelectPanel(target_smdb)
-                return
-            except Exception as ex:
-                raise Exception('could not re-point feeder: {0}'.format(ex))
-
+    """Circuit the stand-in DP to the chosen board."""
     mep = elec.get_mep_model(new_dp)
     if mep is None:
         raise Exception('stand-in DP has no MEP model')
@@ -757,18 +732,17 @@ def _circuit_feeder(new_dp, target_smdb):
             circuit.SelectPanel(target_smdb)
             return
         except Exception as ex:
-            raise Exception('could not connect DP to SMDB: {0}'.format(ex))
+            raise Exception('could not connect DP to the board: {0}'.format(ex))
     raise Exception('no free connector on the stand-in DP to feed it from')
 
 
 def _guard_voltage(circuit):
-    """Abort the whole run if a created circuit came out at 0 V.
+    """Abort if a created circuit came out at 0 V.
 
     REVIT-180706: on Revit 2024.0 / 2024.1, ElectricalSystem.Create() yields
     0 V / 1 pole circuits when the family's Voltage and Poles are INSTANCE
     parameters. Voltage is read-only, so the circuit cannot be repaired --
-    and it will fail SelectPanel anyway. Better to stop at the first one than
-    build two hundred broken circuits.
+    and it will fail SelectPanel anyway.
     """
     try:
         voltage = circuit.Voltage
@@ -794,37 +768,90 @@ def _write_name(new_dp, row):
         pass
 
 
-def _write_loads(dp_elem, row, spec):
+def _write_loads(dp_elem, row, carriers=None):
     """Write each classification's connected load onto its carrier.
 
     Values stay in Revit internal units end to end -- read internal from the
     link, written internal here -- so the VA conversion factor never enters
     the picture and cannot be applied twice or missed.
 
-    The load written is CONNECTED load, deliberately not post-diversity: the
-    receiving SMDB applies its own diversity factors, and pushing an already
-    diversified figure would apply diversity twice.
+    CONNECTED load is written, never post-diversity: the board applies its
+    own diversity factors, and pushing an already diversified figure would
+    apply diversity twice.
 
     Returns a list of human-readable problems, empty on full success.
     """
     problems = []
-    mapped = carriers_by_classification(dp_elem)
+    if carriers is None:
+        carriers = _carriers_of(dp_elem)
 
     for classification, value in row.loads_internal.items():
-        info = spec.carriers.get(classification)
-        if info is None or not info['load_param']:
+        carrier = carriers.get(classification)
+        if carrier is None:
             problems.append('no carrier for {0}'.format(classification))
             continue
-        carrier = mapped.get(classification)
-        if carrier is None:
-            problems.append('{0} carrier missing on the copy'.format(
+        param = _detect_load_param(carrier)
+        if param is None:
+            problems.append('{0}: no writable load parameter'.format(
                 classification))
             continue
-        ok, reason = set_param(carrier, info['load_param'], value)
+        target = carrier
+        if _is_type_level_param(carrier, param):
+            target = _private_type(carrier, row, classification)
+            if target is None:
+                problems.append('{0}: load is a type parameter and the type '
+                                'could not be duplicated'.format(
+                                    classification))
+                continue
+        ok, reason = set_param(target, param, value)
         if not ok:
             problems.append('{0} load not written ({1})'.format(
                 classification, reason))
     return problems
+
+
+def _carriers_of(dp_elem):
+    """{classification: carrier element} read back off a panel's own circuits."""
+    found = {}
+    for circuit in elec.get_branch_circuits(dp_elem):
+        names = elec.circuit_classifications(circuit)
+        if len(names) != 1:
+            continue
+        try:
+            elements = list(circuit.Elements)
+        except Exception:
+            continue
+        for elem in elements:
+            if elec.is_electrical_equipment(elem):
+                continue
+            found[names[0]] = elem
+            break
+    return found
+
+
+def _private_type(carrier, row, classification):
+    """Give this carrier its own type so writing its load affects nothing else.
+
+    Real device families often hold apparent load on the TYPE. Writing that
+    directly would change every socket of that type across the whole model,
+    so each carrier gets a private duplicate instead.
+    """
+    try:
+        symbol = carrier.Symbol
+        if symbol is None:
+            return None
+        new_name = 'PLB {0} {1}'.format(row.PanelName, classification)
+        # On a re-run this carrier already has its private type. Duplicating
+        # again would throw on the name collision and the load would quietly
+        # stop updating, so reuse it.
+        if _elem_name(symbol) == new_name:
+            return symbol
+        dup = symbol.Duplicate(new_name)
+        carrier.Symbol = dup
+        doc.Regenerate()
+        return dup
+    except Exception:
+        return None
 
 
 def _tag(new_dp, row):
@@ -836,6 +863,36 @@ def _tag(new_dp, row):
                 COMMENTS_TAG, row.link_instance_id, row.linked_dp_id))
     except Exception:
         pass
+
+
+# =============================================================================
+# THE SELF-CHECK
+# =============================================================================
+
+def verify_panel(new_dp, row):
+    """Does Revit agree with the load we thought we wrote?
+
+    This is the whole reason the tool can be trusted with a borrowed device.
+    A real socket may have its load hard-coded rather than parameter-driven,
+    in which case every write silently does nothing and the board reports a
+    plausible but wrong total. Reading the panel's own computed loads back
+    through the same code used on the link makes that impossible to miss.
+
+    Returns a list of mismatches, empty when it agrees.
+    """
+    doc.Regenerate()
+    actual, _ = elec.loads_by_classification(new_dp)
+    problems = []
+    for classification, wanted in row.loads_internal.items():
+        if wanted <= 0:
+            continue
+        got = actual.get(classification, 0.0)
+        if abs(got - wanted) > wanted * VERIFY_TOLERANCE:
+            problems.append('{0}: expected {1}, panel reports {2}'.format(
+                classification,
+                elec.format_apparent(doc, wanted),
+                elec.format_apparent(doc, got)))
+    return problems
 
 
 # =============================================================================
@@ -852,19 +909,12 @@ def main():
         return
 
     output.print_md('**[1] Reading host panels...**')
-    smdb_choices, specs = collect_smdb_choices(levels)
+    smdb_choices = collect_smdb_choices(levels)
     if not smdb_choices:
-        TaskDialog.Show(__title__,
-                        'No electrical equipment found in this model.')
-        return
-
-    if not any(c.is_usable() for c in smdb_choices):
         TaskDialog.Show(
             __title__,
-            'None of the panels in this model has a stand-in DP circuited '
-            'to it, so there is nothing to copy.\n\n'
-            'Build one DP by hand on the board you want to fill -- with its '
-            'load carriers circuited into it -- then run this tool again.')
+            'No electrical equipment found in this model.\n\n'
+            'Place the board you want to fill first, then run the tool.')
         return
 
     workset_choices = collect_workset_choices()
@@ -888,23 +938,14 @@ def main():
         if choice.Id == setup.result_smdb_id:
             smdb_choice = choice
             break
-    spec = specs.get(setup.result_smdb_id)
-    if smdb_choice is None or spec is None:
-        output.print_md('**[ERROR] Board or template no longer available.**')
-        return
-
-    template_pt = _location_point(spec.dp)
-    if template_pt is None:
-        TaskDialog.Show(__title__,
-                        'The stand-in DP on this board has no location '
-                        'point, so copies cannot be positioned.')
+    if smdb_choice is None:
+        output.print_md('**[ERROR] Board no longer available.**')
         return
 
     output.print_md('**[2] Scanning links on level "{0}"...**'.format(
         smdb_choice.LevelName or '?'))
     existing = collect_existing_standins()
-    rows, classifications, notes, matched = scan_links(
-        smdb_choice, smdb_choice.Template.Name, levels, existing)
+    rows, classifications, notes = scan_links(smdb_choice, levels, existing)
     for note in notes:
         output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] {0}'.format(note))
 
@@ -918,17 +959,11 @@ def main():
                 smdb_choice.LevelName or '?'))
         return
 
-    validate_rows(rows, spec)
+    validate_rows(rows)
     output.print_md('&nbsp;&nbsp;&nbsp;{0} linked DP(s), '
                     '{1} classification(s): {2}'.format(
                         len(rows), len(classifications),
                         ', '.join(classifications)))
-    if not matched:
-        output.print_md(
-            '&nbsp;&nbsp;&nbsp;**[WARN]** Could not tell which linked DP the '
-            'template "{0}" represents (no name match). Untick that row by '
-            'hand, or its load lands on the board twice.'.format(
-                smdb_choice.Template.Name))
 
     workset_id = ensure_workset(setup.result_workset)
     workset_label = (setup.result_workset.Name
@@ -955,6 +990,7 @@ def main():
     failed = 0
     log = []
     aborted = None
+    verified = False
 
     group = TransactionGroup(doc, 'Panel Load Bridge')
     group.Start()
@@ -965,8 +1001,26 @@ def main():
             _quiet(t)
             try:
                 t.Start()
-                was_created, msg = build_one(
-                    row, spec, template_pt, target_smdb, workset_id)
+                was_created, msg, panel = build_one(
+                    row, target_smdb, workset_id)
+
+                # Check the FIRST panel we actually build before trusting the
+                # rest. A borrowed device whose load is hard-coded rather than
+                # parameter-driven would produce a wrong total on every panel.
+                if was_created and not verified and panel is not None:
+                    mismatches = verify_panel(panel, row)
+                    verified = True
+                    if mismatches:
+                        t.Commit()
+                        aborted = (
+                            'The first panel does not add up.\n\n{0}\n\n'
+                            'The borrowed devices are not accepting a new '
+                            'load value -- their families most likely have '
+                            'it hard-coded rather than adjustable. Nothing '
+                            'further was built.'.format(
+                                '\n'.join(mismatches[:5])))
+                        break
+
                 t.Commit()
                 if was_created:
                     created += 1
@@ -1016,8 +1070,8 @@ def main():
                 len(log) - 80))
 
     if aborted:
-        TaskDialog.Show(__title__,
-                        'Build stopped early.\n\n{0}'.format(aborted))
+        output.print_md('**[STOPPED]** {0}'.format(aborted))
+        TaskDialog.Show(__title__, 'Build stopped.\n\n{0}'.format(aborted))
     else:
         TaskDialog.Show(
             __title__,

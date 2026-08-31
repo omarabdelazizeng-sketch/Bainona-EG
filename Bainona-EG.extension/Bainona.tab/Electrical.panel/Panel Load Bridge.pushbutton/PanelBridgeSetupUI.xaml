@@ -37,7 +37,7 @@
             <StackPanel Grid.Row="1" Margin="24,18,24,0">
 
                 <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"
-                           Text="Pick the board you want to fill. The tool copies the stand-in DP already circuited to it, and offers every linked DP on that board's level."/>
+                           Text="Pick the board you want to fill. The tool copies each DP -- and one real device per load type -- straight out of your links, wires them up, and writes the numbers. Nothing to build by hand."/>
 
                 <TextBlock Text="SMDB to fill" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                 <ComboBox x:Name="UI_smdb_combo" Height="28" VerticalContentAlignment="Center"
@@ -54,9 +54,9 @@
                 <TextBlock x:Name="UI_workset_note" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"
                            Text="Putting them on their own workset lets you hide the whole set in one click, and keeps them out of schedules."/>
 
-                <TextBlock Text="What is on this board" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,4"/>
+                <TextBlock Text="Board details" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,4"/>
                 <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="6" Padding="12" MinHeight="122">
-                    <TextBlock x:Name="UI_structure" Foreground="{DynamicResource TextLight}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UI_board_info" Foreground="{DynamicResource TextLight}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
                 </Border>
 
                 <TextBlock Text="Links found" Foreground="{DynamicResource TextMuted}" Margin="0,14,0,4"/>
