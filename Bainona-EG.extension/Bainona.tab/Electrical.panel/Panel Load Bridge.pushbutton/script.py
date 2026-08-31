@@ -279,13 +279,23 @@ def collect_smdb_choices(levels):
         if _comments(equip).startswith(COMMENTS_TAG):
             continue
         level_id, level_name = _level_of(equip, levels)
+
+        # Three states, not two. An unreadable parameter is NOT the same as
+        # an unset system, and treating it as one produced a false warning
+        # on a correctly-configured board. Only a located-and-empty result
+        # is reported as missing; unreadable shows what happened and does
+        # not block.
+        ds_name, ds_located = elec.distribution_system_info(equip)
+        if not ds_located:
+            ds_name = '(not reported by this family)'
+
         choices.append(SmdbChoice(
             equip.Id.IntegerValue,
             elec.get_panel_name(equip) or _elem_name(equip),
             level_id,
             level_name,
             elec.get_max_slots(equip),
-            elec.get_distribution_system_name(doc, equip),
+            ds_name,
         ))
     choices.sort(key=lambda s: (s.LevelName, s.Name))
     return choices
@@ -660,22 +670,15 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     match = find_distribution_system(name)
     if match is None:
         return
-    for bip in ('RBS_FAMILY_CONTENT_DISTRIBUTION_SYSTEM',
-                'RBS_ELEC_DISTRIBUTION_SYSTEM'):
-        enum = getattr(BuiltInParameter, bip, None)
-        if enum is None:
-            continue
-        try:
-            p = new_dp.get_Parameter(enum)
-            if p is not None and not p.IsReadOnly:
-                p.Set(match.Id)
-                return
-        except Exception:
-            continue
+    # Set through the same parameter lookup used to read it, rather than a
+    # BuiltInParameter name -- the enum name for this is poorly documented
+    # and getting it wrong silently leaves the panel unset, which then fails
+    # every circuit with "the panel and circuit do not match".
+    p = elec.find_distribution_system_param(new_dp)
+    if p is None or p.IsReadOnly:
+        return
     try:
-        p = new_dp.LookupParameter('Distribution System')
-        if p is not None and not p.IsReadOnly:
-            p.Set(match.Id)
+        p.Set(match.Id)
     except Exception:
         pass
 
