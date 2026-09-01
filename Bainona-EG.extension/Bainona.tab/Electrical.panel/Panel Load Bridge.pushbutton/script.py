@@ -26,9 +26,15 @@ alongside.
 
 The catch is that a real socket may have its load hard-coded rather than
 parameter-driven, in which case writing a value changes nothing and the board
-would report a plausible but wrong total. So the first panel built is
-verified against what Revit actually computes, and the run stops if it does
-not agree.
+would report a plausible but wrong total. So one panel is built first and
+checked against what Revit actually computes.
+
+Which parameter drives a device's load is never guessed from its name. Every
+plausible one is written and the PANEL is then re-read; a parameter that does
+not move the panel is put back. If none of them does, the family really does
+hard-code its load, and the tool saves an adjustable copy of that family
+(EditFamily, an instance parameter hung off the connector's load) and builds
+the panel again. Only if that also fails does the run stop.
 
 All Revit writes live in this file. plb_window.py is pure UI.
 """
@@ -36,6 +42,8 @@ All Revit writes live in this file. plb_window.py is pure UI.
 __title__ = 'Panel Load Bridge'
 __author__ = 'Omar Abdelaziz'
 
+import os
+import tempfile
 import traceback
 
 import clr
@@ -44,6 +52,7 @@ from System.Collections.Generic import List
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
+    ConnectorElement,
     CopyPasteOptions,
     DuplicateTypeAction,
     Element,
@@ -51,8 +60,15 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
+    FamilySource,
+    FamilySymbol,
+    FilteredElementCollector,
+    GroupTypeId,
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
+    IFamilyLoadOptions,
+    SaveAsOptions,
+    SpecTypeId,
     StorageType,
     Transaction,
     Transform,
@@ -564,6 +580,7 @@ def build_one(row, target_smdb, workset_id):
         except Exception:
             pass
         _set_workset(carrier, workset_id)
+        _swap_if_prepared(carrier)
         carriers[classification] = carrier
 
     if not carriers:
@@ -907,8 +924,14 @@ _LOAD_PARAM_CACHE = {}
 
 
 def _family_key(carrier):
+    """Family name of a carrier, as both caches key on it.
+
+    Read through _elem_name so this agrees exactly with the key
+    prepare_adjustable_family stores under -- two different name routes
+    would silently miss each other.
+    """
     try:
-        return carrier.Symbol.Family.Name
+        return _elem_name(carrier.Symbol.Family)
     except Exception:
         return None
 
@@ -1013,6 +1036,238 @@ def _private_type(carrier, row, classification):
         return None
 
 
+# =============================================================================
+# MAKING A STUBBORN FAMILY ADJUSTABLE
+# =============================================================================
+#
+# Some real device families hard-code the connector's apparent load. On a
+# socket borrowed out of a link the project sees 'Apparent Load' as READ-ONLY,
+# and the writable-looking 'ApparentLoadPhase1' / 'Apparent Load PH.A' are the
+# author's own scheduling parameters, wired to nothing. The probe proves this
+# rather than assuming it -- it writes each one and watches the panel refuse to
+# move.
+#
+# When that happens the only remaining route is to change the family itself:
+# open it, hang an instance parameter off the connector's load, and save it
+# under a new name. The original content in the model is never touched, and
+# the load classification, voltage and poles all come along because it is a
+# copy of a device that already served that classification.
+
+# original family name -> prepared FamilySymbol with a settable load.
+_ADJUSTABLE = {}
+
+PREPARED_PARAM = 'BEC Bridge Load'
+PREPARED_SUFFIX = '_BEC Bridge'
+
+
+class _OverwriteFamily(IFamilyLoadOptions):
+    """Load the prepared family without a modal question."""
+
+    def OnFamilyFound(self, familyInUse, overwriteParameterValues):
+        return (True, True)
+
+    def OnSharedFamilyFound(self, sharedFamily, familyInUse, source,
+                            overwriteParameterValues):
+        return (True, FamilySource.Family, True)
+
+
+def _forge(holder, names):
+    """First ForgeTypeId on `holder` that exists under any of these names.
+
+    The spec and group identifiers were renamed across versions, so ask
+    rather than hard-code one.
+    """
+    for name in names:
+        value = getattr(holder, name, None)
+        if value is not None:
+            return value
+    return None
+
+
+def _connector_load_params(conn):
+    """Writable load parameters on a connector, inside a family document.
+
+    Prefers the ones already carrying a value: on a three-phase connector the
+    load is split across phases, and associating a phase that is currently
+    zero would leave the real load untouched.
+    """
+    hot, cold = [], []
+    try:
+        params = list(conn.Parameters)
+    except Exception:
+        return []
+    for p in params:
+        try:
+            if p.StorageType != StorageType.Double or p.IsReadOnly:
+                continue
+            low = p.Definition.Name.lower()
+            if 'load' not in low and 'apparent' not in low:
+                continue
+            (hot if p.AsDouble() > 0 else cold).append(p)
+        except Exception:
+            continue
+    return hot or cold
+
+
+def prepare_adjustable_family(carrier):
+    """Save a copy of this device's family whose connector load is settable.
+
+    Returns (FamilySymbol, note). Must run with NO transaction and NO
+    transaction group open: Document.EditFamily drives its own transaction
+    and refuses to start while any API transaction phase is open.
+    """
+    symbol = _symbol_of(carrier)
+    if symbol is None:
+        return (None, 'no family type on the carrier')
+    try:
+        family = symbol.Family
+    except Exception:
+        family = None
+    if family is None:
+        return (None, 'the carrier has no editable family')
+
+    orig_family = _elem_name(family)
+    if orig_family in _ADJUSTABLE:
+        return (_ADJUSTABLE[orig_family], '')
+
+    symbol_name = _elem_name(symbol)
+    new_family = '{0}{1}'.format(orig_family, PREPARED_SUFFIX)
+
+    try:
+        fam_doc = doc.EditFamily(family)
+    except Exception as ex:
+        return (None, '{0}: could not be opened for editing ({1})'.format(
+            orig_family, ex))
+    if fam_doc is None:
+        return (None, '{0}: could not be opened for editing'.format(
+            orig_family))
+
+    path = os.path.join(tempfile.gettempdir(), new_family + '.rfa')
+    try:
+        associated = _associate_load(fam_doc, orig_family)
+        if not associated:
+            return (None, '{0}: no connector load could be made adjustable '
+                          'inside the family'.format(orig_family))
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        fam_doc.SaveAs(path, opts)
+    except Exception as ex:
+        return (None, '{0}: preparing the family failed ({1})'.format(
+            orig_family, ex))
+    finally:
+        try:
+            fam_doc.Close(False)
+        except Exception:
+            pass
+
+    try:
+        loaded = doc.LoadFamily(path, _OverwriteFamily())
+    except Exception as ex:
+        return (None, '{0}: the prepared family would not load ({1})'.format(
+            orig_family, ex))
+    if not loaded:
+        return (None, '{0}: the prepared family would not load'.format(
+            orig_family))
+
+    prepared = _find_symbol(new_family, symbol_name)
+    if prepared is None:
+        return (None, '{0}: the prepared family loaded but its type could '
+                      'not be found'.format(orig_family))
+
+    _ADJUSTABLE[orig_family] = prepared
+    return (prepared, '{0}: made adjustable via "{1}"'.format(
+        orig_family, PREPARED_PARAM))
+
+
+def _associate_load(fam_doc, orig_family):
+    """Hang an instance parameter off the connector's load. True on success."""
+    conns = [c for c in FilteredElementCollector(fam_doc)
+             .OfClass(ConnectorElement).ToElements()
+             if _is_electrical(c)]
+    if not conns:
+        return False
+
+    group = _forge(GroupTypeId, ('Electrical', 'ElectricalLoads', 'General'))
+    spec = _forge(SpecTypeId, ('ApparentPower', 'ElectricalApparentPower',
+                               'ElectricalPower', 'Number'))
+    if group is None or spec is None:
+        return False
+
+    done = False
+    t = Transaction(fam_doc, 'Make load adjustable')
+    try:
+        t.Start()
+        fm = fam_doc.FamilyManager
+        fam_param = None
+        for existing in fm.Parameters:
+            if existing.Definition.Name == PREPARED_PARAM:
+                fam_param = existing
+                break
+        if fam_param is None:
+            fam_param = fm.AddParameter(PREPARED_PARAM, group, spec, True)
+
+        for conn in conns:
+            for p in _connector_load_params(conn):
+                try:
+                    fm.AssociateElementParameterToFamilyParameter(p, fam_param)
+                    done = True
+                except Exception:
+                    continue
+        if done:
+            t.Commit()
+        else:
+            t.RollBack()
+    except Exception:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        return False
+    return done
+
+
+def _is_electrical(conn):
+    try:
+        return str(conn.Domain) == 'DomainElectrical'
+    except Exception:
+        return False
+
+
+def _find_symbol(family_name, symbol_name):
+    """A loaded family's type, preferring the one named like the original."""
+    fallback = None
+    for sym in FilteredElementCollector(doc).OfClass(FamilySymbol).ToElements():
+        try:
+            if _elem_name(sym.Family) != family_name:
+                continue
+        except Exception:
+            continue
+        if _elem_name(sym) == symbol_name:
+            return sym
+        if fallback is None:
+            fallback = sym
+    return fallback
+
+
+def _swap_if_prepared(carrier):
+    """Point a freshly copied carrier at the prepared family, if there is one.
+
+    Done before circuiting: changing the family under a live circuit is a
+    different and far more fragile operation.
+    """
+    key = _family_key(carrier)
+    prepared = _ADJUSTABLE.get(key)
+    if prepared is None:
+        return
+    try:
+        if not prepared.IsActive:
+            prepared.Activate()
+        carrier.Symbol = prepared
+    except Exception:
+        pass
+
+
 def _tag(new_dp, row):
     """Stamp the source identity so re-runs update instead of duplicating."""
     try:
@@ -1037,7 +1292,7 @@ def verify_panel(new_dp, row):
     plausible but wrong total. Reading the panel's own computed loads back
     through the same code used on the link makes that impossible to miss.
 
-    Returns a list of mismatches, empty when it agrees.
+    Returns (mismatches, failing classification names).
     """
     doc.Regenerate()
     actual, _ = elec.loads_by_classification(new_dp)
@@ -1049,6 +1304,7 @@ def verify_panel(new_dp, row):
     carried = set(_carriers_of(new_dp).keys())
 
     problems = []
+    failing = []
     for classification, wanted in row.loads_internal.items():
         if wanted <= 0 or classification not in carried:
             continue
@@ -1058,7 +1314,114 @@ def verify_panel(new_dp, row):
                 classification,
                 elec.format_apparent(doc, wanted),
                 elec.format_apparent(doc, got)))
-    return problems
+            failing.append(classification)
+    return (problems, failing)
+
+
+# =============================================================================
+# PRE-FLIGHT -- build one panel, prove it, repair the families if it fails
+# =============================================================================
+
+def preflight(row, target_smdb, workset_id):
+    """Build the first panel and make Revit agree with it before the rest.
+
+    Runs OUTSIDE the TransactionGroup deliberately. When the borrowed devices
+    turn out to hard-code their load the repair is Document.EditFamily, and
+    that refuses to start while any API transaction phase is open -- a
+    TransactionGroup counts as one.
+
+    Returns (abort_message_or_None, panel, log_lines).
+    """
+    notes = []
+    panel, msg, err = _build_in_transaction(row, target_smdb, workset_id)
+    if panel is None:
+        return ('The first panel could not be built.\n\n{0}'.format(err),
+                None, notes)
+
+    mismatches, failing = verify_panel(panel, row)
+    if not mismatches:
+        if msg not in ('created', 'updated'):
+            notes.append(u'{0}: {1}'.format(row.PanelName, msg))
+        return (None, panel, notes)
+
+    # The panel disagrees with what the link says. Every load parameter was
+    # already written and measured, so the load is baked into these families.
+    # Give them an adjustable copy, then build the panel again from scratch
+    # and judge it a second time.
+    output.print_md('    [FIX] borrowed devices hard-code their load -- '
+                    'preparing adjustable copies...')
+    repairs = []
+    carriers = _carriers_of(panel)
+    for classification in failing:
+        carrier = carriers.get(classification)
+        if carrier is None:
+            continue
+        _prepared, note = prepare_adjustable_family(carrier)
+        if note:
+            repairs.append(note)
+    notes.extend(repairs)
+
+    if _ADJUSTABLE:
+        panel2, msg2, err2 = _build_in_transaction(
+            row, target_smdb, workset_id, replacing=panel)
+        if panel2 is not None:
+            panel, msg = panel2, msg2
+            mismatches, failing = verify_panel(panel, row)
+        else:
+            repairs.append('rebuild failed: {0}'.format(err2))
+
+    if not mismatches:
+        notes.append('Prepared adjustable families: {0}'.format(
+            ', '.join(sorted(_ADJUSTABLE.keys()))))
+        return (None, panel, notes)
+
+    return (('The first panel does not add up.\n\n{0}\n\n'
+             'What was tried on the borrowed devices:\n{1}\n\n'
+             'Making their families adjustable:\n{2}\n\n'
+             'Nothing further was built.').format(
+                 '\n'.join(mismatches[:5]),
+                 msg,
+                 '\n'.join(repairs) if repairs
+                 else 'no family could be prepared'),
+            panel, notes)
+
+
+def _build_in_transaction(row, target_smdb, workset_id, replacing=None):
+    """Build one panel in its own transaction. Returns (panel, msg, error).
+
+    `replacing` is a stand-in from an earlier attempt: it and its carriers are
+    deleted first, so the retry goes through exactly the same build path as a
+    first run rather than a patched-up variant of it.
+    """
+    t = Transaction(doc, 'Panel Load Bridge -- {0}'.format(row.PanelName))
+    _quiet(t)
+    try:
+        t.Start()
+        if replacing is not None:
+            _delete_stand_in(replacing)
+            doc.Regenerate()
+        _created, msg, panel = build_one(row, target_smdb, workset_id)
+        t.Commit()
+        return (panel, msg, None)
+    except Exception as ex:
+        if t.HasStarted():
+            try:
+                t.RollBack()
+            except Exception:
+                pass
+        return (None, None, str(ex))
+
+
+def _delete_stand_in(panel):
+    """Remove a stand-in and the carriers wired to it."""
+    ids = List[ElementId]()
+    for carrier in _carriers_of(panel).values():
+        ids.Add(carrier.Id)
+    ids.Add(panel.Id)
+    try:
+        doc.Delete(ids)
+    except Exception:
+        pass
 
 
 # =============================================================================
@@ -1156,9 +1519,32 @@ def main():
     failed = 0
     log = []
     aborted = None
-    verified = False
 
     group = TransactionGroup(doc, 'Panel Load Bridge')
+    # Prove one panel before trusting the rest. This happens before the group
+    # opens because the repair path needs EditFamily, which no transaction
+    # phase may be open for.
+    pilot = None
+    for row in selected:
+        if row.existing_id is None:
+            pilot = row
+            break
+
+    # Counted before the pilot is taken out of the list, or the summary
+    # would report one extra skipped panel.
+    skipped = len(rows) - len(selected)
+
+    if pilot is not None:
+        aborted, pilot_panel, notes = preflight(pilot, target_smdb, workset_id)
+        log.extend(notes)
+        if pilot_panel is not None:
+            created += 1
+        else:
+            failed += 1
+        # On an abort the pilot has already been reported; leaving the list
+        # empty walks the group open-and-assimilate with nothing to do.
+        selected = [] if aborted else [r for r in selected if r is not pilot]
+
     group.Start()
     try:
         for row in iter_with_progress(selected, 'Building stand-in panels'):
@@ -1169,29 +1555,6 @@ def main():
                 t.Start()
                 was_created, msg, panel = build_one(
                     row, target_smdb, workset_id)
-
-                # Check the FIRST panel we actually build before trusting the
-                # rest. A borrowed device whose load is hard-coded rather than
-                # parameter-driven would produce a wrong total on every panel.
-                if was_created and not verified and panel is not None:
-                    mismatches = verify_panel(panel, row)
-                    verified = True
-                    if mismatches:
-                        t.Commit()
-                        created += 1      # it was built; the run stops here
-                        detail = ''
-                        if msg not in ('created', 'updated'):
-                            detail = '\n\nWhat was tried:\n{0}'.format(msg)
-                        aborted = (
-                            'The first panel does not add up.\n\n{0}{1}\n\n'
-                            'Every load parameter on the borrowed devices was '
-                            'written and the panel was re-read after each one, '
-                            'and none of them moved its number. Their load is '
-                            'built into the families rather than adjustable. '
-                            'Nothing further was built.'.format(
-                                '\n'.join(mismatches[:5]), detail))
-                        break
-
                 t.Commit()
                 if was_created:
                     created += 1
@@ -1229,8 +1592,7 @@ def main():
         '| [OK]    Updated | {2} |\n'
         '| [SKIP]  Not ticked | {3} |\n'
         '| [ERROR] Failed  | {4} |'.format(
-            smdb_choice.Name, created, updated,
-            len(rows) - len(selected), failed))
+            smdb_choice.Name, created, updated, skipped, failed))
 
     if log:
         output.print_md('### Details')
