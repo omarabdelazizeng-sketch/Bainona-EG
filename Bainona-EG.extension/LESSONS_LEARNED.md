@@ -940,3 +940,94 @@ off-by-one.
 ---
 
 *Last updated: 2026-07-20 — Stairs: native numbering counts risers (treads + 1); centre numbers on treads, not riser lines; path evaluation must extrapolate past the run end for the top riser*
+
+---
+
+## Revit API — Electrical (Panel Load Bridge)
+
+*All of the below verified in Revit 2024.2 on 2026-09-01, when a federated
+SMDB panel schedule first showed all five load classifications from DPs
+living inside links.*
+
+### A device's connector load is usually NOT settable from a project
+**Button:** Panel Load Bridge
+
+An electrical connector's apparent load is fixed inside the family. A device
+family will often *also* carry writable parameters with promising names —
+`ApparentLoadPhase1`, `Apparent Load PH.A` — that are the author's own
+scheduling fields, **associated to nothing**. Writing them succeeds, reading
+them back agrees, and the panel goes on reporting the family's own figure.
+
+**Never trust a load parameter because its name looks right.** Write it, then
+re-read the *panel*, and put the value back if the panel did not move. The
+panel is the only oracle.
+
+### `IsReadOnly` is not the same question as "can be associated"
+**Button:** Panel Load Bridge
+
+A connector's `Apparent Load` reports read-only **inside the family document
+too** — nothing can type a value into it — yet it is exactly the parameter
+Revit expects a family parameter to drive. Filtering candidates on
+`IsReadOnly` skips the only parameter that matters.
+
+Ask `FamilyManager.CanElementParameterBeAssociated(param)` instead.
+
+### An unbalanced connector has no "Apparent Load" at all
+**Button:** Panel Load Bridge
+
+With `System Type = Power - Unbalanced` the connector exposes
+`Apparent Load Phase 1/2/3` and **no** plain `Apparent Load`. At 1 pole,
+phases 2 and 3 are greyed at 0.00 VA and only phase 1 is live. Any code
+looking for a parameter literally named "Apparent Load" finds nothing.
+Prefer the phase parameter that already carries a non-zero value.
+
+### `Document.EditFamily` refuses to run inside a `TransactionGroup`
+**Button:** Panel Load Bridge
+
+It drives its own transaction, so it throws while **any** API transaction
+phase is open — and an open `TransactionGroup` counts as one. Same rule as
+`RevitLinkType.Reload()`. Family editing needs its own phase, before the
+group opens.
+
+### Unlock a device family in the LINK, never in the federated model
+**Button:** Panel Load Bridge
+
+Editing the host's copy makes it differ from the version inside the link. The
+next `ElementTransformUtils.CopyElements` then brings the link's original in
+*alongside* it under a `<name>1` name, and wires that one up instead — so the
+fix appears to do nothing. `UseDestinationTypes` answers the duplicate-*type
+name* prompt; it does not make Revit reuse a host family whose content has
+diverged.
+
+### Load a prepared family from the open document, not from its file
+**Button:** Panel Load Bridge
+
+`doc.LoadFamily(path, ...)` returns a bare `False` — no reason, no exception —
+when Revit has already loaded a family from that path earlier in the session.
+`familyDoc.LoadFamily(doc, options)` loads the still-open document and returns
+the `Family` object directly, which also removes the need to find the result
+by name afterwards. Save the family first only to *rename* it.
+
+### IronPython `out` parameters on Revit interfaces take `.Value`
+**Button:** Panel Load Bridge
+
+```python
+def OnFamilyFound(self, familyInUse, overwriteParameterValues):
+    overwriteParameterValues.Value = True   # NOT: return (True, True)
+    return True
+```
+
+Returning a tuple leaves the out parameter unset, and `LoadFamily` then
+returns False the moment the family already exists — so it works on the first
+run and fails on the second. Reference implementations live in
+`pyrevitlib/pyrevit/revit/db/create.py` (`FamilyLoaderOptionsHandler`,
+`CopyUseDestination`); check them rather than recalling the convention.
+
+### Name lookups are not identity — three failures in one tool
+**Button:** Panel Load Bridge
+
+`DistributionSysType` names read back as **empty strings** through every
+`Element.Name` route, so a by-name search matched nothing while six systems
+sat in the document. The same mistake then cost a round finding a
+freshly-loaded family. Ask the object that already points at the thing —
+`ElementId`, or the `Family` returned by `LoadFamily` — and match on that.
