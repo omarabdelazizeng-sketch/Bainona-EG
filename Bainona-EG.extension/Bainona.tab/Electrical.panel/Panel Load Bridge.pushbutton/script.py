@@ -60,9 +60,7 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
-    Family,
     FamilySource,
-    FamilySymbol,
     FilteredElementCollector,
     GroupTypeId,
     IDuplicateTypeNamesHandler,
@@ -1232,24 +1230,27 @@ def prepare_adjustable_family(carrier):
         return (None, '{0}: could not be opened for editing'.format(
             orig_family))
 
-    path = os.path.join(tempfile.gettempdir(), new_family + '.rfa')
+    # A fresh directory each time, keeping the file name -- and so the family
+    # name -- stable. Saving over a path Revit has already loaded from is one
+    # of the ways this step failed.
+    path = os.path.join(tempfile.mkdtemp(prefix='plb_'), new_family + '.rfa')
+    prepared = None
     try:
-        associated, why = _associate_load(fam_doc)
-        if not associated:
-            return (None, '{0}: {1}'.format(orig_family, why))
-        opts = SaveAsOptions()
-        opts.OverwriteExistingFile = True
-        fam_doc.SaveAs(path, opts)
+        associated, problem = _associate_load(fam_doc)
+        if associated:
+            opts = SaveAsOptions()
+            opts.OverwriteExistingFile = True
+            fam_doc.SaveAs(path, opts)
+            prepared, problem = _load_prepared(fam_doc, symbol_name)
     except Exception as ex:
-        return (None, '{0}: preparing the family failed ({1})'.format(
-            orig_family, ex))
+        problem = 'preparing the family failed ({0})'.format(ex)
     finally:
+        # Closed only after the load: _load_prepared needs it open.
         try:
             fam_doc.Close(False)
         except Exception:
             pass
 
-    prepared, problem = _load_prepared(path, symbol_name)
     if prepared is None:
         return (None, '{0}: {1}'.format(orig_family, problem))
 
@@ -1364,27 +1365,32 @@ def _is_electrical(conn):
         return False
 
 
-def _load_prepared(path, symbol_name):
-    """Load the prepared family and return one of its types.
+def _load_prepared(fam_doc, symbol_name):
+    """Load the still-open family document into the project, return one type.
 
-    LoadFamily hands back the Family itself, so ask it for its types rather
-    than searching the document by name. Matching a freshly loaded family by
-    name is the same mistake that cost two rounds on the distribution system
-    and one here: the name is a guess about what Revit did, the object is
-    what Revit did.
+    Loads from the OPEN DOCUMENT, not from the file it was just saved to.
+    Going back through the path made Revit refuse the load outright on a
+    second run -- returning a bare False with no reason -- while the very
+    same code had worked the run before. Revit tracks the paths it has
+    loaded families from, and re-loading over one it already knows is a
+    fight not worth having.
+
+    The document is saved first purely to RENAME it: a family loaded under
+    its original name would overwrite the host's copy, and it would then no
+    longer match the version inside the link, so the next copy out of the
+    link would arrive as a second family with a "1" on the end. That is
+    exactly what happened to the socket family in the federated model.
 
     Returns (symbol, problem).
     """
-    ref = clr.Reference[Family]()
     try:
-        ok = doc.LoadFamily(path, _OverwriteFamily(), ref)
+        family = fam_doc.LoadFamily(doc, _OverwriteFamily())
     except Exception as ex:
         return (None, 'the prepared family would not load ({0})'.format(ex))
-    if not ok:
+    if family is None:
         return (None, 'the prepared family would not load')
 
     try:
-        family = ref.Value
         symbol_ids = list(family.GetFamilySymbolIds())
     except Exception as ex:
         return (None, 'the prepared family loaded but could not be read '
