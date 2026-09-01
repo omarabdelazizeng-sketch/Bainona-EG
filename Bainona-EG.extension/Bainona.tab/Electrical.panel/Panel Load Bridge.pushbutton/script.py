@@ -1121,14 +1121,25 @@ PREPARED_SUFFIX = '_BEC Bridge'
 
 
 class _OverwriteFamily(IFamilyLoadOptions):
-    """Load the prepared family without a modal question."""
+    """Load the prepared family without a modal question.
+
+    IronPython hands each `out` parameter in as a reference object: set its
+    .Value and return the bool. Returning a tuple instead -- which is the
+    convention for out params in some other IronPython contexts -- makes
+    LoadFamily quietly return False the moment the family already exists,
+    which is exactly what happens on the second run. Pattern taken from
+    pyRevit's own FamilyLoaderOptionsHandler.
+    """
 
     def OnFamilyFound(self, familyInUse, overwriteParameterValues):
-        return (True, True)
+        overwriteParameterValues.Value = True
+        return True
 
     def OnSharedFamilyFound(self, sharedFamily, familyInUse, source,
                             overwriteParameterValues):
-        return (True, FamilySource.Family, True)
+        source.Value = FamilySource.Family
+        overwriteParameterValues.Value = True
+        return True
 
 
 def _forge(holder, names):
@@ -1144,11 +1155,28 @@ def _forge(holder, names):
     return None
 
 
-def _connector_load_params(conn):
-    """Writable load parameters on a connector, inside a family document.
+def _can_associate(fm, param):
+    """Whether a family parameter may be bound to this element parameter.
+
+    NOT the same question as IsReadOnly, and conflating them is what stalled
+    this tool: a connector's "Apparent Load" reports read-only -- nothing can
+    type a value into it -- yet it is precisely the parameter Revit expects a
+    family parameter to drive. Ask Revit rather than infer it.
+    """
+    checker = getattr(fm, 'CanElementParameterBeAssociated', None)
+    if checker is None:
+        return not param.IsReadOnly
+    try:
+        return checker(param)
+    except Exception:
+        return False
+
+
+def _connector_load_params(conn, fm):
+    """Connector load parameters that a family parameter can drive.
 
     Prefers the ones already carrying a value: on a three-phase connector the
-    load is split across phases, and associating a phase that is currently
+    load is split across phases, and driving a phase that currently reads
     zero would leave the real load untouched.
     """
     hot, cold = [], []
@@ -1158,10 +1186,12 @@ def _connector_load_params(conn):
         return []
     for p in params:
         try:
-            if p.StorageType != StorageType.Double or p.IsReadOnly:
+            if p.StorageType != StorageType.Double:
                 continue
             low = p.Definition.Name.lower()
             if 'load' not in low and 'apparent' not in low:
+                continue
+            if not _can_associate(fm, p):
                 continue
             (hot if p.AsDouble() > 0 else cold).append(p)
         except Exception:
@@ -1253,19 +1283,20 @@ def _associate_load(fam_doc):
         return (False, 'this Revit build exposes no apparent-power parameter '
                        'type to create')
 
+    fm = fam_doc.FamilyManager
     candidates = []
     for conn in conns:
-        candidates.extend(_connector_load_params(conn))
+        candidates.extend(_connector_load_params(conn, fm))
     if not candidates:
-        return (False, 'the connector exposes no writable load parameter. '
-                       'It has: {0}'.format(_connector_param_summary(conns)))
+        return (False, 'no load parameter on the connector can be driven by '
+                       'a family parameter. It has: {0}'.format(
+                           _connector_param_summary(conns, fm)))
 
     refusals = []
     done = False
     t = Transaction(fam_doc, 'Make load adjustable')
     try:
         t.Start()
-        fm = fam_doc.FamilyManager
         fam_param = None
         for existing in fm.Parameters:
             if existing.Definition.Name == PREPARED_PARAM:
@@ -1298,11 +1329,12 @@ def _associate_load(fam_doc):
     return (True, '')
 
 
-def _connector_param_summary(conns):
+def _connector_param_summary(conns, fm):
     """Every parameter on these connectors, for a failure report.
 
-    Deliberately unfiltered. The point is to see what the family really
-    offers instead of guessing at it from the outside a fourth time.
+    Deliberately unfiltered, and it reports associability alongside
+    read-only, because those are the two different questions that matter
+    here and only one of them decides whether a family can be repaired.
     """
     seen = []
     for conn in conns:
@@ -1312,8 +1344,12 @@ def _connector_param_summary(conns):
             continue
         for p in params:
             try:
-                label = '{0}{1}'.format(
-                    p.Definition.Name, '' if not p.IsReadOnly else ' [ro]')
+                flags = ''
+                if p.IsReadOnly:
+                    flags += ' [ro]'
+                if _can_associate(fm, p):
+                    flags += ' [associable]'
+                label = '{0}{1}'.format(p.Definition.Name, flags)
             except Exception:
                 continue
             if label not in seen:
