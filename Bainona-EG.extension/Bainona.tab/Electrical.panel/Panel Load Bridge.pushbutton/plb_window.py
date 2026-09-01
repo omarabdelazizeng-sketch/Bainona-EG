@@ -171,6 +171,9 @@ class BridgeRow(object):
         # single-phase board. The stand-in reproduces this split so the
         # federated board's phase currents are not fiction.
         self.phase_totals = phase_totals
+        # Classifications whose carrier has no parameter that demonstrably
+        # drives the panel. Only these are worth opening a family to repair.
+        self.unresolved = []
         self.host_point = None
 
         self.Loads = Dictionary[String, Object]()

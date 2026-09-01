@@ -906,7 +906,13 @@ def _write_loads(dp_elem, row, carriers=None):
         carriers = _carriers_of(dp_elem)
 
     # Which parameter drives each carrier's load, resolved once per family.
+    # Classifications with no drivable parameter at all are recorded on the
+    # row: those, and ONLY those, are worth opening a family to repair. A
+    # panel that merely fails to add up is a different problem, and repairing
+    # a family Omar has already unlocked wastes a minute per family and
+    # leaves a duplicate behind.
     resolved = {}
+    unresolved = []
     for classification, group in carriers.items():
         if not group:
             continue
@@ -914,8 +920,10 @@ def _write_loads(dp_elem, row, carriers=None):
             dp_elem, row, classification, group[0], 0)
         if answer is None:
             problems.append('{0}: {1}'.format(classification, problem))
+            unresolved.append(classification)
             continue
         resolved[classification] = answer
+    row.unresolved = unresolved
 
     # A classification with no load needs no carrier -- Spare is normally
     # 0 kW, and flagging it on every panel would bury the warnings worth
@@ -1070,13 +1078,13 @@ def _resolve_load_param(dp_elem, row, classification, carrier, index):
                 name))
             continue
 
-        ok, reason = set_param(target, name, 0.0)
+        ok, reason = _raw_set(target, name, 0.0)
         if not ok:
             tried.append('{0} ({1}): {2}'.format(name, scope, reason))
             continue
         base = _panel_load(dp_elem, classification)
 
-        ok, reason = set_param(target, name, probe)
+        ok, reason = _raw_set(target, name, probe)
         if not ok:
             tried.append('{0} ({1}): {2}'.format(name, scope, reason))
             continue
@@ -1088,12 +1096,42 @@ def _resolve_load_param(dp_elem, row, classification, carrier, index):
 
         tried.append('{0} ({1}): written, but the panel did not '
                      'change'.format(name, scope))
-        set_param(target, name, 0.0)
+        _raw_set(target, name, 0.0)
 
     if not tried:
         return (None, 'the borrowed device has no writable load parameter')
     return (None, 'no parameter drove the load. Tried -- {0}'.format(
         '; '.join(tried)))
+
+
+def _raw_set(elem, name, value):
+    """Set a Double parameter without reading it back. Returns (ok, reason).
+
+    set_param verifies by reading the parameter straight after writing it,
+    which is exactly wrong for these. A connector load driven by a family
+    parameter does not report its new value until the document regenerates,
+    so a read-back one instruction later returns the PREVIOUS value: writing
+    0 to a 1500 VA water heater read 1500 back, and the write after it read 0.
+    Both were reported as "value did not stick" and the real parameter was
+    skipped.
+
+    The panel is the oracle here, as everywhere else in this tool -- the
+    caller writes, regenerates, and asks the panel what changed. Only a
+    genuine refusal is worth reporting from this side.
+    """
+    try:
+        p = elem.LookupParameter(name)
+    except Exception as ex:
+        return (False, 'could not be read ({0})'.format(ex))
+    if p is None:
+        return (False, 'not found')
+    if p.IsReadOnly:
+        return (False, 'read-only')
+    try:
+        p.Set(float(value))
+    except Exception as ex:
+        return (False, 'Set raised {0}'.format(ex))
+    return (True, '')
 
 
 def _write_target(carrier, row, classification, index, scope, name):
@@ -1115,7 +1153,7 @@ def _set_carrier_load(carrier, row, classification, index, resolved, value):
     target = _write_target(carrier, row, classification, index, scope, name)
     if target is None:
         return (False, 'could not duplicate the type for {0}'.format(name))
-    return set_param(target, name, value)
+    return _raw_set(target, name, value)
 
 
 # Which parameter turned out to drive the load, per family. Panel 1 pays for
@@ -1155,6 +1193,12 @@ def _load_param_candidates(carrier):
     cached = _LOAD_PARAM_CACHE.get(_family_key(carrier))
     if cached:
         add(cached[0], cached[1])
+
+    # The parameter that exists for exactly this purpose, whether the tool
+    # added it or Omar did by hand. Trying it first is not just faster: it
+    # keeps a decoy like ApparentLoadPhase1 -- writable, plausible, wired to
+    # nothing -- from being tested ahead of the one that works.
+    add('instance', PREPARED_PARAM)
 
     for scope, holder in (('instance', carrier), ('type', _symbol_of(carrier))):
         if holder is None:
@@ -1227,12 +1271,34 @@ def _private_type(carrier, row, classification, index):
         # stop updating, so reuse it.
         if _elem_name(symbol) == new_name:
             return symbol
-        dup = symbol.Duplicate(new_name)
+        try:
+            dup = symbol.Duplicate(new_name)
+        except Exception:
+            # The name is taken by an earlier attempt in this same run -- the
+            # pilot builds, is judged, and is rebuilt from scratch, and the
+            # types it made the first time are still in the document. Reuse
+            # rather than fail: an abandoned carrier's type is exactly the
+            # type this carrier wants.
+            dup = _existing_sibling_type(symbol, new_name)
+            if dup is None:
+                return None
         carrier.Symbol = dup
         doc.Regenerate()
         return dup
     except Exception:
         return None
+
+
+def _existing_sibling_type(symbol, name):
+    """A type of this symbol's family already carrying this name."""
+    try:
+        for sid in symbol.Family.GetFamilySymbolIds():
+            other = doc.GetElement(sid)
+            if other is not None and _elem_name(other) == name:
+                return other
+    except Exception:
+        pass
+    return None
 
 
 # =============================================================================
@@ -1671,11 +1737,17 @@ def build_pilot(row, target_smdb, workset_id):
     # already written and measured, so the load is baked into these families.
     # Give them an adjustable copy, then build the panel again from scratch
     # and judge it a second time.
+    if not getattr(row, 'unresolved', None):
+        # Every classification had a parameter that demonstrably drives the
+        # panel, so the numbers are wrong for some other reason and opening
+        # families would not help.
+        return (_pilot_abort(mismatches, msg, []), panel, notes)
+
     output.print_md('    [FIX] borrowed devices hard-code their load -- '
                     'preparing adjustable copies...')
     repairs = []
     carriers = _carriers_of(panel)
-    for classification in failing:
+    for classification in getattr(row, 'unresolved', None) or failing:
         group = carriers.get(classification) or []
         if not group:
             continue
@@ -1702,16 +1774,23 @@ def build_pilot(row, target_smdb, workset_id):
             ', '.join(sorted(_ADJUSTABLE.keys()))))
         return (None, panel, notes)
 
-    return (('The first panel does not add up.\n\n{0}\n\n'
-             'What was tried on the borrowed devices:\n{1}\n\n'
-             'Making their families adjustable:\n{2}\n\n'
-             'Nothing further was built.').format(
-                 '\n'.join(mismatches[:5]),
-                 msg if msg not in ('created', 'updated', None)
-                 else 'every load parameter was written and measured',
-                 '\n'.join(repairs) if repairs
-                 else 'no family could be prepared'),
-            panel, notes)
+    return (_pilot_abort(mismatches, msg, repairs), panel, notes)
+
+
+def _pilot_abort(mismatches, msg, repairs):
+    """The message shown when the first panel cannot be made to add up."""
+    parts = ['The first panel does not add up.',
+             '',
+             '\n'.join(mismatches[:6]),
+             '',
+             'What was tried on the borrowed devices:',
+             msg if msg not in ('created', 'updated', None)
+             else 'every load parameter was written and measured']
+    if repairs:
+        parts.extend(['', 'Making their families adjustable:',
+                      '\n'.join(repairs)])
+    parts.extend(['', 'Nothing further was built.'])
+    return '\n'.join(parts)
 
 
 def _build_in_transaction(row, target_smdb, workset_id, replacing=None):
