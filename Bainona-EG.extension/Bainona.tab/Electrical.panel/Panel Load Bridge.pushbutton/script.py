@@ -60,6 +60,7 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
+    Family,
     FamilySource,
     FamilySymbol,
     FilteredElementCollector,
@@ -1203,10 +1204,9 @@ def prepare_adjustable_family(carrier):
 
     path = os.path.join(tempfile.gettempdir(), new_family + '.rfa')
     try:
-        associated = _associate_load(fam_doc, orig_family)
+        associated, why = _associate_load(fam_doc)
         if not associated:
-            return (None, '{0}: no connector load could be made adjustable '
-                          'inside the family'.format(orig_family))
+            return (None, '{0}: {1}'.format(orig_family, why))
         opts = SaveAsOptions()
         opts.OverwriteExistingFile = True
         fam_doc.SaveAs(path, opts)
@@ -1219,39 +1219,48 @@ def prepare_adjustable_family(carrier):
         except Exception:
             pass
 
-    try:
-        loaded = doc.LoadFamily(path, _OverwriteFamily())
-    except Exception as ex:
-        return (None, '{0}: the prepared family would not load ({1})'.format(
-            orig_family, ex))
-    if not loaded:
-        return (None, '{0}: the prepared family would not load'.format(
-            orig_family))
-
-    prepared = _find_symbol(new_family, symbol_name)
+    prepared, problem = _load_prepared(path, symbol_name)
     if prepared is None:
-        return (None, '{0}: the prepared family loaded but its type could '
-                      'not be found'.format(orig_family))
+        return (None, '{0}: {1}'.format(orig_family, problem))
 
     _ADJUSTABLE[orig_family] = prepared
     return (prepared, '{0}: made adjustable via "{1}"'.format(
         orig_family, PREPARED_PARAM))
 
 
-def _associate_load(fam_doc, orig_family):
-    """Hang an instance parameter off the connector's load. True on success."""
+def _associate_load(fam_doc):
+    """Hang an instance parameter off the connector's load.
+
+    Returns (True, '') or (False, a reason specific enough to act on).
+
+    Four quite different things can go wrong here and an earlier version
+    reported all of them as "no connector load could be made adjustable",
+    which says nothing about what to do next. Each is now named, and the
+    no-candidate case lists what the connector actually exposes -- if a
+    family specifies its load as voltage x current rather than as an
+    apparent load, that listing is what will show it.
+    """
     conns = [c for c in FilteredElementCollector(fam_doc)
              .OfClass(ConnectorElement).ToElements()
              if _is_electrical(c)]
     if not conns:
-        return False
+        return (False, 'the family has no electrical connector to drive')
 
     group = _forge(GroupTypeId, ('Electrical', 'ElectricalLoads', 'General'))
     spec = _forge(SpecTypeId, ('ApparentPower', 'ElectricalApparentPower',
-                               'ElectricalPower', 'Number'))
+                               'ElectricalPower'))
     if group is None or spec is None:
-        return False
+        return (False, 'this Revit build exposes no apparent-power parameter '
+                       'type to create')
 
+    candidates = []
+    for conn in conns:
+        candidates.extend(_connector_load_params(conn))
+    if not candidates:
+        return (False, 'the connector exposes no writable load parameter. '
+                       'It has: {0}'.format(_connector_param_summary(conns)))
+
+    refusals = []
     done = False
     t = Transaction(fam_doc, 'Make load adjustable')
     try:
@@ -1265,25 +1274,51 @@ def _associate_load(fam_doc, orig_family):
         if fam_param is None:
             fam_param = fm.AddParameter(PREPARED_PARAM, group, spec, True)
 
-        for conn in conns:
-            for p in _connector_load_params(conn):
-                try:
-                    fm.AssociateElementParameterToFamilyParameter(p, fam_param)
-                    done = True
-                except Exception:
-                    continue
+        for p in candidates:
+            try:
+                fm.AssociateElementParameterToFamilyParameter(p, fam_param)
+                done = True
+            except Exception as ex:
+                refusals.append('{0} ({1})'.format(p.Definition.Name, ex))
         if done:
             t.Commit()
         else:
             t.RollBack()
-    except Exception:
+    except Exception as ex:
         if t.HasStarted():
             try:
                 t.RollBack()
             except Exception:
                 pass
-        return False
-    return done
+        return (False, 'editing the family failed ({0})'.format(ex))
+
+    if not done:
+        return (False, 'Revit refused every association -- {0}'.format(
+            '; '.join(refusals)))
+    return (True, '')
+
+
+def _connector_param_summary(conns):
+    """Every parameter on these connectors, for a failure report.
+
+    Deliberately unfiltered. The point is to see what the family really
+    offers instead of guessing at it from the outside a fourth time.
+    """
+    seen = []
+    for conn in conns:
+        try:
+            params = list(conn.Parameters)
+        except Exception:
+            continue
+        for p in params:
+            try:
+                label = '{0}{1}'.format(
+                    p.Definition.Name, '' if not p.IsReadOnly else ' [ro]')
+            except Exception:
+                continue
+            if label not in seen:
+                seen.append(label)
+    return ', '.join(seen) if seen else '(nothing readable)'
 
 
 def _is_electrical(conn):
@@ -1293,20 +1328,47 @@ def _is_electrical(conn):
         return False
 
 
-def _find_symbol(family_name, symbol_name):
-    """A loaded family's type, preferring the one named like the original."""
+def _load_prepared(path, symbol_name):
+    """Load the prepared family and return one of its types.
+
+    LoadFamily hands back the Family itself, so ask it for its types rather
+    than searching the document by name. Matching a freshly loaded family by
+    name is the same mistake that cost two rounds on the distribution system
+    and one here: the name is a guess about what Revit did, the object is
+    what Revit did.
+
+    Returns (symbol, problem).
+    """
+    ref = clr.Reference[Family]()
+    try:
+        ok = doc.LoadFamily(path, _OverwriteFamily(), ref)
+    except Exception as ex:
+        return (None, 'the prepared family would not load ({0})'.format(ex))
+    if not ok:
+        return (None, 'the prepared family would not load')
+
+    try:
+        family = ref.Value
+        symbol_ids = list(family.GetFamilySymbolIds())
+    except Exception as ex:
+        return (None, 'the prepared family loaded but could not be read '
+                      '({0})'.format(ex))
+    if not symbol_ids:
+        return (None, 'the prepared family loaded with no types in it')
+
     fallback = None
-    for sym in FilteredElementCollector(doc).OfClass(FamilySymbol).ToElements():
-        try:
-            if _elem_name(sym.Family) != family_name:
-                continue
-        except Exception:
+    for sid in symbol_ids:
+        sym = doc.GetElement(sid)
+        if sym is None:
             continue
         if _elem_name(sym) == symbol_name:
-            return sym
+            return (sym, '')
         if fallback is None:
             fallback = sym
-    return fallback
+    if fallback is None:
+        return (None, 'the prepared family loaded but none of its types '
+                      'could be read')
+    return (fallback, '')
 
 
 def _swap_if_prepared(carrier):

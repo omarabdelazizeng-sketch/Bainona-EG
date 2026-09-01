@@ -177,8 +177,14 @@ class BridgeRow(object):
         return sum(self.loads_internal.values())
 
     def missing_devices(self):
-        """Classifications with load but no borrowable device in the link."""
-        return [c for c in self.loads_internal if c not in self.device_ids]
+        """Classifications with load but no borrowable device in the link.
+
+        A classification carrying no load needs no device. Spare is normally
+        0 kW, and warning about it on every row buries the rows that have a
+        real problem.
+        """
+        return [c for c, v in self.loads_internal.items()
+                if v > 0 and c not in self.device_ids]
 
 
 # =============================================================================
