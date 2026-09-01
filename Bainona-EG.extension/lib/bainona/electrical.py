@@ -337,6 +337,74 @@ def get_max_slots(family_instance):
 
 
 # =============================================================================
+# PHASES
+# =============================================================================
+
+PHASES = ('A', 'B', 'C')
+
+
+def phase_loads(family_instance):
+    """{'A': load, 'B': load, 'C': load} on a panel, internal units.
+
+    Returns None when the panel does not report per-phase loads at all --
+    a single-phase board, or a family that does not expose them.
+
+    This is what makes a stand-in reproduce the source's phase balance
+    instead of merely its total. A dummy device is single-pole, so its whole
+    classification lands on ONE phase: four dummies on a 20.5 kW panel gave
+    5.1 / 14.1 / 1.3 where the real apartment, spread over forty circuits,
+    gave 7.2 / 5.7 / 7.6. The totals matched exactly and the phase currents
+    were nonsense.
+    """
+    out = {}
+    for phase in PHASES:
+        value = _read_param(
+            family_instance,
+            ('RBS_ELEC_APPARENT_LOAD_PHASE{0}'.format(phase),
+             'RBS_ELEC_APPARENT_LOAD_PHASE_{0}'.format(phase)),
+            StorageType.Double)
+        if value is None:
+            value = _lookup_double(
+                family_instance, 'Apparent Load Phase {0}'.format(phase))
+        if value is None:
+            return None
+        out[phase] = value
+    return out
+
+
+def _lookup_double(element, name):
+    """A Double parameter read by display name, or None."""
+    try:
+        p = element.LookupParameter(name)
+    except Exception:
+        return None
+    if p is None or p.StorageType != StorageType.Double:
+        return None
+    try:
+        return float(p.AsDouble())
+    except Exception:
+        return None
+
+
+def split_across_phases(classification_total, phase_totals):
+    """Spread one classification's load over the phases, in the panel's ratio.
+
+    Both margins come out exact: each classification still sums to its own
+    total, and each phase still sums to the source panel's phase total. The
+    per-classification-per-phase split is not necessarily how the source
+    arranged it -- that cannot be read from a panel -- but nothing upstream
+    consumes that detail; the panel schedule reads classification totals and
+    phase totals, and both are reproduced exactly.
+    """
+    grand = sum(phase_totals.values())
+    if grand <= 0:
+        share = 1.0 / len(PHASES)
+        return dict((p, classification_total * share) for p in PHASES)
+    return dict((p, classification_total * phase_totals[p] / grand)
+                for p in PHASES)
+
+
+# =============================================================================
 # CIRCUITS
 # =============================================================================
 

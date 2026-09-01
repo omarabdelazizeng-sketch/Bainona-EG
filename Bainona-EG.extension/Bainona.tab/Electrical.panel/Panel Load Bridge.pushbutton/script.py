@@ -120,6 +120,17 @@ LOAD_PARAM_CANDIDATES = (
 # selectable instead of stacked in one spot.
 CARRIER_SPACING_FT = 0.5
 
+# One carrier per phase. A borrowed device is single-pole, so its whole
+# classification lands on one phase; three of them let a classification be
+# spread the way the source panel spreads it.
+CARRIERS_PER_CLASSIFICATION = 3
+
+# Base for the power-of-two values used to work out which phase each carrier
+# landed on. Large enough that the smallest is a sane load rather than a
+# fraction of a VA, and the doubling keeps every phase total uniquely
+# decomposable.
+PHASE_PROBE_BASE = 100.0
+
 # Tolerance on the self-check. Generous enough for rounding and power-factor
 # differences, tight enough that a load that simply did not stick is obvious.
 VERIFY_TOLERANCE = 0.05
@@ -416,7 +427,9 @@ def scan_links(smdb_choice, levels, existing):
                     device_ids[cls] = dev.Id.IntegerValue
                 except Exception:
                     continue
-            panels.append((equip, loads, panel_notes, device_ids))
+            phase_totals = elec.phase_loads(equip)
+            panels.append((equip, loads, panel_notes, device_ids,
+                           phase_totals))
 
         if not panels:
             continue
@@ -427,9 +440,10 @@ def scan_links(smdb_choice, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
-            for equip, loads, panel_notes, device_ids in panels:
+            for equip, loads, panel_notes, device_ids, phases in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
-                                link_name, levels, existing, device_ids)
+                                link_name, levels, existing, device_ids,
+                                phases)
                 if row is None or row.level_id != target_level:
                     continue
                 rows.append(row)
@@ -445,7 +459,7 @@ def scan_links(smdb_choice, levels, existing):
 
 
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, device_ids):
+              levels, existing, device_ids, phase_totals):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -476,6 +490,7 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         device_ids=device_ids,
         existing_id=(existing_elem.Id.IntegerValue
                      if existing_elem is not None else None),
+        phase_totals=phase_totals,
     )
     row.host_point = host_pt
     return row
@@ -562,32 +577,41 @@ def build_one(row, target_smdb, workset_id):
     # A copied DP arrives with no circuits: circuits are separate elements
     # referencing devices that were not part of the copy. That is exactly
     # what we want -- we rebuild them from borrowed carriers instead.
+    # Three carriers per classification when the source reports a phase
+    # balance to reproduce, one otherwise. Created in a fixed order so the
+    # slots Revit gives them -- and therefore their phases -- come out the
+    # same on a re-run.
+    per_classification = (CARRIERS_PER_CLASSIFICATION
+                          if row.phase_totals else 1)
     carriers = {}
+    ordered = []
     offset = 0
     for classification in sorted(row.loads_internal.keys()):
         dev_id = row.device_ids.get(classification)
         if dev_id is None:
             continue
-        carrier = _copy_one(link_doc, dev_id, transform, opts,
-                            want_equipment=False)
-        if carrier is None:
-            continue
-        offset += 1
-        try:
-            ElementTransformUtils.MoveElement(
-                doc, carrier.Id, XYZ(CARRIER_SPACING_FT * offset, 0, 0))
-        except Exception:
-            pass
-        _set_workset(carrier, workset_id)
-        _swap_if_prepared(carrier)
-        carriers[classification] = carrier
+        for _copy in range(per_classification):
+            carrier = _copy_one(link_doc, dev_id, transform, opts,
+                                want_equipment=False)
+            if carrier is None:
+                continue
+            offset += 1
+            try:
+                ElementTransformUtils.MoveElement(
+                    doc, carrier.Id, XYZ(CARRIER_SPACING_FT * offset, 0, 0))
+            except Exception:
+                pass
+            _set_workset(carrier, workset_id)
+            _swap_if_prepared(carrier)
+            carriers.setdefault(classification, []).append(carrier)
+            ordered.append(carrier)
 
     if not carriers:
         raise Exception('no load carriers could be copied out of the link')
 
     doc.Regenerate()
 
-    _circuit_carriers(new_dp, carriers.values())
+    _circuit_carriers(new_dp, ordered)
     doc.Regenerate()
 
     problems = _write_loads(new_dp, row, carriers)
@@ -861,7 +885,7 @@ def _write_name(new_dp, row):
 
 
 def _write_loads(dp_elem, row, carriers=None):
-    """Write each classification's connected load onto its carrier.
+    """Write each classification's connected load onto its carriers.
 
     Values stay in Revit internal units end to end -- read internal from the
     link, written internal here -- so the VA conversion factor never enters
@@ -871,25 +895,126 @@ def _write_loads(dp_elem, row, carriers=None):
     own diversity factors, and pushing an already diversified figure would
     apply diversity twice.
 
+    `carriers` is {classification: [carrier, ...]}: three per classification
+    when the source panel reports a phase balance worth reproducing, one
+    otherwise.
+
     Returns a list of human-readable problems, empty on full success.
     """
     problems = []
     if carriers is None:
         carriers = _carriers_of(dp_elem)
 
-    for classification, value in row.loads_internal.items():
-        carrier = carriers.get(classification)
-        if carrier is None:
-            # A classification with no load needs no carrier -- Spare is
-            # normally 0 kW, and flagging it on every panel would bury the
-            # warnings worth reading.
-            if value > 0:
-                problems.append('no carrier for {0}'.format(classification))
+    # Which parameter drives each carrier's load, resolved once per family.
+    resolved = {}
+    for classification, group in carriers.items():
+        if not group:
             continue
-        ok, detail = _apply_load(dp_elem, row, classification, value, carrier)
-        if not ok:
-            problems.append('{0}: {1}'.format(classification, detail))
+        answer, problem = _resolve_load_param(
+            dp_elem, row, classification, group[0], 0)
+        if answer is None:
+            problems.append('{0}: {1}'.format(classification, problem))
+            continue
+        resolved[classification] = answer
+
+    # A classification with no load needs no carrier -- Spare is normally
+    # 0 kW, and flagging it on every panel would bury the warnings worth
+    # reading.
+    for classification, value in row.loads_internal.items():
+        if value > 0 and not carriers.get(classification):
+            problems.append('no carrier for {0}'.format(classification))
+
+    targets, phase_problem = _phase_targets(dp_elem, row, carriers, resolved)
+    if phase_problem:
+        problems.append(phase_problem)
+
+    for classification, value in row.loads_internal.items():
+        group = carriers.get(classification) or []
+        answer = resolved.get(classification)
+        if not group or answer is None:
+            continue
+        shares = targets.get(classification)
+        for index, carrier in enumerate(group):
+            wanted = shares[index] if shares else (value if index == 0
+                                                   else 0.0)
+            ok, reason = _set_carrier_load(carrier, row, classification,
+                                           index, answer, wanted)
+            if not ok:
+                problems.append('{0}: load not written ({1})'.format(
+                    classification, reason))
+                break
     return problems
+
+
+def _phase_targets(dp_elem, row, carriers, resolved):
+    """How much of each classification each of its carriers must take.
+
+    Returns ({classification: [value_for_carrier_0, ...]}, problem).
+
+    A dummy device is single-pole, so its whole load lands on ONE phase.
+    With one dummy per classification the panel's total came out exactly
+    right and its phase balance was nonsense -- 5.1 / 14.1 / 1.3 against a
+    real apartment's 7.2 / 5.7 / 7.6, and phase currents to match. Three
+    dummies per classification fix that, but only if each one's phase is
+    known, and Revit decides that when it circuits them.
+
+    So ask. Every carrier is given a distinct power-of-two value and the
+    panel is read ONCE: each phase total decomposes into exactly the values
+    sitting on it, which identifies every carrier's phase in a single
+    regeneration instead of one per carrier.
+    """
+    if not row.phase_totals:
+        return ({}, None)
+
+    ordered = []
+    for classification in sorted(carriers.keys()):
+        if classification not in resolved:
+            continue
+        for index, carrier in enumerate(carriers[classification]):
+            ordered.append((classification, index, carrier))
+    if not ordered:
+        return ({}, None)
+
+    for slot, (classification, index, carrier) in enumerate(ordered):
+        ok, reason = _set_carrier_load(carrier, row, classification, index,
+                                       resolved[classification],
+                                       PHASE_PROBE_BASE * (1 << slot))
+        if not ok:
+            return ({}, 'phase split skipped: a carrier for {0} would not '
+                        'take a test value ({1})'.format(classification,
+                                                         reason))
+
+    _regen()
+    actual = elec.phase_loads(dp_elem)
+    if actual is None:
+        return ({}, 'phase split skipped: this panel reports no per-phase '
+                    'load')
+
+    phase_of = {}
+    for phase, total in actual.items():
+        remaining = total
+        for slot in range(len(ordered) - 1, -1, -1):
+            value = PHASE_PROBE_BASE * (1 << slot)
+            if remaining >= value - PHASE_PROBE_BASE * 0.5:
+                phase_of[slot] = phase
+                remaining -= value
+    if len(phase_of) != len(ordered):
+        return ({}, 'phase split skipped: could not tell which phase {0} of '
+                    '{1} carriers landed on'.format(
+                        len(ordered) - len(phase_of), len(ordered)))
+
+    targets = {}
+    for classification, value in row.loads_internal.items():
+        if classification not in resolved:
+            continue
+        share = elec.split_across_phases(value, row.phase_totals)
+        row_values = []
+        for slot, (cls, _index, _carrier) in enumerate(ordered):
+            if cls == classification:
+                row_values.append(share.get(phase_of[slot], 0.0))
+        if row_values:
+            targets[classification] = row_values
+    return (targets, None)
 
 
 def _regen():
@@ -911,69 +1036,86 @@ def _panel_load(dp_elem, classification):
     return actual.get(classification, 0.0)
 
 
-def _apply_load(dp_elem, row, classification, wanted, carrier):
-    """Write a load onto a carrier and prove the panel actually took it.
+def _resolve_load_param(dp_elem, row, classification, carrier, index):
+    """Find the parameter that actually drives this carrier's load.
 
-    Picking the load parameter by name is what broke here. A real device can
-    carry a perfectly writable parameter called 'Load' that its connector
-    ignores completely: the write succeeds, reading that parameter back
-    agrees, and the panel goes on reporting the family's built-in figure. A
-    name match is a guess; the only thing that settles it is the panel.
+    Picking it by name is what broke here originally. A real device can carry
+    a perfectly writable parameter called 'Load' that its connector ignores
+    completely: the write succeeds, reading that parameter back agrees, and
+    the panel goes on reporting the family's built-in figure. A name match is
+    a guess; the only thing that settles it is the panel.
 
-    So every plausible parameter is written and then the PANEL is asked what
-    it now computes, through the same code that reads the link. A candidate
-    that does not move the panel is put back the way it was and the next one
-    is tried. Nothing is reported as written unless Revit's own number moved
-    to match.
+    The test is a DELTA, not an absolute. A classification now has three
+    carriers, so the panel's total for it is the sum of all three and no
+    single write can be checked against it. Instead the carrier is zeroed,
+    the total read, the probe written, and the total read again: if the
+    parameter drives the load the total moves by exactly the probe.
 
-    Returns (True, label) or (False, reason listing everything tried).
+    The answer is cached per family, so only the first carrier of the first
+    panel pays for the search.
+
+    Returns ((scope, name), problem).
     """
-    # A zero target proves nothing -- the panel already reads zero when the
-    # write does nothing at all. Probe with a value that must differ from
-    # whatever the device reports today, then put the real zero in after.
-    probe = wanted
-    if probe <= 0.0:
-        probe = _panel_load(dp_elem, classification) + 1.0
+    key = _family_key(carrier)
+    if key in _LOAD_PARAM_CACHE:
+        return (_LOAD_PARAM_CACHE[key], None)
 
+    probe = 1000.0
     tried = []
     for scope, name in _load_param_candidates(carrier):
-        target = carrier
-        if scope == 'type':
-            target = _private_type(carrier, row, classification)
-            if target is None:
-                tried.append('{0} (type): could not duplicate the type'.format(
-                    name))
-                continue
-
-        try:
-            p = target.LookupParameter(name)
-            original = p.AsDouble() if p is not None else None
-        except Exception:
-            p, original = None, None
-        if p is None:
+        target = _write_target(carrier, row, classification, index, scope,
+                               name)
+        if target is None:
+            tried.append('{0} (type): could not duplicate the type'.format(
+                name))
             continue
+
+        ok, reason = set_param(target, name, 0.0)
+        if not ok:
+            tried.append('{0} ({1}): {2}'.format(name, scope, reason))
+            continue
+        base = _panel_load(dp_elem, classification)
 
         ok, reason = set_param(target, name, probe)
         if not ok:
             tried.append('{0} ({1}): {2}'.format(name, scope, reason))
             continue
 
-        if abs(_panel_load(dp_elem, classification) - probe) <= (
-                abs(probe) * VERIFY_TOLERANCE):
-            if wanted != probe:
-                set_param(target, name, wanted)
-            _remember_load_param(carrier, scope, name)
-            return (True, '{0} ({1})'.format(name, scope))
+        moved = _panel_load(dp_elem, classification) - base
+        if abs(moved - probe) <= probe * VERIFY_TOLERANCE:
+            _LOAD_PARAM_CACHE[key] = (scope, name)
+            return ((scope, name), None)
 
         tried.append('{0} ({1}): written, but the panel did not '
                      'change'.format(name, scope))
-        if original is not None:
-            set_param(target, name, original)
+        set_param(target, name, 0.0)
 
     if not tried:
-        return (False, 'the borrowed device has no writable load parameter')
-    return (False, 'no parameter drove the load. Tried -- {0}'.format(
+        return (None, 'the borrowed device has no writable load parameter')
+    return (None, 'no parameter drove the load. Tried -- {0}'.format(
         '; '.join(tried)))
+
+
+def _write_target(carrier, row, classification, index, scope, name):
+    """The element to write a load onto: the carrier, or its private type.
+
+    A type-level load is shared by every instance of that type, so each
+    carrier gets its own duplicate -- INCLUDING the index, because a
+    classification now has three carriers and one shared type would give all
+    three the same value.
+    """
+    if scope != 'type':
+        return carrier
+    return _private_type(carrier, row, classification, index)
+
+
+def _set_carrier_load(carrier, row, classification, index, resolved, value):
+    """Write one value onto one carrier. Returns (ok, reason)."""
+    scope, name = resolved
+    target = _write_target(carrier, row, classification, index, scope, name)
+    if target is None:
+        return (False, 'could not duplicate the type for {0}'.format(name))
+    return set_param(target, name, value)
 
 
 # Which parameter turned out to drive the load, per family. Panel 1 pays for
@@ -992,12 +1134,6 @@ def _family_key(carrier):
         return _elem_name(carrier.Symbol.Family)
     except Exception:
         return None
-
-
-def _remember_load_param(carrier, scope, name):
-    key = _family_key(carrier)
-    if key:
-        _LOAD_PARAM_CACHE[key] = (scope, name)
 
 
 def _load_param_candidates(carrier):
@@ -1051,7 +1187,11 @@ def _symbol_of(carrier):
 
 
 def _carriers_of(dp_elem):
-    """{classification: carrier element} read back off a panel's own circuits."""
+    """{classification: [carrier, ...]} read back off a panel's own circuits.
+
+    Order follows the panel's own circuit order, which is the order they were
+    created in, so a re-run lines the same carriers up with the same phases.
+    """
     found = {}
     for circuit in elec.get_branch_circuits(dp_elem):
         names = elec.circuit_classifications(circuit)
@@ -1064,12 +1204,12 @@ def _carriers_of(dp_elem):
         for elem in elements:
             if elec.is_electrical_equipment(elem):
                 continue
-            found[names[0]] = elem
+            found.setdefault(names[0], []).append(elem)
             break
     return found
 
 
-def _private_type(carrier, row, classification):
+def _private_type(carrier, row, classification, index):
     """Give this carrier its own type so writing its load affects nothing else.
 
     Real device families often hold apparent load on the TYPE. Writing that
@@ -1080,7 +1220,8 @@ def _private_type(carrier, row, classification):
         symbol = carrier.Symbol
         if symbol is None:
             return None
-        new_name = 'PLB {0} {1}'.format(row.PanelName, classification)
+        new_name = 'PLB {0} {1} {2}'.format(
+            row.PanelName, classification, index)
         # On a re-run this carrier already has its private type. Duplicating
         # again would throw on the name collision and the load would quietly
         # stop updating, so reuse it.
@@ -1468,6 +1609,25 @@ def verify_panel(new_dp, row):
 
     problems = []
     failing = []
+
+    # Phase balance is judged as well as the totals, but never counted as a
+    # failing classification: a phase that does not add up is a distribution
+    # problem, not a family that refuses to take a load, and repairing a
+    # family would do nothing for it.
+    if row.phase_totals:
+        got_phases = elec.phase_loads(new_dp)
+        if got_phases is not None:
+            for phase, wanted_phase in sorted(row.phase_totals.items()):
+                if wanted_phase <= 0:
+                    continue
+                got = got_phases.get(phase, 0.0)
+                if abs(got - wanted_phase) > wanted_phase * VERIFY_TOLERANCE:
+                    problems.append(
+                        'phase {0}: expected {1}, panel reports {2}'.format(
+                            phase,
+                            elec.format_apparent(doc, wanted_phase),
+                            elec.format_apparent(doc, got)))
+
     for classification, wanted in row.loads_internal.items():
         if wanted <= 0 or classification not in carried:
             continue
@@ -1516,10 +1676,10 @@ def build_pilot(row, target_smdb, workset_id):
     repairs = []
     carriers = _carriers_of(panel)
     for classification in failing:
-        carrier = carriers.get(classification)
-        if carrier is None:
+        group = carriers.get(classification) or []
+        if not group:
             continue
-        _prepared, note = prepare_adjustable_family(carrier)
+        _prepared, note = prepare_adjustable_family(group[0])
         if note:
             repairs.append(note)
 
@@ -1583,8 +1743,9 @@ def _build_in_transaction(row, target_smdb, workset_id, replacing=None):
 def _delete_stand_in(panel):
     """Remove a stand-in and the carriers wired to it."""
     ids = List[ElementId]()
-    for carrier in _carriers_of(panel).values():
-        ids.Add(carrier.Id)
+    for group in _carriers_of(panel).values():
+        for carrier in group:
+            ids.Add(carrier.Id)
     ids.Add(panel.Id)
     try:
         doc.Delete(ids)

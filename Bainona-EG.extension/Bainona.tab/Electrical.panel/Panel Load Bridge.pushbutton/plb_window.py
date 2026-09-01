@@ -150,7 +150,7 @@ class BridgeRow(object):
 
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
-                 device_ids, existing_id=None):
+                 device_ids, existing_id=None, phase_totals=None):
         self.IsSelected = True
         self.LinkName = link_name
         self.DpName = dp_name
@@ -167,6 +167,10 @@ class BridgeRow(object):
         self.notes = notes or []
         self.device_ids = device_ids or {}
         self.existing_id = existing_id
+        # {'A': load, 'B': ..., 'C': ...} off the LINKED panel, or None on a
+        # single-phase board. The stand-in reproduces this split so the
+        # federated board's phase currents are not fiction.
+        self.phase_totals = phase_totals
         self.host_point = None
 
         self.Loads = Dictionary[String, Object]()
