@@ -703,7 +703,12 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
 
 
 def _circuit_carriers(new_dp, carriers):
-    """Create one circuit per unused electrical connector on each carrier."""
+    """Circuit each carrier to the stand-in DP, once.
+
+    Exactly one circuit per carrier, never one per connector: a device with
+    several connectors would put its classification on each of them, and the
+    panel would count that load once per connector.
+    """
     for carrier in carriers:
         mep = elec.get_mep_model(carrier)
         if mep is None:
@@ -779,6 +784,44 @@ def _guard_voltage(circuit):
             'Voltage and Number of Poles are TYPE parameters.')
 
 
+def _describe(new_dp, carrier, circuit):
+    """Everything relevant to a "panel and circuit do not match" failure.
+
+    Revit reports every incompatibility -- voltage, poles, distribution
+    system, slot exhaustion, panel configuration -- through one opaque
+    message, and offers no API to ask which. So when a connection is refused
+    we print the numbers on both sides and let the reader see which pair
+    disagrees, instead of guessing at it from the outside.
+    """
+    bits = []
+    try:
+        ds, located = elec.distribution_system_info(new_dp)
+        bits.append('DP distribution system: {0}'.format(
+            ds if ds else ('(unset)' if located else '(unreadable)')))
+    except Exception:
+        bits.append('DP distribution system: (error reading)')
+    for label, elem in (('DP', new_dp), ('carrier', carrier)):
+        try:
+            bits.append('{0}: {1}'.format(label, _elem_name(elem)))
+        except Exception:
+            continue
+    for label, attr in (('circuit voltage', 'Voltage'),
+                        ('circuit poles', 'PolesNumber'),
+                        ('circuit classification', 'LoadClassifications')):
+        try:
+            bits.append('{0}: {1}'.format(label, getattr(circuit, attr)))
+        except Exception:
+            bits.append('{0}: (unreadable)'.format(label))
+    try:
+        slots = elec.get_max_slots(new_dp)
+        used = len(elec.get_branch_circuits(new_dp))
+        bits.append('DP slots: {0} declared, {1} already used'.format(
+            slots if slots is not None else '(not reported)', used))
+    except Exception:
+        pass
+    return ' | '.join(bits)
+
+
 def _write_name(new_dp, row):
     """Set the stand-in's panel name. Returns a problem string, or None.
 
@@ -838,7 +881,11 @@ def _write_loads(dp_elem, row, carriers=None):
     for classification, value in row.loads_internal.items():
         carrier = carriers.get(classification)
         if carrier is None:
-            problems.append('no carrier for {0}'.format(classification))
+            # A classification with no load needs no carrier -- Spare is
+            # normally 0 kW, and flagging it on every panel would bury the
+            # warnings worth reading.
+            if value > 0:
+                problems.append('no carrier for {0}'.format(classification))
             continue
         ok, detail = _apply_load(dp_elem, row, classification, value, carrier)
         if not ok:
@@ -1331,10 +1378,10 @@ def verify_panel(new_dp, row):
 
 
 # =============================================================================
-# PRE-FLIGHT -- build one panel, prove it, repair the families if it fails
+# THE PILOT PANEL -- build one, prove it, repair the families if it fails
 # =============================================================================
 
-def preflight(row, target_smdb, workset_id):
+def build_pilot(row, target_smdb, workset_id):
     """Build the first panel and make Revit agree with it before the rest.
 
     Runs OUTSIDE the TransactionGroup deliberately. When the borrowed devices
@@ -1371,7 +1418,6 @@ def preflight(row, target_smdb, workset_id):
         _prepared, note = prepare_adjustable_family(carrier)
         if note:
             repairs.append(note)
-    notes.extend(repairs)
 
     if _ADJUSTABLE:
         panel2, msg2, err2 = _build_in_transaction(
@@ -1381,6 +1427,11 @@ def preflight(row, target_smdb, workset_id):
             mismatches, failing = verify_panel(panel, row)
         else:
             repairs.append('rebuild failed: {0}'.format(err2))
+
+    # Collected after the rebuild, so its outcome lands in them too.
+    notes.extend(repairs)
+    if msg not in ('created', 'updated', None):
+        notes.append(u'{0}: {1}'.format(row.PanelName, msg))
 
     if not mismatches:
         notes.append('Prepared adjustable families: {0}'.format(
@@ -1392,7 +1443,8 @@ def preflight(row, target_smdb, workset_id):
              'Making their families adjustable:\n{2}\n\n'
              'Nothing further was built.').format(
                  '\n'.join(mismatches[:5]),
-                 msg,
+                 msg if msg not in ('created', 'updated', None)
+                 else 'every load parameter was written and measured',
                  '\n'.join(repairs) if repairs
                  else 'no family could be prepared'),
             panel, notes)
@@ -1532,10 +1584,9 @@ def main():
     log = []
     aborted = None
 
-    group = TransactionGroup(doc, 'Panel Load Bridge')
-    # Prove one panel before trusting the rest. This happens before the group
-    # opens because the repair path needs EditFamily, which no transaction
-    # phase may be open for.
+    # Prove one panel before trusting the rest. This runs before the
+    # TransactionGroup opens because the repair path calls EditFamily, which
+    # refuses to start while any transaction phase is open.
     pilot = None
     for row in selected:
         if row.existing_id is None:
@@ -1547,8 +1598,9 @@ def main():
     skipped = len(rows) - len(selected)
 
     if pilot is not None:
-        aborted, pilot_panel, notes = preflight(pilot, target_smdb, workset_id)
-        log.extend(notes)
+        aborted, pilot_panel, pilot_notes = build_pilot(
+            pilot, target_smdb, workset_id)
+        log.extend(pilot_notes)
         if pilot_panel is not None:
             created += 1
         else:
@@ -1557,6 +1609,7 @@ def main():
         # empty walks the group open-and-assimilate with nothing to do.
         selected = [] if aborted else [r for r in selected if r is not pilot]
 
+    group = TransactionGroup(doc, 'Panel Load Bridge')
     group.Start()
     try:
         for row in iter_with_progress(selected, 'Building stand-in panels'):

@@ -46,7 +46,6 @@ from Autodesk.Revit.DB import (
     UnitTypeId,
     UnitUtils,
 )
-from Autodesk.Revit.DB.Electrical import PanelScheduleView
 
 
 # Revit internal apparent-power unit -> VA.  Used only as a fallback if the
@@ -167,35 +166,6 @@ def is_electrical_equipment(element):
         return False
 
 
-def get_fed_panels(panel_fi):
-    """Panels this panel FEEDS -- i.e. its downstream sub-panels.
-
-    Walks the panel's own circuits and keeps the electrical-equipment
-    elements on them.  Used to find the hand-built stand-in DP already
-    hanging off an SMDB, which is what makes the SMDB-first workflow able to
-    detect its own template with nothing else to pick.
-    """
-    out = []
-    seen = set()
-    for circuit in get_branch_circuits(panel_fi):
-        try:
-            elements = list(circuit.Elements)
-        except Exception:
-            continue
-        for elem in elements:
-            if not is_electrical_equipment(elem):
-                continue
-            try:
-                key = elem.Id.IntegerValue
-            except Exception:
-                continue
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append(elem)
-    return out
-
-
 def representative_devices(panel_fi):
     """{load classification name: one terminal device} off a panel's circuits.
 
@@ -229,18 +199,6 @@ def representative_devices(panel_fi):
             found[name] = elem
             break
     return found
-
-
-def get_distribution_system_name(document, family_instance):
-    """Display name of the instance's Distribution System, or ''.
-
-    A distribution system is a project-level element, so its ElementId means
-    nothing across documents -- matching a linked panel's system to a host
-    one has to go by name. `document` is accepted for call-site clarity but
-    the name is read straight off the parameter.
-    """
-    name, _located = distribution_system_info(family_instance)
-    return name
 
 
 def is_panel(family_instance):
@@ -401,45 +359,6 @@ def get_branch_circuits(family_instance):
         return list(systems)
     except Exception:
         return []
-
-
-def get_all_circuits(family_instance):
-    """Every circuit touching this instance -- both its feeder and what it feeds."""
-    mep = get_mep_model(family_instance)
-    if mep is None:
-        return []
-    try:
-        systems = mep.GetElectricalSystems()
-    except Exception:
-        return []
-    if systems is None:
-        return []
-    try:
-        return list(systems)
-    except Exception:
-        return []
-
-
-def get_feeder_circuit(family_instance):
-    """The circuit that FEEDS this panel, or None.
-
-    Computed as the set difference described in the module docstring: every
-    circuit touching the panel, minus the ones it feeds.  Returns the first
-    such circuit -- a panel normally has exactly one feeder.
-    """
-    branch_ids = set()
-    for c in get_branch_circuits(family_instance):
-        try:
-            branch_ids.add(c.Id.IntegerValue)
-        except Exception:
-            continue
-    for c in get_all_circuits(family_instance):
-        try:
-            if c.Id.IntegerValue not in branch_ids:
-                return c
-        except Exception:
-            continue
-    return None
 
 
 def circuit_classifications(circuit):
@@ -603,46 +522,6 @@ def _add(mapping, key, value):
 # =============================================================================
 # CROSS-CHECK AGAINST THE PANEL'S OWN SCHEDULE
 # =============================================================================
-
-def find_panel_schedule(document, family_instance):
-    """The PanelScheduleView belonging to this panel, or None.
-
-    Reading the panel's own schedule gives Revit's arithmetic rather than
-    ours, which makes it a free correctness check on loads_by_classification.
-    """
-    try:
-        panel_id = family_instance.Id.IntegerValue
-    except Exception:
-        return None
-    try:
-        views = (FilteredElementCollector(document)
-                 .OfClass(PanelScheduleView)
-                 .ToElements())
-    except Exception:
-        return None
-    for view in views:
-        try:
-            if view.IsPanelScheduleTemplate():
-                continue
-            if view.GetPanel().IntegerValue == panel_id:
-                return view
-        except Exception:
-            continue
-    return None
-
-
-def schedule_total_load(document, family_instance):
-    """Total connected load the panel's own schedule reports, or None.
-
-    Returns an internal-units value read from the panel instance itself
-    (Revit's computed total), which is what the schedule footer renders.
-    """
-    return _read_param(family_instance,
-                       ('RBS_ELEC_PANEL_TOTALLOAD_PARAM',
-                        'RBS_ELEC_PANEL_TOTAL_CONNECTED_LOAD',
-                        'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM'),
-                       StorageType.Double)
-
 
 # =============================================================================
 # SMALL PRIVATE READERS
