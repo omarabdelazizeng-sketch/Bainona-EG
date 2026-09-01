@@ -846,9 +846,21 @@ def _write_loads(dp_elem, row, carriers=None):
     return problems
 
 
+def _regen():
+    """Regenerate, but only when a transaction is actually open.
+
+    Committing a transaction already regenerates the document, and calling
+    Regenerate() with nothing open throws "Modification of the document is
+    forbidden". The self-check now runs after its transaction has committed,
+    so it has to ask rather than assume.
+    """
+    if doc.IsModifiable:
+        doc.Regenerate()
+
+
 def _panel_load(dp_elem, classification):
     """What the panel itself currently computes for one classification."""
-    doc.Regenerate()
+    _regen()
     actual, _ = elec.loads_by_classification(dp_elem)
     return actual.get(classification, 0.0)
 
@@ -1294,7 +1306,7 @@ def verify_panel(new_dp, row):
 
     Returns (mismatches, failing classification names).
     """
-    doc.Regenerate()
+    _regen()
     actual, _ = elec.loads_by_classification(new_dp)
 
     # Only judge classifications this panel actually got a carrier for.
