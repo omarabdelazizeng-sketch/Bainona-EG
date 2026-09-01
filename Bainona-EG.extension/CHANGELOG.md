@@ -5,6 +5,67 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.27.0] - 2026-09-01
+### Added
+- **Panel Load Bridge v2.1 — verified in Revit, and now phase-accurate.**
+  A federated SMDB panel schedule shows all five load classifications from DPs
+  living inside links, totalled and diversified by Revit itself. Re-running
+  after editing and reloading a link updates the stand-ins correctly.
+
+  **Phase balance is reproduced, not just the total.** A borrowed device is
+  single-pole, so one carrier per classification put that classification's
+  whole load on ONE phase: a 20.5 kW apartment came out 5.1 / 14.1 / 1.3 where
+  the real DP reads 7.2 / 5.7 / 7.6 across its forty-odd circuits. Totals,
+  classification rows and diversity were all exact and the phase currents were
+  fiction — 24 / 64 / 6 A against a true 32 / 25 / 34 — and that distortion
+  propagates into the board. Each classification now gets three carriers, one
+  per phase, split in the source panel's own ratio, so both margins come out
+  exact. Revit decides which phase a circuit lands on, so the tool asks rather
+  than guesses: every carrier gets a distinct power-of-two load and the panel
+  is read once, and each phase total decomposes into exactly the carriers
+  sitting on it. The self-check now judges phase balance alongside the totals.
+
+### Fixed
+- **A panel belongs to the level it stands on, not the nearest one.** Levels
+  were matched by smallest absolute difference in elevation. A panel is
+  mounted above its own floor — 1.8 m is typical — so on a 3.6 m floor-to-
+  floor it sits exactly halfway between two levels and the answer came down to
+  rounding; mount it higher and "nearest" confidently picks the floor above.
+  A whole apartment link was being reported on the 3rd floor while sitting on
+  the 2nd. Panels now take the highest level at or below them, host boards
+  included. `oa_utils.nearest_level` is unchanged — for a void in a slab,
+  nearest is the right question.
+- **Every linked panel that is found but not offered now says why** — on
+  another level (naming both, with the elevation), no circuited load, no
+  location point, or no panels in the link at all. "My link is not in the
+  list" was previously impossible to explain without reading the source.
+- **A load write is never judged by reading the parameter back.** A connector
+  load driven by a family parameter does not report its new value until the
+  document regenerates, so a read-back immediately after writing returns the
+  *previous* value. Writing 0 to a 1500 VA water heater read 1500 back, and
+  the write after it read 0 — both reported as "value did not stick", skipping
+  the one parameter that worked. The panel is the oracle, as everywhere else
+  in this tool.
+- **The distribution system is resolved by ElementId, never by name.**
+  `DistributionSysType` names read back as empty strings through every
+  `Element.Name` route, so a by-name search matched nothing while six systems
+  sat in the link.
+- **A family that hard-codes its connector load is repaired automatically** —
+  opened, given an instance parameter driving the load, saved under a new name
+  and reloaded — and only when no parameter can be shown to drive the panel,
+  rather than whenever a panel fails to add up. Repair runs outside the
+  transaction group, since `EditFamily` refuses to start while any transaction
+  phase is open.
+- Which parameter drives a device's load is measured, never inferred from its
+  name: a device can carry a writable parameter called `Load` that its
+  connector ignores completely.
+- `_describe()` was called from both circuiting failure paths and never
+  defined, so a wiring failure raised `NameError` instead of its diagnostic.
+- Spare carries no load, so it is no longer reported as a missing carrier on
+  every row.
+
+---
+
 ## [Unreleased]
 ### Added
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer

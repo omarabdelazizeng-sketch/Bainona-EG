@@ -1031,3 +1031,41 @@ run and fails on the second. Reference implementations live in
 sat in the document. The same mistake then cost a round finding a
 freshly-loaded family. Ask the object that already points at the thing —
 `ElementId`, or the `Family` returned by `LoadFamily` — and match on that.
+
+### A panel belongs to the level it stands on, not the nearest level
+**Button:** Panel Load Bridge
+
+`nearest_level()` is `min(|elevation - z|)`. Equipment is mounted **above**
+its own floor — 1.8 m is typical — so on a 3.6 m floor-to-floor it sits
+exactly halfway between two levels and the answer comes down to rounding.
+Mount it any higher and "nearest" confidently returns the floor above. Two
+links agreeing and a third disagreeing is what that looks like from outside.
+
+For anything wall-mounted, take the **highest level at or below** the point,
+with a small tolerance for something modelled slightly under its own floor.
+Nearest is still right for a void in a slab.
+
+### A connector load reports its old value until the document regenerates
+**Button:** Panel Load Bridge
+
+`bainona.params.set_param` verifies by reading the parameter straight back
+after writing it. For a connector load driven by a family parameter that read
+returns the **previous** value: writing 0 to a 1500 VA water heater read 1500
+back, and the write after it read 0. Both looked like "value did not stick".
+
+Never verify a load write against the parameter. Write, regenerate, and ask
+the **panel** what changed.
+
+### A single-pole dummy puts a whole classification on one phase
+**Button:** Panel Load Bridge
+
+One borrowed device per classification reproduces a panel's total exactly and
+its phase balance not at all — 5.1 / 14.1 / 1.3 against a real 7.2 / 5.7 /
+7.6, with phase currents to match, and the distortion carries up into the
+board. Three carriers per classification, split in the source panel's ratio,
+make both margins exact.
+
+Revit assigns the phase when it circuits them, so do not try to control it:
+give every carrier a distinct power-of-two load and read the panel **once** —
+each phase total decomposes into exactly the carriers sitting on it, which
+identifies all of them in one regeneration.
