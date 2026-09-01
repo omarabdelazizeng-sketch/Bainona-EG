@@ -387,6 +387,13 @@ def scan_links(smdb_choice, levels, existing):
 
     Reads once per link TYPE rather than per placement: one apartment file
     placed forty times is one document sweep, not forty.
+
+    Every panel that is found but NOT offered is reported. This tool is
+    level-scoped, so a DP sitting on another level is dropped on purpose --
+    but dropping it silently makes "my link is not in the list" impossible to
+    explain without reading the source, and a link inserted origin-to-origin
+    rather than by shared coordinates lands on the wrong level in exactly
+    this way.
     """
     grouped, unloaded = get_loaded_link_instances_by_type(doc)
 
@@ -412,13 +419,20 @@ def scan_links(smdb_choice, levels, existing):
         except Exception:
             link_name = 'link {0}'.format(type_id)
 
+        excluded = set()
+
         # Read the panels ONCE for this link file.
         panels = []
+        panel_count = 0
         for equip in elec.collect_electrical_equipment(link_doc):
             if not elec.is_panel(equip):
                 continue
+            panel_count += 1
             loads, panel_notes = elec.loads_by_classification(equip)
             if not loads:
+                excluded.add('{0}: "{1}" carries no circuited load'.format(
+                    link_name, elec.get_panel_name(equip)
+                    or _elem_name(equip)))
                 continue
             devices = elec.representative_devices(equip)
             device_ids = {}
@@ -432,6 +446,10 @@ def scan_links(smdb_choice, levels, existing):
                            phase_totals))
 
         if not panels:
+            if not panel_count:
+                excluded.add('{0}: no electrical panels in this link'.format(
+                    link_name))
+            notes.extend(sorted(excluded))
             continue
 
         # Then project that reading onto every placement of the file.
@@ -444,10 +462,23 @@ def scan_links(smdb_choice, levels, existing):
                 row = _make_row(inst, transform, equip, loads, panel_notes,
                                 link_name, levels, existing, device_ids,
                                 phases)
-                if row is None or row.level_id != target_level:
+                if row is None:
+                    excluded.add('{0}: "{1}" has no location to place a '
+                                 'stand-in at'.format(
+                                     link_name,
+                                     elec.get_panel_name(equip)
+                                     or _elem_name(equip)))
+                    continue
+                if row.level_id != target_level:
+                    excluded.add(
+                        '{0}: "{1}" sits on level "{2}", not "{3}"'.format(
+                            link_name, row.DpName, row.LevelName or '?',
+                            smdb_choice.LevelName or '?'))
                     continue
                 rows.append(row)
                 classifications.update(loads.keys())
+
+        notes.extend(sorted(excluded))
 
     for inst in unloaded:
         try:
@@ -1892,8 +1923,9 @@ def main():
             'No circuited panels were found in any loaded link on level '
             '"{0}".\n\n'
             'This tool is level-scoped: it only offers linked DPs sitting on '
-            'the same level as the board you picked.'.format(
-                smdb_choice.LevelName or '?'))
+            'the same level as the board you picked.\n\n'
+            'The report lists every panel that was found and why it was left '
+            'out.'.format(smdb_choice.LevelName or '?'))
         return
 
     validate_rows(rows)
