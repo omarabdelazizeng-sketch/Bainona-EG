@@ -135,6 +135,11 @@ PHASE_PROBE_BASE = 100.0
 # differences, tight enough that a load that simply did not stick is obvious.
 VERIFY_TOLERANCE = 0.05
 
+# How far below a level a panel may sit and still belong to it, in feet.
+# Absorbs a panel modelled a little under its own floor without ever reaching
+# the floor below.
+LEVEL_TOLERANCE_FT = 0.5
+
 
 # =============================================================================
 # FAILURE / COPY HANDLING
@@ -229,6 +234,33 @@ def _elem_name(elem):
     return '<unnamed>'
 
 
+def _host_level(z, levels):
+    """The level a panel stands on: the highest level at or below it.
+
+    Deliberately NOT the nearest level. A panel is mounted above its own
+    floor -- 1.8 m is typical -- so on a 3.6 m floor-to-floor it sits exactly
+    halfway between two levels and "nearest" is decided by rounding. Mount it
+    any higher and "nearest" confidently assigns it to the floor above, which
+    is how a whole apartment link came to be reported on the 3rd floor while
+    sitting on the 2nd.
+
+    Falls back to the nearest level only for a panel below every level.
+    """
+    best = None
+    best_elev = None
+    for level in levels:
+        try:
+            elev = level.Elevation
+        except Exception:
+            continue
+        if elev <= z + LEVEL_TOLERANCE_FT and (best is None or
+                                               elev > best_elev):
+            best, best_elev = level, elev
+    if best is not None:
+        return best
+    return nearest_level(doc, z, levels)
+
+
 def _location_point(elem):
     try:
         loc = elem.Location
@@ -252,7 +284,7 @@ def _level_of(elem, levels):
     pt = _location_point(elem)
     if pt is None:
         return (ElementId.InvalidElementId.IntegerValue, '')
-    lvl = nearest_level(doc, pt.Z, levels)
+    lvl = _host_level(pt.Z, levels)
     if lvl is None:
         return (ElementId.InvalidElementId.IntegerValue, '')
     return (lvl.Id.IntegerValue, _elem_name(lvl))
@@ -471,8 +503,10 @@ def scan_links(smdb_choice, levels, existing):
                     continue
                 if row.level_id != target_level:
                     excluded.add(
-                        '{0}: "{1}" sits on level "{2}", not "{3}"'.format(
+                        '{0}: "{1}" sits on level "{2}" (at {3:.2f} m), not '
+                        '"{4}"'.format(
                             link_name, row.DpName, row.LevelName or '?',
+                            row.host_point.Z * 0.3048,
                             smdb_choice.LevelName or '?'))
                     continue
                 rows.append(row)
@@ -496,7 +530,7 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         return None
     host_pt = transform.OfPoint(pt)
 
-    lvl = nearest_level(doc, host_pt.Z, levels)
+    lvl = _host_level(host_pt.Z, levels)
     level_id = lvl.Id.IntegerValue if lvl is not None \
         else ElementId.InvalidElementId.IntegerValue
     level_name = _elem_name(lvl) if lvl is not None else ''
