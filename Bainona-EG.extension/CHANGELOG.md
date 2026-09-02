@@ -7,6 +7,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Fixed
+- **Link Manager — workset changes reported success without changing
+  anything.** `Parameter.Set()` signals a refused write by *returning False*
+  rather than throwing, and the return value was discarded before an
+  unconditional success count — so a rejection was reported as a success. The
+  return value is now honoured, and every write is **verified after the
+  commit**: an element counts as succeeded only once it has been re-read off
+  the model sitting on the target workset. Links are also checked out first,
+  and a pinned link is unpinned for the write and re-pinned straight after
+  (Revit refuses to move a pinned element between worksets, and links are
+  usually pinned) — all inside the one transaction, so a single Undo still
+  reverts both the workset and the pin. Failures now name the likely cause,
+  including the owning user. The same flaw was present in the v1.1 Set Workset
+  path, which shares the rewritten writer.
+- **Link Manager — the link type kept its old workset.** A Revit link is two
+  elements — the `RevitLinkType` and its placed `RevitLinkInstance`s — each
+  carrying its own workset. Only the instances were written (which is what the
+  grid reads), so wherever Revit showed the *type* the workset still read as
+  the old one and the change looked like it had not happened. Both are now
+  moved together, matching what Revit itself does when a link is placed. A link
+  with no placed instances still gets its type moved instead of being counted
+  as a failure.
 - **Tread Numbers — numbering was one short on every stair.** The tool counted
   treads (`ActualTreadsNumber`) while Revit's native stair annotation counts
   risers, and a run has one more riser than tread (the top "tread" is the floor
@@ -41,6 +62,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   letting Revit fail with an unhelpful error.
 
 ### Added
+- **Link Manager (v1.4) — editable Workset column + Apply Worksets.** The
+  Workset column was read-only; the only way to move links was the toolbar's
+  Set Workset, which sends every ticked link to one target. Workset is now an
+  editable dropdown on each row (same pattern as Level), and **Apply Worksets**
+  writes every changed row in a single transaction — each link to its own
+  workset, one Undo reverting the lot. No ticking needed: the edited cells are
+  the selection. Hidden automatically on non-workshared models. The toolbar's
+  Set Workset is unchanged.
 - **Batch SP Import (v2.0) — configs, update mode, named groups, review
   step.** The wizard grows a 4th "Review & Run" step (full run summary
   before anything is touched) and mapping groups become named and
