@@ -26,7 +26,8 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 class LinkData(object):
     def __init__(self, link_type_id, name, status, path_status, path,
                  instance_count, level, workset, attachment, pinned,
-                 source_size, source_modified, available_levels):
+                 source_size, source_modified, available_levels,
+                 available_worksets):
         self.Id              = link_type_id
         self.Name            = name
         self.Status          = status
@@ -36,12 +37,14 @@ class LinkData(object):
         self.Level           = level    # str: level name, "Multiple", or "—"
         self.OriginalLevel   = level
         self.Workset         = workset  # str: workset name, "Multiple", or "—"
+        self.OriginalWorkset = workset
         self.Attachment      = attachment       # str: "Attach" / "Overlay" / "—"
         self.Pinned          = pinned           # str: "Y" / "N" / "Multiple" / "—"
         self.SourceSize      = source_size      # str: human-readable size or "—"
         self.SourceModified  = source_modified  # str: "YYYY-MM-DD HH:MM" or "—"
-        self.IsSelected      = False
-        self.AvailableLevels = available_levels
+        self.IsSelected        = False
+        self.AvailableLevels   = available_levels
+        self.AvailableWorksets = available_worksets
 
 
 # =============================================================================
@@ -65,15 +68,18 @@ class OA_LinkManagerWindow(OABaseWindow):
         super(OA_LinkManagerWindow, self).__init__()   # injects OAStyles
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
-        #                 'reload_all' / 'apply_levels' / 'pin' / 'unpin' /
-        #                 'repath' / 'export' / None (cancelled)
+        #                 'reload_all' / 'apply_levels' / 'apply_worksets' /
+        #                 'pin' / 'unpin' / 'repath' / 'export' / None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
+        # result_workset_changes : {link_type_id: new_workset_name}
+        #                          (apply_worksets -- per-row grid edits)
         self.result_action       = None
         self.result_ids          = []
         self.result_workset_name = None
         self.result_level_changes = {}
+        self.result_workset_changes = {}
 
         # Keep the full, unfiltered list for search + select-all helpers
         self._all_links    = list(link_data_list)
@@ -92,8 +98,10 @@ class OA_LinkManagerWindow(OABaseWindow):
     # =========================================================================
     def _setup_workset_combo(self):
         if not self._workset_dict:
-            # Not workshared -- hide the whole workset panel
-            self.UI_workset_panel.Visibility = Visibility.Collapsed
+            # Not workshared -- hide the toolbar workset panel and the
+            # Apply Worksets action (the per-row combos have nothing to offer)
+            self.UI_workset_panel.Visibility     = Visibility.Collapsed
+            self.UI_btn_apply_worksets.Visibility = Visibility.Collapsed
             return
         for name in sorted(self._workset_dict.keys()):
             self.UI_workset_combo.Items.Add(name)
@@ -252,6 +260,32 @@ class OA_LinkManagerWindow(OABaseWindow):
 
         self.result_action        = 'apply_levels'
         self.result_level_changes = changes
+        self.Close()
+
+    def UIe_btn_apply_worksets(self, sender, e):
+        """Identifies any rows where Workset has been changed in the grid and
+        packs them for script.py. Mirrors Apply Levels -- no selection needed,
+        the edited cells ARE the selection."""
+        changes = {}
+        for item in self._all_links:
+            if item.Workset != item.OriginalWorkset:
+                # Skip placeholder names, and the null a ComboBox writes back
+                # if a row's current workset is not in its item list
+                if not item.Workset or item.Workset in (u'—', 'Multiple'):
+                    continue
+                changes[item.Id] = item.Workset
+
+        if not changes:
+            MessageBox.Show(
+                'No workset changes detected. Change at least one link workset '
+                'in the table first.',
+                'Link Manager',
+                MessageBoxButton.OK
+            )
+            return
+
+        self.result_action          = 'apply_worksets'
+        self.result_workset_changes = changes
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):
