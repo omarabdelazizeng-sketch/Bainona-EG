@@ -6,6 +6,172 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Added
+- **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
+  needs a hand-built example panel to copy. It borrows every part it needs
+  straight out of the linked model: the DP itself, plus one real device per
+  load classification to act as a load carrier.
+
+  This removes the blocker that stopped v1.0 dead. v1.0 required a stand-in DP
+  with purpose-built "load carrier" families circuited into it — families that
+  did not exist and would have had to be authored in the Family Editor first.
+  Borrowing a real socket or light fitting out of the apartment model sidesteps
+  that entirely, and does it *better*: a connector's **load classification is
+  baked in at family-authoring time and cannot be set from a project
+  document**, so a device that already serves that classification upstream
+  already has it right. Its voltage and poles also already agree with the DP it
+  was designed alongside — a hand-authored family would have had to guess, and
+  a mismatch is exactly what makes Revit silently refuse to circuit something.
+
+  **The first panel is verified before the rest are trusted.** A real device may
+  have its load hard-coded rather than parameter-driven, in which case every
+  write silently does nothing and the board reports a plausible but wrong
+  total. After building panel one, the tool reads back what Revit actually
+  computed — through the same code path used to read the link — and stops the
+  run if it disagrees. The failure surfaces on panel 1, not panel 200.
+
+  Where a device holds its load on the **type** rather than the instance, the
+  carrier gets a private duplicated type, so writing one panel's load cannot
+  change every other socket of that type in the model.
+
+  Also fixed while reworking: a carrier with more than one connector used to
+  get a circuit per connector, counting its classification once per connector;
+  and on a re-run the private type collided with itself, silently stopping
+  type-level loads from updating.
+
+  Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml`, plus
+  `electrical.representative_devices()` and
+  `electrical.get_distribution_system_name()`.
+
+- **Panel Load Bridge v1.0 — native SMDB panel schedules in a federated
+  model.** New **Electrical** ribbon panel, first tool.
+
+  **Workflow is SMDB-first and level-scoped.** You pick the board you want to
+  fill; the tool reads the stand-in DP already circuited to it as the template,
+  and offers only the linked DPs on that board's level. Working board-by-board
+  rather than sweeping the whole project has three consequences: there is no
+  template to pick (it is whatever is already on the board), there is no
+  per-row target to get wrong, and the grid stays the size of one floor. New
+  panels are created on a **workset you choose** — offering to create
+  `OA_Panel Bridge` if it does not exist — so the whole set can be hidden in
+  one click and kept out of schedules. The row for the flat your template
+  already represents is **unticked automatically**, since building it would put
+  that flat's load on the board twice.
+
+  Electrical circuits cannot cross a link boundary: `ElectricalSystem.Create()`
+  needs every element in one document, and Revit's electrical engine does not
+  evaluate linked elements at all. So a DP inside a linked apartment model can
+  never be circuited to a host SMDB, and any panel schedule you build in the
+  federated model comes out empty. The only thing that works is a host-side
+  stand-in DP per linked DP — which is exactly the manual workflow this
+  automates, at 200+ panels.
+
+  Point the tool at one stand-in DP you have already built by hand. It reads
+  that DP's structure from its own circuits — which carrier holds which load
+  classification, which parameter drives the load, its distribution system —
+  and replicates it for every DP found in every loaded link. Each stand-in is
+  auto-matched to the SMDB on its own level (overridable per row), named from a
+  `{Panel}` / `{Link}` / `{Level}` / `{#}` token pattern with the grid itself as
+  a live preview, and circuited up. Revit then does all the electrical maths.
+
+  Correctness details that are easy to get wrong and are handled explicitly:
+  - **Connected load is written, never post-diversity.** The SMDB applies its
+    own diversity factors; pushing an already-diversified figure would apply
+    diversity twice and produce plausible-looking wrong numbers.
+  - **Loads stay in internal units end to end**, so the VA conversion factor
+    (×10.7639) can neither be missed nor applied twice.
+  - **`GetAssignedElectricalSystems()`**, not `GetElectricalSystems()` — the
+    latter includes the panel's own feeder, which would inflate every total.
+  - **Carriers are identified from their circuits**, not from family types, so
+    two classifications sharing a type cannot silently drop a load.
+  - **REVIT-180706** (Revit 2024.0/2024.1 creates 0 V circuits when Voltage and
+    Poles are instance parameters) is detected on the first circuit and stops
+    the run rather than building 200 broken ones.
+
+  Copies the template with `ElementTransformUtils.CopyElements` and only falls
+  back to building circuits from scratch if the copy does not preserve them.
+  One transaction per panel inside a `TransactionGroup`, with a failure
+  preprocessor so a 200-panel batch does not stall on modal warnings. Re-runs
+  update in place via a `Comments = "OA_PANEL_BRIDGE|<link>|<dp>"` tag.
+
+  Files: `Electrical.panel/Panel Load Bridge.pushbutton/` (`script.py` ·
+  `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml`) plus a
+  new shared `lib/bainona/electrical.py` and
+  `bainona.links.get_loaded_link_instances_by_type`.
+- **Ramp Builder v6.0 — build a ramp from its outline, with more than one
+  slope.** The tool now asks how you want to define the ramp before it picks
+  anything. The original way is unchanged and is now called *Centreline +
+  Width*. The new way, *Boundary + Slope Path*, covers the two shapes the old
+  one could not:
+  - **Irregular ramps whose width varies.** Pick the closed outline of the ramp
+    — any shape, edges need not be parallel — instead of a centreline and a
+    single width number. This also retires the long-standing "ramps from 2
+    unparallel lines" to-do.
+  - **Car ramps with a transition at each end.** Pick one line per slope
+    segment, end to end, then type a slope per segment (`12%`, `1:8` or
+    `0.125`). Mark one segment **solve** and the tool works out its slope so
+    the ramp lands exactly on the top level — the way a car ramp is actually
+    designed: "I need to get from −3.00 to 0.00, my transitions are 2 m at 6%,
+    what does the main run have to be?"
+
+  Elevation is a function of distance along the slope axis, so cross-sections
+  stay horizontal however irregular the outline is. Point rows are forced onto
+  every slope change so the creases come out sharp, and interior rows are laid
+  across the ramp so wide or irregular ramps do not twist. The narrowest
+  measured width is reported and fed to the compliance check.
+
+  The dialog shows the resolved slope for every segment and, live, whether the
+  ramp lands on the top level or misses it and by how much. Because which way
+  the axis runs depends on how the lines were drawn and picked — something you
+  cannot see — a **"Ramp runs the other way"** tick swaps which end sits at the
+  base level; row 1 always means the segment at the base.
+
+  Slope-axis segments must be in line with each other in this version. Build a
+  turning ramp as two straight ramps meeting at a landing.
+
+  V1 limits: straight slope axis only, boundary picked as model lines, no
+  openings in the ramp.
+- **Ramp Builder — a vehicular design standard.** The three standards that
+  shipped are all pedestrian accessibility at 1:12, which fails every car ramp.
+  `Vehicular_Generic.json` is a starting point to edit to whatever your project
+  actually requires — it is explicitly not a code citation. Standards gained two
+  optional keys, `max_run_length` and `max_transition_slope`; a standard that
+  omits them simply skips those checks.
+- **Ramp Builder — per-segment compliance checking.** A multi-slope ramp is now
+  judged one segment at a time. Averaging slope over the whole ramp hides a
+  steep middle behind shallow transitions: a 2 m / 12 m / 2 m ramp at 2% / 17% /
+  2% averages 13.3% and passes a 15% limit, while its main run is over it.
+- **Offline tests for the ramp geometry and compliance logic.** The pure maths
+  keeps every Revit import inside a function, so `dev-scripts/test_rb_geometry.py`
+  and `dev-scripts/test_ramp_standards.py` run in plain CPython — 145 checks
+  covering slope parsing, the profile solver, station projection, rib clipping,
+  crease insertion, axis reversal and the unit handling, with no Revit needed.
+
+### Fixed
+- **Ramp Builder — compliance limits were compared against the wrong units.**
+  Standards are written in metres, but the measured values are in the
+  document's display units. A millimetre model compared a 1200 mm width against
+  a `min_width` of `0.9` and passed; so did an imperial model comparing feet.
+  Limits are now converted into the document's unit before anything is
+  compared. **This is stricter than before — ramps that previously passed a
+  width or rise check may now correctly fail.**
+- **Ramp Builder — rejected slab shape points were silent.** `_draw_point`
+  swallowed every exception, so a ramp that came out flat gave no clue why. It
+  now reports how many points Revit refused, and points at the curved-edge
+  workaround.
+- **Ramp Builder — dead module path.** `script.py` was appending
+  `Bainona.tab/lib` to `sys.path`, a folder that has not existed since the
+  `col1.stack` restructure. Removed; pyRevit already puts the real `lib/` on the
+  path.
+
+### Removed
+- **Dead ramp modules in `lib/`.** `lib/ramp_logic.py` (an early implementation
+  using the `ModifySubElement` approach that LESSONS_LEARNED records as warping
+  the slab) and `lib/ramp_standards.py` + `lib/Standards/` were unreferenced.
+  The latter also *shadowed* the Ramp Builder bundle's own `ramp_standards`
+  module — `import ramp_standards` resolved to the bundle copy only by
+  sys.path ordering, which is not something to leave sitting there.
+
 ### Fixed
 - **Link Manager — workset changes reported success without changing
   anything.** `Parameter.Set()` signals a refused write by *returning False*

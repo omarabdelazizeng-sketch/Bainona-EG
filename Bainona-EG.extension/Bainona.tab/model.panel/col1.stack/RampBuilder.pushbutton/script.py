@@ -1,20 +1,25 @@
 # -*- coding: utf-8 -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 5.1
-Date    = 20.07.2026
+__doc__ = """Version = 6.0
+Date    = 26.08.2026
 
-Creates a single sloped floor along one or more connected model lines or curves.
-Supports arcs, splines, and straight lines.
-Cross-sections are kept perfectly horizontal using DrawPoint per tessellated row.
-Corners between straight legs are mitered, so right-angle paths keep their full
-width through the turn.
+Builds a sloped floor as a ramp. Two ways in:
 
-TO-DO:
-- Add drawing ramps from 2 unparallel lines
+  Centreline + Width     Pick a path, give it one width and one slope. The
+                         boundary is offset from the path and mitered at
+                         corners.
+
+  Boundary + Slope Path  Pick the closed outline of the ramp -- any shape, the
+                         width can vary -- then pick one line per slope segment
+                         along the fall. Type a slope per segment and let the
+                         tool solve one of them so the ramp lands exactly on
+                         the top level. This is the car-ramp case: shallow
+                         transition, steep main run, shallow transition.
+
+Cross-sections stay horizontal in both modes: elevation is a function of
+distance along the ramp only.
 """
-
-import os
 import math
 import traceback
 
@@ -22,22 +27,30 @@ import clr
 clr.AddReference('RevitAPI')
 clr.AddReference('RevitAPIUI')
 
+from pyrevit import forms
+
 from System.Collections.Generic import List as NetList
 from Autodesk.Revit.DB import CurveElement, CurveLoop, Floor, Line, Transaction, UnitUtils, XYZ
-from Autodesk.Revit.UI import TaskDialog
+from Autodesk.Revit.UI import (TaskDialog, TaskDialogCommonButtons,
+                               TaskDialogResult)
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 
-# Target spacing between sample points on curves (200 mm in feet).
-_CURVE_SAMPLE_SPACING = 0.200 / 0.3048
+_MODE_PATH     = 'Centreline + Width'
+_MODE_BOUNDARY = 'Boundary + Slope Path'
 
 # Cap on how far a mitered corner may extend, as a multiple of the offset.
 # Stops a near-180 degree hairpin from throwing the boundary out to infinity.
 _MITER_LIMIT = 4.0
 
-lib_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'lib'))
-if lib_path not in __import__('sys').path:
-    __import__('sys').path.append(lib_path)
+import rb_geometry as geo
+from rb_geometry import CURVE_SAMPLE_SPACING as _CURVE_SAMPLE_SPACING
 
+# Shared pure helpers live in rb_geometry so boundary mode can use them too.
+_sort_chain       = geo.sort_chain
+_tessellate_curve = geo.tessellate_curve
+_unit_2d          = geo.unit_2d
+
+from boundary_window import BoundaryRampWindow
 from floor_window import FloorFromLineWindow
 from report_window import RampReportWindow
 
@@ -93,83 +106,8 @@ class _CurveElementFilter(ISelectionFilter):
 
 
 # =============================================================================
-# CHAIN SORT
-# =============================================================================
-
-def _sort_chain(elems):
-    """Sort curve elements end-to-end. Returns [(elem, flipped), ...]."""
-    if len(elems) <= 1:
-        return [(e, False) for e in elems]
-
-    remaining = list(elems)
-    chain = [(remaining.pop(0), False)]
-
-    while remaining:
-        last_elem, last_flipped = chain[-1]
-        c = last_elem.GeometryCurve
-        tail = c.GetEndPoint(0) if last_flipped else c.GetEndPoint(1)
-
-        best_i, best_d, best_flip = 0, float('inf'), False
-        for i, e in enumerate(remaining):
-            c2 = e.GeometryCurve
-            d0 = tail.DistanceTo(c2.GetEndPoint(0))
-            d1 = tail.DistanceTo(c2.GetEndPoint(1))
-            if d0 < best_d:
-                best_d, best_i, best_flip = d0, i, False
-            if d1 < best_d:
-                best_d, best_i, best_flip = d1, i, True
-        chain.append((remaining.pop(best_i), best_flip))
-
-    return chain
-
-
-# =============================================================================
-# CURVE SAMPLING
-# =============================================================================
-
-def _tessellate_curve(curve, spacing=_CURVE_SAMPLE_SPACING):
-    """Return XYZ samples along a curve at ~spacing intervals.
-
-    Straight lines get exactly 2 points. Curved elements use Evaluate()
-    at finer intervals for smooth boundaries. Falls back to Tessellate().
-    """
-    try:
-        from Autodesk.Revit.DB import Line as _RvtLine
-        if isinstance(curve, _RvtLine):
-            return [curve.GetEndPoint(0), curve.GetEndPoint(1)]
-    except Exception:
-        pass
-
-    default_pts = list(curve.Tessellate())
-    arc_len = sum(
-        math.sqrt((default_pts[i].X - default_pts[i-1].X) ** 2 +
-                  (default_pts[i].Y - default_pts[i-1].Y) ** 2)
-        for i in range(1, len(default_pts))
-    )
-
-    n = max(4, int(math.ceil(arc_len / spacing)))
-    pts = []
-    try:
-        for i in range(n + 1):
-            t = float(i) / n
-            pts.append(curve.Evaluate(t, True))
-    except Exception:
-        pts = []
-
-    return pts if len(pts) >= 2 else default_pts
-
-
-# =============================================================================
 # PATH TESSELLATION AND OFFSET
 # =============================================================================
-
-def _unit_2d(dx, dy):
-    """Normalise a 2D vector. Returns None if it is degenerate."""
-    L = math.sqrt(dx * dx + dy * dy)
-    if L < 1e-9:
-        return None
-    return dx / L, dy / L
-
 
 def _corner_normal(t_in, t_out):
     """Offset direction at a vertex between two unit tangents.
@@ -325,23 +263,40 @@ def _build_loop(left_pts, right_pts):
 # =============================================================================
 
 def _draw_point(slab, xyz):
-    """Call DrawPoint (Revit 2020+), fall back to AddPoint for older API."""
+    """Add one slab shape point. Returns True if Revit accepted it.
+
+    DrawPoint is Revit 2020+; AddPoint is the older name. A silently flat ramp
+    is the worst failure this tool can produce, so callers count the rejections
+    and say so rather than leaving the user to spot it.
+    """
     try:
         slab.DrawPoint(xyz)
+        return True
     except AttributeError:
         try:
             slab.AddPoint(xyz)
+            return True
         except Exception:
-            pass
+            return False
     except Exception:
-        pass
+        return False
+
+
+def _rejection_message(placed, rejected):
+    """What to tell the user when Revit refused some slab shape points."""
+    return (
+        'The ramp was created, but Revit refused {0} of {1} shape points, so '
+        'parts of it may be flat or distorted.\n\n'
+        'If the boundary has curved edges, tick "Replace curved boundary edges '
+        'with straight segments" and build it again.'.format(
+            rejected, placed + rejected))
 
 
 # =============================================================================
-# MAIN
+# MODE 1: CENTRELINE + WIDTH
 # =============================================================================
 
-def main():
+def _run_path_mode():
     # [1] Pick path elements — window is NOT open yet (no Hide/Show needed)
     try:
         refs  = uidoc.Selection.PickObjects(
@@ -437,15 +392,22 @@ def main():
             slab.Enable()
             doc.Regenerate()
 
+            placed = rejected = 0
             for path_pt, left_pt, right_pt, cum_d in \
                     zip(path_pts, left_pts, right_pts, cum_dists):
                 ratio = max(0.0, min(1.0, cum_d / total_len))
                 Z     = base_elev + ratio * (top_elev - base_elev)
-                _draw_point(slab, XYZ(path_pt.X,  path_pt.Y,  Z))
-                _draw_point(slab, XYZ(left_pt.X,  left_pt.Y,  Z))
-                _draw_point(slab, XYZ(right_pt.X, right_pt.Y, Z))
+                for pt in (path_pt, left_pt, right_pt):
+                    if _draw_point(slab, XYZ(pt.X, pt.Y, Z)):
+                        placed += 1
+                    else:
+                        rejected += 1
 
             t.Commit()
+
+            if rejected:
+                TaskDialog.Show('Ramp Builder',
+                                _rejection_message(placed, rejected))
 
             if window.result_standard:
                 std      = window.result_standard
@@ -468,6 +430,255 @@ def main():
     except Exception:
         TaskDialog.Show('Ramp Builder',
             'Setup failed:\n\n{0}'.format(traceback.format_exc()))
+
+
+# =============================================================================
+# MODE 2: BOUNDARY + SLOPE PATH
+# =============================================================================
+
+def _ask_yes_no(message):
+    """Yes/No confirmation. True only on an explicit Yes."""
+    return TaskDialog.Show(
+        'Ramp Builder', message,
+        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
+    ) == TaskDialogResult.Yes
+
+
+def _closure_message(gaps):
+    unit = _get_unit_label()
+    worst = max(gaps, key=lambda g: g[1])
+    lines = [
+        'The outline does not close: {0} gap{1} found.'.format(
+            len(gaps), '' if len(gaps) == 1 else 's'),
+        '',
+        'The widest is {0:.1f} {1}, near x={2:.1f}, y={3:.1f} {1}.'.format(
+            _from_internal(worst[1]), unit,
+            _from_internal(worst[2]), _from_internal(worst[3])),
+        '',
+        'Join the outline up and pick it again. Gaps under {0:.0f} {1} are '
+        'closed for you automatically.'.format(
+            _from_internal(geo.CLOSURE_TOL), unit),
+    ]
+    return '\n'.join(lines)
+
+
+def _run_boundary_mode():
+    # [1] Both picks happen before any window opens -- PickObjects cannot run
+    #     while a WPF dialog is modal.
+    try:
+        b_refs = uidoc.Selection.PickObjects(
+            ObjectType.Element, _CurveElementFilter(),
+            'Pick the closed outline of the ramp - press Finish when done')
+        b_elems = [doc.GetElement(r.ElementId) for r in b_refs]
+    except Exception:
+        return
+
+    if not b_elems:
+        return
+
+    try:
+        a_refs = uidoc.Selection.PickObjects(
+            ObjectType.Element, _CurveElementFilter(),
+            'Pick the slope axis - one line per slope, end to end')
+        a_elems = [doc.GetElement(r.ElementId) for r in a_refs]
+    except Exception:
+        return
+
+    if not a_elems:
+        return
+
+    try:
+        # [2] The outline has to close before Floor.Create will look at it.
+        b_chain = _sort_chain(b_elems)
+        gaps = geo.find_closure_gaps(b_chain)
+        if gaps:
+            TaskDialog.Show('Ramp Builder', _closure_message(gaps))
+            return
+
+        # [3] Reduce the axis to an origin, a direction and one length per slope.
+        a_chain = _sort_chain(a_elems)
+        origin, direction, seg_lengths, err = geo.axis_from_chain(a_chain)
+        if err:
+            TaskDialog.Show('Ramp Builder', err)
+            return
+
+        # [4] Settings window. No Revit writes happen inside ShowDialog.
+        window = BoundaryRampWindow(doc, seg_lengths)
+        window.ShowDialog()
+        if window.result_action != 'create':
+            return
+
+        # The axis direction follows how the lines were drawn and picked, which
+        # the user cannot see. The window lets them say which end is the base;
+        # honour it by walking the axis from the other end.
+        if window.result_reverse:
+            total = sum(seg_lengths)
+            origin = (origin[0] + direction[0] * total,
+                      origin[1] + direction[1] * total)
+            direction = (-direction[0], -direction[1])
+            seg_lengths = list(reversed(seg_lengths))
+
+        base_lv   = doc.GetElement(window.result_base_level_id)
+        top_lv    = doc.GetElement(window.result_top_level_id)
+        base_elev = base_lv.Elevation + window.result_base_offset
+        top_elev  = top_lv.Elevation + window.result_top_offset
+        level_z   = base_lv.Elevation
+
+        prof = geo.Profile(seg_lengths, window.result_slopes, base_elev,
+                           clamp_outside=window.result_clamp_outside)
+
+        # [5] Sample the outline, then force a point row on every slope break
+        #     so Revit cannot round the crease off.
+        poly = geo.boundary_points_xy(b_chain)
+        if len(poly) < 3:
+            TaskDialog.Show('Ramp Builder',
+                'The outline did not resolve into a usable shape.')
+            return
+
+        breaks = prof.interior_breaks()
+        poly = geo.insert_break_points(poly, origin, direction, breaks)
+        inner, min_width = geo.collect_interior_points(
+            poly, origin, direction, breaks)
+
+        # [6] Warn when the axis does not cover the ramp.
+        s_min, s_max = geo.station_range(poly, origin, direction)
+        tol  = geo.CLOSURE_TOL
+        unit = _get_unit_label()
+        short_start = s_min < -tol
+        short_end   = s_max > prof.total_length + tol
+        if short_start or short_end:
+            over = max(abs(min(s_min, 0.0)),
+                       max(s_max - prof.total_length, 0.0))
+            if window.result_clamp_outside:
+                tail = ('That part will sit flat, like a landing, because you '
+                        'asked to keep the ramp level past the ends of the axis.')
+            else:
+                tail = ('That part will keep climbing at the end slope. Tick '
+                        '"Keep the ramp flat past the ends of the slope axis" '
+                        'if you wanted a landing there instead.')
+            if not _ask_yes_no(
+                    'The slope axis is shorter than the ramp: the outline runs '
+                    '{0:.2f} {1} past it.\n\n{2}\n\nBuild it anyway?'.format(
+                        _from_internal(over), unit, tail)):
+                return
+
+        total_pts = len(poly) + len(inner)
+        if total_pts > 4000:
+            if not _ask_yes_no(
+                    'This ramp needs {0} shape points, which will take a while '
+                    'and may make the floor slow to work with.\n\n'
+                    'Build it anyway?'.format(total_pts)):
+                return
+
+        # [7] Build.
+        loop  = geo.build_boundary_loop(
+            b_chain, level_z, polygonise=window.result_polygonise)
+        loops = NetList[CurveLoop]()
+        loops.Add(loop)
+
+        t = Transaction(doc, 'Ramp Builder - Boundary')
+        try:
+            t.Start()
+
+            floor = Floor.Create(doc, loops, window.result_floor_type_id,
+                                 window.result_base_level_id)
+            doc.Regenerate()
+
+            try:
+                slab = floor.GetSlabShapeEditor()
+            except AttributeError:
+                slab = getattr(floor, 'SlabShapeEditor', None)
+
+            if slab is None:
+                t.Commit()
+                TaskDialog.Show('Ramp Builder',
+                    'Floor created flat - SlabShapeEditor is not available '
+                    'for the selected floor type.')
+                return
+
+            slab.Enable()
+            doc.Regenerate()
+
+            placed = rejected = 0
+            for x, y in poly:
+                z = prof.z_at(geo.station(x, y, origin, direction))
+                if _draw_point(slab, XYZ(x, y, z)):
+                    placed += 1
+                else:
+                    rejected += 1
+            for x, y, s in inner:
+                if _draw_point(slab, XYZ(x, y, prof.z_at(s))):
+                    placed += 1
+                else:
+                    rejected += 1
+
+            t.Commit()
+
+            if rejected:
+                TaskDialog.Show('Ramp Builder',
+                                _rejection_message(placed, rejected))
+
+            if window.result_standard:
+                std = window.result_standard
+                segs = [(_from_internal(L), m)
+                        for L, m in zip(seg_lengths, window.result_slopes)]
+                width_d = (_from_internal(min_width)
+                           if min_width is not None else None)
+                passed, results = std.check_ramp_profile(
+                    segs, width_d, _from_internal(abs(top_elev - base_elev)),
+                    unit)
+                RampReportWindow(std.CodeName, passed, results).ShowDialog()
+
+        except Exception:
+            if t.HasStarted():
+                try:
+                    t.RollBack()
+                except Exception:
+                    pass
+            TaskDialog.Show('Ramp Builder', _floor_failure_message())
+
+    except Exception:
+        TaskDialog.Show('Ramp Builder',
+            'Setup failed:\n\n{0}'.format(traceback.format_exc()))
+
+
+def _floor_failure_message():
+    """Translate the usual Floor.Create rejections into plain language."""
+    tb = traceback.format_exc()
+    low = tb.lower()
+    if 'self-intersect' in low or 'intersect' in low:
+        hint = ('The outline appears to cross itself. Check for overlapping '
+                'or doubled-up lines along the edge.')
+    elif 'planar' in low or 'coplanar' in low:
+        hint = ('The outline is not flat. Ramp Builder flattens it to the base '
+                'level, so this usually means two edges sit on top of each '
+                'other in plan.')
+    elif 'closed' in low or 'loop' in low:
+        hint = ('Revit would not accept the outline as a closed loop. Check '
+                'for a doubled-up or zero-length edge.')
+    else:
+        hint = 'Revit rejected the outline.'
+    return '{0}\n\n{1}'.format(hint, tb)
+
+
+# =============================================================================
+# ENTRY POINT
+# =============================================================================
+
+def main():
+    """Ask how the ramp is being defined, then hand off.
+
+    The mode has to be settled before anything is picked: each mode picks
+    different things, and picking cannot happen once a WPF dialog is open.
+    """
+    choice = forms.CommandSwitchWindow.show(
+        [_MODE_PATH, _MODE_BOUNDARY],
+        message='How do you want to define this ramp?')
+
+    if choice == _MODE_PATH:
+        _run_path_mode()
+    elif choice == _MODE_BOUNDARY:
+        _run_boundary_mode()
 
 
 if __name__ == '__main__':
