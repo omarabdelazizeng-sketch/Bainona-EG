@@ -23,7 +23,8 @@ them on the chosen discipline link:
 - **Moves** existing discipline placements onto the reference positions
 - **Creates** new placements where the reference has more copies than the discipline link
 - **Deletes** any surplus discipline placements left over
-- **Publishes** each placement to its named shared coordinate site
+
+It only **reads** the reference placements. Nothing is written into any linked file.
 
 !!! example "Example"
     | | Link | Placed |
@@ -88,11 +89,35 @@ them on the chosen discipline link:
     tell them apart — the tool warns and stops. Make sure the `-AR` placements have
     real XY offsets.
 
-!!! note "Shared sites are independent"
-    Placement and shared-site publishing run in separate transactions. If shared-site
-    publishing fails, the links are **still synced** correctly — only the named-site
-    assignment is skipped, and the output panel shows which sites were affected.
+!!! note "Shared Site reads `<Not Shared>` — that is expected"
+    Synced placements are positioned correctly, but their **Shared Site** property shows
+    `<Not Shared>`.
 
-- **Workshared links** are supported — coordinate warnings are dismissed automatically.
+    Revit offers no API to bind a placement to a named site without **writing into the
+    linked file**, and writing there changes that file for every project that links it.
+    The label is cosmetic; the geometry is not.
+
+!!! warning "Mirrored reference placements are skipped, not copied"
+    A move plus a rotation cannot reproduce a mirror, and an unmirrored copy of a handed
+    flat type would be silently wrong. Mirrored `-AR` placements are detected, skipped,
+    and listed by name in the summary.
+
+    When any are skipped, **surplus deletion is skipped too** for that run — the target
+    list is incomplete, so deleting against it could remove discipline placements that
+    are still wanted.
+
+- Every placement is **read back and checked** against its target. If any one is off, the
+  whole run is rolled back and nothing is changed.
+- **Workshared links** are supported. Revit's warnings are logged to the output panel
+  rather than dismissed silently.
 - **Not yet supported:** mirrored flat types, and batch mode across all disciplines in
   one run (both on the roadmap).
+
+!!! danger "Versions before 2.0 corrupted linked files"
+    Up to v1.3 this tool called `PublishCoordinates` after each sync, believing it *bound*
+    a placement to a site. It does the opposite: it **overwrites the named site inside the
+    linked file** with wherever the placement sits — damage that reaches every project
+    linking that file and that the host's undo cannot revert.
+
+    If you ran an older version, see
+    [Recovering corrupted shared sites](shared-coords-recovery.md).

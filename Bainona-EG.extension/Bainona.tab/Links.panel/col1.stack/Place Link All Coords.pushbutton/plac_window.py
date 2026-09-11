@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 import os
-import math
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -10,13 +9,16 @@ import wpf
 from System.Windows import MessageBox, MessageBoxButton
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.links import (
+    link_doc_for_type,
+    site_transforms,
+    transform_angle_degrees,
+)
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
     RevitLinkType,
     LinkedFileStatus,
     Element,
-    Transform,
-    XYZ,
 )
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'PlaceLinkAllCoordsUI.xaml')
@@ -24,13 +26,16 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'PlaceLinkAllCoordsUI.xaml')
 
 class SiteLocationData(object):
     """Wrapper for one shared coordinate site to display in the DataGrid."""
-    def __init__(self, name, transform, x, y, z):
+    def __init__(self, name, transform, x, y, z, angle):
         self.Name       = name
         self.Transform  = transform
         self.IsSelected = True
         self.X = '{0:.3f}'.format(x)
         self.Y = '{0:.3f}'.format(y)
         self.Z = '{0:.3f}'.format(z)
+        # Shown because it is the number that used to be wrong and invisible:
+        # the old angle math put every rotated site out by twice its own angle.
+        self.Angle = '{0:.3f}'.format(angle)
 
 
 class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
@@ -40,7 +45,6 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         super(OA_PlaceLinkAllCoordsWindow, self).__init__()   # injects OAStyles
 
         self.doc            = doc
-        self.app            = doc.Application
         self.result_params  = None
 
         self._all_sites       = []
@@ -72,64 +76,6 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         if not valid:
             self.UI_info_label.Text = 'No loaded links found. Load a link first via Manage → Manage Links.'
 
-    def _get_linked_doc(self, link_type):
-        """Find the in-memory Document for a given RevitLinkType, or None if unloaded."""
-        link_name  = Element.Name.GetValue(link_type) or ''
-        clean_name = link_name.replace('.rvt', '').lower()
-        for d in self.app.Documents:
-            if not d.IsLinked:
-                continue
-            doc_title = (d.Title or '').lower()
-            if clean_name in doc_title or doc_title in clean_name:
-                return d
-        return None
-
-    def _compute_transform(self, host_pp, site_pp):
-        """
-        Compute the Revit placement Transform so that the linked model's
-        shared coordinate site aligns with the host model's shared coordinates.
-
-        Both host_pp and site_pp are ProjectPosition objects from
-        ProjectLocation.GetProjectPosition(XYZ.Zero).
-
-        Formula derivation:
-          - EW/NS/Elevation are geographic offsets of each model's internal
-            origin (in feet, Revit internal units).
-          - Angle is the rotation of Project North from True North (radians, CCW).
-          - We rotate the geographic delta into host project space, then apply
-            the relative angle as the link's orientation.
-        """
-        dE = site_pp.EastWest   - host_pp.EastWest
-        dN = site_pp.NorthSouth - host_pp.NorthSouth
-        dZ = site_pp.Elevation  - host_pp.Elevation
-
-        # Rotate geographic (True-East, True-North) delta into host project-coords.
-        # True_East in project coords = (cos A_H, -sin A_H, 0)
-        # True_North in project coords = (sin A_H,  cos A_H, 0)
-        # Solving the linear system gives:
-        #   tx =  cos(A_H)*dE + sin(A_H)*dN
-        #   ty = -sin(A_H)*dE + cos(A_H)*dN
-        A_H   = host_pp.Angle
-        cos_H = math.cos(A_H)
-        sin_H = math.sin(A_H)
-        tx =  cos_H * dE + sin_H * dN
-        ty = -sin_H * dE + cos_H * dN
-        tz = dZ
-
-        origin = XYZ(tx, ty, tz)
-
-        # Rotation: link X-axis expressed in host project-coords = R(A_H - A_S)
-        delta = host_pp.Angle - site_pp.Angle
-        cos_d = math.cos(delta)
-        sin_d = math.sin(delta)
-
-        t        = Transform.Identity
-        t.Origin = origin
-        t.BasisX = XYZ( cos_d, sin_d, 0)
-        t.BasisY = XYZ(-sin_d, cos_d, 0)
-        t.BasisZ = XYZ.BasisZ
-        return t
-
     # =========================================================================
     # EVENTS
     # =========================================================================
@@ -145,80 +91,48 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
             self.UI_status_label.Text = 'Ready'
             return
 
-        # Try to find the linked document
-        linked_doc = self._get_linked_doc(selected_type)
+        linked_doc = link_doc_for_type(self.doc, selected_type.Id)
         if linked_doc is None:
             self.UI_info_label.Text = (
-                'This link appears to be UNLOADED. '
-                'Go to Manage \u2192 Manage Links, reload it, then try again.'
+                'Could not reach this link\u2019s document. Either it is unloaded, or it '
+                'is not open in this Revit session. Go to Manage \u2192 Manage Links, '
+                'reload it, then try again.'
             )
-            self.UI_status_label.Text = 'Link unloaded.'
+            self.UI_status_label.Text = 'Link document unavailable.'
             return
 
-        # Read the host model's active project location
+        # Pure read. site_transforms() never writes to the linked file.
         try:
-            host_pp = self.doc.ActiveProjectLocation.GetProjectPosition(XYZ.Zero)
+            sites, errors = site_transforms(self.doc, linked_doc)
         except Exception as ex:
-            self.UI_info_label.Text   = 'Could not read host project location: {}'.format(str(ex))
+            self.UI_info_label.Text   = 'Could not read shared sites: {0}'.format(str(ex))
             self.UI_status_label.Text = 'Error.'
             return
 
-        # Read all ProjectLocations from the linked document
-        try:
-            sites = list(linked_doc.ProjectLocations)
-        except Exception as ex:
-            self.UI_info_label.Text   = 'Could not read sites from linked file: {}'.format(str(ex))
-            self.UI_status_label.Text = 'Error.'
-            return
-
-        if not sites:
+        if not sites and not errors:
             self.UI_info_label.Text   = 'No shared coordinate sites found in this link.'
             self.UI_status_label.Text = '0 sites.'
             return
 
-        # Populate the grid
-        errors      = 0
-        error_msgs  = []
-        for site in sites:
-            try:
-                site_name = site.Name or '(unnamed)'
-                site_pp   = None
-                last_ex   = None
-
-                # Some linked docs (detached workshared files) throw on XYZ.Zero —
-                # try a few reference points before giving up.
-                for ref_pt in (XYZ(0.0, 0.0, 0.0), XYZ(1.0, 0.0, 0.0), XYZ(0.0, 1.0, 0.0)):
-                    try:
-                        site_pp = site.GetProjectPosition(ref_pt)
-                        break
-                    except Exception as _ex:
-                        last_ex = _ex
-
-                if site_pp is None:
-                    raise Exception(
-                        'GetProjectPosition failed for "{0}" (tried 3 reference points). '
-                        'Last error: {1}'.format(site_name, str(last_ex))
-                    )
-
-                t = self._compute_transform(host_pp, site_pp)
-                self._all_sites.append(SiteLocationData(
-                    name      = site_name,
-                    transform = t,
-                    x         = t.Origin.X,
-                    y         = t.Origin.Y,
-                    z         = t.Origin.Z,
-                ))
-            except Exception as ex:
-                errors += 1
-                error_msgs.append(str(ex))
+        for site_name, transform in sites:
+            self._all_sites.append(SiteLocationData(
+                name      = site_name,
+                transform = transform,
+                x         = transform.Origin.X,
+                y         = transform.Origin.Y,
+                z         = transform.Origin.Z,
+                angle     = transform_angle_degrees(transform),
+            ))
 
         self._rebuild_collection()
 
-        msg = 'Found {0} shared coordinate site(s) in the linked file.'.format(len(sites))
+        msg = (
+            'Found {0} shared coordinate site(s). These are read from the linked file '
+            '\u2014 nothing is written back to it.'.format(len(sites))
+        )
         if errors:
-            msg += '  ({0} site(s) could not be read.)'.format(errors)
-            if error_msgs:
-                msg += '  Error: ' + error_msgs[0]
+            msg += '  ({0} site(s) could not be read. First error: {1})'.format(
+                len(errors), errors[0][1])
 
         self.UI_info_label.Text   = msg
         self.UI_status_label.Text = '{0} site(s) detected.'.format(len(self._site_collection))
