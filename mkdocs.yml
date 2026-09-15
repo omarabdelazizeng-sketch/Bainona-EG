@@ -99,6 +99,8 @@ nav:
           - Link Manager: tools/links/link-manager.md
           - Sync Link Coords: tools/links/sync-link-coords.md
           - Link to All Sites: tools/links/link-to-all-sites.md
+          - Site Audit: tools/links/site-audit.md
+          - Recovering Shared Sites: tools/links/shared-coords-recovery.md
       - Sheets:
           - Sheet Manager: tools/sheets/sheet-manager.md
           - Sheet Layout:

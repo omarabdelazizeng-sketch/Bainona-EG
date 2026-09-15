@@ -110,6 +110,7 @@
                             <DataGridTextColumn Header="X (ft)" Binding="{Binding X}" Width="90" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Y (ft)" Binding="{Binding Y}" Width="90" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Z (ft)" Binding="{Binding Z}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Angle (deg)" Binding="{Binding Angle}" Width="95" IsReadOnly="True"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </GroupBox>

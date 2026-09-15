@@ -1,0 +1,24 @@
+# ef-pyrevit -- SiteAudit.pushbutton
+# bundle.yaml
+
+title: Site Audit
+tooltip: >
+  Version = 1.0
+  Date    = 11.09.2026
+
+  Lists every shared coordinate site (ProjectLocation) in this model and
+  in any loaded Revit link, with its exact position and angle.
+
+  Read-only. Nothing is modified.
+
+  How-To:
+  1. Click the button.
+  2. Tick this model and/or the links you want to audit.
+  3. Read the table in the output panel, and optionally save it as CSV.
+
+  Use it to find out whether a file's shared sites have changed:
+  audit a restored backup, audit the current file, diff the two CSVs.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
