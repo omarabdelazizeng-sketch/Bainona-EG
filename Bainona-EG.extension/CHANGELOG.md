@@ -67,6 +67,98 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+### Fixed
+- **Link tools no longer rewrite shared coordinate sites inside linked files.**
+  This is a data-corruption fix, not a feature release.
+
+  Place Link All Coords (v1.1) and Sync Link Coords (v1.3) both called
+  `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` after
+  positioning each instance, on the documented-in-house belief that it *bound*
+  an instance to a named shared site so Properties would stop reading
+  `<Not Shared>`.
+
+  It does the opposite. `PublishCoordinates` is the API form of Revit's
+  **Publish Coordinates** command: it takes wherever the instance currently
+  sits in the host and **overwrites that named `ProjectLocation` inside the
+  linked file**. Shared sites live in the linked file, so the rewrite reached
+  every project linking it; Revit's undo stack is per-document, so the tools'
+  `t2.RollBack()` reverted nothing and their "links are still placed
+  correctly" message was wrong; and because each run re-read the sites the
+  previous run had written, the error compounded every time.
+
+  What made the rewrite *wrong* rather than merely redundant was a second bug
+  in `_compute_transform`. Deriving the placement from `ProjectPosition.Angle`,
+  it used `R(A_H - A_S)` for the rotation but `R(-A_H)` for the translation —
+  mutually inconsistent sign conventions, so one had to be wrong regardless of
+  Revit's own convention. Every site was placed out by `2·A_S`. Sites at 0° and
+  180° came out right; sites at 90° and 270° landed 180° out, which on an
+  asymmetric plan reads as a **mirrored** unit. That is why only some units
+  looked wrong, and why it survived testing — every test model had Project
+  North = True North and unrotated sites, where the error is invisible.
+
+  Fixes, across both tools:
+
+  - `PublishCoordinates` is **removed from the extension entirely**, along with
+    the second transaction that ran it. Neither tool writes to a linked file.
+    The rule is now recorded in `CLAUDE.md` and `LESSONS_LEARNED.md`.
+  - Site transforms are derived by probing `GetProjectPosition` at four points
+    and reading the basis vectors directly (`project_location_transform`), so
+    there is no angle and no sign convention to get wrong.
+  - Every placement is read back and compared against its target
+    (`verify_placement`); a mismatch rolls the whole run back rather than
+    committing a bad placement.
+  - A reflected target now raises instead of silently producing an unmirrored
+    placement. In Sync Link Coords, mirrored AR placements are skipped and
+    listed by name — and surplus deletion is suppressed for that run, since
+    deleting against an incomplete target list would remove MEP placements that
+    are still wanted.
+  - `_get_linked_doc`, which matched open documents by bidirectional title
+    substring (`APT-A` matches `APT-A10`), is replaced by `link_doc_for_type` —
+    `GetLinkDocument()` first, then an exact path match. The old lookup could
+    hand `PublishCoordinates` an `ElementId` from the wrong document.
+  - The failure preprocessors that called `DeleteWarning` on every warning and
+    `ResolveFailure` on every error are replaced by
+    `LoggingFailuresPreprocessor`, which logs and lets Revit decide. The old
+    ones swallowed Revit's own "the coordinate system of the linked file will
+    be changed" prompt, which is why nobody was warned.
+
+  Trade-off, stated plainly: placements now show `<Not Shared>` as their Shared
+  Site. There is no API to set it without writing to the linked file
+  (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`, and
+  `Transaction(linked_doc, ...)` throws). The geometry is correct and other
+  disciplines link the file by its own sites — which is exactly what must stay
+  untouched.
+
+  Already-damaged files cannot be repaired from the host. See
+  `docs-site/tools/links/shared-coords-recovery.md`.
+
+- **`transforms_are_distinct` (`lib/oa_utils.py`) compared every transform only
+  against the first**, so a list where only element 0 differed passed the
+  check. It now compares all pairs, and counts a rotation difference as well as
+  an origin difference.
+
+### Added
+- **Site Audit** (Links panel) — read-only report of every `ProjectLocation` in
+  the active document and in any loaded link: name, East/West, North/South,
+  Elevation, Angle, Status. Prints to the output panel and exports CSV at six
+  decimal places. Built for the before/after diff that proves whether a file's
+  shared sites have changed — audit a restored backup, audit the current file,
+  diff the CSVs.
+
+  It sits directly in `Links.panel` rather than in `col1.stack`, which is full
+  at pyRevit's three-button limit; the panel gains a `bundle.yaml` with an
+  explicit `layout`.
+
+- **Shared-coordinate helpers in `lib/bainona/links.py`**, shared by both link
+  tools: `project_location_transform`, `site_transforms`, `link_doc_for_type`,
+  `apply_transform`, `verify_placement`, `transform_angle_degrees`,
+  `LoggingFailuresPreprocessor`. This also closes findings 1–4 of
+  `audit/duplication.md` — four blocks that were duplicated verbatim between
+  the two tools.
+
+- **`docs-site/tools/links/shared-coords-recovery.md`** — recovery runbook for
+  files already corrupted, plus `site-audit.md`, both added to the nav.
+
 ### Added
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
   needs a hand-built example panel to copy. It borrows every part it needs
@@ -234,6 +326,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   sys.path ordering, which is not something to leave sitting there.
 
 ### Fixed
+- **Link Manager — workset changes reported success without changing
+  anything.** `Parameter.Set()` signals a refused write by *returning False*
+  rather than throwing, and the return value was discarded before an
+  unconditional success count — so a rejection was reported as a success. The
+  return value is now honoured, and every write is **verified after the
+  commit**: an element counts as succeeded only once it has been re-read off
+  the model sitting on the target workset. Links are also checked out first,
+  and a pinned link is unpinned for the write and re-pinned straight after
+  (Revit refuses to move a pinned element between worksets, and links are
+  usually pinned) — all inside the one transaction, so a single Undo still
+  reverts both the workset and the pin. Failures now name the likely cause,
+  including the owning user. The same flaw was present in the v1.1 Set Workset
+  path, which shares the rewritten writer.
+- **Link Manager — the link type kept its old workset.** A Revit link is two
+  elements — the `RevitLinkType` and its placed `RevitLinkInstance`s — each
+  carrying its own workset. Only the instances were written (which is what the
+  grid reads), so wherever Revit showed the *type* the workset still read as
+  the old one and the change looked like it had not happened. Both are now
+  moved together, matching what Revit itself does when a link is placed. A link
+  with no placed instances still gets its type moved instead of being counted
+  as a failure.
 - **Tread Numbers — numbering was one short on every stair.** The tool counted
   treads (`ActualTreadsNumber`) while Revit's native stair annotation counts
   risers, and a run has one more riser than tread (the top "tread" is the floor
@@ -268,6 +381,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   letting Revit fail with an unhelpful error.
 
 ### Added
+- **Link Manager (v1.4) — editable Workset column + Apply Worksets.** The
+  Workset column was read-only; the only way to move links was the toolbar's
+  Set Workset, which sends every ticked link to one target. Workset is now an
+  editable dropdown on each row (same pattern as Level), and **Apply Worksets**
+  writes every changed row in a single transaction — each link to its own
+  workset, one Undo reverting the lot. No ticking needed: the edited cells are
+  the selection. Hidden automatically on non-workshared models. The toolbar's
+  Set Workset is unchanged.
 - **Batch SP Import (v2.0) — configs, update mode, named groups, review
   step.** The wizard grows a 4th "Review & Run" step (full run summary
   before anything is touched) and mapping groups become named and

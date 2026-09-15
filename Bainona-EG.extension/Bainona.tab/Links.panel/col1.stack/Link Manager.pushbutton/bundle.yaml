@@ -3,8 +3,8 @@
 
 title: Link Manager
 tooltip: >
-  Version = 1.3
-  Date    = 01.07.2026
+  Version = 1.4
+  Date    = 22.08.2026
 
   One panel to manage all Revit links at once.
 
@@ -15,6 +15,8 @@ tooltip: >
     * Flag links whose source file is missing (red row)
     * Reload, Reload All, Unload, or Remove multiple links in batch
     * Set Workset for selected links (workshared models)
+    * Apply Worksets -- edit the Workset cell on any row to send each
+      link to a different workset, then write them all in one go
     * Apply Levels -- reassign the level of selected links' instances
     * Pin All / Unpin All the selected links' instances
     * Bulk Repath -- find/replace a path root across links, with a
@@ -29,18 +31,25 @@ tooltip: >
     3. Click one of: Reload | Reload All | Unload | Remove |
        Set Workset | Apply Levels | Pin All | Unpin All | Repath.
        Or click Export to save the audit table.
+       For per-link worksets, change the Workset cell on the rows you
+       want (no ticking needed) and click Apply Worksets.
     4. Check the output panel for a per-link report.
 
   Notes:
     * Handles RVT links only (CAD / IFC / PDF / Image on backlog).
     * Reload and Unload run one transaction per link so a single
       failure does not abort the rest.
-    * Remove, Set Workset, Apply Levels, and Pin/Unpin each run one
-      transaction across all selected instances.
+    * Remove, Set Workset, Apply Worksets, Apply Levels, and Pin/Unpin
+      each run one transaction across all affected instances.
+    * Workset changes are written to the link instances (what the grid
+      reads); the RevitLinkType element keeps its own workset.
     * Repath previews every change before writing and only applies new
       paths that resolve on disk; it never touches cloud/BIM 360 links.
 
   Last Updates:
+    - [22.08.2026] v1.4 -- Workset column is now an editable dropdown per
+      row, with a new Apply Worksets action that writes every changed
+      row in one transaction.
     - [01.07.2026] v1.3 -- Audit pass: log messages resolve real link
       names (Element.Name.GetValue), consolidated action dispatch. No
       user-facing action changed.

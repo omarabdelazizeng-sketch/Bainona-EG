@@ -34,11 +34,12 @@ Bainona-EG.extension/
 │   │   └── Family Reloader.pushbutton/    ✅ DONE
 │   ├── Help.panel/
 │   │   └── Report Bug.pushbutton/         ✅ DONE
-│   ├── Links.panel/
-│   │   └── col1.stack/
-│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.3
-│   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
-│   │       └── Place Link All Coords.pushbutton/ ✅ DONE
+│   ├── Links.panel/          (bundle.yaml layout: col1, SiteAudit)
+│   │   ├── col1.stack/       (a .stack holds max 3 buttons -- this one is full)
+│   │   │   ├── Link Manager.pushbutton/         ✅ DONE v1.4
+│   │   │   ├── Sync Link Coords.pushbutton/      ✅ DONE v2.0
+│   │   │   └── Place Link All Coords.pushbutton/ ✅ DONE v2.0
+│   │   └── SiteAudit.pushbutton/                 ✅ DONE v1.0
 │   ├── model.panel/
 │   │   ├── RampBuilder.pushbutton/        ✅ DONE
 │   │   └── Tread Numbers.pushbutton/      ✅ DONE v2.1  (native text + detail-line circle stair tread numbering; plan + section)
@@ -98,8 +99,9 @@ Status as of 2026-06-12:
 |---|---|---|---|
 | — | Views From Levels | ✅ Done | |
 | — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
-| — | Sync Link Coords | ✅ Done | |
-| — | Place Link All Coords | ✅ Done | |
+| — | Sync Link Coords | ✅ Done v2.0 | Links.panel/col1.stack. Copies every placement of a reference `-AR` link onto a discipline link (move / create / delete surplus). **v2.0 removed `PublishCoordinates`** — see Place Link All Coords below for why. Mirrored AR placements are now detected, **skipped and reported** rather than copied unmirrored, and surplus deletion is suppressed on any run that skipped one (an incomplete target list must not drive deletions). Every placement verified via `verify_placement`. Shares `lib/bainona/links.py` |
+| — | Place Link All Coords | ✅ Done v2.0 | Links.panel/col1.stack; ribbon title **Link to All Sites**. Places a loaded link once at each of its shared coordinate sites. **v2.0 is a correctness fix, not a feature release.** v1.1 called `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` believing it *bound* an instance to a named site; it is the API form of Publish Coordinates and **overwrites that ProjectLocation inside the linked file** with wherever the instance sits — not covered by the host's undo stack, and inherited by every project linking that file. Compounded by a sign error in `_compute_transform` (rotation used `A_H - A_S`, translation used `R(-A_H)` — mutually inconsistent, so every rotated site was out by `2·A_S`; 90°/270° sites landed 180° out, reading as mirrored), it rewrote apartment files with wrong angles. Now: **no write path at all**, site transforms derived by probing `GetProjectPosition` at four points (no angle, no sign convention), per-placement read-back verification that rolls the whole run back on mismatch, reflected-target guard, Angle column in the grid, and warnings logged instead of deleted. Instances show `<Not Shared>` — accepted; there is no API to bind without writing to the link. Files: `script.py` · `plac_window.py` · `PlaceLinkAllCoordsUI.xaml` + shared `lib/bainona/links.py` |
+| — | Site Audit | ✅ Done v1.0 | **Links.panel** (plain pushbutton beside `col1.stack`, which is full at 3). Read-only report of every `ProjectLocation` in the active doc and/or any loaded link — name, E/W, N/S, Elevation, Angle, Status — to the output panel plus CSV export. Positions come from `project_location_transform`, the same 4-point derivation the placement tools use. Exists for the before/after diff that proves whether a file's shared sites changed. Simple tool: `script.py` only |
 | — | Family Reloader | ✅ Done | |
 | — | RampBuilder | ✅ Done | model.panel |
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per **riser** from `GetStairsPath()` (count = `StairsRun.ActualRisersNumber` = treads + 1, matching Revit's native tool — counting treads numbered every stair one short), each **centred on the tread it leads onto** at `(i+0.5)/tread_count` along the path; the top riser's number sits past the run end on the landing, so path evaluation extrapolates rather than clamps. Continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
@@ -109,7 +111,7 @@ Status as of 2026-06-12:
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
-| 3 | Link Manager | ✅ Done v1.3 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns |
+| 3 | Link Manager | ✅ Done v1.4 | Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/**Apply Worksets**/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns; Level **and Workset** editable per row |
 | — | Annotation Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
 | — | Symbol & Detail Catalog | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
@@ -284,7 +286,7 @@ Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGo
 | `make_unique_view_name(doc, name)` | `str` | Appends (2), (3)… |
 | `get_all_levels(doc)` | `[Level]` | Sorted by elevation |
 | `get_plan_view_types(doc)` | `{ViewFamily → ViewFamilyType}` | Floor/Ceiling/Structural |
-| `transforms_are_distinct(transforms)` | `bool` | Origin diff > 0.01 ft |
+| `transforms_are_distinct(transforms)` | `bool` | All pairs; origin diff > 0.01 ft **or** rotation diff > 1e-4 rad |
 | `pick_files(title, file_filter)` | `[str]` | Windows multi-select dialog |
 | `get_save_method(doc)` | `'save'`/`'sync'` | Detects workshared vs local |
 | `do_save(doc)` | — | Plain local save |
@@ -338,21 +340,61 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ---
 
-## Link Manager — Current State (v1.3)
+## Shared Coordinates — the one hard rule
+
+**Never call `Document.PublishCoordinates()`. It is banned in this extension.**
+
+It is the API form of Revit's Publish Coordinates command: it takes wherever a link
+instance currently sits in the host and **overwrites the named `ProjectLocation` inside
+the linked file** with it. It is not a "bind". Consequences:
+
+- Shared sites live inside the linked file, so the change reaches **every project that
+  links it**, not just yours.
+- Revit's undo stack is **per-document** — rolling back the host transaction does not
+  revert the linked file.
+- Tools that read sites, compute placements, then publish them back **re-read their own
+  output** on the next run, so any error compounds.
+
+This cost real damage: Place Link All Coords v1.1 and Sync Link Coords v1.3 rewrote the
+shared sites of every file they touched. See `LESSONS_LEARNED.md` and
+`docs-site/tools/links/shared-coords-recovery.md`.
+
+Consequence to accept: instances placed by API show **`<Not Shared>`** in Properties.
+There is no API to set it (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`, and
+`Transaction(linked_doc, ...)` throws). The geometry is correct; the label is cosmetic.
+
+### Use `lib/bainona/links.py` — never hand-roll this again
+
+| Function | Returns | Notes |
+|---|---|---|
+| `project_location_transform(proj_loc)` | `Transform` | project → shared. Probes `GetProjectPosition` at 4 points; **never** reconstruct it from `ProjectPosition.Angle` — the sign convention is a trap that cost a live corruption |
+| `site_transforms(host_doc, linked_doc)` | `([(name, Transform)], [(name, err)])` | one link-internal → host-internal transform per site |
+| `link_doc_for_type(doc, link_type_id)` | `Document`/`None` | via `GetLinkDocument()`, then by PATH. Never by title substring — `APT-A` matches `APT-A10` |
+| `apply_transform(doc, inst, target, label)` | — | move + rotate about Z; **raises** on a reflected target |
+| `verify_placement(inst, target)` | `(ok, d_origin, d_angle)` | read back and compare; roll back on `not ok` |
+| `transform_angle_degrees(transform)` | `float` | rotation about Z, degrees |
+| `LoggingFailuresPreprocessor(output)` | class | logs failures; **never** `DeleteWarning`/`ResolveFailure` in bulk — that is what hid Revit's own guard-rail |
+
+---
+
+## Link Manager — Current State (v1.4)
 
 Files: `Bainona-EG.extension/Bainona.tab/Links.panel/col1.stack/Link Manager.pushbutton/`
 
-- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_levels`, `_do_set_pinned`, `_do_repath`, `_export_report`)
-- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, Attachment, Pinned, SourceSize, SourceModified, AvailableLevels) + `OA_LinkManagerWindow`
+- `script.py` — data collection, action dispatch (`_do_reload`, `_do_unload`, `_do_remove`, `_do_change_workset`, `_do_change_worksets`, `_do_change_levels`, `_do_set_pinned`, `_do_repath`, `_export_report`); both workset paths share the one-transaction writer `_write_worksets`
+- `lm_window.py` — `LinkData` (Id, Name, Status, PathStatus, Path, InstanceCount, Level, OriginalLevel, Workset, OriginalWorkset, Attachment, Pinned, SourceSize, SourceModified, AvailableLevels, AvailableWorksets) + `OA_LinkManagerWindow`
 - `rp_window.py` — `RepathRow` + `OA_RepathWindow` (Bulk Repath sub-dialog; pure-Python find/replace preview, no Revit writes)
 - `LinkManagerUI.xaml` — 1500×640 window · `RepathUI.xaml` — repath sub-dialog
 
-DataGrid columns: Select · Link Name · Status · Attachment · Path Status · Instances · Level (editable ComboBox) · Workset · Pinned · Source Size · Source Modified · Path
+DataGrid columns: Select · Link Name · Status · Attachment · Path Status · Instances · Level (editable ComboBox) · Workset (editable ComboBox) · Pinned · Source Size · Source Modified · Path
 
-Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (ComboBox) · Apply Levels (with confirm) · Pin All · Unpin All · Repath (dry-run preview then per-link `LoadFrom`) · Export (CSV / branded HTML)
+Actions: Reload (selected) · Reload All · Unload · Remove (with confirm) · Set Workset (toolbar ComboBox — one target for all ticked links) · Apply Worksets (per-row grid edits, each link to its own workset, one transaction, no confirm) · Apply Levels (with confirm) · Pin All · Unpin All · Repath (dry-run preview then per-link `LoadFrom`) · Export (CSV / branded HTML)
 
 Level is read via `FAMILY_LEVEL_PARAM` first, then falls back to nearest level by Z elevation.
-Workset picker is hidden automatically on non-workshared documents.
+Workset is read from, and written to, the link INSTANCES (`ELEM_PARTITION_PARAM`); the
+`RevitLinkType` element keeps its own workset. Worksets are collected before the rows are
+built so each row's dropdown carries the full user-workset list.
+Workset picker and the Apply Worksets button are hidden automatically on non-workshared documents.
 Repath skips cloud / RSN / BIM 360 links and only writes paths that resolve on disk.
 
 Backlog (in `script.py` TODO):

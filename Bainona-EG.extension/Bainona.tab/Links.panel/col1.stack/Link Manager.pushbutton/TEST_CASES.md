@@ -1,6 +1,6 @@
 # TEST_CASES — Link Manager
 
-## v1.3 baseline
+## v1.4 baseline
 
 ### Window launch
 - [ ] Window opens, grid populated with all loaded Revit links
@@ -38,6 +38,29 @@
 - [ ] Workset picker lists all user worksets
 - [ ] Assign workset — link type moves to selected workset
 - [ ] Assign to current workset (no-op) — no crash
+
+### Apply Worksets (v1.4)
+- [ ] Workset cell is a dropdown listing every user workset (workshared model)
+- [ ] Change one row's Workset → Apply Worksets moves that link's instances only
+- [ ] Change several rows to DIFFERENT worksets → all applied in one click,
+      one Undo reverts every one of them
+- [ ] Rows left untouched are not written (check output log line count)
+- [ ] No workset changed → "No workset changes detected" message, no transaction
+- [ ] Set a row back to its original workset → treated as no change
+- [ ] Row reading "Multiple" → picking a real workset unifies all its instances
+- [ ] Link with 0 placed instances → logged as "No instances placed", no crash
+- [ ] Non-workshared model → Workset dropdown has nothing to pick and the
+      Apply Worksets button is hidden
+- [ ] Search filter active → edits made on filtered-out rows still apply
+- [ ] **PINNED link → workset actually changes, and the link is still pinned
+      afterwards** (Revit refuses workset moves on pinned elements; the tool
+      unpins, writes, re-pins inside the one transaction)
+- [ ] Undo after applying → workset AND pin state both revert in one step
+- [ ] Link owned by another user → reported as a failure naming the owner,
+      never as a success
+- [ ] Reported "Succeeded" count matches what Revit's Properties palette shows
+      for every link (writes are re-read after commit, so a refused write can
+      never be counted as OK)
 
 ### Apply Levels
 - [ ] Change a link's Level in the grid → Apply Levels shows a confirm dialog

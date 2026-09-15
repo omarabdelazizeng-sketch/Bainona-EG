@@ -27,8 +27,36 @@ Restart Revit and look for the **Bainona** tab in the ribbon.
 ## Updating
 
 - **Pull the latest code:** `git pull` in this repo.
-- **Reload in Revit:** pyRevit tab → **Reload** (no Revit restart needed for `.py`/`.xaml` changes).
+- **Reload in Revit:** pyRevit tab → **Reload** — enough for a tool's own `.py`/`.xaml`.
+- **Restart Revit fully** if anything under `Bainona-EG.extension/lib/` changed. IronPython
+  caches shared modules in `sys.modules` for the whole Revit session, so a Reload keeps
+  running the old copy — and a tool importing a new helper from a stale cached module
+  fails with `ImportError`. When in doubt, restart.
 - **Push to the office server** (maintainer only): `sync-to-server.bat`.
+
+## Testing a branch before it reaches `main`
+
+`install-extension.bat` installs via `pyrevit extend`, which git-clones this repo
+into pyRevit's Extensions folder — so that copy is a normal git checkout and can
+simply change branch. `main` is never touched, and one command puts it back.
+
+```bat
+test-branch.bat claude/my-fix-branch   :: switch to a branch and test it
+test-branch.bat main                   :: go back to normal
+```
+
+Then **pyRevit → Reload** (or a full Revit restart if anything under `lib/`
+changed). Or do it by hand:
+
+```bat
+git -C "%APPDATA%\pyRevit\Extensions\Bainona-EG.extension" fetch origin
+git -C "%APPDATA%\pyRevit\Extensions\Bainona-EG.extension" checkout <branch>
+```
+
+If you installed with `install-extension-local.bat`, Revit is loading the copy on
+the office server instead — **do not** switch that to a test branch, everyone reads
+it. Run `install-extension.bat` to point Revit at your own clone, test, then
+`install-extension-local.bat` to go back.
 
 ## Development
 
