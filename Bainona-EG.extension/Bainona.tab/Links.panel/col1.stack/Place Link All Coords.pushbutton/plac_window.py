@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import math
 import os
 import clr
 clr.AddReference('PresentationFramework')
@@ -9,33 +10,50 @@ import wpf
 from System.Windows import MessageBox, MessageBoxButton
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
-from bainona.links import (
-    link_doc_for_type,
-    site_transforms,
-    transform_angle_degrees,
-)
+from bainona.links import link_doc_for_type
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
     RevitLinkType,
     LinkedFileStatus,
     Element,
+    XYZ,
 )
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'PlaceLinkAllCoordsUI.xaml')
 
 
+# Probe points tried in order -- GetProjectPosition can throw at the origin on
+# some detached workshared files.
+_PROBES = (XYZ(0.0, 0.0, 0.0), XYZ(1.0, 0.0, 0.0), XYZ(0.0, 1.0, 0.0))
+
+
+def read_site_position(proj_loc):
+    """Raw ProjectPosition for a site, or None. Read-only, nothing derived.
+
+    Shown as-is on purpose: these are the numbers Revit itself stores. Earlier
+    versions displayed a transform computed from them, which is precisely where
+    the placement bug lived -- a wrong number is worse than no number.
+    """
+    for probe in _PROBES:
+        try:
+            return proj_loc.GetProjectPosition(probe)
+        except Exception:
+            continue
+    return None
+
+
 class SiteLocationData(object):
-    """Wrapper for one shared coordinate site to display in the DataGrid."""
-    def __init__(self, name, transform, x, y, z, angle):
+    """One shared coordinate site, as Revit reports it."""
+    def __init__(self, name, position):
         self.Name       = name
-        self.Transform  = transform
         self.IsSelected = True
-        self.X = '{0:.3f}'.format(x)
-        self.Y = '{0:.3f}'.format(y)
-        self.Z = '{0:.3f}'.format(z)
-        # Shown because it is the number that used to be wrong and invisible:
-        # the old angle math put every rotated site out by twice its own angle.
-        self.Angle = '{0:.3f}'.format(angle)
+        if position is None:
+            self.X = self.Y = self.Z = self.Angle = '(unreadable)'
+        else:
+            self.X = '{0:.3f}'.format(position.EastWest)
+            self.Y = '{0:.3f}'.format(position.NorthSouth)
+            self.Z = '{0:.3f}'.format(position.Elevation)
+            self.Angle = '{0:.3f}'.format(math.degrees(position.Angle))
 
 
 class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
@@ -81,7 +99,7 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_link_changed(self, sender, e):
-        """Fires when the user picks a different link type."""
+        """Fires when the user picks a different link type. Read-only."""
         self._all_sites = []
         self._site_collection.Clear()
         selected_type = self.UI_combo_link.SelectedItem
@@ -101,38 +119,35 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
             self.UI_status_label.Text = 'Link document unavailable.'
             return
 
-        # Pure read. site_transforms() never writes to the linked file.
         try:
-            sites, errors = site_transforms(self.doc, linked_doc)
+            locations = list(linked_doc.ProjectLocations)
         except Exception as ex:
             self.UI_info_label.Text   = 'Could not read shared sites: {0}'.format(str(ex))
             self.UI_status_label.Text = 'Error.'
             return
 
-        if not sites and not errors:
+        if not locations:
             self.UI_info_label.Text   = 'No shared coordinate sites found in this link.'
             self.UI_status_label.Text = '0 sites.'
             return
 
-        for site_name, transform in sites:
-            self._all_sites.append(SiteLocationData(
-                name      = site_name,
-                transform = transform,
-                x         = transform.Origin.X,
-                y         = transform.Origin.Y,
-                z         = transform.Origin.Z,
-                angle     = transform_angle_degrees(transform),
-            ))
+        unreadable = 0
+        for proj_loc in locations:
+            try:
+                name = proj_loc.Name or '(unnamed)'
+            except Exception:
+                name = '(unnamed)'
+            position = read_site_position(proj_loc)
+            if position is None:
+                unreadable += 1
+            self._all_sites.append(SiteLocationData(name, position))
 
         self._rebuild_collection()
 
-        msg = (
-            'Found {0} shared coordinate site(s). These are read from the linked file '
-            '\u2014 nothing is written back to it.'.format(len(sites))
-        )
-        if errors:
-            msg += '  ({0} site(s) could not be read. First error: {1})'.format(
-                len(errors), errors[0][1])
+        msg = ('Found {0} shared coordinate site(s). Revit does the placement itself \u2014 '
+               'these are its own stored numbers, not a calculation.'.format(len(locations)))
+        if unreadable:
+            msg += '  ({0} could not be read.)'.format(unreadable)
 
         self.UI_info_label.Text   = msg
         self.UI_status_label.Text = '{0} site(s) detected.'.format(len(self._site_collection))
@@ -152,9 +167,8 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
             return
 
         self.result_params = {
-            'link_type_id'   : selected_type.Id,
-            'site_transforms': [item.Transform for item in selected_sites],
-            'site_names'     : [item.Name      for item in selected_sites],
+            'link_type_id': selected_type.Id,
+            'site_names'  : [item.Name for item in selected_sites],
         }
         self.Close()
 
