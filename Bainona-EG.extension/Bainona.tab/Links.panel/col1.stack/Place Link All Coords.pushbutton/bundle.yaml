@@ -3,16 +3,16 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 3.0
+  Version = 3.1
   Date    = 15.09.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
   in one operation.
 
-  Revit does the placement itself, via
-  RevitLinkInstance.Create(doc, typeId, ImportPlacement.Shared) --
-  the same path as linking by shared coordinates by hand. Nothing is
-  computed here, so there is no placement maths to get wrong.
+  The placement transform is not assumed. Several candidate formulas
+  are computed, and the one that reproduces a link ALREADY placed
+  correctly by shared coordinates is used for every other site.
+  If none reproduces it, nothing is placed.
 
   How-To:
   1. Click the button.
@@ -24,10 +24,12 @@ tooltip: >
 
   Note:
   - The link must be LOADED (not unloaded) for site detection to work.
+  - Link the model once by shared coordinates FIRST. That placement is
+    the reference the tool checks itself against; without it the tool
+    refuses to run rather than place blind.
   - Sites that already carry a placement are SKIPPED, so re-running
     does not create duplicates.
-  - The linked document's active site is changed while placing and put
-    back afterwards. No site DEFINITION is ever modified.
+  - The linked file is only ever READ.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021
