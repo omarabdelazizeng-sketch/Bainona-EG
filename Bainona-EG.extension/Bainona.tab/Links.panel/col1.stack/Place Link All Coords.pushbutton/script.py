@@ -4,7 +4,7 @@
 
 __title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 3.2
+__doc__ = """Version = 3.3
 Date    = 15.09.2026
 
 _____________________________________________________________________
@@ -47,6 +47,16 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
+- [15.09.2026] v3.3 -- Print, as the first line of every run, which version this is
+                       and WHICH FILE Revit loaded it from. Nothing else reports
+                       that. pyRevit can be pointed at more than one extension
+                       folder -- a local clone, the office server copy -- and the
+                       ribbon tooltip is a cached string that survives a Reload
+                       and a full restart, so it proves nothing either way. This
+                       has now cost real time twice: once when a run believed to
+                       be patched was still v1.1 and wrote PublishCoordinates
+                       into a live apartment file, and once chasing a tooltip
+                       that read 3.1 after a correct pull.
 - [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements, and
                        the shared-site association is probed rather than assumed.
                        Instances placed here get no shared site, so Revit does
@@ -90,6 +100,7 @@ _____________________________________________________________________
 # =============================================================================
 
 import math
+import os
 import traceback
 
 from Autodesk.Revit.DB import (
@@ -122,6 +133,65 @@ uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 
 SITE_MARKER = ' : location '
+
+# -----------------------------------------------------------------------------
+# Which file Revit actually ran
+# -----------------------------------------------------------------------------
+#
+# Nothing else reports this. pyRevit can be pointed at more than one extension
+# folder -- a local clone, the office server copy on \\10.10.10.100 -- and the
+# ribbon tooltip is a cached string that survives both a Reload and a full
+# restart, so it cannot tell you which code is loaded. Getting that wrong is not
+# cosmetic: a run believed to be patched was still v1.1 and wrote
+# PublishCoordinates into a live apartment file. Two lines of output make it
+# impossible to miss again.
+
+# __file__ = .../Links.panel/col1.stack/Place Link All Coords.pushbutton/script.py
+# 4 levels up  ->  Bainona-EG.extension/      (same walk as About Bainona)
+_VERSION_FILE = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'VERSION.md')
+)
+
+
+def _tool_version():
+    """The 'Version = X.Y' value out of this module's own __doc__.
+
+    Read from the docstring rather than a separate constant so the banner can
+    never disagree with the tooltip -- they are the same string.
+    """
+    try:
+        for line in (__doc__ or '').splitlines():
+            if line.strip().startswith('Version'):
+                return line.split('=', 1)[1].strip()
+    except Exception:
+        pass
+    return '(unknown)'
+
+
+def _extension_version():
+    try:
+        with open(_VERSION_FILE, 'r') as handle:
+            return handle.read().strip() or '(unknown)'
+    except Exception:
+        return '(unknown)'
+
+
+def print_run_banner():
+    """First thing every run prints: what is executing, and from where.
+
+    Never raises -- a diagnostic must not be the reason a tool fails to start.
+    """
+    try:
+        script_path = os.path.abspath(__file__)
+    except Exception:
+        script_path = '(unknown)'
+
+    output.print_md(
+        '**Link to All Sites v{0}**  |  extension {1}'.format(
+            _tool_version(), _extension_version())
+    )
+    output.print_md('`Running from: {0}`'.format(script_path))
+
 
 # Written into each placement's Comments. Revit only appends SITE_MARKER to an
 # instance's name when that instance is associated with a shared site, and the
@@ -474,6 +544,7 @@ def place_at_sites(link_type_id, targets):
 
 def main():
     output.print_md('## Place Link at All Shared Coordinates')
+    print_run_banner()
 
     output.print_md('**[1] Launching UI...**')
     try:
