@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.29.1]
+### Added
+- **Place Link All Coords v3.3 — every run prints which file Revit loaded it from.**
+  Two lines, before anything else: the tool version, the extension version, and the
+  absolute path of the `script.py` that is executing. Nothing else reported this. pyRevit
+  can be pointed at more than one extension folder — a local clone, the office server copy
+  on `\\10.10.10.100` — and the ribbon tooltip is a cached string that survives both a
+  Reload and a full Revit restart, so it cannot tell you which code is loaded.
+
+  That is not a cosmetic gap. It cost weeks once: a run believed to be patched was still
+  v1.1 and wrote `PublishCoordinates` into a live apartment file, and the only reason it
+  was caught was a log line containing a string that does not exist on `main`. It cost
+  time again chasing a tooltip reading `3.1` after a correct pull. Both would have been
+  one glance.
+
+  The version is parsed out of the module's own `__doc__`, so the banner and the tooltip
+  are literally the same string and cannot disagree. `VERSION.md` is read with the same
+  four-level `__file__` walk `About Bainona` already uses. Every read falls back to
+  `(unknown)` — a diagnostic must never be why a tool fails to start.
+
+---
+
 ## [1.29.0]
 ### Fixed
 - **Place Link All Coords v3.2 — re-runs no longer duplicate their own placements.**
