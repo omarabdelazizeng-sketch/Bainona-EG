@@ -98,9 +98,26 @@ Transaction(linked_doc, 'name')  # throws:
 So there is no API route to bind an instance to a named site without writing to the
 linked file. Instances placed by these tools therefore show `<Not Shared>`.
 
+Autodesk's own Revit API Developers Guide says the same thing outright: a
+shared-coordinates relationship **cannot be established with a link instance through
+the API**, and the shared location of a link instance cannot be read from it either.
+The property does exist as `BuiltInParameter.GEO_LOCATION`, but it is not writable —
+`Place Link All Coords` v3.2 prints it, read-only, for both a UI placement and its own,
+so the claim is checked against the Revit actually in front of you rather than taken on
+trust. The single API call that touches the relationship is `PublishCoordinates`, and
+that is the one banned above.
+
 **Accept it.** The geometry is positioned correctly, and other disciplines link the
 file by its own sites — which is precisely what must not be touched. A cosmetic
 property is not worth corrupting a file shared across the project.
+
+**But it is not free — it broke re-runs.** Revit only appends ` : location <Site>` to
+an instance's *name* when that instance carries the association. No association means
+no suffix, and the suffix is what `sites_already_placed` matched on to spot an existing
+placement. So the tool could not see its own output: a second run placed every site
+again, on top of the first. Fixed in v3.2 by stamping `OA_LINK_SITE|<site>` into each
+placement's **Comments** and matching on both. The general lesson: when you give up a
+piece of Revit's own bookkeeping, find everything that was reading it.
 
 ---
 

@@ -5,7 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.29.0]
+### Fixed
+- **Place Link All Coords v3.2 — re-runs no longer duplicate their own placements.**
+  Revit appends ` : location <Site>` to a link instance's name only when that instance
+  carries a shared-site association. The API cannot create that association, so nothing
+  this tool places ever gets the suffix — and the suffix is what v3.1 matched on to
+  detect an existing placement. A second run therefore placed every site a second time.
+  Each placement now also carries `OA_LINK_SITE|<site>` in its **Comments**, and
+  detection reads both. The reference placement used to pick the formula is now
+  restricted to a UI placement, so the tool can never check its own output against
+  itself.
+
+### Added
+- **Place Link All Coords — read-only shared-site probe.** Prints every parameter whose
+  name mentions site / shared / location, for the reference instance and for each newly
+  placed one, alongside the `ProjectLocation` ids of the host and the linked document.
+  Nothing is written from it. It exists to settle with evidence — on the Revit version
+  actually in use — whether `<Not Shared>` is a real API limit or something we can fix.
+  Autodesk's API guide says a shared-coordinates relationship cannot be established with
+  a link instance through the API; this checks that rather than assuming it.
+
+---
+
+## [1.28.0]
 ### Fixed
 - **Link tools no longer rewrite shared coordinate sites inside linked files.**
   This is a data-corruption fix, not a feature release.
