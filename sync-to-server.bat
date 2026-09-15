@@ -55,7 +55,14 @@ echo  ================================================
 echo   Sync complete.   robocopy code %RC%
 echo  ================================================
 echo.
-echo  Tell colleagues to reload pyRevit to get updates.
+echo  Tell colleagues to CLOSE AND REOPEN Revit.
+echo.
+echo  A pyRevit Reload is NOT always enough. Shared modules
+echo  under lib\ are cached by IronPython for the whole Revit
+echo  session, so a Reload keeps running the OLD copy of them.
+echo  A tool importing a new helper from a stale cached module
+echo  fails with ImportError. A full restart is the only
+echo  instruction that is always correct.
 echo.
 pause
 goto :end
