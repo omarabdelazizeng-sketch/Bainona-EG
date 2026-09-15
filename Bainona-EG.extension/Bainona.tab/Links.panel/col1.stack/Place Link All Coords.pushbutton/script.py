@@ -4,7 +4,7 @@
 
 __title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 3.1
+__doc__ = """Version = 3.2
 Date    = 15.09.2026
 
 _____________________________________________________________________
@@ -40,9 +40,27 @@ Notes:
 - Every placement is read back and checked; a mismatch rolls the
   whole run back.
 - The linked file is only ever READ.
+- Placed instances read "<Not Shared>" in Properties. Revit's API cannot
+  set that association -- see the note in STEP 2. The geometry is correct;
+  only the label is missing. Assign it by hand in Properties if the site
+  name matters downstream.
 
 _____________________________________________________________________
 Last Updates:
+- [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements, and
+                       the shared-site association is probed rather than assumed.
+                       Instances placed here get no shared site, so Revit does
+                       not add " : location <Site>" to their name -- which is
+                       what v3.1 matched on to detect an existing placement.
+                       A second run therefore placed every site again. Each
+                       placement now also carries "OA_LINK_SITE|<site>" in its
+                       Comments, and detection reads both.
+                       Adds a read-only probe that prints every "site"/"shared"
+                       parameter Revit exposes on a link instance, for the
+                       reference placement and for each new one, next to the
+                       ProjectLocation ids of both documents. Nothing is
+                       written from it -- it exists to settle with evidence
+                       whether the association can be set at all.
 - [15.09.2026] v3.1 -- Select the placement formula instead of assuming it.
                        v3.0 tried to let Revit place each link by pointing the
                        linked document at the wanted site and calling
@@ -75,9 +93,11 @@ import math
 import traceback
 
 from Autodesk.Revit.DB import (
+    BuiltInParameter,
     Element,
     FilteredElementCollector,
     RevitLinkInstance,
+    StorageType,
     Transaction,
     Transform,
     XYZ,
@@ -103,6 +123,12 @@ doc   = uidoc.Document
 
 SITE_MARKER = ' : location '
 
+# Written into each placement's Comments. Revit only appends SITE_MARKER to an
+# instance's name when that instance is associated with a shared site, and the
+# API cannot make that association -- so without a marker of our own, this tool
+# cannot recognise its own output and a re-run duplicates every placement.
+COMMENT_MARKER = 'OA_LINK_SITE|'
+
 
 # =============================================================================
 # STEP 2 -- HELPERS
@@ -121,9 +147,57 @@ def extract_site_name(instance_display_name):
     return instance_display_name
 
 
+def instance_comment(inst):
+    """The Comments parameter of a link instance, or '' if unreadable."""
+    try:
+        param = inst.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+        if param is not None:
+            return param.AsString() or ''
+    except Exception:
+        pass
+    return ''
+
+
 def sites_already_placed(link_type_id):
-    """{site name: instance} for every existing placement of this link."""
+    """
+    {site name: instance} for every existing placement of this link.
+
+    Two sources, because they cover different placements:
+      - Revit's own ' : location <Site>' suffix, present only on instances that
+        carry a real shared-site association -- i.e. the ones a person placed
+        through the UI.
+      - our COMMENT_MARKER, on the ones this tool placed. The API cannot make
+        the association, so those instances never get the suffix and would
+        otherwise be invisible here -- and placed all over again on a re-run.
+    """
     placed = {}
+    for inst in FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements():
+        if inst.GetTypeId() != link_type_id:
+            continue
+        try:
+            full_name = Element.Name.GetValue(inst) or ''
+        except Exception:
+            full_name = ''
+        if SITE_MARKER in full_name:
+            placed[extract_site_name(full_name)] = inst
+            continue
+        comment = instance_comment(inst)
+        if comment.startswith(COMMENT_MARKER):
+            name = comment[len(COMMENT_MARKER):].strip()
+            if name and name not in placed:
+                placed[name] = inst
+    return placed
+
+
+def placements_by_origin(link_type_id):
+    """
+    Site names keyed off an existing placement's own name suffix only.
+
+    Used to tell a UI placement (a valid reference -- Revit positioned it) from
+    one of ours (not a reference: checking our own output against itself proves
+    nothing).
+    """
+    refs = {}
     for inst in FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements():
         if inst.GetTypeId() != link_type_id:
             continue
@@ -132,8 +206,100 @@ def sites_already_placed(link_type_id):
         except Exception:
             continue
         if SITE_MARKER in full_name:
-            placed[extract_site_name(full_name)] = inst
-    return placed
+            refs[extract_site_name(full_name)] = inst
+    return refs
+
+
+# -----------------------------------------------------------------------------
+# The shared-site association -- why placements read "<Not Shared>"
+# -----------------------------------------------------------------------------
+#
+# Autodesk's own API guide states it plainly: a shared-coordinates relationship
+# cannot be established with a link instance through the API, and the shared
+# location of a link instance cannot be accessed from it either. The one API
+# call that touches that relationship is Document.PublishCoordinates -- and
+# that writes the instance's position INTO the linked file, which is the
+# corruption this whole tool was rewritten to undo. It is banned here.
+#
+# So: geometry correct, label missing. The probe below reports what Revit
+# actually exposes on this machine's Revit version rather than trusting that
+# claim -- if a writable parameter turns up, this is solvable.
+
+def describe_shared_site(inst, label):
+    """Read-only. Print every 'site'/'shared' parameter Revit exposes."""
+    output.print_md('&nbsp;&nbsp;&nbsp;**{0}**'.format(label))
+    try:
+        output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;Name: `{0}`'.format(
+            Element.Name.GetValue(inst)))
+    except Exception:
+        pass
+
+    found = 0
+    for param in inst.Parameters:
+        try:
+            pname = param.Definition.Name or ''
+        except Exception:
+            continue
+        low = pname.lower()
+        if 'site' not in low and 'shared' not in low and 'location' not in low:
+            continue
+        found += 1
+
+        try:
+            bip = str(param.Definition.BuiltInParameter)
+        except Exception:
+            bip = '(not built-in)'
+        try:
+            storage = param.StorageType
+        except Exception:
+            storage = None
+
+        raw = '?'
+        try:
+            if storage == StorageType.ElementId:
+                raw = 'ElementId {0}'.format(param.AsElementId().IntegerValue)
+            elif storage == StorageType.Integer:
+                raw = 'Integer {0}'.format(param.AsInteger())
+            elif storage == StorageType.String:
+                raw = 'String "{0}"'.format(param.AsString())
+            elif storage == StorageType.Double:
+                raw = 'Double {0}'.format(param.AsDouble())
+        except Exception as ex:
+            raw = 'unreadable: {0}'.format(str(ex))
+
+        try:
+            shown = param.AsValueString()
+        except Exception:
+            shown = None
+
+        try:
+            readonly = param.IsReadOnly
+        except Exception:
+            readonly = '?'
+
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;&nbsp;`{0}` -- bip={1}, storage={2}, '
+            'readonly={3}, value={4}, shown="{5}"'.format(
+                pname, bip, storage, readonly, raw, shown)
+        )
+
+    if not found:
+        output.print_md(
+            '&nbsp;&nbsp;&nbsp;&nbsp;(no parameter whose name mentions '
+            'site / shared / location)'
+        )
+
+
+def describe_project_locations(target_doc, label):
+    """Read-only. Name and ElementId of every ProjectLocation in a document."""
+    try:
+        rows = []
+        for proj_loc in target_doc.ProjectLocations:
+            rows.append('"{0}" = id {1}'.format(
+                proj_loc.Name or '(unnamed)', proj_loc.Id.IntegerValue))
+    except Exception as ex:
+        rows = ['unreadable: {0}'.format(str(ex))]
+    output.print_md('&nbsp;&nbsp;&nbsp;{0}: {1}'.format(label, ', '.join(rows)))
 
 
 def find_location_by_name(linked_doc, site_name):
@@ -273,6 +439,24 @@ def place_at_sites(link_type_id, targets):
                 '{2:.6f} deg.'.format(site_name, d_origin, d_angle)
             )
 
+        # Stamp the site name on the instance. Revit will not do it -- the
+        # API cannot associate an instance with a shared site -- and without
+        # it the next run cannot see this placement and duplicates it.
+        try:
+            param = inst.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+            if param is not None and not param.IsReadOnly:
+                param.Set(COMMENT_MARKER + site_name)
+            else:
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;[WARN] Could not stamp Comments on "{0}" -- '
+                    'a re-run may place it again.'.format(site_name)
+                )
+        except Exception as ex:
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] Could not stamp Comments on "{0}": {1}'.format(
+                    site_name, str(ex))
+            )
+
         inst.Pinned = True
         created.append((inst.Id, site_name))
         output.print_md(
@@ -347,9 +531,12 @@ def main():
             )
 
     # [4] The link already placed by shared coordinates is the answer key.
+    #     Only a UI placement counts -- one of our own would just be this
+    #     tool's output checked against itself.
     already_placed = sites_already_placed(link_type_id)
+    ui_placed = placements_by_origin(link_type_id)
     reference = None
-    for name, inst in already_placed.items():
+    for name, inst in ui_placed.items():
         if name in site_positions:
             reference = (name, site_positions[name], inst)
             break
@@ -369,11 +556,20 @@ def main():
         TaskDialog.Show('Link to All Sites', msg)
         return
 
-    output.print_md('**[5] Choosing the placement formula...**')
+    output.print_md('**[5] Shared-site probe (read-only)...**')
+    describe_project_locations(doc, 'Host ProjectLocations')
+    describe_project_locations(linked_doc, 'Linked ProjectLocations')
+    describe_shared_site(
+        reference[2],
+        'Reference instance -- placed through the UI at "{0}", so it DOES '
+        'carry a shared site'.format(reference[0])
+    )
+
+    output.print_md('**[6] Choosing the placement formula...**')
     try:
         formula_label, formula = choose_formula(p_host, reference[0], reference[1], reference[2])
     except Exception as ex:
-        output.print_md('**[ERROR] [5]** {0}'.format(str(ex)))
+        output.print_md('**[ERROR] [6]** {0}'.format(str(ex)))
         TaskDialog.Show(
             'Link to All Sites',
             'Could not work out the correct placement formula.\n\n'
@@ -382,7 +578,7 @@ def main():
         )
         return
 
-    # [6] Build the targets, skipping sites that already carry a placement.
+    # [7] Build the targets, skipping sites that already carry a placement.
     targets, skipped = [], []
     for name in site_names:
         if name in already_placed:
@@ -400,11 +596,11 @@ def main():
 
     if not targets:
         msg = 'Nothing to place -- every selected site already has a placement.'
-        output.print_md('**[SKIP] [6]** ' + msg)
+        output.print_md('**[SKIP] [7]** ' + msg)
         TaskDialog.Show('Link to All Sites', msg)
         return
 
-    output.print_md('**[6] Targets:**')
+    output.print_md('**[7] Targets:**')
     for name, tr in targets:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;{0} -- X={1:.3f} Y={2:.3f} Z={3:.3f} angle={4:.3f} deg'.format(
@@ -412,9 +608,9 @@ def main():
         )
 
     # -------------------------------------------------------------------------
-    # [7] ONE TRANSACTION on the host. Nothing writes to the linked file.
+    # [8] ONE TRANSACTION on the host. Nothing writes to the linked file.
     # -------------------------------------------------------------------------
-    output.print_md('**[7] Placing...**')
+    output.print_md('**[8] Placing...**')
     t = Transaction(doc, 'Place Link at All Shared Coordinates: {0}'.format(link_name))
     preprocessor = LoggingFailuresPreprocessor(output)
     fho = t.GetFailureHandlingOptions()
@@ -431,7 +627,7 @@ def main():
             TaskDialog.Show('Link to All Sites', 'Cancelled. Nothing was placed.')
             return
         t.Commit()
-        output.print_md('**[7] Committed -- {0} placement(s).**'.format(len(created)))
+        output.print_md('**[8] Committed -- {0} placement(s).**'.format(len(created)))
     except Exception:
         if t.HasStarted():
             t.RollBack()
@@ -444,6 +640,16 @@ def main():
             'Check the output panel for the reason.'
         )
         return
+
+    if created:
+        output.print_md('**[9] Shared-site probe on what was just placed...**')
+        for inst_id, site_name in created:
+            new_inst = doc.GetElement(inst_id)
+            if new_inst is not None:
+                describe_shared_site(
+                    new_inst,
+                    'Placed by this tool, meant for "{0}"'.format(site_name)
+                )
 
     output.print_md('---')
     output.print_md(
@@ -459,7 +665,10 @@ def main():
         '[OK] Placed  : {1}\n'
         '[SKIP] Already placed : {2}\n\n'
         'Formula: {3}\n\n'
-        'Checked against the link already placed at "{4}".'.format(
+        'Checked against the link already placed at "{4}".\n\n'
+        'Shared Site reads "<Not Shared>" on the new instances. The Revit API '
+        'cannot set it -- only the geometry can be placed, and it was placed '
+        'and verified. Assign it by hand in Properties if you need the label.'.format(
             link_name, len(created), len(skipped), formula_label, reference[0])
     )
 
