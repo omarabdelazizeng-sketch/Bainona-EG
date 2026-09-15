@@ -26,6 +26,23 @@ Restart Revit and look for the **Bainona** tab in the ribbon.
 
 ## Updating
 
+**The easy way — double-click `update-plugin.bat`.** No git commands, no GitHub Desktop.
+It pulls the latest code into this repo, then lists **every** copy of the extension pyRevit
+could load, each with its version, so it is obvious when Revit is reading a different folder
+from the one you just updated.
+
+That last part matters. pyRevit can have more than one extension path registered — your own
+clone *and* the office server copy that `install-extension-local.bat` adds — and it silently
+loads one of them. The ribbon tooltip is a cached string that survives a Reload and a full
+Revit restart, so it can show an old version number while the code underneath is current, or
+the reverse. Do not trust it; trust the banner the tool prints when it runs.
+
+If your local copy has drifted (GitHub Desktop sometimes merges instead of pulling), the
+script saves a `backup-<timestamp>` branch before resetting, and parks uncommitted edits with
+`git stash`. Nothing is thrown away.
+
+Doing it by hand instead:
+
 - **Pull the latest code:** `git pull` in this repo.
 - **Reload in Revit:** pyRevit tab → **Reload** — enough for a tool's own `.py`/`.xaml`.
 - **Restart Revit fully** if anything under `Bainona-EG.extension/lib/` changed. IronPython
