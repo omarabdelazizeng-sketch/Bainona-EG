@@ -5,68 +5,52 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.27.0] - 2026-09-01
+## [1.29.1]
 ### Added
-- **Panel Load Bridge v2.1 — verified in Revit, and now phase-accurate.**
-  A federated SMDB panel schedule shows all five load classifications from DPs
-  living inside links, totalled and diversified by Revit itself. Re-running
-  after editing and reloading a link updates the stand-ins correctly.
+- **Place Link All Coords v3.3 — every run prints which file Revit loaded it from.**
+  Two lines, before anything else: the tool version, the extension version, and the
+  absolute path of the `script.py` that is executing. Nothing else reported this. pyRevit
+  can be pointed at more than one extension folder — a local clone, the office server copy
+  on `\\10.10.10.100` — and the ribbon tooltip is a cached string that survives both a
+  Reload and a full Revit restart, so it cannot tell you which code is loaded.
 
-  **Phase balance is reproduced, not just the total.** A borrowed device is
-  single-pole, so one carrier per classification put that classification's
-  whole load on ONE phase: a 20.5 kW apartment came out 5.1 / 14.1 / 1.3 where
-  the real DP reads 7.2 / 5.7 / 7.6 across its forty-odd circuits. Totals,
-  classification rows and diversity were all exact and the phase currents were
-  fiction — 24 / 64 / 6 A against a true 32 / 25 / 34 — and that distortion
-  propagates into the board. Each classification now gets three carriers, one
-  per phase, split in the source panel's own ratio, so both margins come out
-  exact. Revit decides which phase a circuit lands on, so the tool asks rather
-  than guesses: every carrier gets a distinct power-of-two load and the panel
-  is read once, and each phase total decomposes into exactly the carriers
-  sitting on it. The self-check now judges phase balance alongside the totals.
+  That is not a cosmetic gap. It cost weeks once: a run believed to be patched was still
+  v1.1 and wrote `PublishCoordinates` into a live apartment file, and the only reason it
+  was caught was a log line containing a string that does not exist on `main`. It cost
+  time again chasing a tooltip reading `3.1` after a correct pull. Both would have been
+  one glance.
 
-### Fixed
-- **A panel belongs to the level it stands on, not the nearest one.** Levels
-  were matched by smallest absolute difference in elevation. A panel is
-  mounted above its own floor — 1.8 m is typical — so on a 3.6 m floor-to-
-  floor it sits exactly halfway between two levels and the answer came down to
-  rounding; mount it higher and "nearest" confidently picks the floor above.
-  A whole apartment link was being reported on the 3rd floor while sitting on
-  the 2nd. Panels now take the highest level at or below them, host boards
-  included. `oa_utils.nearest_level` is unchanged — for a void in a slab,
-  nearest is the right question.
-- **Every linked panel that is found but not offered now says why** — on
-  another level (naming both, with the elevation), no circuited load, no
-  location point, or no panels in the link at all. "My link is not in the
-  list" was previously impossible to explain without reading the source.
-- **A load write is never judged by reading the parameter back.** A connector
-  load driven by a family parameter does not report its new value until the
-  document regenerates, so a read-back immediately after writing returns the
-  *previous* value. Writing 0 to a 1500 VA water heater read 1500 back, and
-  the write after it read 0 — both reported as "value did not stick", skipping
-  the one parameter that worked. The panel is the oracle, as everywhere else
-  in this tool.
-- **The distribution system is resolved by ElementId, never by name.**
-  `DistributionSysType` names read back as empty strings through every
-  `Element.Name` route, so a by-name search matched nothing while six systems
-  sat in the link.
-- **A family that hard-codes its connector load is repaired automatically** —
-  opened, given an instance parameter driving the load, saved under a new name
-  and reloaded — and only when no parameter can be shown to drive the panel,
-  rather than whenever a panel fails to add up. Repair runs outside the
-  transaction group, since `EditFamily` refuses to start while any transaction
-  phase is open.
-- Which parameter drives a device's load is measured, never inferred from its
-  name: a device can carry a writable parameter called `Load` that its
-  connector ignores completely.
-- `_describe()` was called from both circuiting failure paths and never
-  defined, so a wiring failure raised `NameError` instead of its diagnostic.
-- Spare carries no load, so it is no longer reported as a missing carrier on
-  every row.
+  The version is parsed out of the module's own `__doc__`, so the banner and the tooltip
+  are literally the same string and cannot disagree. `VERSION.md` is read with the same
+  four-level `__file__` walk `About Bainona` already uses. Every read falls back to
+  `(unknown)` — a diagnostic must never be why a tool fails to start.
 
 ---
 
-## [Unreleased]
+## [1.29.0]
+### Fixed
+- **Place Link All Coords v3.2 — re-runs no longer duplicate their own placements.**
+  Revit appends ` : location <Site>` to a link instance's name only when that instance
+  carries a shared-site association. The API cannot create that association, so nothing
+  this tool places ever gets the suffix — and the suffix is what v3.1 matched on to
+  detect an existing placement. A second run therefore placed every site a second time.
+  Each placement now also carries `OA_LINK_SITE|<site>` in its **Comments**, and
+  detection reads both. The reference placement used to pick the formula is now
+  restricted to a UI placement, so the tool can never check its own output against
+  itself.
+
+### Added
+- **Place Link All Coords — read-only shared-site probe.** Prints every parameter whose
+  name mentions site / shared / location, for the reference instance and for each newly
+  placed one, alongside the `ProjectLocation` ids of the host and the linked document.
+  Nothing is written from it. It exists to settle with evidence — on the Revit version
+  actually in use — whether `<Not Shared>` is a real API limit or something we can fix.
+  Autodesk's API guide says a shared-coordinates relationship cannot be established with
+  a link instance through the API; this checks that rather than assuming it.
+
+---
+
+## [1.28.0]
 ### Fixed
 - **Link tools no longer rewrite shared coordinate sites inside linked files.**
   This is a data-corruption fix, not a feature release.
@@ -850,6 +834,67 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Removed
 - Committed `_clash_backups/` snapshot (history remains in git; now gitignored).
 - Third-party `lib/Samples/TemplatePyRevit.py` tutorial file (sat on `sys.path`).
+
+---
+
+## [1.27.0] - 2026-09-01
+### Added
+- **Panel Load Bridge v2.1 — verified in Revit, and now phase-accurate.**
+  A federated SMDB panel schedule shows all five load classifications from DPs
+  living inside links, totalled and diversified by Revit itself. Re-running
+  after editing and reloading a link updates the stand-ins correctly.
+
+  **Phase balance is reproduced, not just the total.** A borrowed device is
+  single-pole, so one carrier per classification put that classification's
+  whole load on ONE phase: a 20.5 kW apartment came out 5.1 / 14.1 / 1.3 where
+  the real DP reads 7.2 / 5.7 / 7.6 across its forty-odd circuits. Totals,
+  classification rows and diversity were all exact and the phase currents were
+  fiction — 24 / 64 / 6 A against a true 32 / 25 / 34 — and that distortion
+  propagates into the board. Each classification now gets three carriers, one
+  per phase, split in the source panel's own ratio, so both margins come out
+  exact. Revit decides which phase a circuit lands on, so the tool asks rather
+  than guesses: every carrier gets a distinct power-of-two load and the panel
+  is read once, and each phase total decomposes into exactly the carriers
+  sitting on it. The self-check now judges phase balance alongside the totals.
+
+### Fixed
+- **A panel belongs to the level it stands on, not the nearest one.** Levels
+  were matched by smallest absolute difference in elevation. A panel is
+  mounted above its own floor — 1.8 m is typical — so on a 3.6 m floor-to-
+  floor it sits exactly halfway between two levels and the answer came down to
+  rounding; mount it higher and "nearest" confidently picks the floor above.
+  A whole apartment link was being reported on the 3rd floor while sitting on
+  the 2nd. Panels now take the highest level at or below them, host boards
+  included. `oa_utils.nearest_level` is unchanged — for a void in a slab,
+  nearest is the right question.
+- **Every linked panel that is found but not offered now says why** — on
+  another level (naming both, with the elevation), no circuited load, no
+  location point, or no panels in the link at all. "My link is not in the
+  list" was previously impossible to explain without reading the source.
+- **A load write is never judged by reading the parameter back.** A connector
+  load driven by a family parameter does not report its new value until the
+  document regenerates, so a read-back immediately after writing returns the
+  *previous* value. Writing 0 to a 1500 VA water heater read 1500 back, and
+  the write after it read 0 — both reported as "value did not stick", skipping
+  the one parameter that worked. The panel is the oracle, as everywhere else
+  in this tool.
+- **The distribution system is resolved by ElementId, never by name.**
+  `DistributionSysType` names read back as empty strings through every
+  `Element.Name` route, so a by-name search matched nothing while six systems
+  sat in the link.
+- **A family that hard-codes its connector load is repaired automatically** —
+  opened, given an instance parameter driving the load, saved under a new name
+  and reloaded — and only when no parameter can be shown to drive the panel,
+  rather than whenever a panel fails to add up. Repair runs outside the
+  transaction group, since `EditFamily` refuses to start while any transaction
+  phase is open.
+- Which parameter drives a device's load is measured, never inferred from its
+  name: a device can carry a writable parameter called `Load` that its
+  connector ignores completely.
+- `_describe()` was called from both circuiting failure paths and never
+  defined, so a wiring failure raised `NameError` instead of its diagnostic.
+- Spare carries no load, so it is no longer reported as a missing carrier on
+  every row.
 
 ---
 
