@@ -33,7 +33,8 @@ Restart Revit and look for the **Bainona** tab in the ribbon.
 ## Development
 
 - Project guide & conventions: [`CLAUDE.md`](CLAUDE.md)
-- Pre-commit checks (Python 2.7 syntax, f-strings, bare-except, missing icons): `python dev-scripts/validate.py`
+- Repository-health policy and manual Revit smoke-test evidence: [`docs/repository-health.md`](docs/repository-health.md)
+- Complete automated gate (validator + Ramp Builder offline tests): `python dev-scripts/run_checks.py` ([runner](dev-scripts/run_checks.py)). Requires CPython 3; invoke the same command with an absolute CPython executable when `python` is not on `PATH`.
 - Version: see [`Bainona-EG.extension/VERSION.md`](Bainona-EG.extension/VERSION.md) · changelog: [`Bainona-EG.extension/CHANGELOG.md`](Bainona-EG.extension/CHANGELOG.md)
 
 ## License

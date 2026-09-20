@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- **Repository-health workflow.** `dev-scripts/run_checks.py` now runs the
+  validator and Ramp Builder's offline geometry and standards tests in one
+  deterministic, no-Revit gate; the repository-health guide documents its
+  scope and required manual smoke-test evidence for model-writing tools.
+
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
   needs a hand-built example panel to copy. It borrows every part it needs
   straight out of the linked model: the DP itself, plus one real device per

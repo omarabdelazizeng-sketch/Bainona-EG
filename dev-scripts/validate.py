@@ -5,8 +5,8 @@ validate.py -- Pre-commit syntax and structure checker for Bainona-EG.
 Run with standard CPython 3 (no Revit needed):
     python dev-scripts/validate.py
 
-Checks every .py file for IronPython 2.7 compatibility issues and
-every pushbutton folder for required files.
+Checks production .py files for IronPython 2.7 compatibility issues and
+every production pushbutton folder for required files.
 """
 
 import ast
@@ -29,7 +29,7 @@ def rel(path):
     return os.path.relpath(path, ROOT)
 
 
-# Third-party lib directories bundled in lib/ — exempt from all checks
+# Non-production directories — exempt from all production checks.
 THIRD_PARTY_DIRS = {'pychilizer', 'Samples'}
 
 def is_third_party(path):
@@ -133,6 +133,46 @@ def check_rpw(path):
 
 
 # =============================================================================
+# CHECK 6 — Wildcard imports (obscure names and are hard to review)
+# =============================================================================
+
+def check_wildcard_imports(path):
+    with open(path, 'r', errors='replace') as fh:
+        source = fh.read()
+    try:
+        tree = ast.parse(source, filename=path)
+    except (SyntaxError, ValueError, TypeError):
+        # Syntax errors are already reported by check_syntax().
+        return
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.name == '*' for alias in node.names):
+                errors.append('{0}:{1} wildcard import detected — import required names explicitly'.format(
+                    rel(path), node.lineno))
+
+
+# =============================================================================
+# CHECK 7 — Literal \\n in pushbutton titles (pyRevit renders it verbatim)
+# =============================================================================
+
+LITERAL_TITLE_NEWLINE_RE = re.compile(r'^\s*title\s*:\s*.*\\n')
+
+def check_pushbutton_title(pb_dir):
+    bundle_path = os.path.join(pb_dir, 'bundle.yaml')
+    if not os.path.isfile(bundle_path):
+        return
+
+    with open(bundle_path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            if LITERAL_TITLE_NEWLINE_RE.match(line):
+                # Existing title metadata is retained in this dev-tooling-only
+                # change. Surface it without making the repository gate fail.
+                warnings.append('{0}:{1} title contains literal \\n — use a plain space in bundle.yaml'.format(
+                    rel(bundle_path), lineno))
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
@@ -153,9 +193,11 @@ def main():
         check_fstrings(path)
         check_bare_except(path)
         check_rpw(path)
+        check_wildcard_imports(path)
 
     for pb in pb_dirs:
         check_icons(pb)
+        check_pushbutton_title(pb)
 
     # ---- Report
     if errors:

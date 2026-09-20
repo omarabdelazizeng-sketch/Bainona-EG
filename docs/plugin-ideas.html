@@ -165,16 +165,16 @@
 
 <div class="grid" id="cardGrid">
 
-  <div class="card" data-type="standard" data-cat="sheets" data-status="todo">
+  <div class="card" data-type="standard" data-cat="sheets" data-status="done">
     <div class="card-head">
       <div class="rank standard">1</div>
       <div class="card-title-wrap">
-        <div class="card-title">Sheet Batch Creator</div>
-        <div class="card-tagline">"Create 50 sheets in 30 seconds from a list"</div>
+        <div class="card-title">Sheet Batch Creator <span style="font-size:0.7em;opacity:0.7">Shipped as Sheet Creator</span></div>
+        <div class="card-tagline">"Create sheets from views or CSV"</div>
       </div>
     </div>
     <div class="card-body">
-      <div class="desc">Paste or import sheet numbers + names into a DataGrid. Pick a title block. Click Generate — all sheets created instantly. Optional: auto-place a legend on each sheet.</div>
+      <div class="desc">Shipped as Sheet Creator: creates sheets from selected views or CSV, with title-block selection, layout options, and optional template-sheet content.</div>
       <div class="scores">
         <div class="score imp">⭐ Importance 10/10</div>
         <div class="score use">🔁 Usability 10/10</div>
@@ -184,7 +184,7 @@
     </div>
     <div class="card-foot">
       <div class="category-tag cat-sheets">Sheets</div>
-      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+      <button class="status-btn done" onclick="cycleStatus(this)">Done</button>
     </div>
   </div>
 
@@ -745,32 +745,16 @@
     document.getElementById('emptyMsg').className = visible === 0 ? 'empty visible' : 'empty';
   }
 
-  // ── Persist status to localStorage ──
+  // ── Status changes are session-only; committed card markup is authoritative ──
   function saveState() {
-    var state = {};
-    document.querySelectorAll('.card').forEach(function(card, i) {
-      state['card_' + i] = { status: card.dataset.status, btnText: card.querySelector('.status-btn').textContent, btnClass: card.querySelector('.status-btn').className };
-    });
-    try { localStorage.setItem('bec_plugin_ideas', JSON.stringify(state)); } catch(e){}
+    try { localStorage.removeItem('bec_plugin_ideas'); } catch(e){}
   }
 
-  function loadState() {
-    try {
-      var raw = localStorage.getItem('bec_plugin_ideas');
-      if (!raw) return;
-      var state = JSON.parse(raw);
-      document.querySelectorAll('.card').forEach(function(card, i) {
-        var s = state['card_' + i];
-        if (!s) return;
-        card.dataset.status = s.status;
-        var btn = card.querySelector('.status-btn');
-        btn.textContent = s.btnText;
-        btn.className = s.btnClass;
-      });
-    } catch(e){}
+  function discardSavedState() {
+    try { localStorage.removeItem('bec_plugin_ideas'); } catch(e){}
   }
 
-  loadState();
+  discardSavedState();
 </script>
 </body>
 </html>
