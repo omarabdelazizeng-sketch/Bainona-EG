@@ -44,16 +44,9 @@ record the following in its PR or handoff:
 - The result of at least one invalid or cancelled path, showing no unintended
   model write.
 
-## Evidence-based next queue
+## Delivery status and priority
 
-Autonomous implementation may prepare code, tests, and documentation. It does
-not constitute unattended release acceptance: any change that writes to a
-model still requires the manual Revit evidence above and human acceptance.
-
-1. Add a Revit scratch-model regression evidence pack for Panel Load Bridge.
-   The pack must include its write, rollback, and failure/cancel evidence; it
-   is not acceptable as an unattended result.
-2. Implement the read-only Pre-Issue Drawing Validator with pure rule tests
-   and a manual Revit smoke test.
-3. Begin Batch Parameter Editor only after a scratch model and rollback/cancel
-   test suite exist.
+The committed [delivery backlog](delivery-backlog.md) is the single
+human-readable source for delivery status, priority, dependencies, acceptance
+criteria, and unattended-delivery limits. Do not duplicate a separate queue
+here or rely on browser-local state.
