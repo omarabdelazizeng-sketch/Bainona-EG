@@ -153,10 +153,21 @@ def check_wildcard_imports(path):
 
 
 # =============================================================================
-# CHECK 7 — Literal \\n in pushbutton titles (pyRevit renders it verbatim)
+# CHECK 7 — Unquoted \\n in a pushbutton title (renders verbatim on the ribbon)
 # =============================================================================
+#
+# YAML expands escape sequences in exactly ONE scalar style: double-quoted.
+# So these are NOT equivalent:
+#
+#     title: "View\\nManager"   -> real newline, a proper two-line button label
+#     title: 'View\\nManager'   -> literal backslash-n, single quotes do not expand
+#     title: View\\nManager     -> literal backslash-n, plain scalar does not expand
+#
+# Only the last two are bugs. Four shipped buttons use the double-quoted form
+# on purpose (RampBuilder, Family Reloader, Views From Levels, View Manager),
+# so flagging every \\n would be a false positive on working code.
 
-LITERAL_TITLE_NEWLINE_RE = re.compile(r'^\s*title\s*:\s*.*\\n')
+TITLE_VALUE_RE = re.compile(r'^\s*title\s*:\s*(\S.*?)\s*$')
 
 def check_pushbutton_title(pb_dir):
     bundle_path = os.path.join(pb_dir, 'bundle.yaml')
@@ -165,10 +176,20 @@ def check_pushbutton_title(pb_dir):
 
     with open(bundle_path, 'r', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
-            if LITERAL_TITLE_NEWLINE_RE.match(line):
-                # Existing title metadata is retained in this dev-tooling-only
-                # change. Surface it without making the repository gate fail.
-                warnings.append('{0}:{1} title contains literal \\n — use a plain space in bundle.yaml'.format(
+            match = TITLE_VALUE_RE.match(line)
+            if not match:
+                continue
+            value = match.group(1)
+            if '\\n' not in value:
+                continue
+            # A value opening with " is a double-quoted scalar; YAML expands the
+            # escape and the label really does break onto a second line.
+            if value.startswith('"'):
+                continue
+            errors.append(
+                '{0}:{1} title has an unquoted \\n — YAML only expands escapes '
+                'inside double quotes, so this renders verbatim. Use a plain '
+                'space, or double-quote it for a real two-line label.'.format(
                     rel(bundle_path), lineno))
 
 
