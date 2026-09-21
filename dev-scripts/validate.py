@@ -194,6 +194,82 @@ def check_pushbutton_title(pb_dir):
 
 
 # =============================================================================
+# CHECK 8 — Tooltip version vs script version (the one the user actually reads)
+# =============================================================================
+#
+# A tool carries its version twice: in script.py's __doc__ header and in the
+# bundle.yaml tooltip. Only the tooltip is ever shown on the ribbon, and it is
+# the one forgotten on release -- an audit on 2026-09-21 found six stale ones.
+# Panel Load Bridge's was the worst: it still documented the hand-built
+# template workflow that v2.0 had removed.
+#
+# Versioning is OPT-IN. 16 of 40 pushbuttons carry no version in either file
+# (the Renamer family, Batch SP Import), and requiring one everywhere would be
+# a policy change, not a check. So:
+#
+#     both present, differ  -> ERROR    (the actual bug)
+#     both present, agree   -> pass
+#     only one present      -> WARNING  (nothing to cross-check against)
+#     neither present       -> skipped
+#
+# Comparison is exact. "1.0" and "1.0.0" are reported as a mismatch on purpose:
+# these are two strings a human reads in two places, and they should be the
+# same string.
+
+# Matches "Version = 1.2", "Version 1.2", "version: 1.2", "Version = v1.2".
+# Deliberately requires the WORD "version", so changelog lines of the form
+#   - [15.09.2026] v3.3 -- ...
+# are not picked up. The FIRST match in each file wins: in both file types the
+# version header sits above any Last Updates block.
+VERSION_RE = re.compile(r'[Vv]ersion\s*[=:]?\s*v?([0-9]+(?:\.[0-9]+)*)')
+
+
+def _first_version(path):
+    """Return (version, lineno) of the first version string, or (None, None)."""
+    if not os.path.isfile(path):
+        return None, None
+    with open(path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            match = VERSION_RE.search(line)
+            if match:
+                return match.group(1), lineno
+    return None, None
+
+
+def check_version_sync(pb_dir):
+    bundle_path = os.path.join(pb_dir, 'bundle.yaml')
+    script_path = os.path.join(pb_dir, 'script.py')
+
+    bundle_ver, bundle_line = _first_version(bundle_path)
+    script_ver, script_line = _first_version(script_path)
+
+    if bundle_ver is None and script_ver is None:
+        return  # unversioned tool -- opt-in, nothing to check
+
+    if bundle_ver is None:
+        warnings.append(
+            '{0} script.py is version {1} but bundle.yaml carries no version — '
+            'the ribbon tooltip cannot be cross-checked'.format(
+                rel(script_path), script_ver))
+        return
+
+    if script_ver is None:
+        warnings.append(
+            '{0}:{1} bundle.yaml is version {2} but script.py carries no '
+            'version — the tooltip cannot be cross-checked'.format(
+                rel(bundle_path), bundle_line, bundle_ver))
+        return
+
+    if bundle_ver != script_ver:
+        errors.append(
+            '{0}:{1} tooltip says version {2} but {3}:{4} says {5} — the '
+            'tooltip is what the user reads on the ribbon. Bump both, and if '
+            'the release changed the workflow, rewrite the How-To too.'.format(
+                rel(bundle_path), bundle_line, bundle_ver,
+                rel(script_path), script_line, script_ver))
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
@@ -219,6 +295,7 @@ def main():
     for pb in pb_dirs:
         check_icons(pb)
         check_pushbutton_title(pb)
+        check_version_sync(pb)
 
     # ---- Report
     if errors:

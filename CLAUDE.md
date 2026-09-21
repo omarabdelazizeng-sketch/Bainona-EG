@@ -532,8 +532,20 @@ When starting a fix or feature, state the proposed branch name and PR title
 Run before committing to catch crashes-before-load without opening Revit:
 
 ```
-python dev-scripts/validate.py
+python dev-scripts/run_checks.py     # full gate: validator + Ramp Builder suites
+python dev-scripts/validate.py       # validator only
 ```
 
-Checks: Python 2.7 syntax on every `.py` file, f-string detection,
-bare `except` detection, missing `icon.png` per pushbutton.
+The validator checks: Python 2.7 syntax, f-strings, bare `except` (warning),
+`rpw` imports, wildcard imports, missing `icon.png` per pushbutton, an
+unquoted `\n` in a `title:`, and **a tooltip-vs-script version cross-check**.
+
+That last one exists because of the audit above: when a tool carries a version
+in both `script.py` and `bundle.yaml`, the two must agree, or the gate fails.
+Versioning stays opt-in — 16 of 40 pushbuttons carry no version at all and are
+skipped — but a tool versioned in only one of the two files raises a warning,
+because nothing can be cross-checked against it.
+
+Neither script starts Revit. Passing the gate says nothing about Revit API,
+WPF, transaction or model-writing behaviour; see `docs/repository-health.md`
+for what a model-writing change still owes.
