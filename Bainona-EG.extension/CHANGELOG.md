@@ -5,6 +5,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.31.0]
+### Added
+- **Tooltip-vs-script version cross-check in `dev-scripts/validate.py`.** A tool
+  carries its version twice — in `script.py`'s `__doc__` and in the
+  `bundle.yaml` tooltip — and only the tooltip is ever shown on the ribbon, so
+  it is the one forgotten on release. When both files carry a version and they
+  disagree, the gate now fails.
+
+  It found two stale tooltips on its first run that the manual audit in 1.30.1
+  had missed: **Match Title** and **Position Crop**, both reading 1.0 while
+  their code shipped 1.0.1 (commit `45dc042` bumped the scripts and never
+  touched the bundles). Both tooltips corrected, with the v1.0.1 note the
+  bundles never got.
+
+  Versioning stays opt-in: 16 of 40 pushbuttons carry no version in either file
+  and are skipped. A tool versioned in only one of the two raises a warning,
+  since there is nothing to cross-check it against.
+
+  Verified by simulating the failure — bump `script.py`, leave the tooltip, and
+  the gate fails; bump both and it passes. A `Last Updates` line of the form
+  `- [date] v9.9 -- ...` is not mistaken for the version.
+
+### Fixed
+- **Match Title** and **Position Crop** tooltips: 1.0 -> 1.0.1, and both now
+  record what 1.0.1 changed (reference-match scope targets only sheets hosting
+  a viewport of the reference's view type).
+- **Panel Load Bridge** `script.py` and **Level Elevation** `bundle.yaml` each
+  carried a version in only one of their two files. Both now carry it in both,
+  so the cross-check applies to them.
+
+---
+
 ## [1.30.1]
 ### Fixed
 - **Four ribbon tooltips were behind their code.** The tooltip in a bundle's

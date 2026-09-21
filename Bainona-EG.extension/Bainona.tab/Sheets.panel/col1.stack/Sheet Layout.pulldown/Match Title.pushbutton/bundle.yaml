@@ -3,8 +3,8 @@
 
 title: Match Title
 tooltip: >
-  Version = 1.0
-  Date    = 05.06.2026
+  Version = 1.0.1
+  Date    = 16.07.2026
 
   Copy a reference viewport's title position onto every matching-type viewport
   across the chosen sheets, so viewport titles line up consistently.
@@ -20,6 +20,9 @@ tooltip: >
     * All changes run in one transaction (single Ctrl+Z).
 
   Last Updates:
+    - [16.07.2026] v1.0.1 -- Reference-match scope now targets only sheets
+      that host at least one viewport of the reference viewport's view type,
+      instead of every sheet in scope.
     - [05.06.2026] v1.0 -- Initial release
 
 author: Omar Abdelaziz

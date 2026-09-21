@@ -3,6 +3,8 @@
 
 title: Level Elevation
 tooltip: >
+  Version = 1.0
+
   Append or strip a level's elevation on its name.
 
   Add    -- rename "L1" to "L1 @ 3000" using the chosen separator and unit.

@@ -3,8 +3,8 @@
 
 title: Position Crop
 tooltip: >
-  Version = 1.0
-  Date    = 05.06.2026
+  Version = 1.0.1
+  Date    = 16.07.2026
 
   Move the main viewport on sheets (this moves the viewport, not the view's
   crop region).
@@ -24,6 +24,9 @@ tooltip: >
     * All changes run in one transaction (single Ctrl+Z).
 
   Last Updates:
+    - [16.07.2026] v1.0.1 -- Reference-match scope now targets only sheets
+      that host at least one viewport of the reference viewport's view type,
+      instead of every sheet in scope.
     - [05.06.2026] v1.0 -- Initial release
 
 author: Omar Abdelaziz

@@ -28,8 +28,10 @@ only the Python standard library and returns a nonzero status when any check
 fails.
 
 The validator covers production Python syntax, f-strings, `rpw` imports,
-wildcard imports, pushbutton icon presence, and unquoted `\n` in pushbutton
-titles. Production checks exclude bundled third-party/sample code in
+wildcard imports, pushbutton icon presence, unquoted `\n` in pushbutton titles,
+and a tooltip-vs-script version cross-check (a tool that versions itself in
+both `script.py` and `bundle.yaml` must give the same number in each;
+versioning itself stays opt-in). Production checks exclude bundled third-party/sample code in
 `lib/pychilizer` and `lib/Samples`, plus `Bainona.tab/_template`. Bare
 `except:` findings remain warnings while existing code is retired or fixed.
 
