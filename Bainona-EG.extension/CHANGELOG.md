@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.30.0]
+### Added
+- **Repository-health workflow.** `dev-scripts/run_checks.py` runs the validator
+  and Ramp Builder's two offline suites (`test_rb_geometry.py`,
+  `test_ramp_standards.py`) in one deterministic, no-Revit gate. It uses only the
+  standard library and exits non-zero if any check fails.
+- **Wildcard-import check** in `dev-scripts/validate.py` — `from X import *` is
+  already banned by CLAUDE.md; it is now enforced rather than trusted.
+- **`docs/repository-health.md`** — what the offline gate does and does not
+  prove, plus the manual Revit evidence a model-writing tool needs before release.
+- **`docs/delivery-backlog.md`** — committed delivery status, priority and the
+  limits of unattended release acceptance.
+- **Panel Load Bridge manual verification matrix**
+  (`.../Panel Load Bridge.pushbutton/TEST_CASES.md`) — 12 cases (PLB-01..PLB-12)
+  covering level scoping, distribution-system matching, first-panel load
+  verification, re-run idempotence, type-vs-instance isolation, worksets,
+  cancellation, the REVIT-180706 guard, per-panel rollback, and Undo/sync
+  evidence.
+
+### Changed
+- `docs/plugin-ideas.html` — Sheet Batch Creator marked Done (shipped as Sheet
+  Creator). Saved status is now namespaced (`bec_plugin_ideas_v2`) so stale
+  browser state can no longer mask corrected committed markup.
+
+---
+
 ## [1.29.1]
 ### Added
 - **Place Link All Coords v3.3 — every run prints which file Revit loaded it from.**
@@ -143,7 +169,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`docs-site/tools/links/shared-coords-recovery.md`** — recovery runbook for
   files already corrupted, plus `site-audit.md`, both added to the nav.
 
-### Added
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
   needs a hand-built example panel to copy. It borrows every part it needs
   straight out of the linked model: the DP itself, plus one real device per

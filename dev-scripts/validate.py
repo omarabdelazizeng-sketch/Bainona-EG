@@ -5,8 +5,8 @@ validate.py -- Pre-commit syntax and structure checker for Bainona-EG.
 Run with standard CPython 3 (no Revit needed):
     python dev-scripts/validate.py
 
-Checks every .py file for IronPython 2.7 compatibility issues and
-every pushbutton folder for required files.
+Checks production .py files for IronPython 2.7 compatibility issues and
+every production pushbutton folder for required files.
 """
 
 import ast
@@ -29,7 +29,7 @@ def rel(path):
     return os.path.relpath(path, ROOT)
 
 
-# Third-party lib directories bundled in lib/ — exempt from all checks
+# Non-production directories — exempt from all production checks.
 THIRD_PARTY_DIRS = {'pychilizer', 'Samples'}
 
 def is_third_party(path):
@@ -133,6 +133,67 @@ def check_rpw(path):
 
 
 # =============================================================================
+# CHECK 6 — Wildcard imports (obscure names and are hard to review)
+# =============================================================================
+
+def check_wildcard_imports(path):
+    with open(path, 'r', errors='replace') as fh:
+        source = fh.read()
+    try:
+        tree = ast.parse(source, filename=path)
+    except (SyntaxError, ValueError, TypeError):
+        # Syntax errors are already reported by check_syntax().
+        return
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.name == '*' for alias in node.names):
+                errors.append('{0}:{1} wildcard import detected — import required names explicitly'.format(
+                    rel(path), node.lineno))
+
+
+# =============================================================================
+# CHECK 7 — Unquoted \\n in a pushbutton title (renders verbatim on the ribbon)
+# =============================================================================
+#
+# YAML expands escape sequences in exactly ONE scalar style: double-quoted.
+# So these are NOT equivalent:
+#
+#     title: "View\\nManager"   -> real newline, a proper two-line button label
+#     title: 'View\\nManager'   -> literal backslash-n, single quotes do not expand
+#     title: View\\nManager     -> literal backslash-n, plain scalar does not expand
+#
+# Only the last two are bugs. Four shipped buttons use the double-quoted form
+# on purpose (RampBuilder, Family Reloader, Views From Levels, View Manager),
+# so flagging every \\n would be a false positive on working code.
+
+TITLE_VALUE_RE = re.compile(r'^\s*title\s*:\s*(\S.*?)\s*$')
+
+def check_pushbutton_title(pb_dir):
+    bundle_path = os.path.join(pb_dir, 'bundle.yaml')
+    if not os.path.isfile(bundle_path):
+        return
+
+    with open(bundle_path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            match = TITLE_VALUE_RE.match(line)
+            if not match:
+                continue
+            value = match.group(1)
+            if '\\n' not in value:
+                continue
+            # A value opening with " is a double-quoted scalar; YAML expands the
+            # escape and the label really does break onto a second line.
+            if value.startswith('"'):
+                continue
+            errors.append(
+                '{0}:{1} title has an unquoted \\n — YAML only expands escapes '
+                'inside double quotes, so this renders verbatim. Use a plain '
+                'space, or double-quote it for a real two-line label.'.format(
+                    rel(bundle_path), lineno))
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
@@ -153,9 +214,11 @@ def main():
         check_fstrings(path)
         check_bare_except(path)
         check_rpw(path)
+        check_wildcard_imports(path)
 
     for pb in pb_dirs:
         check_icons(pb)
+        check_pushbutton_title(pb)
 
     # ---- Report
     if errors:
