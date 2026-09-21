@@ -165,16 +165,16 @@
 
 <div class="grid" id="cardGrid">
 
-  <div class="card" data-type="standard" data-cat="sheets" data-status="todo">
+  <div class="card" data-type="standard" data-cat="sheets" data-status="done">
     <div class="card-head">
       <div class="rank standard">1</div>
       <div class="card-title-wrap">
-        <div class="card-title">Sheet Batch Creator</div>
-        <div class="card-tagline">"Create 50 sheets in 30 seconds from a list"</div>
+        <div class="card-title">Sheet Batch Creator <span style="font-size:0.7em;opacity:0.7">Shipped as Sheet Creator</span></div>
+        <div class="card-tagline">"Create sheets from views or CSV"</div>
       </div>
     </div>
     <div class="card-body">
-      <div class="desc">Paste or import sheet numbers + names into a DataGrid. Pick a title block. Click Generate — all sheets created instantly. Optional: auto-place a legend on each sheet.</div>
+      <div class="desc">Shipped as Sheet Creator: creates sheets from selected views or CSV, with title-block selection, layout options, and optional template-sheet content.</div>
       <div class="scores">
         <div class="score imp">⭐ Importance 10/10</div>
         <div class="score use">🔁 Usability 10/10</div>
@@ -184,7 +184,7 @@
     </div>
     <div class="card-foot">
       <div class="category-tag cat-sheets">Sheets</div>
-      <button class="status-btn" onclick="cycleStatus(this)">To Do</button>
+      <button class="status-btn done" onclick="cycleStatus(this)">Done</button>
     </div>
   </div>
 
@@ -746,17 +746,27 @@
   }
 
   // ── Persist status to localStorage ──
+  //
+  // The committed card markup is the source of truth. The old 'bec_plugin_ideas'
+  // key was indexed by card position, so stale browser state silently overrode
+  // corrected markup (it was hiding the fact that Sheet Batch Creator had
+  // shipped). The key is namespaced so that stale state is dropped once, and
+  // the old one is cleared on load.
+  var IDEAS_KEY = 'bec_plugin_ideas_v2';
+
   function saveState() {
     var state = {};
     document.querySelectorAll('.card').forEach(function(card, i) {
-      state['card_' + i] = { status: card.dataset.status, btnText: card.querySelector('.status-btn').textContent, btnClass: card.querySelector('.status-btn').className };
+      var btn = card.querySelector('.status-btn');
+      state['card_' + i] = { status: card.dataset.status, btnText: btn.textContent, btnClass: btn.className };
     });
-    try { localStorage.setItem('bec_plugin_ideas', JSON.stringify(state)); } catch(e){}
+    try { localStorage.setItem(IDEAS_KEY, JSON.stringify(state)); } catch(e){}
   }
 
   function loadState() {
+    try { localStorage.removeItem('bec_plugin_ideas'); } catch(e){}
     try {
-      var raw = localStorage.getItem('bec_plugin_ideas');
+      var raw = localStorage.getItem(IDEAS_KEY);
       if (!raw) return;
       var state = JSON.parse(raw);
       document.querySelectorAll('.card').forEach(function(card, i) {
