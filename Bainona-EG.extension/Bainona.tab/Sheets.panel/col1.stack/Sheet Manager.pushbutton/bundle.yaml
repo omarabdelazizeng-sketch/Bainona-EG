@@ -3,35 +3,61 @@
 
 title: Sheet Manager
 tooltip: >
-  Version = 3.0
-  Date    = 12.06.2026
+  Version = 4.4
+  Date    = 16.07.2026
 
-  Manage EXISTING sheets in one editable grid.
+  Manage EXISTING sheets. Two tabs: Sheets and Placeholders.
 
-  Title Block:
-    * Pick a different Target Title Block per row.
-    * Highlight a range of rows (Shift / Ctrl-click) to change them all at once.
-    * Sheets with no title block get the chosen one placed at the origin.
+  Sheets tab:
+    * Sheet Number / Sheet Name -- edit directly in the grid. Changed cells
+      are tinted gold and only committed on Apply. Renumbering runs in two
+      passes, so swaps like A-101 <-> A-102 cannot collide.
+    * Columns... -- add any writable sheet parameter as an editable column
+      (Drawn By, Checked By, dates, project params). The column set is
+      remembered between sessions.
+    * Build Number... / Build Name... -- stage numbers and names on the
+      ticked sheets from a token pattern: {#} counter (start / step / pad),
+      {Number}, {Name}, {any parameter name}. Live preview; duplicates
+      blocked.
+    * CSV round-trip -- Export writes the grid as displayed; Import STAGES
+      values back into the grid, matched by Sheet Number. Import never
+      creates sheets (that is Sheet Creator's job).
+    * Duplicate... -- tick sheets and copy them N times, with options for
+      duplicate views with detailing, keep legends / schedules, copy
+      revisions, and copy title block parameter values.
+    * Target Title Block -- pick a different title block per row; highlight
+      a range of rows (Shift / Ctrl-click) to change them all at once.
+    * Revisions -- tick sheets, pick a project revision, Add / Remove it.
 
-  Revisions:
-    * Tick sheets, pick a project revision, and Add / Remove it to the ticked
-      rows. The "Assigned Revisions" column shows each sheet's current
-      additional revisions.
+  Placeholders tab:
+    * List, create, edit and delete placeholder sheets (staged, committed
+      on Apply).
+    * Convert Ticked... turns placeholders into real sheets: pick a title
+      block and optionally copy content from a template sheet.
 
-  Click Apply Changes to commit both title-block and revision changes.
+  Click Apply Changes to commit everything.
 
   To CREATE new sheets (from views or a CSV), use the separate Sheet Creator
   button next to this one.
 
   Notes:
-    * All writes run after the window closes: title blocks and revisions each in
-      their own transaction, with per-sheet error capture.
-    * Placeholder sheets are excluded.
+    * All writes run after the window closes, each stage in its own
+      transaction with per-sheet error capture. Apply order: placeholder
+      deletes -> cell edits -> placeholder creates -> title blocks ->
+      revisions.
+    * Duplicate is blocked while staged cell edits are pending.
 
   Last Updates:
-    - [12.06.2026] v3.0 -- Split: this button now manages EXISTING sheets only
-      (Title Blocks + Revisions in one grid). Creating sheets moved to the new
-      Sheet Creator button.
+    - [16.07.2026] v4.4 -- Parameter columns are remembered between sessions.
+    - [16.07.2026] v4.3 -- Placeholders tab: create / edit / delete, and
+      Convert Ticked... into real sheets.
+    - [16.07.2026] v4.2 -- Build Number / Build Name token patterns.
+    - [16.07.2026] v4.1 -- Duplicate sheets with views, legends, schedules
+      and revisions.
+    - [16.07.2026] v4.0 -- Editable Sheet Number / Sheet Name, parameter
+      columns, and CSV round-trip.
+    - [12.06.2026] v3.0 -- Split: this button now manages EXISTING sheets
+      only. Creating sheets moved to the new Sheet Creator button.
     - [09.06.2026] v2.1 -- Added Revisions tab.
     - [09.06.2026] v2.0 -- Renamed from Title Block Manager; added From Views
       and From CSV sheet creation.
