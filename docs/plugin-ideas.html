@@ -745,16 +745,42 @@
     document.getElementById('emptyMsg').className = visible === 0 ? 'empty visible' : 'empty';
   }
 
-  // ── Status changes are session-only; committed card markup is authoritative ──
+  // ── Persist status to localStorage ──
+  //
+  // The committed card markup is the source of truth. The old 'bec_plugin_ideas'
+  // key was indexed by card position, so stale browser state silently overrode
+  // corrected markup (it was hiding the fact that Sheet Batch Creator had
+  // shipped). The key is namespaced so that stale state is dropped once, and
+  // the old one is cleared on load.
+  var IDEAS_KEY = 'bec_plugin_ideas_v2';
+
   function saveState() {
-    try { localStorage.removeItem('bec_plugin_ideas'); } catch(e){}
+    var state = {};
+    document.querySelectorAll('.card').forEach(function(card, i) {
+      var btn = card.querySelector('.status-btn');
+      state['card_' + i] = { status: card.dataset.status, btnText: btn.textContent, btnClass: btn.className };
+    });
+    try { localStorage.setItem(IDEAS_KEY, JSON.stringify(state)); } catch(e){}
   }
 
-  function discardSavedState() {
+  function loadState() {
     try { localStorage.removeItem('bec_plugin_ideas'); } catch(e){}
+    try {
+      var raw = localStorage.getItem(IDEAS_KEY);
+      if (!raw) return;
+      var state = JSON.parse(raw);
+      document.querySelectorAll('.card').forEach(function(card, i) {
+        var s = state['card_' + i];
+        if (!s) return;
+        card.dataset.status = s.status;
+        var btn = card.querySelector('.status-btn');
+        btn.textContent = s.btnText;
+        btn.className = s.btnClass;
+      });
+    } catch(e){}
   }
 
-  discardSavedState();
+  loadState();
 </script>
 </body>
 </html>

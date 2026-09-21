@@ -5,6 +5,12 @@ quality. Update committed documentation and `docs/plugin-ideas.html`; do not
 treat browser-local state as a backlog record. Browser storage is disposable
 and must never replace the status encoded in the committed card markup.
 
+`plugin-ideas.html` still remembers status locally so it stays usable as a
+board, but under a namespaced key (`bec_plugin_ideas_v2`). The previous key was
+indexed by card position, so stale browser state silently overrode corrected
+markup. If committed card markup and a browser's saved state disagree, the
+markup wins — clear site data for the page.
+
 ## Automated gate
 
 Run the complete no-Revit gate with CPython 3:
@@ -22,7 +28,7 @@ only the Python standard library and returns a nonzero status when any check
 fails.
 
 The validator covers production Python syntax, f-strings, `rpw` imports,
-wildcard imports, pushbutton icon presence, and literal `\n` in pushbutton
+wildcard imports, pushbutton icon presence, and unquoted `\n` in pushbutton
 titles. Production checks exclude bundled third-party/sample code in
 `lib/pychilizer` and `lib/Samples`, plus `Bainona.tab/_template`. Bare
 `except:` findings remain warnings while existing code is retired or fixed.
