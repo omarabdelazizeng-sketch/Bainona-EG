@@ -5,6 +5,47 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.30.1]
+### Fixed
+- **Four ribbon tooltips were behind their code.** The tooltip in a bundle's
+  `bundle.yaml` is the only version string a user ever reads, and it is the one
+  that gets forgotten on a release. An audit found: Sheet Manager 3.0 vs 4.4,
+  Sheet Creator 1.0 vs 2.4, Link to All Sites 3.1 vs 3.3, Panel Load Bridge
+  1.0 vs 2.0.
+
+  Panel Load Bridge was the damaging one. Its How-To still opened with "build
+  ONE stand-in DP by hand the way you want them all" and pick it as the
+  template — the v1.0 workflow. v2.0 removed that entirely: it borrows the DP
+  and one real device per load classification straight out of the link, and
+  starts from the SMDB. Anyone following the tooltip was doing an hour of work
+  the tool no longer reads. Rewritten from the script docstring.
+
+  Sheet Manager's `script.py` header was also a release behind — the column set
+  already persisted between sessions (shipped as v4.4) while the docstring
+  still read 4.3.
+
+- **`CLAUDE.md` had drifted from the repo it describes.** Builder Work Manager
+  v1.0 -> v2.1, Place Link All Coords v3.2 -> v3.3, Standards Manager v2.2 ->
+  v2.1 (the file was ahead of the code), RampBuilder -> v6.0, and Sheet Manager
+  / Sheet Creator, whose layout tree and status table disagreed with each other.
+  `model.panel`'s two buttons sit in a `col1.stack`, not directly in the panel.
+
+- **The `bundle.yaml` `title:` rule was wrong as written.** It banned `\n`
+  outright, but YAML expands escapes inside double quotes, so
+  `title: "View\nManager"` is a real two-line label and four shipped buttons
+  depend on it. The rule now bans the unquoted form, which is the one that
+  leaks a literal backslash-n onto the ribbon. Matches the validator check
+  added in 1.30.0.
+
+### Added
+- Versioning section in `CLAUDE.md`: a tool's version lives in `script.py`
+  **and** `bundle.yaml`, and a release that changes the workflow has to rewrite
+  the tooltip's How-To, not just its number.
+- `Bash(git push origin --delete *)` to `.claude/settings.local.json` so pruning
+  merged branches does not stop on a permission prompt.
+
+---
+
 ## [1.30.0]
 ### Added
 - **Repository-health workflow.** `dev-scripts/run_checks.py` runs the validator
