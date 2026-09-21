@@ -373,18 +373,31 @@ def get_plan_view_types(doc):
 # GEOMETRY UTILITIES
 # =============================================================================
 
-def transforms_are_distinct(transforms, threshold=0.01):
+def transforms_are_distinct(transforms, threshold=0.01, angle_threshold=1e-4):
     """
-    Returns True if at least two transforms have meaningfully different origins.
-    Default threshold: 0.01 ft (~3 mm).
+    Returns True if at least two transforms differ meaningfully -- in origin
+    (default 0.01 ft, ~3 mm) or in rotation (default 1e-4 rad).
+
     A single-element list is always considered distinct.
+
+    Compares every pair, not just each transform against the first: a list
+    where only element 0 is offset and 1..N are all identical is not a set of
+    distinct placements, but a first-element-only comparison passes it.
+
+    Rotation counts because two placements can share an origin and still be
+    genuinely different, so origin alone would reject a valid set.
     """
-    if len(transforms) <= 1:
+    count = len(transforms)
+    if count <= 1:
         return True
-    first_origin = transforms[0].Origin
-    for t in transforms[1:]:
-        if first_origin.DistanceTo(t.Origin) > threshold:
-            return True
+    for i in range(count):
+        a = transforms[i]
+        for j in range(i + 1, count):
+            b = transforms[j]
+            if a.Origin.DistanceTo(b.Origin) > threshold:
+                return True
+            if a.BasisX.AngleTo(b.BasisX) > angle_threshold:
+                return True
     return False
 
 

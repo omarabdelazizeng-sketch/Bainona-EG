@@ -7,71 +7,132 @@ a WPF quirk, or a workflow constraint that cost meaningful debugging time.
 
 ## Revit API — Links & Shared Coordinates
 
-### `PublishCoordinates` requires a specific `LinkElementId` overload
-**Button:** Place Link All Coords  
+### `PublishCoordinates` OVERWRITES shared sites inside the linked file — do not call it
+**Buttons:** Place Link All Coords, Sync Link Coords
 **Revit version:** 2024/2025
+**Status:** removed from the extension in v1.28.0. Do not reintroduce it.
 
-`doc.PublishCoordinates()` does NOT accept a plain `ElementId` or a single-argument
-`LinkElementId`. The correct call is:
+`Document.PublishCoordinates(LinkElementId(instanceId, projectLocationId))` is the
+API form of Revit's **Publish Coordinates** command. It takes **wherever the link
+instance currently sits in the host** and **overwrites that named `ProjectLocation`
+inside the linked file** with it.
 
-```python
-from Autodesk.Revit.DB import LinkElementId
+It does **not** read the site and snap the instance to it. There is no "bind"
+operation. An earlier version of this document said there was, and both link tools
+were written against that claim — so every run rewrote the shared sites of every
+file it touched.
 
-# proj_loc  = ProjectLocation from the LINKED document
-# inst.Id   = ElementId of the RevitLinkInstance in the HOST document
-target_id = LinkElementId(inst.Id, proj_loc.Id)
-doc.PublishCoordinates(target_id)
-```
+Why that is so damaging:
 
-- **First argument** → `ElementId` of the `RevitLinkInstance` (host doc)  
-- **Second argument** → `ElementId` of the target `ProjectLocation` (linked doc)  
+- **Shared sites live inside the linked file.** Rewriting them changes the file for
+  **every other project that links it**, not just yours.
+- **The host's undo stack does not cover another document.** Rolling back the host
+  transaction does not revert the write. The linked document is already changed in
+  memory and gets written on its next save or sync.
+- **It compounds.** A tool that reads the sites, computes placements, then publishes
+  those placements back re-reads its own output on the next run. Any error grows
+  every time.
 
-This binds the specific instance to the specific named site, making the
-**Shared Site** field in Properties show the correct name instead of `<Not Shared>`.
+If a shared site genuinely needs to change, that is a deliberate act on one file:
+do it through Revit's own **Publish Coordinates** command, with the resulting
+save-the-linked-file prompt visible, not silently in a batch.
 
----
-
-### `PublishCoordinates` must run inside an open host transaction
-**Button:** Place Link All Coords
-
-Despite writing data into the linked file, `PublishCoordinates` also modifies
-the host document. Calling it outside any open `Transaction` throws:
-
-> `Modifying is forbidden because the document has no open transaction.`
-
-**Pattern:** run it in a **second** transaction, separate from the placement
-transaction, so the link instances are fully committed before publishing:
-
-```python
-# Transaction 1 — create and position instances → Commit
-# Transaction 2 — PublishCoordinates for each instance → Commit
-```
+**Recovery**, if it has already happened: the sites cannot be reconstructed from the
+host. Restore the linked file from backup (Collaborate → Manage Models → Restore
+Backup for a workshared central; version history for ACC/BIM 360; the `.0001.rvt`
+neighbours for a standalone file) and compare with the **Site Audit** tool.
 
 ---
 
-### You cannot open a `Transaction` on a linked document from the host
-**Button:** Place Link All Coords
+### Placing a link at a named shared site — the read-only way
+**Buttons:** Place Link All Coords, Sync Link Coords
+
+A `ProjectLocation` in the linked document defines that site's position. To place
+an instance there, derive the transform and move the instance. Never write back.
+
+Do **not** reconstruct the transform from `ProjectPosition.Angle`. The sign
+convention is easy to get backwards, and a version of `_compute_transform` that got
+it backwards in its rotation but not its translation placed every rotated site out
+by twice its own angle — a 90° site landed 180° out, which reads as a *mirrored*
+apartment. It was invisible in testing because every test model had Project North =
+True North and unrotated sites.
+
+Instead, probe `GetProjectPosition` at four points and read the basis directly
+(`lib/bainona/links.py`, `project_location_transform`):
 
 ```python
-Transaction(linked_doc, 'name')  # ❌ throws:
+S0 = pos(b)              # Origin (after back-substituting b)
+BasisX = pos(b + X) - S0
+BasisY = pos(b + Y) - S0
+BasisZ = pos(b + Z) - S0
+```
+
+No angle, no sign convention, nothing to guess. Then:
+
+```python
+M = host_location_transform.Inverse.Multiply(link_location_transform)
+```
+
+`Transform.Multiply` applies its right operand first, so `M` maps link-internal
+coordinates to host-internal coordinates — exactly the link instance transform.
+
+Always read the placement back afterwards (`verify_placement`) and roll the
+transaction back on a mismatch. The original bug was a wrong transform that nothing
+ever checked.
+
+---
+
+### The cost: `Shared Site` reads `<Not Shared>`
+**Buttons:** Place Link All Coords, Sync Link Coords
+
+`RevitLinkInstance` has no `LinkCoordinateSystemLocation` property in Revit
+2024/2025 — setting it raises
+`'RevitLinkInstance' object has no attribute 'LinkCoordinateSystemLocation'`.
+And you cannot open a `Transaction` on a linked document from the host:
+
+```python
+Transaction(linked_doc, 'name')  # throws:
 # "Document is a linked file. Transactions can only be used in primary documents."
 ```
 
-Any attempt to modify a linked document's data (e.g. `ActiveProjectLocation`)
-via a host-side `Transaction` will fail. The linked document is read-only from
-the host's perspective through the normal transaction API.
+So there is no API route to bind an instance to a named site without writing to the
+linked file. Instances placed by these tools therefore show `<Not Shared>`.
+
+Autodesk's own Revit API Developers Guide says the same thing outright: a
+shared-coordinates relationship **cannot be established with a link instance through
+the API**, and the shared location of a link instance cannot be read from it either.
+The property does exist as `BuiltInParameter.GEO_LOCATION`, but it is not writable —
+`Place Link All Coords` v3.2 prints it, read-only, for both a UI placement and its own,
+so the claim is checked against the Revit actually in front of you rather than taken on
+trust. The single API call that touches the relationship is `PublishCoordinates`, and
+that is the one banned above.
+
+**Accept it.** The geometry is positioned correctly, and other disciplines link the
+file by its own sites — which is precisely what must not be touched. A cosmetic
+property is not worth corrupting a file shared across the project.
+
+**But it is not free — it broke re-runs.** Revit only appends ` : location <Site>` to
+an instance's *name* when that instance carries the association. No association means
+no suffix, and the suffix is what `sites_already_placed` matched on to spot an existing
+placement. So the tool could not see its own output: a second run placed every site
+again, on top of the first. Fixed in v3.2 by stamping `OA_LINK_SITE|<site>` into each
+placement's **Comments** and matching on both. The general lesson: when you give up a
+piece of Revit's own bookkeeping, find everything that was reading it.
 
 ---
 
-### `RevitLinkInstance` does NOT have a `LinkCoordinateSystemLocation` property (Revit 2024)
-**Button:** Place Link All Coords
+### Never blanket-delete warnings in a failure preprocessor
+**Buttons:** Place Link All Coords, Sync Link Coords
 
-This property does not exist on `RevitLinkInstance` in Revit 2024/2025.
-Attempts to set it raise:
+Both tools shipped a preprocessor that called `fa.DeleteWarning(msg)` on every
+warning and `fa.ResolveFailure(msg)` on every error with any available resolution.
+That swallowed Revit's own *"the coordinate system of the linked file will be
+changed"* guard-rail, which is why nobody was warned that linked files were being
+rewritten.
 
-> `'RevitLinkInstance' object has no attribute 'LinkCoordinateSystemLocation'`
-
-Use `PublishCoordinates` with the two-argument `LinkElementId` instead (see above).
+Use `LoggingFailuresPreprocessor` in `lib/bainona/links.py`: it records every
+failure, logs it to the output panel, and returns `Continue` without deleting or
+auto-resolving anything.
 
 ---
 
@@ -128,58 +189,54 @@ any `ProjectLocation` but won't crash.
 ## Revit API — Transactions
 
 ### Two-transaction pattern for operations that touch separate documents
-When an operation touches both the host document and a linked document
-(e.g., place instances + publish coordinates), split into **two sequential
-transactions** on the host document:
+When an operation touches both the host document and a linked document, split into
+**two sequential transactions** on the host document:
 
 ```
 Transaction 1 (host): structural changes (create, move, pin elements)
                        → Commit
-Transaction 2 (host): post-commit operations (PublishCoordinates, etc.)
+Transaction 2 (host): post-commit operations
                        → Commit
 ```
 
-Combining both in one transaction can cause silent failures because some
-operations require the prior changes to be fully committed first.
+Combining both in one transaction can cause silent failures because some operations
+require the prior changes to be fully committed first.
+
+**Caveat learned the hard way:** the second transaction rolling back does **not**
+undo anything the operation wrote into the *other* document. Revit's undo stack is
+per-document. Both link tools used this pattern for `PublishCoordinates` and logged
+"links are still placed correctly" on rollback, while the linked file stayed
+corrupted. If step two writes outside the host, rollback is not a safety net — see
+the `PublishCoordinates` entry above.
 
 ---
 
-### `PublishCoordinates` requires the linked file's **Project Info** workset to be editable
-**Button:** Sync Link Coords
+### Writing shared coordinates into a workshared link needs its **Project Info** workset
+**Historical — the extension no longer writes to linked files.**
 
-`PublishCoordinates` writes coordinate data into the **linked file**. If that file
-is workshared, Revit must make the **Project Info** workset editable to complete
-the write. If the workset is owned by another user or the local file belongs to
-a different user name, Revit shows:
+Kept because it explains a failure you will still see if you run Revit's own
+**Publish Coordinates** command by hand.
+
+Publishing coordinates writes into the **linked file**. If that file is workshared,
+Revit must make the **Project Info** workset editable to complete the write. If the
+workset is owned by another user, or the local file belongs to a different user
+name, Revit shows:
 
 > *"Unable to make the necessary Workset (Project Info) editable in the Linked
 > File in order to change the Shared Coordinates."*
 
-**Key distinction:**
-
-| Linked file type | `PublishCoordinates` result |
+| Linked file type | Result |
 |---|---|
 | **Detached** (no worksets) | Always succeeds — no ownership constraints |
 | **Workshared** (central/local) | Fails if Project Info workset is not editable |
 
-**User-facing fix:** Before running the script, open the MEP link's local file
-→ Collaborate → Worksets → make **Project Info** editable → Synchronize.
-Then re-run the button. Alternatively, create a fresh local file from central
-under the correct user name to resolve any user mismatch.
+**Fix:** open the link's local file → Collaborate → Worksets → make **Project Info**
+editable → Synchronize. Or create a fresh local from central under the correct user
+name to resolve a user mismatch.
 
-```python
-class _LinkCoordFailuresPreprocessor(IFailuresPreprocessor):
-    def PreprocessFailures(self, fa):
-        for msg in list(fa.GetFailureMessages()):
-            sev = msg.GetSeverity()
-            if sev == FailureSeverity.Warning:
-                fa.DeleteWarning(msg)
-            elif sev == FailureSeverity.Error:
-                res_types = list(msg.GetApplicableResolutionTypes())
-                if res_types:
-                    fa.ResolveFailure(msg)
-        return FailureProcessingResult.Continue
-```
+Note that this failure was a **feature**: on workshared links it was the one thing
+stopping the old batch publish from rewriting shared sites. The detached-file row is
+the dangerous one — there, it always succeeded, silently.
 
 ---
 

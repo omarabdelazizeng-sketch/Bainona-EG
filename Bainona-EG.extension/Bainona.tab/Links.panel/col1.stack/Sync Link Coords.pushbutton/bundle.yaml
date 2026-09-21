@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 1.3
-  Date    = 01.07.2026
+  Version = 2.0
+  Date    = 11.09.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -31,11 +31,24 @@ tooltip: >
     {FLAT-TYPE}-{DISCIPLINE}  e.g.  2BT3-EL / 2BT3-ME / 2BT3-ST
     AR file must end with  -AR
 
+  Note:
+  - Synced instances show "<Not Shared>" as their Shared Site. That is
+    expected -- the geometry is positioned correctly and no linked file
+    is modified.
+  - Mirrored AR placements are detected and SKIPPED, never copied
+    unmirrored. When any are skipped, surplus deletion is skipped too.
+
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
-  [FEATURE] - Support mirrored flat types
+  [FEATURE] - Support mirrored flat types (MirrorElements)
 
   Last Updates:
+  - [11.09.2026] v2.0 -- Removed PublishCoordinates: it overwrote the named
+                         shared site inside the MEP file with wherever the
+                         instance sat, which the host's undo cannot revert and
+                         which reaches every project linking that file.
+                         Mirrored AR placements skipped and reported; every
+                         placement verified against its target.
   - [01.07.2026] v1.3 -- Safe cancel (rolls back, no surplus deletion);
                          progress bar for publish step; code cleanup
   - [01.04.2026] Initial release

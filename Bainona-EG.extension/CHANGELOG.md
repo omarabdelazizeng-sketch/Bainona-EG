@@ -5,12 +5,169 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.30.0]
 ### Added
-- **Repository-health workflow.** `dev-scripts/run_checks.py` now runs the
-  validator and Ramp Builder's offline geometry and standards tests in one
-  deterministic, no-Revit gate; the repository-health guide documents its
-  scope and required manual smoke-test evidence for model-writing tools.
+- **Repository-health workflow.** `dev-scripts/run_checks.py` runs the validator
+  and Ramp Builder's two offline suites (`test_rb_geometry.py`,
+  `test_ramp_standards.py`) in one deterministic, no-Revit gate. It uses only the
+  standard library and exits non-zero if any check fails.
+- **Wildcard-import check** in `dev-scripts/validate.py` — `from X import *` is
+  already banned by CLAUDE.md; it is now enforced rather than trusted.
+- **`docs/repository-health.md`** — what the offline gate does and does not
+  prove, plus the manual Revit evidence a model-writing tool needs before release.
+- **`docs/delivery-backlog.md`** — committed delivery status, priority and the
+  limits of unattended release acceptance.
+- **Panel Load Bridge manual verification matrix**
+  (`.../Panel Load Bridge.pushbutton/TEST_CASES.md`) — 12 cases (PLB-01..PLB-12)
+  covering level scoping, distribution-system matching, first-panel load
+  verification, re-run idempotence, type-vs-instance isolation, worksets,
+  cancellation, the REVIT-180706 guard, per-panel rollback, and Undo/sync
+  evidence.
+
+### Changed
+- `docs/plugin-ideas.html` — Sheet Batch Creator marked Done (shipped as Sheet
+  Creator). Saved status is now namespaced (`bec_plugin_ideas_v2`) so stale
+  browser state can no longer mask corrected committed markup.
+
+---
+
+## [1.29.1]
+### Added
+- **Place Link All Coords v3.3 — every run prints which file Revit loaded it from.**
+  Two lines, before anything else: the tool version, the extension version, and the
+  absolute path of the `script.py` that is executing. Nothing else reported this. pyRevit
+  can be pointed at more than one extension folder — a local clone, the office server copy
+  on `\\10.10.10.100` — and the ribbon tooltip is a cached string that survives both a
+  Reload and a full Revit restart, so it cannot tell you which code is loaded.
+
+  That is not a cosmetic gap. It cost weeks once: a run believed to be patched was still
+  v1.1 and wrote `PublishCoordinates` into a live apartment file, and the only reason it
+  was caught was a log line containing a string that does not exist on `main`. It cost
+  time again chasing a tooltip reading `3.1` after a correct pull. Both would have been
+  one glance.
+
+  The version is parsed out of the module's own `__doc__`, so the banner and the tooltip
+  are literally the same string and cannot disagree. `VERSION.md` is read with the same
+  four-level `__file__` walk `About Bainona` already uses. Every read falls back to
+  `(unknown)` — a diagnostic must never be why a tool fails to start.
+
+---
+
+## [1.29.0]
+### Fixed
+- **Place Link All Coords v3.2 — re-runs no longer duplicate their own placements.**
+  Revit appends ` : location <Site>` to a link instance's name only when that instance
+  carries a shared-site association. The API cannot create that association, so nothing
+  this tool places ever gets the suffix — and the suffix is what v3.1 matched on to
+  detect an existing placement. A second run therefore placed every site a second time.
+  Each placement now also carries `OA_LINK_SITE|<site>` in its **Comments**, and
+  detection reads both. The reference placement used to pick the formula is now
+  restricted to a UI placement, so the tool can never check its own output against
+  itself.
+
+### Added
+- **Place Link All Coords — read-only shared-site probe.** Prints every parameter whose
+  name mentions site / shared / location, for the reference instance and for each newly
+  placed one, alongside the `ProjectLocation` ids of the host and the linked document.
+  Nothing is written from it. It exists to settle with evidence — on the Revit version
+  actually in use — whether `<Not Shared>` is a real API limit or something we can fix.
+  Autodesk's API guide says a shared-coordinates relationship cannot be established with
+  a link instance through the API; this checks that rather than assuming it.
+
+---
+
+## [1.28.0]
+### Fixed
+- **Link tools no longer rewrite shared coordinate sites inside linked files.**
+  This is a data-corruption fix, not a feature release.
+
+  Place Link All Coords (v1.1) and Sync Link Coords (v1.3) both called
+  `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` after
+  positioning each instance, on the documented-in-house belief that it *bound*
+  an instance to a named shared site so Properties would stop reading
+  `<Not Shared>`.
+
+  It does the opposite. `PublishCoordinates` is the API form of Revit's
+  **Publish Coordinates** command: it takes wherever the instance currently
+  sits in the host and **overwrites that named `ProjectLocation` inside the
+  linked file**. Shared sites live in the linked file, so the rewrite reached
+  every project linking it; Revit's undo stack is per-document, so the tools'
+  `t2.RollBack()` reverted nothing and their "links are still placed
+  correctly" message was wrong; and because each run re-read the sites the
+  previous run had written, the error compounded every time.
+
+  What made the rewrite *wrong* rather than merely redundant was a second bug
+  in `_compute_transform`. Deriving the placement from `ProjectPosition.Angle`,
+  it used `R(A_H - A_S)` for the rotation but `R(-A_H)` for the translation —
+  mutually inconsistent sign conventions, so one had to be wrong regardless of
+  Revit's own convention. Every site was placed out by `2·A_S`. Sites at 0° and
+  180° came out right; sites at 90° and 270° landed 180° out, which on an
+  asymmetric plan reads as a **mirrored** unit. That is why only some units
+  looked wrong, and why it survived testing — every test model had Project
+  North = True North and unrotated sites, where the error is invisible.
+
+  Fixes, across both tools:
+
+  - `PublishCoordinates` is **removed from the extension entirely**, along with
+    the second transaction that ran it. Neither tool writes to a linked file.
+    The rule is now recorded in `CLAUDE.md` and `LESSONS_LEARNED.md`.
+  - Site transforms are derived by probing `GetProjectPosition` at four points
+    and reading the basis vectors directly (`project_location_transform`), so
+    there is no angle and no sign convention to get wrong.
+  - Every placement is read back and compared against its target
+    (`verify_placement`); a mismatch rolls the whole run back rather than
+    committing a bad placement.
+  - A reflected target now raises instead of silently producing an unmirrored
+    placement. In Sync Link Coords, mirrored AR placements are skipped and
+    listed by name — and surplus deletion is suppressed for that run, since
+    deleting against an incomplete target list would remove MEP placements that
+    are still wanted.
+  - `_get_linked_doc`, which matched open documents by bidirectional title
+    substring (`APT-A` matches `APT-A10`), is replaced by `link_doc_for_type` —
+    `GetLinkDocument()` first, then an exact path match. The old lookup could
+    hand `PublishCoordinates` an `ElementId` from the wrong document.
+  - The failure preprocessors that called `DeleteWarning` on every warning and
+    `ResolveFailure` on every error are replaced by
+    `LoggingFailuresPreprocessor`, which logs and lets Revit decide. The old
+    ones swallowed Revit's own "the coordinate system of the linked file will
+    be changed" prompt, which is why nobody was warned.
+
+  Trade-off, stated plainly: placements now show `<Not Shared>` as their Shared
+  Site. There is no API to set it without writing to the linked file
+  (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`, and
+  `Transaction(linked_doc, ...)` throws). The geometry is correct and other
+  disciplines link the file by its own sites — which is exactly what must stay
+  untouched.
+
+  Already-damaged files cannot be repaired from the host. See
+  `docs-site/tools/links/shared-coords-recovery.md`.
+
+- **`transforms_are_distinct` (`lib/oa_utils.py`) compared every transform only
+  against the first**, so a list where only element 0 differed passed the
+  check. It now compares all pairs, and counts a rotation difference as well as
+  an origin difference.
+
+### Added
+- **Site Audit** (Links panel) — read-only report of every `ProjectLocation` in
+  the active document and in any loaded link: name, East/West, North/South,
+  Elevation, Angle, Status. Prints to the output panel and exports CSV at six
+  decimal places. Built for the before/after diff that proves whether a file's
+  shared sites have changed — audit a restored backup, audit the current file,
+  diff the CSVs.
+
+  It sits directly in `Links.panel` rather than in `col1.stack`, which is full
+  at pyRevit's three-button limit; the panel gains a `bundle.yaml` with an
+  explicit `layout`.
+
+- **Shared-coordinate helpers in `lib/bainona/links.py`**, shared by both link
+  tools: `project_location_transform`, `site_transforms`, `link_doc_for_type`,
+  `apply_transform`, `verify_placement`, `transform_angle_degrees`,
+  `LoggingFailuresPreprocessor`. This also closes findings 1–4 of
+  `audit/duplication.md` — four blocks that were duplicated verbatim between
+  the two tools.
+
+- **`docs-site/tools/links/shared-coords-recovery.md`** — recovery runbook for
+  files already corrupted, plus `site-audit.md`, both added to the nav.
 
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
   needs a hand-built example panel to copy. It borrows every part it needs

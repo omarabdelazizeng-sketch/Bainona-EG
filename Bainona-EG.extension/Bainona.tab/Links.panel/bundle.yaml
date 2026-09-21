@@ -1,0 +1,9 @@
+# Bainona-EG -- Links.panel
+# bundle.yaml
+#
+# Items not listed in `layout` are NOT created (pyRevit rule), so every
+# child of this panel must appear below.
+
+layout:
+  - col1
+  - SiteAudit

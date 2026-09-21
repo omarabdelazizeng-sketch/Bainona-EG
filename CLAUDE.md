@@ -34,11 +34,12 @@ Bainona-EG.extension/
 │   │   └── Family Reloader.pushbutton/    ✅ DONE
 │   ├── Help.panel/
 │   │   └── Report Bug.pushbutton/         ✅ DONE
-│   ├── Links.panel/
-│   │   └── col1.stack/
-│   │       ├── Link Manager.pushbutton/         ✅ DONE v1.4
-│   │       ├── Sync Link Coords.pushbutton/      ✅ DONE
-│   │       └── Place Link All Coords.pushbutton/ ✅ DONE
+│   ├── Links.panel/          (bundle.yaml layout: col1, SiteAudit)
+│   │   ├── col1.stack/       (a .stack holds max 3 buttons -- this one is full)
+│   │   │   ├── Link Manager.pushbutton/         ✅ DONE v1.4
+│   │   │   ├── Sync Link Coords.pushbutton/      ✅ DONE v2.0
+│   │   │   └── Place Link All Coords.pushbutton/ ✅ DONE v3.2
+│   │   └── SiteAudit.pushbutton/                 ✅ DONE v1.0
 │   ├── model.panel/
 │   │   ├── RampBuilder.pushbutton/        ✅ DONE
 │   │   └── Tread Numbers.pushbutton/      ✅ DONE v2.1  (native text + detail-line circle stair tread numbering; plan + section)
@@ -98,8 +99,9 @@ Status as of 2026-06-12:
 |---|---|---|---|
 | — | Views From Levels | ✅ Done | |
 | — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
-| — | Sync Link Coords | ✅ Done | |
-| — | Place Link All Coords | ✅ Done | |
+| — | Sync Link Coords | ✅ Done v2.0 | Links.panel/col1.stack. Copies every placement of a reference `-AR` link onto a discipline link (move / create / delete surplus). **v2.0 removed `PublishCoordinates`** — see Place Link All Coords below for why. Mirrored AR placements are now detected, **skipped and reported** rather than copied unmirrored, and surplus deletion is suppressed on any run that skipped one (an incomplete target list must not drive deletions). Every placement verified via `verify_placement`. Shares `lib/bainona/links.py` |
+| — | Place Link All Coords | ✅ Done v3.2 | Links.panel/col1.stack; ribbon title **Link to All Sites**. Places a loaded link once at each of its shared coordinate sites. **v2.0 is a correctness fix, not a feature release.** v1.1 called `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` believing it *bound* an instance to a named site; it is the API form of Publish Coordinates and **overwrites that ProjectLocation inside the linked file** with wherever the instance sits — not covered by the host's undo stack, and inherited by every project linking that file. Compounded by a sign error in `_compute_transform` (rotation used `A_H - A_S`, translation used `R(-A_H)` — mutually inconsistent, so every rotated site was out by `2·A_S`; 90°/270° sites landed 180° out, reading as mirrored), it rewrote apartment files with wrong angles. Now: **no write path at all**, site transforms derived by probing `GetProjectPosition` at four points (no angle, no sign convention), per-placement read-back verification that rolls the whole run back on mismatch, reflected-target guard, Angle column in the grid, and warnings logged instead of deleted. Instances show `<Not Shared>` — accepted; there is no API to bind without writing to the link. **v3.0** tried `ImportPlacement.Shared` after pointing the linked doc at the wanted site: Revit refuses (`ActiveProjectLocation` on a linked document needs a transaction, and a linked document cannot have one), so there is no API route to a *named* site and the transform must be computed. **v3.1** stopped guessing which formula: four candidates are computed and the one that reproduces a link already placed through the UI by shared coordinates wins; if none does, nothing is placed and every candidate's error is printed. Confirmed in Revit — `explicit R_host^T` wins, placement verified to 0.0000 ft / 0.0000 deg. **v3.2** fixes the fallout of `<Not Shared>`: no association means Revit never appends ` : location <Site>` to the instance name, which is what detection matched on, so a re-run duplicated every placement — each placement now also carries `OA_LINK_SITE|<site>` in Comments and detection reads both; the reference instance is restricted to a UI placement so the tool cannot check its own output against itself; plus a read-only probe printing every site/shared/location parameter and both documents' `ProjectLocation` ids. Files: `script.py` · `plac_window.py` · `PlaceLinkAllCoordsUI.xaml` + shared `lib/bainona/links.py` |
+| — | Site Audit | ✅ Done v1.0 | **Links.panel** (plain pushbutton beside `col1.stack`, which is full at 3). Read-only report of every `ProjectLocation` in the active doc and/or any loaded link — name, E/W, N/S, Elevation, Angle, Status — to the output panel plus CSV export. Positions come from `project_location_transform`, the same 4-point derivation the placement tools use. Exists for the before/after diff that proves whether a file's shared sites changed. Simple tool: `script.py` only |
 | — | Family Reloader | ✅ Done | |
 | — | RampBuilder | ✅ Done | model.panel |
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per **riser** from `GetStairsPath()` (count = `StairsRun.ActualRisersNumber` = treads + 1, matching Revit's native tool — counting treads numbered every stair one short), each **centred on the tread it leads onto** at `(i+0.5)/tread_count` along the path; the top riser's number sits past the run end on the landing, so path evaluation extrapolates rather than clamps. Continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
@@ -284,7 +286,7 @@ Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGo
 | `make_unique_view_name(doc, name)` | `str` | Appends (2), (3)… |
 | `get_all_levels(doc)` | `[Level]` | Sorted by elevation |
 | `get_plan_view_types(doc)` | `{ViewFamily → ViewFamilyType}` | Floor/Ceiling/Structural |
-| `transforms_are_distinct(transforms)` | `bool` | Origin diff > 0.01 ft |
+| `transforms_are_distinct(transforms)` | `bool` | All pairs; origin diff > 0.01 ft **or** rotation diff > 1e-4 rad |
 | `pick_files(title, file_filter)` | `[str]` | Windows multi-select dialog |
 | `get_save_method(doc)` | `'save'`/`'sync'` | Detects workshared vs local |
 | `do_save(doc)` | — | Plain local save |
@@ -335,6 +337,43 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
       # log and surface
   ```
 - `TransactionGroup` must NEVER wrap WPF `ShowDialog()` — see Critical WPF rule above.
+
+---
+
+## Shared Coordinates — the one hard rule
+
+**Never call `Document.PublishCoordinates()`. It is banned in this extension.**
+
+It is the API form of Revit's Publish Coordinates command: it takes wherever a link
+instance currently sits in the host and **overwrites the named `ProjectLocation` inside
+the linked file** with it. It is not a "bind". Consequences:
+
+- Shared sites live inside the linked file, so the change reaches **every project that
+  links it**, not just yours.
+- Revit's undo stack is **per-document** — rolling back the host transaction does not
+  revert the linked file.
+- Tools that read sites, compute placements, then publish them back **re-read their own
+  output** on the next run, so any error compounds.
+
+This cost real damage: Place Link All Coords v1.1 and Sync Link Coords v1.3 rewrote the
+shared sites of every file they touched. See `LESSONS_LEARNED.md` and
+`docs-site/tools/links/shared-coords-recovery.md`.
+
+Consequence to accept: instances placed by API show **`<Not Shared>`** in Properties.
+There is no API to set it (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`, and
+`Transaction(linked_doc, ...)` throws). The geometry is correct; the label is cosmetic.
+
+### Use `lib/bainona/links.py` — never hand-roll this again
+
+| Function | Returns | Notes |
+|---|---|---|
+| `project_location_transform(proj_loc)` | `Transform` | project → shared. Probes `GetProjectPosition` at 4 points; **never** reconstruct it from `ProjectPosition.Angle` — the sign convention is a trap that cost a live corruption |
+| `site_transforms(host_doc, linked_doc)` | `([(name, Transform)], [(name, err)])` | one link-internal → host-internal transform per site |
+| `link_doc_for_type(doc, link_type_id)` | `Document`/`None` | via `GetLinkDocument()`, then by PATH. Never by title substring — `APT-A` matches `APT-A10` |
+| `apply_transform(doc, inst, target, label)` | — | move + rotate about Z; **raises** on a reflected target |
+| `verify_placement(inst, target)` | `(ok, d_origin, d_angle)` | read back and compare; roll back on `not ok` |
+| `transform_angle_degrees(transform)` | `float` | rotation about Z, degrees |
+| `LoggingFailuresPreprocessor(output)` | class | logs failures; **never** `DeleteWarning`/`ResolveFailure` in bulk — that is what hid Revit's own guard-rail |
 
 ---
 

@@ -3,28 +3,33 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 1.1
-  Date    = 01.07.2026
+  Version = 3.1
+  Date    = 15.09.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
   in one operation.
 
-  The linked .rvt file must have multiple ProjectLocations (shared
-  coordinate sites) already baked in via Acquire/Publish Coordinates.
+  The placement transform is not assumed. Several candidate formulas
+  are computed, and the one that reproduces a link ALREADY placed
+  correctly by shared coordinates is used for every other site.
+  If none reproduces it, nothing is placed.
 
   How-To:
   1. Click the button.
   2. Select the link you want to place from the dropdown.
-  3. The tool detects all shared coordinate sites in that link.
+  3. The tool detects all shared coordinate sites in that link and
+     shows each one's position and angle.
   4. Check/uncheck the sites you want (all selected by default).
   5. Click "Place at All Sites" -- done.
 
   Note:
   - The link must be LOADED (not unloaded) for site detection to work.
-  - This tool only CREATES new instances (one per selected site).
-    Existing instances are PRESERVED, never moved or deleted -- so
-    running it twice places duplicates. Delete old instances first
-    if you need to re-place.
+  - Link the model once by shared coordinates FIRST. That placement is
+    the reference the tool checks itself against; without it the tool
+    refuses to run rather than place blind.
+  - Sites that already carry a placement are SKIPPED, so re-running
+    does not create duplicates.
+  - The linked file is only ever READ.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021
