@@ -3,7 +3,7 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 3.1
+  Version = 3.3
   Date    = 15.09.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
@@ -30,6 +30,22 @@ tooltip: >
   - Sites that already carry a placement are SKIPPED, so re-running
     does not create duplicates.
   - The linked file is only ever READ.
+  - Placed instances read "<Not Shared>" in Properties. The API cannot set
+    that association; the geometry is correct, only the label is missing.
+
+  Last Updates:
+    - [15.09.2026] v3.3 -- Every run prints which version it is and which
+      FILE Revit loaded it from. This tooltip is a cached string that
+      survives a Reload and a full restart, so it cannot prove which code
+      is running -- the output panel now can.
+    - [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements.
+      Each placement carries "OA_LINK_SITE|<site>" in Comments, and
+      detection reads that as well as the instance name.
+    - [15.09.2026] v3.1 -- The placement formula is selected against a
+      known-good reference placement, not assumed.
+    - [11.09.2026] v2.0 -- Removed PublishCoordinates, which overwrote the
+      named ProjectLocation inside the linked file.
+    - [30.04.2026] v1.0 -- Initial release.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021
