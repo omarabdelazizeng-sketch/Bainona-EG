@@ -99,7 +99,7 @@ Status as of 2026-06-12:
 |---|---|---|---|
 | — | Views From Levels | ✅ Done | |
 | — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
-| — | Sync Link Coords | ✅ Done v2.0 | Links.panel/col1.stack. Copies every placement of a reference `-AR` link onto a discipline link (move / create / delete surplus). **v2.0 removed `PublishCoordinates`** — see Place Link All Coords below for why. Mirrored AR placements are now detected, **skipped and reported** rather than copied unmirrored, and surplus deletion is suppressed on any run that skipped one (an incomplete target list must not drive deletions). Every placement verified via `verify_placement`. Shares `lib/bainona/links.py` |
+| — | Sync Link Coords | ✅ Done v2.2 | Links.panel/col1.stack. Copies every placement of a reference `-AR` link onto a discipline link (move / create / delete surplus). **It COPIES `GetTotalTransform()` off a human-placed AR instance — it derives nothing**, which is why publishing is allowed here and banned in Link to All Sites (see the Shared Coordinates section). **v2.1 reproduces MIRRORED placements** instead of skipping them (v2.0) or silently placing an unmirrored copy (v1.3): mirror once about a vertical plane through the instance origin, then align — with both frames keeping `BasisZ = +Z`, handedness fixes `BasisY`, so matching `BasisX` matches the whole frame. `verify_placement` now compares handedness too. **v2.2 restored `PublishCoordinates`** behind four gates: verified placements only, non-mirrored only, existing site names only, explicit confirmation naming the file. Mirrored placements can never be published — a `ProjectLocation` is rigid and cannot express a reflection. Surplus deletion is suppressed only when an AR instance could not be read. Shares `lib/bainona/links.py` |
 | — | Place Link All Coords | ✅ Done v3.2 | Links.panel/col1.stack; ribbon title **Link to All Sites**. Places a loaded link once at each of its shared coordinate sites. **v2.0 is a correctness fix, not a feature release.** v1.1 called `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` believing it *bound* an instance to a named site; it is the API form of Publish Coordinates and **overwrites that ProjectLocation inside the linked file** with wherever the instance sits — not covered by the host's undo stack, and inherited by every project linking that file. Compounded by a sign error in `_compute_transform` (rotation used `A_H - A_S`, translation used `R(-A_H)` — mutually inconsistent, so every rotated site was out by `2·A_S`; 90°/270° sites landed 180° out, reading as mirrored), it rewrote apartment files with wrong angles. Now: **no write path at all**, site transforms derived by probing `GetProjectPosition` at four points (no angle, no sign convention), per-placement read-back verification that rolls the whole run back on mismatch, reflected-target guard, Angle column in the grid, and warnings logged instead of deleted. Instances show `<Not Shared>` — accepted; there is no API to bind without writing to the link. **v3.0** tried `ImportPlacement.Shared` after pointing the linked doc at the wanted site: Revit refuses (`ActiveProjectLocation` on a linked document needs a transaction, and a linked document cannot have one), so there is no API route to a *named* site and the transform must be computed. **v3.1** stopped guessing which formula: four candidates are computed and the one that reproduces a link already placed through the UI by shared coordinates wins; if none does, nothing is placed and every candidate's error is printed. Confirmed in Revit — `explicit R_host^T` wins, placement verified to 0.0000 ft / 0.0000 deg. **v3.2** fixes the fallout of `<Not Shared>`: no association means Revit never appends ` : location <Site>` to the instance name, which is what detection matched on, so a re-run duplicated every placement — each placement now also carries `OA_LINK_SITE|<site>` in Comments and detection reads both; the reference instance is restricted to a UI placement so the tool cannot check its own output against itself; plus a read-only probe printing every site/shared/location parameter and both documents' `ProjectLocation` ids. Files: `script.py` · `plac_window.py` · `PlaceLinkAllCoordsUI.xaml` + shared `lib/bainona/links.py` |
 | — | Site Audit | ✅ Done v1.0 | **Links.panel** (plain pushbutton beside `col1.stack`, which is full at 3). Read-only report of every `ProjectLocation` in the active doc and/or any loaded link — name, E/W, N/S, Elevation, Angle, Status — to the output panel plus CSV export. Positions come from `project_location_transform`, the same 4-point derivation the placement tools use. Exists for the before/after diff that proves whether a file's shared sites changed. Simple tool: `script.py` only |
 | — | Family Reloader | ✅ Done | |
@@ -342,7 +342,7 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ## Shared Coordinates — the one hard rule
 
-**Never call `Document.PublishCoordinates()`. It is banned in this extension.**
+**Never call `Document.PublishCoordinates()` on a position your code COMPUTED.**
 
 It is the API form of Revit's Publish Coordinates command: it takes wherever a link
 instance currently sits in the host and **overwrites the named `ProjectLocation` inside
@@ -355,13 +355,45 @@ the linked file** with it. It is not a "bind". Consequences:
 - Tools that read sites, compute placements, then publish them back **re-read their own
   output** on the next run, so any error compounds.
 
-This cost real damage: Place Link All Coords v1.1 and Sync Link Coords v1.3 rewrote the
-shared sites of every file they touched. See `LESSONS_LEARNED.md` and
+This cost real damage: Place Link All Coords v1.1 rewrote the shared sites of every file
+it touched, because it derived placements from `ProjectPosition.Angle` with a sign error
+and then published the derived result as truth. See `LESSONS_LEARNED.md` and
 `docs-site/tools/links/shared-coords-recovery.md`.
 
-Consequence to accept: instances placed by API show **`<Not Shared>`** in Properties.
-There is no API to set it (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`, and
-`Transaction(linked_doc, ...)` throws). The geometry is correct; the label is cosmetic.
+### The line is "derived" vs "copied" — not the API call
+
+| Tool | Where the position comes from | Publish? |
+|---|---|---|
+| **Link to All Sites** | **Derived** — computed from site transforms by formula | ❌ **Banned.** A formula bug rewrites real files. Placements read `<Not Shared>`; accepted. |
+| **Sync Link Coords** | **Copied** — `GetTotalTransform()` off an AR instance a human placed through the UI | ✅ **Allowed, gated** (v2.2). What it publishes is the architect's own coordinate, and AR is the authority for it. |
+
+v2.0 removed publishing from **both** tools after the corruption. That over-corrected:
+Sync Link Coords never had the arithmetic bug (`_compute_transform` lived only in
+`Place Link All Coords/plac_window.py`). What actually made *its* publish unsafe was
+three separate defects, all now fixed:
+
+1. **Mirrored AR placements produced unmirrored instances**, whose wrong position was
+   published as the site definition. Fixed in v2.1 — mirrors are reproduced, and
+   `verify_placement` compares handedness.
+2. **`_get_linked_doc` matched documents by bidirectional title substring**, so
+   `…-EL-000002` matched `…-EL-0000021` and `PublishCoordinates` got a `ProjectLocation`
+   from the wrong document. Use `link_doc_for_type` — never title matching.
+3. **The failure preprocessor called `DeleteWarning` on everything**, eating Revit's own
+   "the coordinate system of the linked file will be changed" prompt. Use
+   `LoggingFailuresPreprocessor` — never bulk-resolve.
+
+**If you restore or extend publishing anywhere, keep all four gates** (see
+`publish_shared_sites` in Sync Link Coords): verified placements only, non-mirrored only,
+site names that already exist in the target file only, and an explicit confirmation
+naming the file being written.
+
+**Mirrored placements can never carry a shared site.** A `ProjectLocation` is a rigid
+transform (rotation about Z + translation) and cannot express a reflection. Those
+instances read `<Not Shared>` by necessity — geometry correct, label impossible.
+
+Where publishing is declined or unavailable, instances read **`<Not Shared>`**. There is
+no read-only API to set it (`RevitLinkInstance` has no `LinkCoordinateSystemLocation`,
+and `Transaction(linked_doc, ...)` throws). The geometry is correct; the label is cosmetic.
 
 ### Use `lib/bainona/links.py` — never hand-roll this again
 
@@ -370,8 +402,10 @@ There is no API to set it (`RevitLinkInstance` has no `LinkCoordinateSystemLocat
 | `project_location_transform(proj_loc)` | `Transform` | project → shared. Probes `GetProjectPosition` at 4 points; **never** reconstruct it from `ProjectPosition.Angle` — the sign convention is a trap that cost a live corruption |
 | `site_transforms(host_doc, linked_doc)` | `([(name, Transform)], [(name, err)])` | one link-internal → host-internal transform per site |
 | `link_doc_for_type(doc, link_type_id)` | `Document`/`None` | via `GetLinkDocument()`, then by PATH. Never by title substring — `APT-A` matches `APT-A10` |
-| `apply_transform(doc, inst, target, label)` | — | move + rotate about Z; **raises** on a reflected target |
-| `verify_placement(inst, target)` | `(ok, d_origin, d_angle)` | read back and compare; roll back on `not ok` |
+| `apply_transform(doc, inst, target, label, allow_mirror=False)` | — | move + rotate about Z. **Raises** on a reflected target unless `allow_mirror=True`, which mirrors first and then aligns |
+| `mirror_instance(doc, inst, label)` | — | mirror in place about a vertical plane through the instance's own origin; raises if `CanMirrorElements` says no |
+| `is_reflected(transform)` | `bool` | `HasReflection`, falling back to `Determinant < 0` |
+| `verify_placement(inst, target)` | `(ok, d_origin, d_angle)` | read back and compare; **compares handedness too** — without it a mirrored and an unmirrored placement match whenever their `BasisX` lines up. Roll back on `not ok` |
 | `transform_angle_degrees(transform)` | `float` | rotation about Z, degrees |
 | `LoggingFailuresPreprocessor(output)` | class | logs failures; **never** `DeleteWarning`/`ResolveFailure` in bulk — that is what hid Revit's own guard-rail |
 

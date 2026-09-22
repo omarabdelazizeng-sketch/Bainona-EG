@@ -7,17 +7,20 @@ import os
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
+    ElementId,
     ElementTransformUtils,
     FailureProcessingResult,
     FilteredElementCollector,
     IFailuresPreprocessor,
     Line,
     ModelPathUtils,
+    Plane,
     RevitLinkInstance,
     RevitLinkType,
     Transform,
     XYZ,
 )
+from System.Collections.Generic import List
 
 
 def get_link_type_name_map(doc, output):
@@ -368,33 +371,74 @@ def transform_angle_degrees(transform):
     return math.degrees(math.atan2(bx.Y, bx.X))
 
 
-def apply_transform(doc, link_inst, target_transform, label=''):
+def is_reflected(transform):
+    """True when a transform mirrors, i.e. flips handedness."""
+    try:
+        return transform.HasReflection
+    except Exception:
+        return transform.Determinant < 0
+
+
+def _is_upright(transform, tolerance=1e-6):
+    """True when a transform leaves the vertical axis alone (BasisZ == +Z)."""
+    return transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, tolerance)
+
+
+def mirror_instance(doc, link_inst, label=''):
     """
-    Moves and rotates link_inst so its total transform matches target_transform.
+    Mirrors link_inst in place about a vertical plane through its own origin.
+
+    Flips the instance's handedness and nothing else -- the origin is on the
+    mirror plane, so it does not move. Orientation is not corrected here;
+    apply_transform's rigid alignment does that afterwards.
 
     link_inst must already be unpinned. Must run inside an open transaction.
+    """
+    tag = ' ({0})'.format(label) if label else ''
+
+    try:
+        origin = link_inst.GetTotalTransform().Origin
+    except Exception as ex:
+        raise Exception('GetTotalTransform failed{0}: {1}'.format(tag, str(ex)))
+
+    ids = List[ElementId]()
+    ids.Add(link_inst.Id)
+
+    try:
+        can_mirror = ElementTransformUtils.CanMirrorElements(doc, ids)
+    except Exception as ex:
+        raise Exception('CanMirrorElements failed{0}: {1}'.format(tag, str(ex)))
+    if not can_mirror:
+        raise Exception(
+            'Revit will not mirror this link instance{0}. A mirrored placement '
+            'cannot be reproduced without it, and an unmirrored copy of a '
+            'handed unit would be silently wrong, so nothing was placed.'.format(tag)
+        )
+
+    # Any vertical plane works -- the rotation that follows takes the instance
+    # the rest of the way. Putting it through the instance's own origin keeps
+    # the element where it already is instead of flinging it across the model.
+    try:
+        plane = Plane.CreateByNormalAndOrigin(XYZ.BasisX, origin)
+        ElementTransformUtils.MirrorElements(doc, ids, plane, False)
+    except Exception as ex:
+        raise Exception('MirrorElements failed{0}: {1}'.format(tag, str(ex)))
+
+
+def _align_rigid(doc, link_inst, target_transform, tag):
+    """
+    Moves and rotates link_inst onto target_transform, assuming the two already
+    agree on handedness.
 
     Rotation is about the vertical axis through the instance's own total origin.
     RotateElement composes on the left, so rotating the instance about that
     point leaves the total origin where the move put it.
 
-    Raises on a reflected target: a mirrored placement cannot be produced by a
-    move plus a rotation about Z, and silently dropping the reflection would
-    place a handed unit the wrong way round.
+    Aligning BasisX is enough to align the whole frame: both frames keep
+    BasisZ = +Z, so BasisY is fixed at +/-(BasisZ x BasisX) with the sign
+    decided by handedness alone. Same handedness plus matching BasisX therefore
+    forces matching BasisY.
     """
-    tag = ' ({0})'.format(label) if label else ''
-
-    try:
-        reflected = target_transform.HasReflection
-    except Exception:
-        reflected = target_transform.Determinant < 0
-    if reflected:
-        raise Exception(
-            'Target placement{0} is mirrored. A mirrored link placement cannot '
-            'be produced by a move plus a rotation about Z, and this tool will '
-            'not place an unmirrored copy in its place.'.format(tag)
-        )
-
     try:
         current = link_inst.GetTotalTransform()
     except Exception as ex:
@@ -422,11 +466,52 @@ def apply_transform(doc, link_inst, target_transform, label=''):
         raise Exception('RotateElement failed{0}: {1}'.format(tag, str(ex)))
 
 
+def apply_transform(doc, link_inst, target_transform, label='', allow_mirror=False):
+    """
+    Moves, mirrors and rotates link_inst so its total transform matches
+    target_transform.
+
+    link_inst must already be unpinned. Must run inside an open transaction.
+
+    A mirrored target needs allow_mirror=True. It defaults to False because
+    dropping a reflection silently is exactly the bug this guards: a move plus
+    a rotation about Z cannot reproduce a mirror, so the instance would land at
+    the right spot the wrong way round, and on a handed flat type nobody would
+    notice until it was built. With allow_mirror=True the instance is mirrored
+    first and then aligned, which reproduces the target exactly.
+    """
+    tag = ' ({0})'.format(label) if label else ''
+
+    if is_reflected(target_transform):
+        if not allow_mirror:
+            raise Exception(
+                'Target placement{0} is mirrored. A mirrored link placement '
+                'cannot be produced by a move plus a rotation about Z, and '
+                'this tool will not place an unmirrored copy in its '
+                'place.'.format(tag)
+            )
+        if not _is_upright(target_transform):
+            raise Exception(
+                'Target placement{0} is mirrored about a plane that is not '
+                'vertical. Only mirroring in plan is supported.'.format(tag)
+            )
+        if not is_reflected(link_inst.GetTotalTransform()):
+            mirror_instance(doc, link_inst, label)
+
+    _align_rigid(doc, link_inst, target_transform, tag)
+
+
 def verify_placement(link_inst, target_transform, origin_tol=1e-4, angle_tol_deg=1e-4):
     """
     Reads the placement back and compares it against what was asked for.
 
     Returns (ok, origin_delta_ft, angle_delta_deg).
+
+    Handedness is compared as well as position and angle. Without that check a
+    mirrored and an unmirrored placement look identical here whenever their
+    BasisX happens to line up -- which is precisely the pair this is meant to
+    tell apart -- and a mismatch is reported as a 180 degree error so it can
+    never read as a pass.
 
     Worth the extra read: the whole failure this replaces was a wrong transform
     that nothing ever checked, so every caller should treat `ok == False` as a
@@ -435,6 +520,10 @@ def verify_placement(link_inst, target_transform, origin_tol=1e-4, angle_tol_deg
     actual = link_inst.GetTotalTransform()
     d_origin = actual.Origin.DistanceTo(target_transform.Origin)
     d_angle = math.degrees(actual.BasisX.AngleTo(target_transform.BasisX))
+
+    if is_reflected(actual) != is_reflected(target_transform):
+        return (False, d_origin, max(d_angle, 180.0))
+
     return ((d_origin <= origin_tol and d_angle <= angle_tol_deg), d_origin, d_angle)
 
 

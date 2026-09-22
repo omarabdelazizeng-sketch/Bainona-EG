@@ -24,7 +24,8 @@ them on the chosen discipline link:
 - **Creates** new placements where the reference has more copies than the discipline link
 - **Deletes** any surplus discipline placements left over
 
-It only **reads** the reference placements. Nothing is written into any linked file.
+It only **reads** the reference placements. The one thing it can write to the discipline
+file — the shared sites — is a separate step that always asks first.
 
 !!! example "Example"
     | | Link | Placed |
@@ -89,35 +90,60 @@ It only **reads** the reference placements. Nothing is written into any linked f
     tell them apart — the tool warns and stops. Make sure the `-AR` placements have
     real XY offsets.
 
-!!! note "Shared Site reads `<Not Shared>` — that is expected"
-    Synced placements are positioned correctly, but their **Shared Site** property shows
+!!! success "Mirrored reference placements are copied, mirrored to match"
+    Handed flat types are placed mirrored by the architect, and the discipline link has to
+    follow. Each mirrored `-AR` placement gets a **mirrored** discipline placement, and the
+    hand is **read back and verified** like the position and angle.
+
+    Earlier versions got this wrong in two different ways: v1.3 placed an *unmirrored*
+    copy at the mirrored position — right spot, wrong hand, invisible until site — and
+    v2.0 skipped them entirely, which on a 50/50 handed project meant half the units were
+    never synced.
+
+!!! note "Publishing shared sites — the tool asks before writing"
+    After placing, the tool **offers** to publish the shared sites into the discipline
+    file, so **Shared Site** shows the site name instead of `<Not Shared>`.
+
+    This is a change to the **linked file**: it reaches every project that links it, and
+    Undo in your model will not reverse it. So it always asks first, naming the file, and
+    it only ever overwrites site names that **already exist** in that file — it never
+    creates new ones.
+
+    Say **No** and nothing is written. The placements stay geometrically correct and read
     `<Not Shared>`.
 
-    Revit offers no API to bind a placement to a named site without **writing into the
-    linked file**, and writing there changes that file for every project that links it.
-    The label is cosmetic; the geometry is not.
+    Run [Site Audit](site-audit.md) on the discipline file before and after to diff the result.
 
-!!! warning "Mirrored reference placements are skipped, not copied"
-    A move plus a rotation cannot reproduce a mirror, and an unmirrored copy of a handed
-    flat type would be silently wrong. Mirrored `-AR` placements are detected, skipped,
-    and listed by name in the summary.
+!!! warning "Mirrored placements can never show a Shared Site"
+    A Revit shared site is a **rigid** transform — a rotation about Z plus a translation.
+    It has no way to express a reflection, so a mirrored placement cannot be published no
+    matter what. Those placements stay `<Not Shared>`: geometry correct, label impossible.
 
-    When any are skipped, **surplus deletion is skipped too** for that run — the target
-    list is incomplete, so deleting against it could remove discipline placements that
-    are still wanted.
-
-- Every placement is **read back and checked** against its target. If any one is off, the
-  whole run is rolled back and nothing is changed.
+- Every placement is **read back and checked** against its target — position, angle **and
+  hand**. If any one is off, the whole run is rolled back and nothing is changed.
+- Publishing runs **only after** that check has passed, so nothing is ever written to the
+  discipline file that was not first verified.
 - **Workshared links** are supported. Revit's warnings are logged to the output panel
   rather than dismissed silently.
-- **Not yet supported:** mirrored flat types, and batch mode across all disciplines in
-  one run (both on the roadmap).
+- If a reference placement can't be read, **surplus deletion is skipped** for that run —
+  the target list is incomplete, so deleting against it could remove discipline placements
+  that are still wanted.
+- **Not yet supported:** batch mode across all disciplines in one run.
 
 !!! danger "Versions before 2.0 corrupted linked files"
     Up to v1.3 this tool called `PublishCoordinates` after each sync, believing it *bound*
     a placement to a site. It does the opposite: it **overwrites the named site inside the
-    linked file** with wherever the placement sits — damage that reaches every project
-    linking that file and that the host's undo cannot revert.
+    linked file** with wherever the placement sits.
 
-    If you ran an older version, see
+    Two things made that dangerous rather than merely redundant, and **both are fixed**:
+    mirrored placements were published at the wrong hand, and the linked document was
+    matched by **title substring**, so `…-EL-000002` matched `…-EL-0000021` and the wrong
+    file could be written. A third defect hid it — the tool deleted Revit's own *"the
+    coordinate system of the linked file will be changed"* warning before you saw it.
+
+    Publishing is back in v2.2 with those fixed and four gates in front of it: verified
+    placements only, non-mirrored only, existing site names only, and an explicit
+    confirmation naming the file.
+
+    If you ran v1.3 or earlier, see
     [Recovering corrupted shared sites](shared-coords-recovery.md).
