@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.0
-  Date    = 11.09.2026
+  Version = 2.2
+  Date    = 22.09.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -25,24 +25,47 @@ tooltip: >
   4. Pick the Arch Link (coordinate source) on the right.
   5. Tick the shared-coordinate instances to acquire.
   6. Click "Sync Coordinates".
-  7. Done -- check the output panel for the full report.
+  7. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
+     names into the MEP file, No leaves them "<Not Shared>".
+  8. Done -- check the output panel for the full report.
 
   Naming Convention:
     {FLAT-TYPE}-{DISCIPLINE}  e.g.  2BT3-EL / 2BT3-ME / 2BT3-ST
     AR file must end with  -AR
 
   Note:
-  - Synced instances show "<Not Shared>" as their Shared Site. That is
-    expected -- the geometry is positioned correctly and no linked file
-    is modified.
-  - Mirrored AR placements are detected and SKIPPED, never copied
-    unmirrored. When any are skipped, surplus deletion is skipped too.
+  - Mirrored AR placements ARE copied, mirrored to match. The AR
+    placement is the authority: a handed flat type placed left handed
+    gets a left handed MEP copy. Position, angle AND hand are read back
+    and verified; any mismatch rolls the whole run back.
+  - After placing, the tool OFFERS to publish the shared sites into the
+    MEP file so Properties shows the site name instead of "<Not Shared>".
+    That is a write to the LINKED FILE -- it reaches every project that
+    links it and this model's Undo will not reverse it -- so it always
+    asks first, names the file, and only ever overwrites site names that
+    already exist in it. Say No and the geometry is still correct.
+  - MIRRORED placements can never be published: a shared site is a rigid
+    transform and cannot express a reflection. Those stay "<Not Shared>".
+  - Run Site Audit on the MEP file before and after to diff its sites.
 
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
-  [FEATURE] - Support mirrored flat types (MirrorElements)
 
   Last Updates:
+  - [22.09.2026] v2.2 -- Shared site publishing RESTORED behind four gates:
+                         verified placements only, non-mirrored only, site
+                         names that already exist in the MEP file only, and
+                         an explicit confirmation naming that file. v2.0 had
+                         removed it after PublishCoordinates corrupted files
+                         -- but that damage came from Link to All Sites,
+                         which DERIVES placements by formula. This tool
+                         copies a transform a human placed, so it publishes
+                         the architect's own coordinate.
+  - [22.09.2026] v2.1 -- Mirrored AR placements REPRODUCED, not skipped.
+                         v1.3 placed an unmirrored copy at the mirrored spot
+                         (right place, wrong hand); v2.0 skipped them, which
+                         on a handed project left half the units unsynced.
+                         verify_placement now checks handedness too.
   - [11.09.2026] v2.0 -- Removed PublishCoordinates: it overwrote the named
                          shared site inside the MEP file with wherever the
                          instance sat, which the host's undo cannot revert and

@@ -5,6 +5,176 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.0]
+### Added
+- **Sync Link Coords v2.1 — mirrored placements are reproduced, not skipped.**
+  Handed flat types are placed mirrored by the architect and the discipline link
+  has to follow. v1.3 placed an *unmirrored* copy at the mirrored position —
+  right spot, wrong hand, invisible on screen; v2.0 skipped them outright, which
+  on a 50/50 handed project left half the units unsynced (22 of 44 on the model
+  that surfaced this).
+
+  The instance is now mirrored once about a vertical plane through its own
+  origin, then aligned by the existing move-and-rotate. That is exact rather
+  than approximate: with both frames keeping `BasisZ = +Z`, `BasisY` is fixed at
+  ±(`BasisZ` × `BasisX`) by handedness alone, so matching handedness plus
+  matching `BasisX` matches the whole frame — no decomposition needed.
+
+  `verify_placement` now compares handedness as well as origin and angle.
+  Without it a mirrored and an unmirrored placement read as **identical**
+  whenever their `BasisX` lines up — precisely the pair it exists to tell apart,
+  and precisely the v1.3 bug it would have waved through.
+
+  `apply_transform` gains `allow_mirror`, defaulting `False`, so **Link to All
+  Sites is unchanged** — it still raises on a reflected target. The only
+  behaviour it inherits is the stricter check, which can make it reject a
+  placement it used to accept but never the reverse.
+
+### Changed
+- **Sync Link Coords v2.2 — shared-site publishing restored behind four gates.**
+  v2.0 stripped `PublishCoordinates` from *both* link tools after it corrupted
+  live apartment files. That over-corrected. The corruption came from **Link to
+  All Sites**, which *derives* placements from site transforms — its
+  `_compute_transform` used `R(A_H − A_S)` for rotation and `R(−A_H)` for
+  translation, so every rotated site was out by `2·A_S`, and publishing wrote
+  that derived error into the linked file as truth.
+
+  Sync Link Coords derives nothing. It reads `GetTotalTransform()` off an AR
+  instance a human placed through the UI and copies it verbatim, so what it
+  publishes is the architect's own coordinate. `_compute_transform` never
+  existed in this tool.
+
+  What actually made v1.3's publish unsafe *here* — all three now fixed:
+  1. mirrored placements published at the wrong hand (fixed in v2.1);
+  2. `_get_linked_doc` matched documents by **bidirectional title substring**,
+     so `…-EL-000002` matched `…-EL-0000021` and `PublishCoordinates` was handed
+     a `ProjectLocation` from the wrong document — now `link_doc_for_type`;
+  3. the failure preprocessor called `DeleteWarning` on everything, eating
+     Revit's own *"the coordinate system of the linked file will be changed"*
+     prompt — now `LoggingFailuresPreprocessor`.
+
+  Gates: runs only after the placement transaction commits, so nothing
+  unverified is published; non-mirrored only; only onto site names that already
+  exist in the target file (it never creates one); and an explicit confirmation
+  naming the file and stating that Undo will not reverse it.
+
+  Mirrored placements can never be published — a `ProjectLocation` is a rigid
+  transform and cannot express a reflection. Those stay `<Not Shared>`:
+  geometry correct, label impossible.
+
+- **`CLAUDE.md` — the `PublishCoordinates` rule now draws the line at *derived*
+  vs *copied*, not at the API call.** The previous blanket "banned in this
+  extension" wording contradicted the shipped code and would have had the next
+  session delete this again.
+
+> **Not yet verified in Revit.** Two assumptions need a live run:
+> `ElementTransformUtils.CanMirrorElements`/`MirrorElements` accepting a
+> `RevitLinkInstance`, and the gated publish behaving as expected. Both fail
+> closed — a refused mirror raises and rolls the whole run back, and publishing
+> requires an explicit Yes. Run **Site Audit** on the MEP file before and after
+> the first publish.
+
+---
+
+## [1.31.0]
+### Added
+- **Tooltip-vs-script version cross-check in `dev-scripts/validate.py`.** A tool
+  carries its version twice — in `script.py`'s `__doc__` and in the
+  `bundle.yaml` tooltip — and only the tooltip is ever shown on the ribbon, so
+  it is the one forgotten on release. When both files carry a version and they
+  disagree, the gate now fails.
+
+  It found two stale tooltips on its first run that the manual audit in 1.30.1
+  had missed: **Match Title** and **Position Crop**, both reading 1.0 while
+  their code shipped 1.0.1 (commit `45dc042` bumped the scripts and never
+  touched the bundles). Both tooltips corrected, with the v1.0.1 note the
+  bundles never got.
+
+  Versioning stays opt-in: 16 of 40 pushbuttons carry no version in either file
+  and are skipped. A tool versioned in only one of the two raises a warning,
+  since there is nothing to cross-check it against.
+
+  Verified by simulating the failure — bump `script.py`, leave the tooltip, and
+  the gate fails; bump both and it passes. A `Last Updates` line of the form
+  `- [date] v9.9 -- ...` is not mistaken for the version.
+
+### Fixed
+- **Match Title** and **Position Crop** tooltips: 1.0 -> 1.0.1, and both now
+  record what 1.0.1 changed (reference-match scope targets only sheets hosting
+  a viewport of the reference's view type).
+- **Panel Load Bridge** `script.py` and **Level Elevation** `bundle.yaml` each
+  carried a version in only one of their two files. Both now carry it in both,
+  so the cross-check applies to them.
+
+---
+
+## [1.30.1]
+### Fixed
+- **Four ribbon tooltips were behind their code.** The tooltip in a bundle's
+  `bundle.yaml` is the only version string a user ever reads, and it is the one
+  that gets forgotten on a release. An audit found: Sheet Manager 3.0 vs 4.4,
+  Sheet Creator 1.0 vs 2.4, Link to All Sites 3.1 vs 3.3, Panel Load Bridge
+  1.0 vs 2.0.
+
+  Panel Load Bridge was the damaging one. Its How-To still opened with "build
+  ONE stand-in DP by hand the way you want them all" and pick it as the
+  template — the v1.0 workflow. v2.0 removed that entirely: it borrows the DP
+  and one real device per load classification straight out of the link, and
+  starts from the SMDB. Anyone following the tooltip was doing an hour of work
+  the tool no longer reads. Rewritten from the script docstring.
+
+  Sheet Manager's `script.py` header was also a release behind — the column set
+  already persisted between sessions (shipped as v4.4) while the docstring
+  still read 4.3.
+
+- **`CLAUDE.md` had drifted from the repo it describes.** Builder Work Manager
+  v1.0 -> v2.1, Place Link All Coords v3.2 -> v3.3, Standards Manager v2.2 ->
+  v2.1 (the file was ahead of the code), RampBuilder -> v6.0, and Sheet Manager
+  / Sheet Creator, whose layout tree and status table disagreed with each other.
+  `model.panel`'s two buttons sit in a `col1.stack`, not directly in the panel.
+
+- **The `bundle.yaml` `title:` rule was wrong as written.** It banned `\n`
+  outright, but YAML expands escapes inside double quotes, so
+  `title: "View\nManager"` is a real two-line label and four shipped buttons
+  depend on it. The rule now bans the unquoted form, which is the one that
+  leaks a literal backslash-n onto the ribbon. Matches the validator check
+  added in 1.30.0.
+
+### Added
+- Versioning section in `CLAUDE.md`: a tool's version lives in `script.py`
+  **and** `bundle.yaml`, and a release that changes the workflow has to rewrite
+  the tooltip's How-To, not just its number.
+- `Bash(git push origin --delete *)` to `.claude/settings.local.json` so pruning
+  merged branches does not stop on a permission prompt.
+
+---
+
+## [1.30.0]
+### Added
+- **Repository-health workflow.** `dev-scripts/run_checks.py` runs the validator
+  and Ramp Builder's two offline suites (`test_rb_geometry.py`,
+  `test_ramp_standards.py`) in one deterministic, no-Revit gate. It uses only the
+  standard library and exits non-zero if any check fails.
+- **Wildcard-import check** in `dev-scripts/validate.py` — `from X import *` is
+  already banned by CLAUDE.md; it is now enforced rather than trusted.
+- **`docs/repository-health.md`** — what the offline gate does and does not
+  prove, plus the manual Revit evidence a model-writing tool needs before release.
+- **`docs/delivery-backlog.md`** — committed delivery status, priority and the
+  limits of unattended release acceptance.
+- **Panel Load Bridge manual verification matrix**
+  (`.../Panel Load Bridge.pushbutton/TEST_CASES.md`) — 12 cases (PLB-01..PLB-12)
+  covering level scoping, distribution-system matching, first-panel load
+  verification, re-run idempotence, type-vs-instance isolation, worksets,
+  cancellation, the REVIT-180706 guard, per-panel rollback, and Undo/sync
+  evidence.
+
+### Changed
+- `docs/plugin-ideas.html` — Sheet Batch Creator marked Done (shipped as Sheet
+  Creator). Saved status is now namespaced (`bec_plugin_ideas_v2`) so stale
+  browser state can no longer mask corrected committed markup.
+
+---
+
 ## [1.29.1]
 ### Added
 - **Place Link All Coords v3.3 — every run prints which file Revit loaded it from.**
@@ -143,7 +313,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **`docs-site/tools/links/shared-coords-recovery.md`** — recovery runbook for
   files already corrupted, plus `site-audit.md`, both added to the nav.
 
-### Added
 - **Panel Load Bridge v2.0 — nothing to build by hand.** The tool no longer
   needs a hand-built example panel to copy. It borrows every part it needs
   straight out of the linked model: the DP itself, plus one real device per

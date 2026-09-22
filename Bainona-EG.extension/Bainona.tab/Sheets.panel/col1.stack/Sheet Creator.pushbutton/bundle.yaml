@@ -3,8 +3,8 @@
 
 title: Sheet Creator
 tooltip: >
-  Version = 1.0
-  Date    = 12.06.2026
+  Version = 2.4
+  Date    = 16.07.2026
 
   Create new sheets, two ways (one window, two tabs).
 
@@ -12,22 +12,43 @@ tooltip: >
     * Drag unplaced project views onto sheet cards (many views per sheet).
     * "+ Add Card" for an empty sheet; drag views between cards.
     * "One sheet per ticked view" -- tick views, click once, get one
-      pre-filled card per view (fast path for "every plan on its own sheet").
+      pre-filled card per view.
+    * Auto-number -- prefix + start + step fills every card's Sheet Number
+      in card order (leading zeros on Start set the padding).
+    * Layout bar -- keep "Simple stack", or "Copy from template sheet" to
+      drop each card's views onto an existing sheet's viewport positions
+      in reading order, optionally re-placing its legends and schedules.
     * Pick one title block; Generate creates the sheets and places viewports.
 
-  From CSV:
-    * Point at a CSV with SheetNumber, SheetName columns (header row required).
-    * Preview the rows, pick a title block, and create one blank sheet per row.
+  From CSV (round-trip):
+    * Export Sheets to CSV... -- pick the parameter columns you want, edit
+      the file in Excel, add rows for new sheets.
+    * Import upserts by Sheet Number: known numbers UPDATE that sheet (name,
+      parameters, added views); unknown numbers CREATE new sheets.
+    * Reserved headers: SheetNumber, SheetName, Views. Every other header
+      must match a Revit sheet parameter name exactly (e.g. "Drawn By").
+      Views takes "name1|name2". Empty cells never blank an existing value.
+    * Optional: create new rows as PLACEHOLDER sheets (no title block; the
+      Views column is skipped and reported). Manage or convert them in
+      Sheet Manager's Placeholders tab.
 
-  To manage EXISTING sheets (swap title blocks, assign revisions), use the
-  separate Sheet Manager button.
+  To manage EXISTING sheets (swap title blocks, assign revisions, renumber),
+  use the separate Sheet Manager button.
 
   Notes:
     * All sheet / viewport creation runs after the window closes, inside a
       single transaction with per-item error capture.
     * Sheet numbers that already exist are made unique automatically.
+    * Read-only or unknown parameters and unknown / ambiguous view names are
+      reported per sheet, not fatal.
 
   Last Updates:
+    - [16.07.2026] v2.4 -- New CSV rows can be created as placeholder sheets.
+    - [16.07.2026] v2.3 -- Auto-number fills card numbers from prefix /
+      start / step.
+    - [16.07.2026] v2.2 -- CSV is a true round-trip: export with chosen
+      parameter columns, import upserts by Sheet Number.
+    - [16.07.2026] v2.1 -- Copy a template sheet's viewport layout.
     - [12.06.2026] v1.0 -- Split out of Sheet Manager (From Views + From CSV).
 
 author: Omar Abdelaziz
