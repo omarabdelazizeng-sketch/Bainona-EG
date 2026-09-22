@@ -1,7 +1,7 @@
 # Bainona-EG Extension — CLAUDE.md
 
 Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
-Last updated: 2026-06-10
+Last updated: 2026-09-21
 
 This file is read automatically by Claude Code at the start of every session.
 It captures architecture, patterns, rules, and project state so work can
@@ -23,7 +23,7 @@ Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed fro
 Bainona-EG.extension/
 ├── Bainona.tab/                     ← one ribbon tab
 │   ├── Coordination.panel/
-│   │   └── Builder Work Manager.pushbutton/     ✅ DONE v1.0
+│   │   └── Builder Work Manager.pushbutton/     ✅ DONE v2.1
 │   ├── Dev.panel/
 │   │   └── Column1.stack/
 │   │       ├── About Bainona.pushbutton/  ✅ DONE
@@ -38,18 +38,19 @@ Bainona-EG.extension/
 │   │   ├── col1.stack/       (a .stack holds max 3 buttons -- this one is full)
 │   │   │   ├── Link Manager.pushbutton/         ✅ DONE v1.4
 │   │   │   ├── Sync Link Coords.pushbutton/      ✅ DONE v2.0
-│   │   │   └── Place Link All Coords.pushbutton/ ✅ DONE v3.2
+│   │   │   └── Place Link All Coords.pushbutton/ ✅ DONE v3.3
 │   │   └── SiteAudit.pushbutton/                 ✅ DONE v1.0
 │   ├── model.panel/
-│   │   ├── RampBuilder.pushbutton/        ✅ DONE
-│   │   └── Tread Numbers.pushbutton/      ✅ DONE v2.1  (native text + detail-line circle stair tread numbering; plan + section)
+│   │   └── col1.stack/
+│   │       ├── RampBuilder.pushbutton/    ✅ DONE v6.0
+│   │       └── Tread Numbers.pushbutton/  ✅ DONE v2.1  (native text + detail-line circle stair tread numbering; plan + section)
 │   ├── Parameters.panel/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE v2.0
 │   ├── Sheets.panel/
 │   │   └── col1.stack/
-│   │       ├── Sheet Creator.pushbutton/       ✅ DONE v1.0  (create sheets: From Views · From CSV)
+│   │       ├── Sheet Creator.pushbutton/       ✅ DONE v2.4  (create sheets: From Views · From CSV round-trip)
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
-│   │       └── Sheet Manager.pushbutton/       ✅ DONE v3.0  (manage existing: Title Block + Revisions, one grid)
+│   │       └── Sheet Manager.pushbutton/       ✅ DONE v4.4  (manage existing: Sheets + Placeholders tabs)
 │   ├── Template.panel/
 │   │   └── col1.stack/  (Renamer + Legends pulldowns, plus a plain pushbutton)
 │   │       ├── Renamer.pulldown/                ✅ DONE
@@ -61,7 +62,7 @@ Bainona-EG.extension/
 │   │       │       RoomNames · Worksets | LevelElevation
 │   │       ├── Legends.pulldown/                ✅ DONE
 │   │       │   └── Annotation Legend · Model Type Legend · Symbol & Detail Catalog
-│   │       └── Standards Manager.pushbutton/    ✅ DONE v2.2
+│   │       └── Standards Manager.pushbutton/    ✅ DONE v2.1
 │   │           (batch-push office standards -- Line Weights, Line Patterns,
 │   │            Object Styles, View Templates, Filters, Materials, and more --
 │   │            via Transfer Project Standards; multi-select checklist +
@@ -93,21 +94,21 @@ PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`
 ## What's Built vs What's Next
 
 See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
-Status as of 2026-06-12:
+Status as of 2026-09-21:
 
 | # | Tool | Status | Notes |
 |---|---|---|---|
 | — | Views From Levels | ✅ Done | |
 | — | View Manager | ✅ Done | Most complex tool; modular vm_*.py files |
 | — | Sync Link Coords | ✅ Done v2.0 | Links.panel/col1.stack. Copies every placement of a reference `-AR` link onto a discipline link (move / create / delete surplus). **v2.0 removed `PublishCoordinates`** — see Place Link All Coords below for why. Mirrored AR placements are now detected, **skipped and reported** rather than copied unmirrored, and surplus deletion is suppressed on any run that skipped one (an incomplete target list must not drive deletions). Every placement verified via `verify_placement`. Shares `lib/bainona/links.py` |
-| — | Place Link All Coords | ✅ Done v3.2 | Links.panel/col1.stack; ribbon title **Link to All Sites**. Places a loaded link once at each of its shared coordinate sites. **v2.0 is a correctness fix, not a feature release.** v1.1 called `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` believing it *bound* an instance to a named site; it is the API form of Publish Coordinates and **overwrites that ProjectLocation inside the linked file** with wherever the instance sits — not covered by the host's undo stack, and inherited by every project linking that file. Compounded by a sign error in `_compute_transform` (rotation used `A_H - A_S`, translation used `R(-A_H)` — mutually inconsistent, so every rotated site was out by `2·A_S`; 90°/270° sites landed 180° out, reading as mirrored), it rewrote apartment files with wrong angles. Now: **no write path at all**, site transforms derived by probing `GetProjectPosition` at four points (no angle, no sign convention), per-placement read-back verification that rolls the whole run back on mismatch, reflected-target guard, Angle column in the grid, and warnings logged instead of deleted. Instances show `<Not Shared>` — accepted; there is no API to bind without writing to the link. **v3.0** tried `ImportPlacement.Shared` after pointing the linked doc at the wanted site: Revit refuses (`ActiveProjectLocation` on a linked document needs a transaction, and a linked document cannot have one), so there is no API route to a *named* site and the transform must be computed. **v3.1** stopped guessing which formula: four candidates are computed and the one that reproduces a link already placed through the UI by shared coordinates wins; if none does, nothing is placed and every candidate's error is printed. Confirmed in Revit — `explicit R_host^T` wins, placement verified to 0.0000 ft / 0.0000 deg. **v3.2** fixes the fallout of `<Not Shared>`: no association means Revit never appends ` : location <Site>` to the instance name, which is what detection matched on, so a re-run duplicated every placement — each placement now also carries `OA_LINK_SITE|<site>` in Comments and detection reads both; the reference instance is restricted to a UI placement so the tool cannot check its own output against itself; plus a read-only probe printing every site/shared/location parameter and both documents' `ProjectLocation` ids. Files: `script.py` · `plac_window.py` · `PlaceLinkAllCoordsUI.xaml` + shared `lib/bainona/links.py` |
+| — | Place Link All Coords | ✅ Done v3.3 | Links.panel/col1.stack; ribbon title **Link to All Sites**. Places a loaded link once at each of its shared coordinate sites. **v2.0 is a correctness fix, not a feature release.** v1.1 called `doc.PublishCoordinates(LinkElementId(inst.Id, proj_loc.Id))` believing it *bound* an instance to a named site; it is the API form of Publish Coordinates and **overwrites that ProjectLocation inside the linked file** with wherever the instance sits — not covered by the host's undo stack, and inherited by every project linking that file. Compounded by a sign error in `_compute_transform` (rotation used `A_H - A_S`, translation used `R(-A_H)` — mutually inconsistent, so every rotated site was out by `2·A_S`; 90°/270° sites landed 180° out, reading as mirrored), it rewrote apartment files with wrong angles. Now: **no write path at all**, site transforms derived by probing `GetProjectPosition` at four points (no angle, no sign convention), per-placement read-back verification that rolls the whole run back on mismatch, reflected-target guard, Angle column in the grid, and warnings logged instead of deleted. Instances show `<Not Shared>` — accepted; there is no API to bind without writing to the link. **v3.0** tried `ImportPlacement.Shared` after pointing the linked doc at the wanted site: Revit refuses (`ActiveProjectLocation` on a linked document needs a transaction, and a linked document cannot have one), so there is no API route to a *named* site and the transform must be computed. **v3.1** stopped guessing which formula: four candidates are computed and the one that reproduces a link already placed through the UI by shared coordinates wins; if none does, nothing is placed and every candidate's error is printed. Confirmed in Revit — `explicit R_host^T` wins, placement verified to 0.0000 ft / 0.0000 deg. **v3.2** fixes the fallout of `<Not Shared>`: no association means Revit never appends ` : location <Site>` to the instance name, which is what detection matched on, so a re-run duplicated every placement — each placement now also carries `OA_LINK_SITE|<site>` in Comments and detection reads both; the reference instance is restricted to a UI placement so the tool cannot check its own output against itself; plus a read-only probe printing every site/shared/location parameter and both documents' `ProjectLocation` ids. **v3.3** prints, as the first line of every run, the tool version, the extension version and the absolute path of the `script.py` executing — pyRevit can be pointed at more than one extension folder, and the ribbon tooltip is a cached string that survives both a Reload and a full restart, so nothing else could tell you which code was loaded. Files: `script.py` · `plac_window.py` · `PlaceLinkAllCoordsUI.xaml` + shared `lib/bainona/links.py` |
 | — | Site Audit | ✅ Done v1.0 | **Links.panel** (plain pushbutton beside `col1.stack`, which is full at 3). Read-only report of every `ProjectLocation` in the active doc and/or any loaded link — name, E/W, N/S, Elevation, Angle, Status — to the output panel plus CSV export. Positions come from `project_location_transform`, the same 4-point derivation the placement tools use. Exists for the before/after diff that proves whether a file's shared sites changed. Simple tool: `script.py` only |
 | — | Family Reloader | ✅ Done | |
-| — | RampBuilder | ✅ Done | model.panel |
+| — | RampBuilder | ✅ Done v6.0 | model.panel/col1.stack; centreline+width or boundary+slope-path modes |
 | — | Tread Numbers | ✅ Done v2.1 | model.panel; native stair tread numbering (no family). Works in **plan AND section/elevation** views. Pick **host or linked** stairs → places one **Text Note** per **riser** from `GetStairsPath()` (count = `StairsRun.ActualRisersNumber` = treads + 1, matching Revit's native tool — counting treads numbered every stair one short), each **centred on the tread it leads onto** at `(i+0.5)/tread_count` along the path; the top riser's number sits past the run end on the landing, so path evaluation extrapolates rather than clamps. Continuous across runs, linked stairs mapped by the link transform. In sections each tread rises by (i+1)×riser height, points project onto the section plane, and **Aligned to run** follows the apparent slope (rotate about `view.ViewDirection`; plans rotate about Z). Full in-dialog control: text **font/size/colour** (found-or-created `TextNoteType`), circle **on/off/radius/line style** drawn as two **detail-line arcs** in the view Right/Up basis, and **one detail group per stair**. Simplified Placement (v2.1): Orientation · Display rule (All/Both ends/Every Nth) · single Offset. Text size is paper-size; circle radius is view-scale-aware. Files: `script.py` · `tn_window.py` · `TreadNumberUI.xaml`. (v1.0 used a bundled Generic Annotation + `families/`; removed in v2.0.) |
 | — | Batch SP Import | ✅ Done v2.0 | Parameters.panel; 4-step wizard (Projects · Parameters · Categories · Review & Run) batch-importing shared parameters into many .rvt/.rte files and/or the active document in place. Named unlimited mapping groups (add/rename/remove), per-row Type column + vary-by-group, opt-in update-existing mode (GUID-matched ReInsert, union categories, keeps existing binding kind, `[CONFLICT]` on GUID mismatch), JSON config save/load (GUID-first param matching, embedded-definition SP-file regeneration when the original txt is gone), recent-SP-files combo + persisted checkbox state. Files: `script.py` · `bsi_window.py` · `bsi_config.py` · `BatchSPImportUI.xaml` |
-| — | Builder Work Manager | ✅ Done v1.0 | Coordination.panel |
-| — | Panel Load Bridge | ✅ Done v2.1 — **verified in Revit 2026-09-01** | **Electrical.panel** (new panel). Builds host stand-in DP panels from DP panels inside ANY link, circuits them to a board, and writes their per-classification **connected** load — so the board's own **native** panel schedule totals and diversifies them. Exists because circuits cannot cross a link boundary (`ElectricalSystem.Create()` needs one document; Revit's electrical engine ignores linked elements; a panel's load is computed purely from what is circuited downstream and its load params are read-only) — so a pasted DP reports **zero** and a host-side stand-in is the only route to a federated panel schedule. **SMDB-first, level-scoped, nothing hand-built (v2.0)**: pick the board; the tool **borrows every part out of the link** — the DP itself plus one real device per load classification as a carrier (`electrical.representative_devices()`), copied by cross-document `CopyElements` with an `IDuplicateTypeNamesHandler` so the batch never stalls on a modal prompt. No carrier family to author, and that is also *more* correct: **load classification is baked in at family-authoring time and cannot be set from a project document**, so a device already serving that classification upstream already has it right, and its voltage/poles already agree with the DP it was designed alongside. Distribution system resolved **by ElementId off the linked DP** and copied across, never by name — `DistributionSysType` names read back EMPTY through every `Element.Name` route, so a by-name search silently matched nothing while six systems sat in the link. Set **before** any circuiting, or `SelectPanel` throws. **PREREQUISITE — each device family must have its connector load driven by an instance parameter, and that must be done INSIDE THE LINK.** Editing the host's copy makes it diverge from the link's, so the next `CopyElements` brings the link's original in alongside it as `<name>1` and wires that up instead. Most content hard-codes the load; a connector's `Apparent Load` is read-only even in the family editor, and `IsReadOnly` is NOT the test — `FamilyManager.CanElementParameterBeAssociated` is. An unbalanced 1-pole connector has no `Apparent Load` at all, only `Apparent Load Phase 1/2/3`. Which parameter drives the load is never guessed from its name: every candidate is written and the PANEL re-read, and one that does not move it is put back. A failed family is repaired automatically (`EditFamily` → associate → `SaveAs` to rename → `familyDoc.LoadFamily(doc)`), which must happen OUTSIDE the `TransactionGroup` since `EditFamily` refuses to run while any transaction phase is open. **The first panel is verified** against what Revit actually computes, through the same code used to read the link, and the run stops on a mismatch — that catches a borrowed device whose load is hard-coded rather than parameter-driven, which would otherwise give a plausible but wrong total on every panel. Type-level loads get a **private duplicated type** per carrier (reused on re-runs, not re-duplicated). Exactly **one circuit per carrier** — a multi-connector device would otherwise count its classification once per connector. New panels land on a **chosen workset** (offers to create `OA_Panel Bridge`). `{Panel}`/`{Link}`/`{Level}`/`{#}` naming with the grid as live preview. Keeps loads in **internal units end to end**; uses `GetAssignedElectricalSystems()` (not `GetElectricalSystems()`, which includes the feeder). Detects **REVIT-180706** (0 V circuits on 2024.0/2024.1) and stops. One transaction per panel in a `TransactionGroup` + failure preprocessor. **Phase-accurate (v2.1)**: a single-pole carrier puts a whole classification on ONE phase, so each classification gets THREE carriers split in the source panel's own ratio — both margins exact. Revit assigns the phase when it circuits them, so the tool gives every carrier a distinct power-of-two load and reads the panel ONCE: each phase total decomposes into exactly the carriers on it. Levels use the **highest level at or below** a panel, never `nearest_level` — equipment sits 1.8 m above its floor, which on a 3.6 m floor-to-floor is a dead tie. Every linked panel found but not offered reports WHY. Re-runs update in place via `Comments = "OA_PANEL_BRIDGE\|<link>\|<dp>"`. Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml` + shared `lib/bainona/electrical.py` |
+| — | Builder Work Manager | ✅ Done v2.1 | Coordination.panel. Renamed from Clash Openings — the `ClashOpeningsUI.xaml` / `ClashResultsUI.xaml` filenames still carry the old name |
+| — | Panel Load Bridge | ✅ Done v2.0 | **Electrical.panel** (new panel). Builds host stand-in DP panels from DP panels inside ANY link, circuits them to a board, and writes their per-classification **connected** load — so the board's own **native** panel schedule totals and diversifies them. Exists because circuits cannot cross a link boundary (`ElectricalSystem.Create()` needs one document; Revit's electrical engine ignores linked elements; a panel's load is computed purely from what is circuited downstream and its load params are read-only) — so a pasted DP reports **zero** and a host-side stand-in is the only route to a federated panel schedule. **SMDB-first, level-scoped, nothing hand-built (v2.0)**: pick the board; the tool **borrows every part out of the link** — the DP itself plus one real device per load classification as a carrier (`electrical.representative_devices()`), copied by cross-document `CopyElements` with an `IDuplicateTypeNamesHandler` so the batch never stalls on a modal prompt. No carrier family to author, and that is also *more* correct: **load classification is baked in at family-authoring time and cannot be set from a project document**, so a device already serving that classification upstream already has it right, and its voltage/poles already agree with the DP it was designed alongside. Distribution system re-matched **by name** (project-level element — ids are meaningless across documents) and set **before** any circuiting, or `SelectPanel` throws. **The first panel is verified** against what Revit actually computes, through the same code used to read the link, and the run stops on a mismatch — that catches a borrowed device whose load is hard-coded rather than parameter-driven, which would otherwise give a plausible but wrong total on every panel. Type-level loads get a **private duplicated type** per carrier (reused on re-runs, not re-duplicated). Exactly **one circuit per carrier** — a multi-connector device would otherwise count its classification once per connector. New panels land on a **chosen workset** (offers to create `OA_Panel Bridge`). `{Panel}`/`{Link}`/`{Level}`/`{#}` naming with the grid as live preview. Keeps loads in **internal units end to end**; uses `GetAssignedElectricalSystems()` (not `GetElectricalSystems()`, which includes the feeder). Detects **REVIT-180706** (0 V circuits on 2024.0/2024.1) and stops. One transaction per panel in a `TransactionGroup` + failure preprocessor. Re-runs update in place via `Comments = "OA_PANEL_BRIDGE\|<link>\|<dp>"`. Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml` + shared `lib/bainona/electrical.py` |
 | — | View Logs | ✅ Done | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done | Dev.panel/Column1.stack |
 | — | Report Bug | ✅ Done | Help.panel (single button) |
@@ -120,7 +121,7 @@ Status as of 2026-06-12:
 | 1 | Sheet Creator | ✅ Done v2.4 | Sheets.panel/col1.stack; **create new sheets** (split out of Sheet Manager). 2 tabs: **From Views** (drag views onto cards + one-sheet-per-ticked-view + **Layout bar**: Simple stack or **Copy from template sheet** — views land on the template's viewport centres in reading order, extras continue in the stack, optional Keep legends / Keep schedules re-placed at template positions; + v2.3 **Auto-number**: prefix/start/step fills card numbers in order, leading zeros set padding) · **From CSV** (v2.2 **round-trip**: Export Sheets to CSV with picked parameter columns → edit in Excel → import upserts by SheetNumber — existing rows update name/params/add views, new rows create sheets; reserved headers SheetNumber/SheetName/Views, other headers = exact Revit parameter names, Views = "name1|name2"; v2.4 checkbox creates NEW rows as **placeholder sheets**). Engines in lib: `bec_sheet_engine.py` (`get_sheet_layout` · `place_views_on_sheet` · `place_template_extras`, transaction-less) + `bec_sheet_csv.py` (parse/write/apply_row/collect, shared with Sheet Manager). Files: `script.py` · `sc_window.py` · `SheetCreatorUI.xaml`. Fulfils backlog "Sheet Batch Creator" |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
-| — | Standards Manager | ✅ Done v2.2 | Template.panel/col1.stack/**Standards Manager.pushbutton** (plain pushbutton, not a pulldown — collapsed from the earlier Update Line Weights v1.0 inside a pulldown once it became clear one tool would live there). Multi-select checklist (Line Weights, Line Patterns, Line Styles, Fill Patterns, Filled Region Types, Materials, Object Styles, View Templates, Filters, Text/Dimension Styles, View Tags, Browser Organization) batch-pushed via **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`) — most of these have no direct Revit API (Line Weights: CF-3772). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. `standards_catalog.py` maps each checklist label to its exact TPS dialog row name(s) (the one file to edit for a locale/version tweak); `lw_automation.py`'s watcher only clicks OK after verifying the checked set is *exactly* the requested rows, else cancels and falls back to a manual per-file step. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`), sync falls back to local save if central is unreachable. Files: `script.py` · `lw_window.py` · `lw_handler.py` · `lw_automation.py` · `standards_catalog.py` · `LineWeightsUI.xaml` |
+| — | Standards Manager | ✅ Done v2.1 | Template.panel/col1.stack/**Standards Manager.pushbutton** (plain pushbutton, not a pulldown — collapsed from the earlier Update Line Weights v1.0 inside a pulldown once it became clear one tool would live there). Multi-select checklist (Line Weights, Line Patterns, Line Styles, Fill Patterns, Filled Region Types, Materials, Object Styles, View Templates, Filters, Text/Dimension Styles, View Tags, Browser Organization) batch-pushed via **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`) — most of these have no direct Revit API (Line Weights: CF-3772). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. `standards_catalog.py` maps each checklist label to its exact TPS dialog row name(s) (the one file to edit for a locale/version tweak); `lw_automation.py`'s watcher only clicks OK after verifying the checked set is *exactly* the requested rows, else cancels and falls back to a manual per-file step. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`), sync falls back to local save if central is unreachable. Files: `script.py` · `lw_window.py` · `lw_handler.py` · `lw_automation.py` · `standards_catalog.py` · `LineWeightsUI.xaml` |
 | 1 | Sheet Batch Creator | ✅ Done | Shipped as **Sheet Creator** (see above) |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |
@@ -166,19 +167,25 @@ This is the single most important architectural rule. Do NOT break it.
 
 ## bundle.yaml Rules
 
-Every pushbutton's `bundle.yaml` **must** use a plain space in `title:` — never `\n`.
+A `\n` in `title:` is only safe **inside double quotes**. Quoting is what
+decides this, not pyRevit — YAML itself only expands escape sequences in a
+double-quoted scalar.
 
 ```yaml
-# ✅ CORRECT
+# ✅ CORRECT — one line
 title: Sheet Manager
 
-# ❌ WRONG — renders as a literal backslash-n in the ribbon
+# ✅ CORRECT — two lines; YAML turns the quoted \n into a real newline
+title: "View\nManager"
+
+# ❌ WRONG — unquoted, so the backslash-n survives verbatim onto the button
 title: Sheet\nManager
 ```
 
-PyRevit does not interpret `\n` as a newline in YAML `title` values.
-Using `\n` causes the escape sequence to appear verbatim on the button label.
-If a multi-word label is too long, shorten the words instead of inserting `\n`.
+Four buttons rely on the quoted form today (`RampBuilder`, `Family Reloader`,
+`Views From Levels`, `View Manager`) and render correctly. Prefer a plain
+space; reach for the quoted `\n` only when a label genuinely needs two lines,
+and never write a bare `\n` without the quotes.
 
 ### Pulldown ordering — `layout:` key
 
@@ -446,6 +453,29 @@ Increment rules:
 
 Update both files as part of every PR via the `/pr` command.
 
+### A tool's own version lives in TWO places — bump both
+
+`script.py`'s `__doc__` header **and** the bundle's `bundle.yaml` tooltip each
+carry `Version = x.y`. The tooltip is the only one the user ever reads, and it
+is the one that gets forgotten.
+
+An audit on 2026-09-21 found four tooltips behind their code: Sheet Manager
+(3.0 vs 4.4), Sheet Creator (1.0 vs 2.4), Link to All Sites (3.1 vs 3.3) and
+Panel Load Bridge (1.0 vs 2.0). The Panel Load Bridge one was the real damage —
+its How-To still told the user to hand-build a template DP, which v2.0 had
+removed, so anyone following the tooltip was doing work the tool no longer read.
+
+Two rules follow:
+
+- Bumping a version means editing `script.py` **and** `bundle.yaml`.
+- When a release changes the **workflow**, rewrite the tooltip's How-To, not
+  just its version number.
+
+Note also that the ribbon tooltip is a **cached string** — it survives a pyRevit
+Reload and a full Revit restart, so it can never prove which code is loaded.
+Only a tool that prints its own version and file path at run time can (see
+Link to All Sites v3.3).
+
 ---
 
 ## Branch & PR Naming
@@ -502,8 +532,20 @@ When starting a fix or feature, state the proposed branch name and PR title
 Run before committing to catch crashes-before-load without opening Revit:
 
 ```
-python dev-scripts/validate.py
+python dev-scripts/run_checks.py     # full gate: validator + Ramp Builder suites
+python dev-scripts/validate.py       # validator only
 ```
 
-Checks: Python 2.7 syntax on every `.py` file, f-string detection,
-bare `except` detection, missing `icon.png` per pushbutton.
+The validator checks: Python 2.7 syntax, f-strings, bare `except` (warning),
+`rpw` imports, wildcard imports, missing `icon.png` per pushbutton, an
+unquoted `\n` in a `title:`, and **a tooltip-vs-script version cross-check**.
+
+That last one exists because of the audit above: when a tool carries a version
+in both `script.py` and `bundle.yaml`, the two must agree, or the gate fails.
+Versioning stays opt-in — 16 of 40 pushbuttons carry no version at all and are
+skipped — but a tool versioned in only one of the two files raises a warning,
+because nothing can be cross-checked against it.
+
+Neither script starts Revit. Passing the gate says nothing about Revit API,
+WPF, transaction or model-writing behaviour; see `docs/repository-health.md`
+for what a model-writing change still owes.

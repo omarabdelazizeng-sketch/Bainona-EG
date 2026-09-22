@@ -1,0 +1,61 @@
+# Panel Load Bridge — Manual Revit Verification Matrix
+
+This is the release-acceptance evidence pack for Panel Load Bridge. Run it in
+a disposable copy of a scratch model and attach the requested screenshots,
+pyRevit output, and save/sync result to the PR or release handoff. The offline
+repository gate does not exercise Revit, WPF, electrical circuiting, or
+worksharing behavior.
+
+## Evidence to record for every executed case
+
+- Revit version and pyRevit version; host-model type (local or workshared) and
+  whether the source link is loaded.
+- The host board, linked DP, level, distribution-system name, and source load
+  classifications used. Capture the source DP panel schedule before running.
+- The Panel Load Bridge grid/status, final task dialog, and pyRevit output
+  summary (created, updated, skipped, and failed counts).
+- Before/after host-board panel-schedule evidence, plus the result of Undo and
+  Save or Synchronize with Central as applicable.
+
+## Scratch-model baseline
+
+Prepare a host model and one linked electrical model. In the link, place a DP
+on a level that also exists at the corresponding transformed elevation in the
+host; circuit at least one real terminal device to that DP for every load
+classification under test. The source DP must therefore have branch circuits
+and non-zero connected load. Place a host board on the matching host level,
+with a usable distribution system and at least one available connector/slot.
+Load and place the link in the host. Use a uniquely named disposable board and
+link so created stand-ins and their `OA_PANEL_BRIDGE|<link instance id>|<DP id>`
+Comments tag are easy to inspect.
+
+For the main happy-path case, use a source device whose apparent-load-driving
+parameter is writable. To exercise type isolation, use a source device family
+whose relevant writable load parameter is type-based and place a separate
+source instance of that same type outside the bridged DP.
+
+| ID | Case and setup | Action | Expected result / acceptance evidence | Version or model requirement |
+|---|---|---|---|---|
+| PLB-01 | Prerequisites and level scope. Use the baseline; add a second linked DP with branch circuits on a different level. | Choose the host board in **Find DPs**. | The setup view identifies the board level and distribution system. The review grid offers only linked, circuited DPs whose transformed location resolves to the chosen board's level; the other-level DP is not offered. | Any supported Revit; baseline scratch model. |
+| PLB-02 | Happy path and linked source. Use one selected, same-level linked DP with one or more borrowable terminal devices. | Keep its row ticked and build it. | One host stand-in DP is created from the link, is fed to the selected board, and has one downstream circuit per borrowed carrier classification. The grid's linked DP/classification values and output summary identify the source; no carrier needs to be manually authored. | Any supported Revit; loaded link required. |
+| PLB-03 | Distribution-system matching. Use a linked DP with a valid distribution system and compatible connectors/poles. | Build its row, then inspect the host stand-in. | The stand-in has a distribution system before circuiting and can be connected to the board. Record the linked and host display names and the successful result. Do not compare cross-document element ids: they are not evidence of identity. | Any supported Revit; compatible source DP, host board, and family connectors. |
+| PLB-04 | First-panel computed-load verification. Make the first selected row have known non-zero connected load per classification. | Build the selected rows and immediately inspect the first created stand-in's panel schedule and the selected board's schedule. | The created stand-in's computed connected load agrees with the source values for classifications with carriers, within the tool's tolerance, and the board's native panel schedule includes the stand-in. Record source, stand-in, and board totals. Connected load—not a pre-diversified value—is the comparison target. | Any supported Revit; writable source carrier load. |
+| PLB-05 | Re-run/update idempotence. Complete PLB-02, then change a source DP load and re-run against the same host board and link placement. | Select the same row and build again. | The tagged stand-in is updated in place rather than duplicated; output reports an update, not another created DP. Its name/load reflects the current source read, and its existing private carrier type is reused where applicable. Count tagged host stand-ins before and after. | Any supported Revit; run once first. |
+| PLB-06 | Type-versus-instance load isolation. Use the baseline type-level source carrier and the extra unrelated source/host instance of the same original type. | Build the linked DP, inspect the borrowed carrier type and the unrelated instance. Then rerun with a changed source load. | The borrowed carrier receives a private `PLB <panel name> <classification>` type before a type-level load is written. The unrelated instance's type/load remains unchanged; the private type updates/reuses on rerun rather than proliferating. | Any supported Revit; type-level writable load-family fixture required. |
+| PLB-07 | Worksets/worksharing. Start from a workshared local with permission to create/use a user workset; repeat with an existing non-default user workset. | At setup choose `OA_Panel Bridge` when it is offered for creation, then build. Repeat using the existing workset. | New stand-in DP and copied carriers are on the chosen workset. If the default workset is absent, it is created before the review grid opens; record that transaction separately. Confirm the normal local save/sync outcome. | Workshared model and suitable permissions required. |
+| PLB-08 | Cancellation and invalid selection. Run separate attempts: cancel the setup dialog; cancel the review grid; click **Build Panels** after Select None; choose a host board with no same-level circuited linked DP. | Perform each action without confirming a build. | Setup cancellation writes nothing. Grid cancellation creates no bridge elements or circuits; if `OA_Panel Bridge` did not exist, its earlier creation is an expected setup-stage side effect and must be recorded, not misreported as a bridge element. No selected rows prompts for at least one panel. No matching rows shows the level-scoped no-panels message and creates no bridge elements. | Any supported Revit; baseline plus no-match fixture. |
+| PLB-09 | Revit 2024 zero-voltage guard. Use a fixture that causes a newly created electrical circuit to report 0 V (the documented REVIT-180706 family condition). | Build a selected row. | The run stops with the `REVIT-180706` message advising Revit 2024.2+ or type parameters for Voltage/Number of Poles. Capture output and the dialog; do not treat a successful 2024.2+ run as proof this guard executed. | **Revit 2024.0 or 2024.1** and a reproducing family fixture required. |
+| PLB-10 | Per-panel failure, rollback, and unintended-element check. Include one row that will fail during copy, distribution-system application, carrier circuiting, feeder circuiting, or connection; retain one valid row as a control. | Build both rows. | The failing row is reported as failed and its transaction rolls back: no stand-in, copied carriers, circuits, or private carrier type remain for that failed row. The valid row may commit independently. Count elements/tags/circuits before and after rather than relying only on the dialog. | Any supported Revit; deliberately failing but safe scratch fixture required. |
+| PLB-11 | First-panel mismatch stop. Use a scratch fixture whose borrowed carrier does not accept the written load (for example, a hard-coded load), and place it first in selection order. | Build two or more selected rows. | The first stand-in is committed, reported as created, then the run stops with a computed-load mismatch; later rows are not built. This is not a rollback case—record the retained first panel, its mismatch, and the absence of later selected stand-ins. | Any supported Revit; hard-coded/non-responsive carrier fixture required. |
+| PLB-12 | Undo and save/sync evidence. Perform after a successful multi-row run; use a workshared local for the sync variant. | Use Revit Undo once for the Panel Load Bridge operation, inspect the model, then rerun if needed and Save (local) or Synchronize with Central (workshared). | Undo removes the committed bridge operation's stand-ins/carriers/circuits as Revit presents it; record the exact result and any workset-creation caveat from PLB-07. The post-run Save or Sync succeeds, or its real failure is recorded with no claim of acceptance. | Local model for Save; workshared local and central access for Sync. |
+
+## Acceptance notes
+
+- A warning row (for example, a missing representative device) is advisory;
+  an error row is blocked by the review window. Preserve the grid status in
+  the evidence instead of assuming every warning is a full-load pass.
+- The first created panel is the automated self-check. An update-only rerun
+  does not perform that first-created-panel check, so PLB-04 remains required
+  for release acceptance.
+- PLB-09 through PLB-11 are negative tests, not reasons to introduce runtime
+  test hooks or to modify production behavior merely for verification.

@@ -3,7 +3,8 @@
     "allow": [
       "Bash(git checkout *)",
       "Bash(git pull *)",
-      "Bash(gh pr merge *)"
+      "Bash(gh pr merge *)",
+      "Bash(git push origin --delete *)"
     ],
     "deny": [
       "Bash(sync-to-server.bat*)",

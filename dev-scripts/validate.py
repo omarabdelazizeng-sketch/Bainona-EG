@@ -5,8 +5,8 @@ validate.py -- Pre-commit syntax and structure checker for Bainona-EG.
 Run with standard CPython 3 (no Revit needed):
     python dev-scripts/validate.py
 
-Checks every .py file for IronPython 2.7 compatibility issues and
-every pushbutton folder for required files.
+Checks production .py files for IronPython 2.7 compatibility issues and
+every production pushbutton folder for required files.
 """
 
 import ast
@@ -29,7 +29,7 @@ def rel(path):
     return os.path.relpath(path, ROOT)
 
 
-# Third-party lib directories bundled in lib/ — exempt from all checks
+# Non-production directories — exempt from all production checks.
 THIRD_PARTY_DIRS = {'pychilizer', 'Samples'}
 
 def is_third_party(path):
@@ -133,6 +133,143 @@ def check_rpw(path):
 
 
 # =============================================================================
+# CHECK 6 — Wildcard imports (obscure names and are hard to review)
+# =============================================================================
+
+def check_wildcard_imports(path):
+    with open(path, 'r', errors='replace') as fh:
+        source = fh.read()
+    try:
+        tree = ast.parse(source, filename=path)
+    except (SyntaxError, ValueError, TypeError):
+        # Syntax errors are already reported by check_syntax().
+        return
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.name == '*' for alias in node.names):
+                errors.append('{0}:{1} wildcard import detected — import required names explicitly'.format(
+                    rel(path), node.lineno))
+
+
+# =============================================================================
+# CHECK 7 — Unquoted \\n in a pushbutton title (renders verbatim on the ribbon)
+# =============================================================================
+#
+# YAML expands escape sequences in exactly ONE scalar style: double-quoted.
+# So these are NOT equivalent:
+#
+#     title: "View\\nManager"   -> real newline, a proper two-line button label
+#     title: 'View\\nManager'   -> literal backslash-n, single quotes do not expand
+#     title: View\\nManager     -> literal backslash-n, plain scalar does not expand
+#
+# Only the last two are bugs. Four shipped buttons use the double-quoted form
+# on purpose (RampBuilder, Family Reloader, Views From Levels, View Manager),
+# so flagging every \\n would be a false positive on working code.
+
+TITLE_VALUE_RE = re.compile(r'^\s*title\s*:\s*(\S.*?)\s*$')
+
+def check_pushbutton_title(pb_dir):
+    bundle_path = os.path.join(pb_dir, 'bundle.yaml')
+    if not os.path.isfile(bundle_path):
+        return
+
+    with open(bundle_path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            match = TITLE_VALUE_RE.match(line)
+            if not match:
+                continue
+            value = match.group(1)
+            if '\\n' not in value:
+                continue
+            # A value opening with " is a double-quoted scalar; YAML expands the
+            # escape and the label really does break onto a second line.
+            if value.startswith('"'):
+                continue
+            errors.append(
+                '{0}:{1} title has an unquoted \\n — YAML only expands escapes '
+                'inside double quotes, so this renders verbatim. Use a plain '
+                'space, or double-quote it for a real two-line label.'.format(
+                    rel(bundle_path), lineno))
+
+
+# =============================================================================
+# CHECK 8 — Tooltip version vs script version (the one the user actually reads)
+# =============================================================================
+#
+# A tool carries its version twice: in script.py's __doc__ header and in the
+# bundle.yaml tooltip. Only the tooltip is ever shown on the ribbon, and it is
+# the one forgotten on release -- an audit on 2026-09-21 found six stale ones.
+# Panel Load Bridge's was the worst: it still documented the hand-built
+# template workflow that v2.0 had removed.
+#
+# Versioning is OPT-IN. 16 of 40 pushbuttons carry no version in either file
+# (the Renamer family, Batch SP Import), and requiring one everywhere would be
+# a policy change, not a check. So:
+#
+#     both present, differ  -> ERROR    (the actual bug)
+#     both present, agree   -> pass
+#     only one present      -> WARNING  (nothing to cross-check against)
+#     neither present       -> skipped
+#
+# Comparison is exact. "1.0" and "1.0.0" are reported as a mismatch on purpose:
+# these are two strings a human reads in two places, and they should be the
+# same string.
+
+# Matches "Version = 1.2", "Version 1.2", "version: 1.2", "Version = v1.2".
+# Deliberately requires the WORD "version", so changelog lines of the form
+#   - [15.09.2026] v3.3 -- ...
+# are not picked up. The FIRST match in each file wins: in both file types the
+# version header sits above any Last Updates block.
+VERSION_RE = re.compile(r'[Vv]ersion\s*[=:]?\s*v?([0-9]+(?:\.[0-9]+)*)')
+
+
+def _first_version(path):
+    """Return (version, lineno) of the first version string, or (None, None)."""
+    if not os.path.isfile(path):
+        return None, None
+    with open(path, 'r', errors='replace') as fh:
+        for lineno, line in enumerate(fh, 1):
+            match = VERSION_RE.search(line)
+            if match:
+                return match.group(1), lineno
+    return None, None
+
+
+def check_version_sync(pb_dir):
+    bundle_path = os.path.join(pb_dir, 'bundle.yaml')
+    script_path = os.path.join(pb_dir, 'script.py')
+
+    bundle_ver, bundle_line = _first_version(bundle_path)
+    script_ver, script_line = _first_version(script_path)
+
+    if bundle_ver is None and script_ver is None:
+        return  # unversioned tool -- opt-in, nothing to check
+
+    if bundle_ver is None:
+        warnings.append(
+            '{0} script.py is version {1} but bundle.yaml carries no version — '
+            'the ribbon tooltip cannot be cross-checked'.format(
+                rel(script_path), script_ver))
+        return
+
+    if script_ver is None:
+        warnings.append(
+            '{0}:{1} bundle.yaml is version {2} but script.py carries no '
+            'version — the tooltip cannot be cross-checked'.format(
+                rel(bundle_path), bundle_line, bundle_ver))
+        return
+
+    if bundle_ver != script_ver:
+        errors.append(
+            '{0}:{1} tooltip says version {2} but {3}:{4} says {5} — the '
+            'tooltip is what the user reads on the ribbon. Bump both, and if '
+            'the release changed the workflow, rewrite the How-To too.'.format(
+                rel(bundle_path), bundle_line, bundle_ver,
+                rel(script_path), script_line, script_ver))
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
@@ -153,9 +290,12 @@ def main():
         check_fstrings(path)
         check_bare_except(path)
         check_rpw(path)
+        check_wildcard_imports(path)
 
     for pb in pb_dirs:
         check_icons(pb)
+        check_pushbutton_title(pb)
+        check_version_sync(pb)
 
     # ---- Report
     if errors:

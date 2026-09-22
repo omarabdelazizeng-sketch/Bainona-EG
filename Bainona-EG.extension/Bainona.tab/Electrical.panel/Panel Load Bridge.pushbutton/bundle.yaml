@@ -3,7 +3,7 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 1.0
+  Version = 2.0
   Date    = 27.08.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
@@ -14,40 +14,58 @@ tooltip: >
   Why this is needed:
     Electrical circuits cannot cross a link boundary. Revit's electrical
     engine does not evaluate linked elements, and ElectricalSystem.Create()
-    requires every element in one document. So a linked DP can never be
-    circuited directly to a host SMDB -- a host-side stand-in is the only
-    way to get a native panel schedule in the federated model.
+    requires every element in one document. A panel's load is computed
+    purely from what is circuited downstream of it, and its load parameters
+    are read-only -- so a DP pasted into a federated model reports ZERO.
+    A host-side stand-in is the only route to a native panel schedule.
 
-  What it automates:
-    Exactly the manual workflow -- create a stand-in DP per linked DP,
-    circuit it to that floor's SMDB, fill in its loads. At 200+ panels
-    that is the whole day; here it is one dialog.
+  Nothing is hand-built (v2.0):
+    The tool borrows every part it needs out of the link -- the DP itself,
+    plus one REAL device per load classification to carry the load. There
+    is no carrier family to author.
+
+    That is also more correct. A connector's load classification is baked
+    in at family-authoring time and cannot be set from a project document,
+    so a device that already serves that classification upstream already
+    has it right, and its voltage and poles already agree with the DP it
+    was designed alongside.
 
   How-To:
-    1. Build ONE stand-in DP by hand the way you want them all.
-    2. Click the button and pick that DP as the template. The tool reads
-       its structure -- carriers, distribution system, feeder -- and
-       replicates it.
-    3. Review the mapping grid. Each linked DP is auto-matched to the SMDB
-       on its own level; override any row before building.
-    4. Check the Status column, then Build.
+    1. Click the button and pick the SMDB you want to fill.
+    2. The tool finds every linked DP on that board's level and shows the
+       mapping grid. Set the naming pattern ({Panel} / {Link} / {Level} /
+       {#}) -- the grid previews the result live -- and pick the workset
+       the new panels land on.
+    3. Review the Status column, then Build.
 
   Re-run safety:
-    Stand-ins are tagged Comments = "OA_PANEL_BRIDGE". Re-running UPDATES
-    existing ones in place (loads rewritten) and never duplicates them.
+    Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>".
+    Re-running UPDATES existing ones in place and never duplicates them.
 
   Notes:
+    * The FIRST panel built is verified against what Revit actually
+      computes, through the same code used to read the link, and the run
+      stops on a mismatch. This catches a borrowed device whose load is
+      hard-coded rather than parameter-driven -- which would otherwise
+      give a plausible but wrong total on every panel.
     * Connected load is written, never post-diversity -- the SMDB applies
       its own diversity factors, and pushing a diversified figure would
       apply diversity twice.
-    * The same link file placed N times produces N stand-ins; use the
-      naming pattern to keep panel names unique and the schedule readable.
+    * Exactly one circuit per carrier device; a multi-connector device
+      would otherwise count its classification once per connector.
+    * The distribution system is re-matched BY NAME (it is a project-level
+      element, so ids are meaningless across documents) and set BEFORE any
+      circuiting, or SelectPanel throws.
     * On Revit 2024.0 / 2024.1 a known Autodesk defect (REVIT-180706) makes
       code-created circuits come out at 0 V when the family's Voltage and
       Poles are INSTANCE parameters. The tool detects this and stops rather
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+    - [27.08.2026] v2.0 -- SMDB-first and level-scoped. Every part is
+      borrowed out of the link, so there is no template DP to build by
+      hand. Adds first-panel verification, workset choice, and
+      {Panel}/{Link}/{Level}/{#} naming with a live grid preview.
     - [27.08.2026] v1.0 -- First release.
 
 author: Omar Abdelaziz

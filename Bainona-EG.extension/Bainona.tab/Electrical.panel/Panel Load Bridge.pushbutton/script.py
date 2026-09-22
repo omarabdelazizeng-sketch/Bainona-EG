@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Panel Load Bridge -- build host stand-in DPs from linked DP panels.
+"""Version = 2.0
+
+Panel Load Bridge -- build host stand-in DPs from linked DP panels.
 
 Electrical circuits cannot cross a link boundary: ElectricalSystem.Create()
 needs every element in one document, and Revit's electrical engine does not
