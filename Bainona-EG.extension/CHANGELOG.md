@@ -5,6 +5,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.0]
+### Added
+- **Worksets Manager v0.9 (beta) — new tool on Template.panel.** One editable
+  grid of the model's user worksets, replacing one-at-a-time work in Revit's
+  Worksets dialog. Everything is staged (gold cells) until Apply.
+  - **Create**: Add Workset, or Import List then Add Missing.
+  - **Standards check**: Import List (`.xlsx` / `.csv` / `.txt`, columns
+    `Workset Name | Visible In All Views`) flags worksets not on the list and
+    shows list names missing from the model as grey rows. It never deletes and
+    stages nothing by itself.
+  - **Export** to the same three formats, so a list round-trips. Excel goes
+    through the xlrd + xlsxwriter that ship inside pyRevit — no install, no
+    Excel needed. Exported name columns are formatted as Text, and importing a
+    numeric name cell warns that leading zeros were lost (`01` → `1`).
+  - **Rename**: edit in the grid, or find / replace / prefix / suffix on ticked
+    rows using the same `apply_transform` as Renamer › Worksets.
+  - **Visible in all views** per workset.
+
+  Apply is built to fail safe rather than half-apply:
+  - It re-checks the staged changes against the live model.
+  - It checks out only what it touches. Worksets owned by someone else are
+    skipped, and the rest of the batch is re-checked so a half-swap cannot
+    collide.
+  - It runs everything in one `TransactionGroup`, so **one Undo** reverts it
+    all. A failing step rolls back the whole group.
+  - Renames go through temporary names, so swaps and reusing a freed name
+    work.
+  - Nothing is reported OK until it is read back off the model.
+
+  The window and the model are split, so the decision logic is tested
+  offline: `dev-scripts/test_worksets_manager.py` (60 checks), now part of
+  `run_checks.py`. Workset per link, safe delete (always moves elements) and
+  per-view visibility follow in v1.0.
+
+---
+
 ## [1.32.0]
 ### Added
 - **Sync Link Coords v2.1 — mirrored placements are reproduced, not skipped.**

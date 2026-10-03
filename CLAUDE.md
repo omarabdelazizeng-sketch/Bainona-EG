@@ -1,7 +1,7 @@
 # Bainona-EG Extension — CLAUDE.md
 
 Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
-Last updated: 2026-09-21
+Last updated: 2026-10-03
 
 This file is read automatically by Claude Code at the start of every session.
 It captures architecture, patterns, rules, and project state so work can
@@ -51,7 +51,8 @@ Bainona-EG.extension/
 │   │       ├── Sheet Creator.pushbutton/       ✅ DONE v2.4  (create sheets: From Views · From CSV round-trip)
 │   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids · Position Crop · Match Title)
 │   │       └── Sheet Manager.pushbutton/       ✅ DONE v4.4  (manage existing: Sheets + Placeholders tabs)
-│   ├── Template.panel/
+│   ├── Template.panel/   (bundle.yaml layout: col1, Worksets Manager)
+│   │   ├── Worksets Manager.pushbutton/         🧪 BETA v0.9  (bulk workset grid)
 │   │   └── col1.stack/  (Renamer + Legends pulldowns, plus a plain pushbutton)
 │   │       ├── Renamer.pulldown/                ✅ DONE
 │   │       │   └── 16 per-category pushbuttons (one per category, ordered +
@@ -94,7 +95,7 @@ PyRevit discovers tools by folder-name suffix (`.pushbutton`, `.panel`, `.stack`
 ## What's Built vs What's Next
 
 See `docs/plugin-ideas.html` for the full interactive backlog (open in a browser).
-Status as of 2026-09-21:
+Status as of 2026-10-03:
 
 | # | Tool | Status | Notes |
 |---|---|---|---|
@@ -122,6 +123,7 @@ Status as of 2026-09-21:
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
 | — | Renamer (pulldown) | ✅ Done | Template.panel/col1.stack/Renamer.pulldown; **16 per-category buttons** (one per category, grouped via `layout:`) all sharing `bec_rename_engine`/`bec_rename_ui`, run single-category. Covers params, graphics, views/sheets, filters, families, family types, rooms, worksets, level elevation |
 | — | Standards Manager | ✅ Done v2.1 | Template.panel/col1.stack/**Standards Manager.pushbutton** (plain pushbutton, not a pulldown — collapsed from the earlier Update Line Weights v1.0 inside a pulldown once it became clear one tool would live there). Multi-select checklist (Line Weights, Line Patterns, Line Styles, Fill Patterns, Filled Region Types, Materials, Object Styles, View Templates, Filters, Text/Dimension Styles, View Tags, Browser Organization) batch-pushed via **Transfer Project Standards** (`PostableCommand.TransferProjectStandards`) — most of these have no direct Revit API (Line Weights: CF-3772). **First codebase use of modeless window + `IExternalEventHandler` + `PostCommand`/`OpenAndActivateDocument`** — all Revit writes in `lw_handler.Execute`, never in WPF handlers. `standards_catalog.py` maps each checklist label to its exact TPS dialog row name(s) (the one file to edit for a locale/version tweak); `lw_automation.py`'s watcher only clicks OK after verifying the checked set is *exactly* the requested rows, else cancels and falls back to a manual per-file step. Workshared centrals opened as fresh local (`WorksharingUtils.CreateNewLocal`), sync falls back to local save if central is unreachable. Files: `script.py` · `lw_window.py` · `lw_handler.py` · `lw_automation.py` · `standards_catalog.py` · `LineWeightsUI.xaml` |
+| — | Worksets Manager | 🧪 Beta v0.9 | **Template.panel** (plain pushbutton beside `col1.stack`, which is full at 3). One editable grid of user worksets; everything is **staged** (gold) until Apply. Create (Add Workset / Import List + Add Missing), **standards check** (Import List flags `Not on list` + shows list names as grey **Missing** rows — never deletes, stages nothing), Export (`.xlsx` via pyRevit's bundled xlrd/xlsxwriter · `.csv` · `.txt`, columns `Workset Name | Visible In All Views`), rename (grid edit or find/replace/prefix/suffix via `bec_rename_engine.apply_transform` — **not** `execute_rename`, which is single-pass), Visible in all views. The window returns one plain-dict **changeset** keyed by WorksetId (new rows by `new:<n>`); `wm_engine.execute` re-checks it against the live model, checks out only what it touches (skips worksets owned by others, then re-checks so a half-swap cannot collide), runs **one assimilated TransactionGroup** (temp names → create → final names → visibility: one Undo, all-or-nothing) and verifies by reading the model back. Pure logic lives in `wm_model.py` (no Revit/WPF) and is tested offline by `dev-scripts/test_worksets_manager.py`. v1.0 (PR 2) adds workset per link, safe delete (always `MoveElementsToWorkset`; the API default deletes the elements) and a View Visibility tab. Files: `script.py` · `wm_window.py` · `wm_engine.py` · `wm_model.py` · `wm_io.py` · `WorksetsManagerUI.xaml` |
 | 1 | Sheet Batch Creator | ✅ Done | Shipped as **Sheet Creator** (see above) |
 | 2 | Batch Parameter Editor | 📋 Todo | High priority |
 | 4 | Room/Space Data Manager | 📋 Todo | |

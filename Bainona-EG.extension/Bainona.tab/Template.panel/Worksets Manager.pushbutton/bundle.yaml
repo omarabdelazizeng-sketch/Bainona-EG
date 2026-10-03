@@ -1,0 +1,28 @@
+# Bainona-EG -- Worksets Manager.pushbutton
+# bundle.yaml
+
+title: Worksets Manager
+tooltip: >
+  Version = 0.9
+  Date    = 03.10.2026
+
+  Manage the model's user worksets in bulk from one editable grid:
+  create, import a standard list, check against it, export, rename
+  (find / replace / prefix / suffix) and set Visible in all views.
+
+  How-To:
+  1. Open a workshared model and click the button.
+  2. Stage changes (gold cells): edit names, tick rows + Stage Rename,
+     Add Workset, Import List + Add Missing, toggle Visible in all views.
+  3. Apply Changes, check the preview, confirm. One Undo reverts it all.
+  4. Synchronize with Central so other users get the changes.
+
+  Import List (.xlsx / .csv / .txt, columns: Workset Name | Visible In
+  All Views) only flags differences: it never deletes and stages nothing
+  until you click Add Missing. Worksets owned by someone else are skipped.
+
+  Coming in v1.0: workset per link, safe delete, per-view visibility.
+
+author: Omar Abdelaziz
+min_revit_ver: 2024
+max_revit_ver: 2026

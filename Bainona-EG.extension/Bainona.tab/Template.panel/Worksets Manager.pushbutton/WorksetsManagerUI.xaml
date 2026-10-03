@@ -1,0 +1,228 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Worksets Manager" Height="680" Width="1180" MinHeight="460" MinWidth="980"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5" CornerRadius="0">
+        <Border.Resources>
+            <Style TargetType="DataGridColumnHeader">
+                <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
+                <Setter Property="Foreground"                 Value="{DynamicResource TextLight}"/>
+                <Setter Property="FontWeight"                 Value="SemiBold"/>
+                <Setter Property="Padding"                    Value="8,6"/>
+                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                <Setter Property="BorderBrush"                Value="{DynamicResource BorderLight}"/>
+                <Setter Property="BorderThickness"            Value="0,0,1,1"/>
+            </Style>
+            <Style x:Key="CellLeftTooltip" TargetType="TextBlock">
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="VerticalAlignment"   Value="Center"/>
+                <Setter Property="Padding"             Value="4,0"/>
+                <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+            </Style>
+            <!-- staged-edit tint: gold until Apply (same convention as Sheet Manager) -->
+            <Style x:Key="NameCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding NameDirty}" Value="True">
+                        <Setter Property="Background" Value="#F2E3B3"/>
+                        <Setter Property="Foreground" Value="#6B4E00"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                        <Setter Property="Background" Value="#F8D7D7"/>
+                        <Setter Property="Foreground" Value="#8B1A1A"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="StandardCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Standard}" Value="Not on list">
+                        <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Standard}" Value="On list (visibility differs)">
+                        <Setter Property="Foreground" Value="{DynamicResource BrandGold}"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="NoteCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ToolLabel" TargetType="TextBlock">
+                <Setter Property="Foreground"        Value="{DynamicResource TextMuted}"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin"            Value="0,0,6,0"/>
+            </Style>
+            <Style x:Key="ToolBox" TargetType="TextBox">
+                <Setter Property="Height"                   Value="26"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Background"               Value="{DynamicResource BgCard}"/>
+                <Setter Property="Foreground"               Value="{DynamicResource TextLight}"/>
+                <Setter Property="BorderBrush"              Value="{DynamicResource BorderLight}"/>
+                <Setter Property="Margin"                   Value="0,0,12,0"/>
+            </Style>
+        </Border.Resources>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="48"/>
+            </Grid.RowDefinitions>
+
+            <!-- ================= HEADER ================= -->
+            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                </Border>
+                <TextBlock Grid.Column="1" x:Name="UI_title" Text="Worksets Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                    <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ================= TOOLBAR 1: rows + list file ================= -->
+            <Border Grid.Row="1" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="20,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Content="Select All"  MinWidth="84" Height="28" Margin="0,0,6,0"  Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
+                        <Button Content="Select None" MinWidth="92" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                        <Button Content="Add Workset" MinWidth="100" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add"
+                                ToolTip="Add a new workset row. Type its name in the grid; nothing is created until Apply."/>
+                        <Button Content="Import List..." MinWidth="104" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_import"
+                                ToolTip="Load a standard list (.xlsx / .csv / .txt). Worksets not on the list are flagged; list names missing from the model appear as Missing rows. Nothing is staged."/>
+                        <Button Content="Add Missing" MinWidth="96" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_missing"
+                                ToolTip="Stage the ticked Missing rows (or all of them) as new worksets."/>
+                        <Button Content="Clear List" MinWidth="80" Height="28" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_list"
+                                ToolTip="Forget the imported list: removes its flags and the Missing rows."/>
+                        <Button Content="Export..." MinWidth="80" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export"
+                                ToolTip="Save the worksets as shown (.xlsx / .csv / .txt) -- the same format Import reads."/>
+                        <Button Content="Clear Edits" MinWidth="90" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_edits"
+                                ToolTip="Undo staged edits on the ticked rows (or all rows if none are ticked)."/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <TextBlock Text="Search" Style="{StaticResource ToolLabel}"/>
+                        <TextBox x:Name="UI_txt_search" Width="180" Style="{StaticResource ToolBox}" Margin="0" TextChanged="UIe_search_changed"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ================= TOOLBAR 2: rename ================= -->
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="20,8">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Rename ticked:" Style="{StaticResource ToolLabel}" FontWeight="SemiBold" Margin="0,0,14,0"/>
+                    <TextBlock Text="Find" Style="{StaticResource ToolLabel}"/>
+                    <TextBox x:Name="UI_txt_find" Width="130" Style="{StaticResource ToolBox}"/>
+                    <TextBlock Text="Replace" Style="{StaticResource ToolLabel}"/>
+                    <TextBox x:Name="UI_txt_replace" Width="130" Style="{StaticResource ToolBox}"/>
+                    <TextBlock Text="Prefix" Style="{StaticResource ToolLabel}"/>
+                    <TextBox x:Name="UI_txt_prefix" Width="90" Style="{StaticResource ToolBox}"/>
+                    <TextBlock Text="Suffix" Style="{StaticResource ToolLabel}"/>
+                    <TextBox x:Name="UI_txt_suffix" Width="90" Style="{StaticResource ToolBox}"/>
+                    <CheckBox x:Name="UI_chk_case" Content="Match case" Foreground="{DynamicResource TextLight}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="Stage Rename" MinWidth="110" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename"
+                            ToolTip="Prefix + find/replace + suffix on the ticked rows. Staged only -- review the gold cells, then Apply."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ================= GRID ================= -->
+            <Grid Grid.Row="3" Margin="20,12,20,12">
+                <DataGrid x:Name="UI_grid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserSortColumns="False"
+                          SelectionMode="Extended"
+                          BeginningEdit="UIe_grid_beginning_edit"
+                          CellEditEnding="UIe_cell_edit_ending"
+                          Background="{DynamicResource CyberBlack}"
+                          RowBackground="{DynamicResource CyberBlack}"
+                          AlternatingRowBackground="{DynamicResource DeepSlate}"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="None"
+                          BorderBrush="{DynamicResource BorderLight}"
+                          BorderThickness="1"
+                          Foreground="{DynamicResource TextLight}">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                    <Setter Property="FontStyle"  Value="Italic"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Select" Width="60" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Workset Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="220" ElementStyle="{StaticResource NameCellStyle}"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                        <DataGridTemplateColumn Header="Visible in all views" Width="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="VisBorder" Background="Transparent" Padding="0,3">
+                                        <CheckBox IsChecked="{Binding Visible, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanEdit}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Click="UIe_visible_clicked"
+                                                  ToolTip="Revit's 'Visible in all views' default. Views and templates can still override it."/>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding VisDirty}" Value="True">
+                                            <Setter TargetName="VisBorder" Property="Background" Value="#F2E3B3"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Elements" Binding="{Binding ElementsLabel}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                        <DataGridTextColumn Header="Owner" Binding="{Binding Owner}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CellLeftTooltip}"/>
+                        <DataGridTextColumn Header="Standard" Binding="{Binding Standard}" Width="190" IsReadOnly="True" ElementStyle="{StaticResource StandardCellStyle}"/>
+                        <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="200" IsReadOnly="True" ElementStyle="{StaticResource NoteCellStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+
+            <!-- ================= FOOTER / ACTION ================= -->
+            <Border Grid.Row="4" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+                <Grid Margin="20,0">
+                    <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Margin="0,0,180,0"/>
+                    <Button Content="Apply Changes" Width="150" Height="32" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_apply"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

@@ -13,6 +13,7 @@ CHECKS = (
     ('validate.py', os.path.join('dev-scripts', 'validate.py')),
     ('test_rb_geometry.py', os.path.join('dev-scripts', 'test_rb_geometry.py')),
     ('test_ramp_standards.py', os.path.join('dev-scripts', 'test_ramp_standards.py')),
+    ('test_worksets_manager.py', os.path.join('dev-scripts', 'test_worksets_manager.py')),
 )
 
 

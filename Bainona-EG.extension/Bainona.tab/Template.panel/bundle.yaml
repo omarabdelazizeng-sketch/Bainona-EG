@@ -1,0 +1,10 @@
+# Bainona-EG -- Template.panel
+# bundle.yaml
+#
+# Items not listed in `layout` are NOT created (pyRevit rule), so every
+# child of this panel must appear below. col1 is a full stack (3 items),
+# so Worksets Manager sits beside it as a plain pushbutton.
+
+layout:
+  - col1
+  - "Worksets Manager"
