@@ -91,6 +91,10 @@ class OA_WorksetsManagerWindow(OABaseWindow):
     def _after_change(self, rebuild=True):
         """Recompute every derived flag, then redraw. The single place the
         grid is refreshed after any edit."""
+        # End any cell AND row edit first: tabbing out of a name cell leaves
+        # the row in its edit transaction, and both Items.Refresh and a
+        # collection rebuild would otherwise throw or silently drop the edit.
+        self._commit_grid()
         for r in self._rows:
             r.recompute()
         missing_changed = self._reflag_standard()
@@ -105,8 +109,9 @@ class OA_WorksetsManagerWindow(OABaseWindow):
         self._refresh_status()
 
     def _after_change_deferred(self):
-        # Items.Refresh is not allowed while the grid is still inside its own
-        # edit transaction, so edits from cells re-enter here afterwards.
+        # CellEditEnding fires BEFORE the edited value reaches the row, and
+        # Items.Refresh is not allowed inside the grid's edit transaction, so
+        # cell edits re-enter here once the dispatcher is idle.
         try:
             self.Dispatcher.BeginInvoke(Action(self._after_edit),
                                         DispatcherPriority.Background)

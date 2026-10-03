@@ -262,7 +262,7 @@ def execute(doc, cs, output):
         return report
 
     # [4] Verify from the model, not from the calls.
-    _verify(doc, kept, created, report)
+    _verify(doc, kept, created, temps, report)
     _note_ownership(doc, report, newly)    # re-read: names may have changed
     return report
 
@@ -272,7 +272,7 @@ def _note_ownership(doc, report, ws_ints):
     report.now_owned = sorted(current.get(i, u'?') for i in ws_ints)
 
 
-def _verify(doc, cs, created, report):
+def _verify(doc, cs, created, temps, report):
     current = dict((ws.Id.IntegerValue, ws) for ws in user_worksets(doc))
 
     def _vis(ws_int):
@@ -302,7 +302,9 @@ def _verify(doc, cs, created, report):
         else:
             report.done.append(u'Visible in all views "{0}" -> {1}'.format(
                 v['name'], u'Yes' if v['visible'] else u'No'))
-    leftovers = [ws.Name for ws in current.values()
-                 if ws.Name.upper().startswith(wm_model.TEMP_PREFIX)]
+    # Only THIS run's temp names count: a workset someone named WM_TEMP_...
+    # by hand is not a leftover, and must not fail a successful Apply.
+    ours = set(wm_model.norm(t) for t in temps.values())
+    leftovers = [ws.Name for ws in current.values() if wm_model.norm(ws.Name) in ours]
     if leftovers:
         report.failed.append(u'Temporary names left behind: {0}'.format(u', '.join(leftovers)))

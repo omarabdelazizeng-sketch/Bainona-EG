@@ -88,9 +88,10 @@ name_only, _ = m.entries_from_table([[u'Name'], [u'X'], [u'Y']])
 check('[2] name-only header has no visibility',
       name_only == [(u'X', None), (u'Y', None)], repr(name_only))
 
-lines, _ = m.entries_from_lines([u'﻿Walls\r\n', u'# comment', u'', u'LNK_AR\tNo', u'  Doors  '])
-check('[2] txt: BOM, comments, blanks, tab visibility, trim',
-      lines == [(u'Walls', None), (u'LNK_AR', False), (u'Doors', None)], repr(lines))
+lines, _ = m.entries_from_lines([u'﻿Walls\r\n', u'#Links', u'', u'LNK_AR\tNo', u'  Doors  '])
+check('[2] txt: BOM, blanks, tab visibility, trim; "#" names are names, not comments',
+      lines == [(u'Walls', None), (u'#Links', None), (u'LNK_AR', False), (u'Doors', None)],
+      repr(lines))
 
 
 # =============================================================================

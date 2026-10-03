@@ -28,6 +28,14 @@ only Revit can show.
       no Missing rows. This proves xlrd reads xlsx under IronPython.
 - [ ] Import `.csv` and `.txt` the same way → same result.
 - [ ] Import a CSV saved by Excel with `;` separators → reads correctly.
+- [ ] **Arabic names.** Save a list with Arabic workset names from Excel as
+      plain "CSV (Comma delimited)" (ANSI, code page 1256) → names import
+      correctly, with a warning saying which code page was used. Repeat on
+      Revit 2025/2026 (.NET 8).
+- [ ] Same list saved as "CSV UTF-8" → no warning, names correct.
+- [ ] Same list saved as "Unicode Text" (.txt, UTF-16) → names correct.
+- [ ] A workset named `#Links` survives export → import as a `.txt` (no
+      comment syntax).
 - [ ] List with a name not in the model → grey italic **Missing** row; nothing
       staged (status shows 0 staged changes).
 - [ ] Model workset not on the list → Standard `Not on list` (red).
@@ -49,6 +57,9 @@ only Revit can show.
 
 ## Rename (phase 3)
 - [ ] Edit a name in the grid → gold cell, Status `Renamed`.
+- [ ] Start editing a name, type, press **Escape** → the old name is back and
+      nothing is staged.
+- [ ] Edit a name and press **Tab** → edit kept, no error, grid redraws.
 - [ ] Find `AR_` Replace `ARC_` on ticked rows → only ticked rows change.
 - [ ] Prefix / Suffix / Match case behave like Renamer > Worksets.
 - [ ] **Swap** two names (A ↔ B) → Apply succeeds.
@@ -63,6 +74,8 @@ only Revit can show.
       `Worksets Manager` reverts all of it. This confirms the TransactionGroup
       assimilates with RenameWorkset / Workset.Create.
 - [ ] No `WM_TEMP_` names left after any Apply.
+- [ ] A workset you named `WM_TEMP_Archive` yourself does not make an
+      unrelated Apply report a failure.
 - [ ] Rename a workset owned by user 2 → preview warns it will be skipped →
       report `[SKIP] ... owned by <user>`; the rest applies.
 - [ ] Swap A ↔ B where user 2 owns A → Apply stops with "would collide",

@@ -159,14 +159,15 @@ def entries_from_table(table):
 
 def entries_from_lines(lines):
     """A .txt list -> (entries, warnings). One workset name per line; a TAB
-    may separate a Yes/No visibility value. Blank lines and lines starting
-    with '#' are skipped."""
+    may separate a Yes/No visibility value. Blank lines are skipped. There is
+    deliberately no comment syntax: '#Links' is a legal workset name, and
+    Export must round-trip every name it writes."""
     raw = []
     for line_no, line in enumerate(lines or [], 1):
         text = to_text(line).rstrip(u'\r\n')
         if text[:1] == u'﻿':
             text = text[1:]
-        if not text.strip() or text.strip().startswith(u'#'):
+        if not text.strip():
             continue
         name, vis = text, None
         if u'\t' in text:

@@ -14,10 +14,28 @@
 # the machine. Both are imported lazily: if either is missing or fails on a
 # file, only the .xlsx path is affected and the error tells the user to use
 # CSV instead.
+#
+# Text encodings: CSV / TXT are decoded through .NET, not Python codecs. Excel
+# writes "CSV" in the Windows ANSI code page (1256 on Arabic Windows) and
+# "Unicode Text" as UTF-16 -- a Latin-1 fallback silently turns Arabic names
+# into unrelated Latin letters, which then fail the standards match and can be
+# created as garbage worksets.
 
 import codecs
 import csv
 import os
+
+import clr
+try:
+    # .NET 8 (Revit 2025+) only knows UTF-8/UTF-16 until the code-page
+    # provider is registered; on .NET Framework the reference is harmless.
+    clr.AddReference('System.Text.Encoding.CodePages')
+except Exception:
+    pass
+
+from System.Globalization import CultureInfo
+from System.IO import File
+from System.Text import Encoding, UTF8Encoding
 
 import wm_model
 
@@ -48,8 +66,14 @@ def read_list(path):
     if ext in ('.xlsx', '.xls'):
         return wm_model.entries_from_table(_read_excel(path))
     if ext == '.csv':
-        return wm_model.entries_from_table(_read_csv(path))
-    return wm_model.entries_from_lines(_read_text_lines(path))
+        table, note = _read_csv(path)
+        entries, warnings = wm_model.entries_from_table(table)
+    else:
+        text, note = _read_text(path)
+        entries, warnings = wm_model.entries_from_lines(text.splitlines())
+    if note:
+        warnings.insert(0, note)
+    return entries, warnings
 
 
 def _read_excel(path):
@@ -91,49 +115,88 @@ def _xl_cell(cell):
 
 
 def _read_csv(path):
+    text, warning = _read_text(path)
+    lines = text.splitlines()
+    delimiter = _sniff_delimiter(lines[0] if lines else u'')
     try:
-        with open(path, 'rb') as f:
-            delimiter = _sniff_delimiter(f.readline())
-            f.seek(0)
-            raw = list(csv.reader(f, delimiter=delimiter))
+        table = [list(row) for row in csv.reader(lines, delimiter=delimiter)]
     except Exception as ex:
         raise ListFileError(u'Could not read CSV:\n{0}'.format(ex))
-    return [[_decode(c) for c in row] for row in raw]
+    return table, warning
 
 
 def _sniff_delimiter(first_line):
     """Excel writes ';' instead of ',' in locales whose decimal mark is a
     comma. Pick whichever separator the first line actually uses."""
-    candidates = [';', '\t', ',']
-    counts = [(first_line.count(d), d) for d in candidates]
+    counts = [(first_line.count(d), d) for d in (u';', u'\t', u',')]
     best = max(counts)
-    return best[1] if best[0] > 0 else ','
+    return str(best[1]) if best[0] > 0 else ','
 
 
-def _read_text_lines(path):
+def _read_text(path):
+    """File -> (text, warning_or_None).
+
+    BOM first (UTF-8, UTF-16 LE/BE -- Excel's "Unicode Text" is UTF-16 LE),
+    then strict UTF-8, then the Windows ANSI code page with a warning. Never
+    Latin-1 by default: it accepts any byte, so it never fails -- it just
+    produces the wrong letters."""
     try:
-        with open(path, 'rb') as f:
-            data = f.read()
+        data = File.ReadAllBytes(path)
     except Exception as ex:
-        raise ListFileError(u'Could not read text file:\n{0}'.format(ex))
-    return _decode(data).splitlines()
+        raise ListFileError(u'Could not read the file:\n{0}\n\nIf it is open in '
+                            u'Excel, close it and retry.'.format(ex))
+    n = data.Length
 
+    def _starts(*marks):
+        return n >= len(marks) and all(int(data[i]) == b for i, b in enumerate(marks))
 
-def _decode(value):
-    """Raw file bytes -> text. UTF-8 (BOM or not) first, Latin-1 fallback --
-    same policy as bec_sheet_csv, so lists saved by Excel or Notepad both read
-    cleanly. Always decode: under IronPython a byte string read in 'rb' mode
-    is still a `str`, so an isinstance test cannot tell bytes from text."""
+    if _starts(0xEF, 0xBB, 0xBF):
+        return Encoding.UTF8.GetString(data, 3, n - 3), None
+    if _starts(0xFF, 0xFE):
+        return Encoding.Unicode.GetString(data, 2, n - 2), None
+    if _starts(0xFE, 0xFF):
+        return Encoding.BigEndianUnicode.GetString(data, 2, n - 2), None
     try:
-        text = value.decode('utf-8')
+        return UTF8Encoding(False, True).GetString(data), None   # throws on bad bytes
+    except Exception:
+        pass
+    enc = _ansi_encoding()
+    return enc.GetString(data), (
+        u'The file is not UTF-8, so it was read as "{0}". If any names look '
+        u'wrong, save it from Excel as "CSV UTF-8" and import again.'.format(enc.EncodingName))
+
+
+def _ansi_encoding():
+    """The machine's Windows ANSI code page -- what Excel uses for plain CSV.
+
+    .NET Framework's Encoding.Default IS that code page. On .NET 8 it is
+    always UTF-8, so ask Windows (GetACP), register the code-page provider
+    and look it up; fall back to the culture's ANSI page, then Windows-1252."""
+    try:
+        if Encoding.Default.CodePage != 65001:
+            return Encoding.Default
+    except Exception:
+        pass
+    code_page = None
+    try:
+        import ctypes
+        code_page = int(ctypes.windll.kernel32.GetACP())
     except Exception:
         try:
-            text = value.decode('latin-1')
+            code_page = CultureInfo.CurrentCulture.TextInfo.ANSICodePage
         except Exception:
-            text = value
-    if text[:1] == u'﻿':
-        text = text[1:]
-    return text
+            code_page = 1252
+    try:
+        from System.Text import CodePagesEncodingProvider
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+    except Exception:
+        pass
+    for cp in (code_page, 1252):
+        try:
+            return Encoding.GetEncoding(cp)
+        except Exception:
+            continue
+    return Encoding.UTF8
 
 
 # =============================================================================
