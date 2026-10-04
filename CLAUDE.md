@@ -566,7 +566,7 @@ When starting a fix or feature, state the proposed branch name and PR title
 Run before committing to catch crashes-before-load without opening Revit:
 
 ```
-python dev-scripts/run_checks.py     # full gate: validator + Ramp Builder suites
+python dev-scripts/run_checks.py     # full gate: validator + Ramp Builder suites + link-coords suite (also run by CI)
 python dev-scripts/validate.py       # validator only
 ```
 

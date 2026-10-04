@@ -22,10 +22,17 @@ python dev-scripts/run_checks.py
 If `python` is not on `PATH`, invoke the same command with an absolute path to
 a CPython 3 executable.
 
-The runner executes the extension validator and the two pure-CPython Ramp
-Builder suites: `test_rb_geometry.py` and `test_ramp_standards.py`. It uses
-only the Python standard library and returns a nonzero status when any check
-fails.
+The runner executes the extension validator, the two pure-CPython Ramp
+Builder suites (`test_rb_geometry.py` and `test_ramp_standards.py`), and the
+shared-coordinate suite `test_link_coords.py`, which runs the real
+`lib/bainona/links.py` against the Revit fakes in `dev-scripts/revit_stubs.py`
+(placement maths, mirrored placements, `verify_placement`). It uses only the
+Python standard library and returns a nonzero status when any check fails.
+
+CI runs the same command: `.github/workflows/checks.yml` executes
+`python dev-scripts/run_checks.py` on ubuntu-latest for every push and pull
+request, so every check must also work on Linux (no Windows-only paths, no
+case-insensitive file names, explicit UTF-8 when reading files).
 
 The validator covers production Python syntax, f-strings, `rpw` imports,
 wildcard imports, pushbutton icon presence, unquoted `\n` in pushbutton titles,
@@ -37,7 +44,9 @@ versioning itself stays opt-in). Production checks exclude bundled third-party/s
 
 This gate does not start Revit or prove Revit API, WPF, ribbon, transaction,
 worksharing, or model-writing behavior. The Ramp Builder tests cover only the
-pure CPython geometry and standards modules.
+pure CPython geometry and standards modules, and the link-coords suite covers
+the shared-coordinate maths against fakes — it does not prove how Revit itself
+mirrors, moves, or publishes a link instance.
 
 ## Required Revit smoke-test evidence for write tools
 

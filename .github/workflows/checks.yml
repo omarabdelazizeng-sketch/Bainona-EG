@@ -1,0 +1,21 @@
+name: Checks
+
+# The no-Revit repository-health gate (validator + offline test suites).
+# Standard library only -- there is nothing to pip install.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python dev-scripts/run_checks.py

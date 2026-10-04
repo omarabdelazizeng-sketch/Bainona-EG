@@ -88,7 +88,7 @@ def check_syntax(path):
 FSTRING_RE = re.compile(r'\bf["\']')
 
 def check_fstrings(path):
-    with open(path, 'r', errors='replace') as fh:
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
             if FSTRING_RE.search(line):
                 errors.append('{0}:{1} f-string detected (IronPython 2.7 unsupported): {2}'.format(
@@ -102,7 +102,7 @@ def check_fstrings(path):
 BARE_EXCEPT_RE = re.compile(r'^\s*except\s*:\s*$')
 
 def check_bare_except(path):
-    with open(path, 'r', errors='replace') as fh:
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
             if BARE_EXCEPT_RE.match(line):
                 warnings.append('{0}:{1} Bare except: — add logging or re-raise'.format(
@@ -125,7 +125,7 @@ def check_icons(pb_dir):
 RPW_RE = re.compile(r'^\s*(import rpw|from rpw)')
 
 def check_rpw(path):
-    with open(path, 'r', errors='replace') as fh:
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
             if RPW_RE.match(line):
                 errors.append('{0}:{1} rpw import detected — rpw is not available in Bainona-EG'.format(
@@ -137,7 +137,7 @@ def check_rpw(path):
 # =============================================================================
 
 def check_wildcard_imports(path):
-    with open(path, 'r', errors='replace') as fh:
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         source = fh.read()
     try:
         tree = ast.parse(source, filename=path)
@@ -174,7 +174,7 @@ def check_pushbutton_title(pb_dir):
     if not os.path.isfile(bundle_path):
         return
 
-    with open(bundle_path, 'r', errors='replace') as fh:
+    with open(bundle_path, 'r', encoding='utf-8', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
             match = TITLE_VALUE_RE.match(line)
             if not match:
@@ -228,7 +228,7 @@ def _first_version(path):
     """Return (version, lineno) of the first version string, or (None, None)."""
     if not os.path.isfile(path):
         return None, None
-    with open(path, 'r', errors='replace') as fh:
+    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         for lineno, line in enumerate(fh, 1):
             match = VERSION_RE.search(line)
             if match:

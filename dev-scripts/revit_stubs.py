@@ -16,7 +16,10 @@ exist as bare names so the `from Autodesk.Revit.DB import (...)` line resolves.
 
 The geometry fakes follow Revit's own semantics: XYZ is an immutable 3-vector,
 Transform maps a point as `Origin + BasisX*p.X + BasisY*p.Y + BasisZ*p.Z`, and
-`a.Multiply(b)` composes so that `b` applies first.
+`a.Multiply(b)` composes so that `b` applies first. Plane and
+ElementTransformUtils.MirrorElements reflect about the plane
+(p - 2((p - origin).n) n), giving a determinant -1 transform, which is what
+Transform.HasReflection reports on a real mirrored link instance.
 """
 
 import math
@@ -189,6 +192,35 @@ def rotation_z(angle_rad, origin=None):
     return t
 
 
+def reflection(normal, origin=None):
+    """Mirror about the plane through `origin` with the given normal:
+    p -> p - 2((p - origin).n) n. Linear part is I - 2nn^T, so it has
+    determinant -1 -- exactly what Transform.HasReflection reports."""
+    n = normal.Normalize()
+    o = origin if origin is not None else XYZ(0.0, 0.0, 0.0)
+    t = Transform()
+    t.BasisX = XYZ.BasisX - n.Multiply(2.0 * n.X)
+    t.BasisY = XYZ.BasisY - n.Multiply(2.0 * n.Y)
+    t.BasisZ = XYZ.BasisZ - n.Multiply(2.0 * n.Z)
+    t.Origin = n.Multiply(2.0 * o.DotProduct(n))
+    return t
+
+
+class Plane(object):
+    """Only CreateByNormalAndOrigin is modelled -- the one the shipped code
+    uses. Normal is stored unit-length, as Revit does."""
+
+    def __init__(self, normal, origin):
+        self.Normal = normal
+        self.Origin = origin
+
+    @staticmethod
+    def CreateByNormalAndOrigin(normal, origin):
+        if normal.GetLength() < 1e-9:
+            raise Exception('Plane.CreateByNormalAndOrigin: zero-length normal.')
+        return Plane(normal.Normalize(), origin)
+
+
 class Line(object):
     """Only CreateBound is used, and only to describe a rotation axis."""
 
@@ -212,14 +244,34 @@ class Line(object):
 # =============================================================================
 
 class _ElementTransformUtils(object):
-    """Applies moves/rotations to the fake element so a test can assert where
-    it ended up, not merely that a call was made. `calls` keeps the sequence."""
+    """Applies moves/rotations/mirrors to the fake element so a test can assert
+    where it ended up, not merely that a call was made. `calls` keeps the
+    sequence."""
 
     def __init__(self):
         self.calls = []
 
     def reset(self):
         self.calls = []
+
+    def CanMirrorElements(self, doc, element_ids):
+        """Revit decides per element. Here the fake element decides, through an
+        optional `can_mirror` attribute (default True), so a test can model an
+        instance Revit refuses to mirror."""
+        return all(getattr(doc.get_element(i), 'can_mirror', True)
+                   for i in element_ids)
+
+    def MirrorElements(self, doc, element_ids, plane, mirror_copies):
+        """Reflect each element IN PLACE about `plane`: new total transform =
+        Reflection * current. Only `mirror_copies=False` is modelled -- a copy
+        would need the fake document to mint new elements, and the shipped code
+        never asks for one."""
+        if mirror_copies:
+            raise Exception('Fake MirrorElements only models mirror_copies=False.')
+        self.calls.append(('mirror', plane))
+        refl = reflection(plane.Normal, plane.Origin)
+        for element_id in element_ids:
+            doc.get_element(element_id).apply(refl, None)
 
     def MoveElement(self, doc, element_id, translation):
         self.calls.append(('move', translation))
@@ -271,6 +323,31 @@ class _ModelPathUtils(object):
 ModelPathUtils = _ModelPathUtils()
 
 
+class _NetList(list):
+    """System.Collections.Generic.List<T>: iterable, with .Add and .Count."""
+
+    def Add(self, item):
+        self.append(item)
+
+    @property
+    def Count(self):
+        return len(self)
+
+
+class _GenericList(object):
+    """`List[ElementId]()` -- the subscript picks the element type, which a
+    fake has no use for, so it just hands back the one list class."""
+
+    def __getitem__(self, _element_type):
+        return _NetList
+
+    def __call__(self, *args):
+        return _NetList(*args)
+
+
+List = _GenericList()
+
+
 # =============================================================================
 # NAMES THAT ONLY NEED TO EXIST FOR THE IMPORT TO RESOLVE
 # =============================================================================
@@ -316,6 +393,7 @@ def install():
         'XYZ': XYZ,
         'Transform': Transform,
         'Line': Line,
+        'Plane': Plane,
         'ElementTransformUtils': ElementTransformUtils,
         'ModelPathUtils': ModelPathUtils,
         'IFailuresPreprocessor': IFailuresPreprocessor,
@@ -337,6 +415,10 @@ def install():
     # oa_utils reaches for these at import time too.
     _module('clr', AddReference=lambda *a, **k: None)
     system = _module('System')
+    collections = _module('System.Collections')
+    generic = _module('System.Collections.Generic', List=List)
+    system.Collections = collections
+    collections.Generic = generic
     windows = _module('System.Windows')
     forms_ns = _module('System.Windows.Forms',
                        OpenFileDialog=_Placeholder('OpenFileDialog'),
