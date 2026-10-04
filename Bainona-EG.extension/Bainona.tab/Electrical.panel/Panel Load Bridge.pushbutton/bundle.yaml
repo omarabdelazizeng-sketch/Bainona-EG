@@ -3,8 +3,8 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 2.0
-  Date    = 27.08.2026
+  Version = 2.1
+  Date    = 01.09.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
   models, circuits them to the correct floor SMDB, and writes their
@@ -21,7 +21,7 @@ tooltip: >
 
   Nothing is hand-built (v2.0):
     The tool borrows every part it needs out of the link -- the DP itself,
-    plus one REAL device per load classification to carry the load. There
+    plus REAL devices to carry the load, per load classification. There
     is no carrier family to author.
 
     That is also more correct. A connector's load classification is baked
@@ -30,9 +30,18 @@ tooltip: >
     has it right, and its voltage and poles already agree with the DP it
     was designed alongside.
 
+  Phase-accurate (v2.1):
+    A borrowed device is single-pole, so one carrier would put a whole
+    classification on ONE phase. Each classification now gets three
+    carriers, one per phase, split in the source panel's own ratio -- so
+    the phase totals and phase currents match the real DP, not just the
+    overall total. (A source that reports no per-phase load gets one
+    carrier.)
+
   How-To:
     1. Click the button and pick the SMDB you want to fill.
-    2. The tool finds every linked DP on that board's level and shows the
+    2. The tool finds every linked DP on that board's level (a panel
+       belongs to the highest level at or below it) and shows the
        mapping grid. Set the naming pattern ({Panel} / {Link} / {Level} /
        {#}) -- the grid previews the result live -- and pick the workset
        the new panels land on.
@@ -45,7 +54,8 @@ tooltip: >
   Notes:
     * The FIRST panel built is verified against what Revit actually
       computes, through the same code used to read the link, and the run
-      stops on a mismatch. This catches a borrowed device whose load is
+      stops on a mismatch. The check covers phase balance as well as the
+      totals. This catches a borrowed device whose load is
       hard-coded rather than parameter-driven -- which would otherwise
       give a plausible but wrong total on every panel.
     * Connected load is written, never post-diversity -- the SMDB applies
@@ -53,8 +63,8 @@ tooltip: >
       apply diversity twice.
     * Exactly one circuit per carrier device; a multi-connector device
       would otherwise count its classification once per connector.
-    * The distribution system is re-matched BY NAME (it is a project-level
-      element, so ids are meaningless across documents) and set BEFORE any
+    * The distribution system is taken from the linked DP by ElementId --
+      never by name, which reads back empty -- and set BEFORE any
       circuiting, or SelectPanel throws.
     * On Revit 2024.0 / 2024.1 a known Autodesk defect (REVIT-180706) makes
       code-created circuits come out at 0 V when the family's Voltage and
@@ -62,6 +72,12 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+    - [01.09.2026] v2.1 -- Phase-accurate: three carriers per
+      classification, one per phase, so phase balance matches the source
+      DP. Panels take the highest level at or below them (not the
+      nearest). Distribution system resolved by ElementId. A family that
+      hard-codes its load is repaired automatically. Every linked panel
+      found but not offered now says why.
     - [27.08.2026] v2.0 -- SMDB-first and level-scoped. Every part is
       borrowed out of the link, so there is no template DP to build by
       hand. Adds first-panel verification, workset choice, and

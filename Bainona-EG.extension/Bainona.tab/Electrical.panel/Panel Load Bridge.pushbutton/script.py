@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 2.0
+"""Version = 2.1
 
 Panel Load Bridge -- build host stand-in DPs from linked DP panels.
 
@@ -11,13 +11,17 @@ DP pasted into a federated model with nothing wired into it reports zero.
 That is why a federated panel schedule comes out empty, and why a host-side
 stand-in is the only route to a native one.
 
-v2.0 borrows every part it needs out of the linked model:
+v2.0 borrows every part it needs out of the linked model; v2.1 makes the
+result phase-accurate:
 
     1. pick the SMDB to fill
-    2. for each linked DP on that board's level, copy the DP itself plus one
-       real device per load classification out of the link
+    2. for each linked DP on that board's level (the highest level at or
+       below the panel, not the nearest), copy the DP itself plus real
+       devices out of the link -- three per load classification, one per
+       phase, when the source DP reports per-phase loads; otherwise one
     3. wire the devices into the copied DP, and the DP into the board
-    4. write each classification's connected load onto its device
+    4. write each classification's connected load onto its devices, split in
+       the source panel's own phase ratio
 
 Borrowing a real device rather than authoring a carrier family matters for
 one specific reason: a connector's load classification is baked in at
