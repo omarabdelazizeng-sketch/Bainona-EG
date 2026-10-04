@@ -29,13 +29,45 @@ rem server path changes.
 set "SERVER_ROOT=\\10.10.10.100\Work\0000-BIM\06-Extension"
 set "TARGET=%SERVER_ROOT%\Bainona-EG.extension"
 
-rem SAFETY GUARDS (goto-based, so no parentheses-in-echo parsing traps):
-rem source must exist AND contain Bainona.tab, or /MIR could purge the
-rem server to match an empty folder.
+rem SAFETY GUARDS use goto labels instead of parenthesised blocks, so
+rem echo text cannot trigger cmd parsing traps. Source must exist AND
+rem contain Bainona.tab, or /MIR could purge the server to match an empty
+rem folder. The git guard only permits a clean main extension tree without
+rem an explicit confirmation.
 if not exist "%SOURCE%\" goto :no_source
 if not exist "%SOURCE%\Bainona.tab\" goto :bad_source
 if not exist "%SERVER_ROOT%\" goto :no_server
 
+set "GIT_BRANCH="
+set "GIT_DIRTY=NO"
+for /f "delims=" %%B in ('git -C "%~dp0." rev-parse --abbrev-ref HEAD 2^>nul') do set "GIT_BRANCH=%%B"
+if not defined GIT_BRANCH goto :unverified_git
+for /f "delims=" %%S in ('git -C "%~dp0." status --porcelain -- Bainona-EG.extension 2^>nul') do set "GIT_DIRTY=YES"
+if not "%GIT_BRANCH%"=="main" goto :confirm_git_state
+if "%GIT_DIRTY%"=="YES" goto :confirm_git_state
+goto :sync
+
+:confirm_git_state
+echo.
+echo  [WARNING] Current branch: %GIT_BRANCH%
+echo  [WARNING] Extension tree dirty: %GIT_DIRTY%.
+echo  This sync would mirror this state to the office server.
+set "CONFIRM="
+set /p "CONFIRM=  Type YES to sync anyway: "
+if not "%CONFIRM%"=="YES" goto :aborted
+goto :sync
+
+:unverified_git
+echo.
+echo  [WARNING] Git state cannot be verified.
+echo  This sync would mirror an unverified state to the office server.
+set "CONFIRM="
+set /p "CONFIRM=  Type YES to sync anyway: "
+if not "%CONFIRM%"=="YES" goto :aborted
+
+goto :sync
+
+:sync
 echo.
 echo  Syncing...
 echo    FROM  %SOURCE%
@@ -104,6 +136,13 @@ echo.
 echo  Most common cause: Revit was open and locked a bundled
 echo  family .rfa file. Close Revit and run this again.
 echo  The server may be only partially updated.
+echo.
+pause
+goto :end
+
+:aborted
+echo.
+echo  Sync aborted. Nothing was copied to the office server.
 echo.
 pause
 goto :end
