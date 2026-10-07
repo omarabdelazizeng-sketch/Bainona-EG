@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 2.0
+"""Version = 2.2
 
 Panel Load Bridge -- build host stand-in DPs from linked DP panels.
 
@@ -11,32 +11,30 @@ DP pasted into a federated model with nothing wired into it reports zero.
 That is why a federated panel schedule comes out empty, and why a host-side
 stand-in is the only route to a native one.
 
-v2.0 borrows every part it needs out of the linked model:
+v2.2 copies only the DP out of the link and carries the load on tiny
+geometry-free families that ship with the tool:
 
     1. pick the SMDB to fill
-    2. for each linked DP on that board's level, copy the DP itself plus one
-       real device per load classification out of the link
-    3. wire the devices into the copied DP, and the DP into the board
-    4. write each classification's connected load onto its device
+    2. for each linked DP on that board's level, copy the DP itself out of
+       the link
+    3. place one carrier family per load classification (PLB_Load_<NAME>.rfa,
+       in the families/ folder) fresh in the host, wire them into the copied
+       DP, and wire the DP into the board
+    4. write each classification's connected load onto its carrier
 
-Borrowing a real device rather than authoring a carrier family matters for
-one specific reason: a connector's load classification is baked in at
-family-authoring time and cannot be set from a project document. A device
-that already serves that classification in the source model already has it
-right, and its voltage and poles already agree with the DP it was designed
-alongside.
+No real device is copied. v2.0 borrowed one per classification per DP, which
+made the federated model heavy and failed on devices that were face-hosted
+under Copy/Monitor. A carrier has no geometry, is not hosted, and already has
+the right load classification baked in (that cannot be set from a project
+document, which is why there is one family per classification).
 
-The catch is that a real socket may have its load hard-coded rather than
-parameter-driven, in which case writing a value changes nothing and the board
-would report a plausible but wrong total. So one panel is built first and
-checked against what Revit actually computes.
+Each carrier exposes two instance parameters, BEC Bridge Load (apparent power)
+and BEC Bridge Voltage, wired to its connector. The load is written to the
+first, the DP's line-to-ground voltage to the second.
 
-Which parameter drives a device's load is never guessed from its name. Every
-plausible one is written and the PANEL is then re-read; a parameter that does
-not move the panel is put back. If none of them does, the family really does
-hard-code its load, and the tool saves an adjustable copy of that family
-(EditFamily, an instance parameter hung off the connector's load) and builds
-the panel again. Only if that also fails does the run stop.
+One panel is built first and checked against what Revit actually computes, so
+a carrier that does not move the panel stops the run before the rest are
+built.
 
 All Revit writes live in this file. plb_window.py is pure UI.
 """
@@ -45,7 +43,6 @@ __title__ = 'Panel Load Bridge'
 __author__ = 'Omar Abdelaziz'
 
 import os
-import tempfile
 import traceback
 
 import clr
@@ -54,7 +51,6 @@ from System.Collections.Generic import List
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
-    ConnectorElement,
     CopyPasteOptions,
     DuplicateTypeAction,
     Element,
@@ -62,22 +58,23 @@ from Autodesk.Revit.DB import (
     ElementTransformUtils,
     FailureProcessingResult,
     FailureSeverity,
+    Family,
     FamilySource,
+    FamilySymbol,
     FilteredElementCollector,
-    GroupTypeId,
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     IFamilyLoadOptions,
-    SaveAsOptions,
-    SpecTypeId,
-    StorageType,
     Transaction,
     Transform,
     TransactionGroup,
+    UnitTypeId,
+    UnitUtils,
     Workset,
     XYZ,
 )
 from Autodesk.Revit.DB.Electrical import ElectricalSystem
+from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI import TaskDialog
 
 from pyrevit import script as pyscript
@@ -109,20 +106,22 @@ output = pyscript.get_output()
 # bookkeeping file.
 COMMENTS_TAG = 'OA_PANEL_BRIDGE'
 
-# Parameter names tried, in order, when detecting which parameter on a
-# borrowed device drives its connector's apparent load.
-LOAD_PARAM_CANDIDATES = (
-    'Apparent Load',
-    'Apparent Power',
-    'Load',
-    'Electrical Load',
-)
+# The carrier families shipped with the tool, one per load classification.
+# The family name is FAMILY_PREFIX + the classification, letter for letter,
+# so a classification the project spells oddly (LIGTHING) still matches.
+FAMILY_DIR = os.path.join(os.path.dirname(__file__), 'families')
+FAMILY_PREFIX = 'PLB_Load_'
 
-# How far apart borrowed carriers are spread, so they are individually
-# selectable instead of stacked in one spot.
+# The instance parameters on each carrier that drive its connector's load and
+# voltage. Both are on every carrier family, so no parameter has to be guessed.
+CARRIER_LOAD_PARAM = 'BEC Bridge Load'
+VOLTAGE_PARAM = 'BEC Bridge Voltage'
+
+# How far apart carriers are spread, so they are individually selectable
+# instead of stacked in one spot.
 CARRIER_SPACING_FT = 0.5
 
-# One carrier per phase. A borrowed device is single-pole, so its whole
+# One carrier per phase. A carrier is single-pole, so its whole
 # classification lands on one phase; three of them let a classification be
 # spread the way the source panel spreads it.
 CARRIERS_PER_CLASSIFICATION = 3
@@ -167,11 +166,11 @@ class _SwallowWarnings(IFailuresPreprocessor):
 class _UseDestinationTypes(IDuplicateTypeNamesHandler):
     """Answer the duplicate-type prompt without a dialog.
 
-    Copying a device out of a link brings its family and type. On the second
-    and every later copy the type already exists in the host, and without
-    this handler Revit stops the batch with a modal question every time.
-    Reusing the destination type is also what we want -- one family per
-    device kind, not two hundred near-identical copies of it.
+    Copying a DP out of a link brings its family and type. On the second and
+    every later copy the type already exists in the host, and without this
+    handler Revit stops the batch with a modal question every time. Reusing
+    the destination type is also what we want -- one DP family, not two
+    hundred near-identical copies of it.
     """
 
     def OnDuplicateTypeNamesFound(self, args):
@@ -417,7 +416,7 @@ def collect_existing_standins():
 # =============================================================================
 
 def scan_links(smdb_choice, levels, existing):
-    """Read every linked DP on this board's level, and the devices to borrow.
+    """Read every linked DP on this board's level.
 
     Reads once per link TYPE rather than per placement: one apartment file
     placed forty times is one document sweep, not forty.
@@ -468,16 +467,8 @@ def scan_links(smdb_choice, levels, existing):
                     link_name, elec.get_panel_name(equip)
                     or _elem_name(equip)))
                 continue
-            devices = elec.representative_devices(equip)
-            device_ids = {}
-            for cls, dev in devices.items():
-                try:
-                    device_ids[cls] = dev.Id.IntegerValue
-                except Exception:
-                    continue
             phase_totals = elec.phase_loads(equip)
-            panels.append((equip, loads, panel_notes, device_ids,
-                           phase_totals))
+            panels.append((equip, loads, panel_notes, phase_totals))
 
         if not panels:
             if not panel_count:
@@ -492,10 +483,9 @@ def scan_links(smdb_choice, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
-            for equip, loads, panel_notes, device_ids, phases in panels:
+            for equip, loads, panel_notes, phases in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
-                                link_name, levels, existing, device_ids,
-                                phases)
+                                link_name, levels, existing, phases)
                 if row is None:
                     excluded.add('{0}: "{1}" has no location to place a '
                                  'stand-in at'.format(
@@ -526,7 +516,7 @@ def scan_links(smdb_choice, levels, existing):
 
 
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, device_ids, phase_totals):
+              levels, existing, phase_totals):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -554,7 +544,6 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         loads_internal=loads,
         load_display=display,
         notes=panel_notes,
-        device_ids=device_ids,
         existing_id=(existing_elem.Id.IntegerValue
                      if existing_elem is not None else None),
         phase_totals=phase_totals,
@@ -567,21 +556,41 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
 # PRE-FLIGHT VALIDATION
 # =============================================================================
 
+def family_name(classification):
+    return FAMILY_PREFIX + classification
+
+
+def family_path(classification):
+    return os.path.join(FAMILY_DIR, family_name(classification) + '.rfa')
+
+
 def validate_rows(rows):
-    """Annotate every row with a Status / Severity before anything is built."""
+    """Annotate every row with a Status / Severity before anything is built.
+
+    A classification with load but no carrier family file is a warning, not
+    an error: the rest of the panel can still be built, and the dropped load
+    is named so it cannot be mistaken for a complete result. Only a DP with
+    no usable family at all is an error.
+    """
     for r in rows:
         problems = []
         severity = STATUS_OK
 
-        missing = r.missing_devices()
-        if missing:
+        loaded = [c for c, v in r.loads_internal.items() if v > 0]
+        missing = sorted(c for c in loaded
+                         if not os.path.isfile(family_path(c)))
+        if missing and len(missing) == len(loaded):
             problems.append(
-                'no device to borrow for {0} -- that load will be '
+                'no carrier family file for {0} (families/{1}<NAME>.rfa)'
+                .format(', '.join(missing), FAMILY_PREFIX))
+            severity = STATUS_ERROR
+        elif missing:
+            problems.append(
+                'no carrier family file for {0} -- that load will be '
                 'dropped'.format(', '.join(missing)))
             severity = STATUS_WARN
-
-        if not r.device_ids:
-            problems.append('nothing to borrow from this DP at all')
+        elif not loaded:
+            problems.append('this DP carries no load to place')
             severity = STATUS_ERROR
 
         if r.notes:
@@ -643,38 +652,48 @@ def build_one(row, target_smdb, workset_id):
 
     # A copied DP arrives with no circuits: circuits are separate elements
     # referencing devices that were not part of the copy. That is exactly
-    # what we want -- we rebuild them from borrowed carriers instead.
+    # what we want -- we rebuild them from carrier families instead.
     # Three carriers per classification when the source reports a phase
     # balance to reproduce, one otherwise. Created in a fixed order so the
     # slots Revit gives them -- and therefore their phases -- come out the
     # same on a re-run.
     per_classification = (CARRIERS_PER_CLASSIFICATION
                           if row.phase_totals else 1)
+    level = doc.GetElement(ElementId(row.level_id))
+    if level is None:
+        raise Exception('the level this DP sits on could not be resolved')
+    voltage = _dp_ground_voltage_internal(new_dp)
+    voltage_problem = None
     carriers = {}
     ordered = []
+    skipped = []
     offset = 0
     for classification in sorted(row.loads_internal.keys()):
-        dev_id = row.device_ids.get(classification)
-        if dev_id is None:
+        if row.loads_internal[classification] <= 0:
+            continue
+        symbol, why = ensure_carrier_family(classification)
+        if symbol is None:
+            skipped.append('{0} ({1})'.format(classification, why))
             continue
         for _copy in range(per_classification):
-            carrier = _copy_one(link_doc, dev_id, transform, opts,
-                                want_equipment=False)
-            if carrier is None:
-                continue
             offset += 1
-            try:
-                ElementTransformUtils.MoveElement(
-                    doc, carrier.Id, XYZ(CARRIER_SPACING_FT * offset, 0, 0))
-            except Exception:
-                pass
+            point = row.host_point.Add(
+                XYZ(CARRIER_SPACING_FT * offset, 0, 0))
+            carrier = doc.Create.NewFamilyInstance(
+                point, symbol, level, StructuralType.NonStructural)
             _set_workset(carrier, workset_id)
-            _swap_if_prepared(carrier)
+            if voltage is not None:
+                ok, reason = _raw_set(carrier, VOLTAGE_PARAM, voltage)
+                if not ok and voltage_problem is None:
+                    voltage_problem = (
+                        'carrier voltage not set ({0}); circuits keep the '
+                        "family's default voltage".format(reason))
             carriers.setdefault(classification, []).append(carrier)
             ordered.append(carrier)
 
     if not carriers:
-        raise Exception('no load carriers could be copied out of the link')
+        raise Exception('no carrier families could be placed: {0}'.format(
+            '; '.join(skipped) if skipped else 'this DP carries no load'))
 
     doc.Regenerate()
 
@@ -684,6 +703,10 @@ def build_one(row, target_smdb, workset_id):
     problems = _write_loads(new_dp, row, carriers)
     if name_problem:
         problems.append(name_problem)
+    if voltage_problem:
+        problems.append(voltage_problem)
+    for item in skipped:
+        problems.append('load dropped, no carrier family for {0}'.format(item))
     _circuit_feeder(new_dp, target_smdb)
 
     if problems:
@@ -972,25 +995,16 @@ def _write_loads(dp_elem, row, carriers=None):
     if carriers is None:
         carriers = _carriers_of(dp_elem)
 
-    # Which parameter drives each carrier's load, resolved once per family.
-    # Classifications with no drivable parameter at all are recorded on the
-    # row: those, and ONLY those, are worth opening a family to repair. A
-    # panel that merely fails to add up is a different problem, and repairing
-    # a family Omar has already unlocked wastes a minute per family and
-    # leaves a duplicate behind.
-    resolved = {}
-    unresolved = []
+    # Prove once per family that its load parameter really moves the panel.
+    resolved = set()
     for classification, group in carriers.items():
         if not group:
             continue
-        answer, problem = _resolve_load_param(
-            dp_elem, row, classification, group[0], 0)
-        if answer is None:
+        problem = _check_load_param(dp_elem, classification, group[0])
+        if problem:
             problems.append('{0}: {1}'.format(classification, problem))
-            unresolved.append(classification)
             continue
-        resolved[classification] = answer
-    row.unresolved = unresolved
+        resolved.add(classification)
 
     # A classification with no load needs no carrier -- Spare is normally
     # 0 kW, and flagging it on every panel would bury the warnings worth
@@ -1005,15 +1019,13 @@ def _write_loads(dp_elem, row, carriers=None):
 
     for classification, value in row.loads_internal.items():
         group = carriers.get(classification) or []
-        answer = resolved.get(classification)
-        if not group or answer is None:
+        if not group or classification not in resolved:
             continue
         shares = targets.get(classification)
         for index, carrier in enumerate(group):
             wanted = shares[index] if shares else (value if index == 0
                                                    else 0.0)
-            ok, reason = _set_carrier_load(carrier, row, classification,
-                                           index, answer, wanted)
+            ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM, wanted)
             if not ok:
                 problems.append('{0}: load not written ({1})'.format(
                     classification, reason))
@@ -1026,12 +1038,12 @@ def _phase_targets(dp_elem, row, carriers, resolved):
 
     Returns ({classification: [value_for_carrier_0, ...]}, problem).
 
-    A dummy device is single-pole, so its whole load lands on ONE phase.
-    With one dummy per classification the panel's total came out exactly
-    right and its phase balance was nonsense -- 5.1 / 14.1 / 1.3 against a
-    real apartment's 7.2 / 5.7 / 7.6, and phase currents to match. Three
-    dummies per classification fix that, but only if each one's phase is
-    known, and Revit decides that when it circuits them.
+    A carrier is single-pole, so its whole load lands on ONE phase. With one
+    carrier per classification the panel's total came out exactly right and
+    its phase balance was nonsense -- 5.1 / 14.1 / 1.3 against a real
+    apartment's 7.2 / 5.7 / 7.6, and phase currents to match. Three carriers
+    per classification fix that, but only if each one's phase is known, and
+    Revit decides that when it circuits them.
 
     So ask. Every carrier is given a distinct power-of-two value and the
     panel is read ONCE: each phase total decomposes into exactly the values
@@ -1051,9 +1063,8 @@ def _phase_targets(dp_elem, row, carriers, resolved):
         return ({}, None)
 
     for slot, (classification, index, carrier) in enumerate(ordered):
-        ok, reason = _set_carrier_load(carrier, row, classification, index,
-                                       resolved[classification],
-                                       PHASE_PROBE_BASE * (1 << slot))
+        ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM,
+                              PHASE_PROBE_BASE * (1 << slot))
         if not ok:
             return ({}, 'phase split skipped: a carrier for {0} would not '
                         'take a test value ({1})'.format(classification,
@@ -1111,64 +1122,46 @@ def _panel_load(dp_elem, classification):
     return actual.get(classification, 0.0)
 
 
-def _resolve_load_param(dp_elem, row, classification, carrier, index):
-    """Find the parameter that actually drives this carrier's load.
+def _check_load_param(dp_elem, classification, carrier):
+    """Prove this carrier family's load parameter really drives the panel.
 
-    Picking it by name is what broke here originally. A real device can carry
-    a perfectly writable parameter called 'Load' that its connector ignores
-    completely: the write succeeds, reading that parameter back agrees, and
-    the panel goes on reporting the family's built-in figure. A name match is
-    a guess; the only thing that settles it is the panel.
+    A parameter that accepts a write proves nothing: a connector can ignore a
+    perfectly writable parameter and go on reporting its own figure. Only the
+    panel settles it.
 
-    The test is a DELTA, not an absolute. A classification now has three
-    carriers, so the panel's total for it is the sum of all three and no
-    single write can be checked against it. Instead the carrier is zeroed,
-    the total read, the probe written, and the total read again: if the
-    parameter drives the load the total moves by exactly the probe.
+    The test is a DELTA, not an absolute. A classification has several
+    carriers, so the panel's total for it is their sum and no single write can
+    be checked against it. Instead the carrier is zeroed, the total read, the
+    probe written, and the total read again: if the parameter drives the load
+    the total moves by exactly the probe.
 
-    The answer is cached per family, so only the first carrier of the first
-    panel pays for the search.
+    Done once per family; every panel after the first goes straight through.
 
-    Returns ((scope, name), problem).
+    Returns a problem string, or None when the family is proven.
     """
     key = _family_key(carrier)
-    if key in _LOAD_PARAM_CACHE:
-        return (_LOAD_PARAM_CACHE[key], None)
+    if key in _PROVEN_FAMILIES:
+        return None
 
     probe = 1000.0
-    tried = []
-    for scope, name in _load_param_candidates(carrier):
-        target = _write_target(carrier, row, classification, index, scope,
-                               name)
-        if target is None:
-            tried.append('{0} (type): could not duplicate the type'.format(
-                name))
-            continue
+    ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM, 0.0)
+    if not ok:
+        return '{0} {1}'.format(CARRIER_LOAD_PARAM, reason)
+    base = _panel_load(dp_elem, classification)
 
-        ok, reason = _raw_set(target, name, 0.0)
-        if not ok:
-            tried.append('{0} ({1}): {2}'.format(name, scope, reason))
-            continue
-        base = _panel_load(dp_elem, classification)
+    ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM, probe)
+    if not ok:
+        return '{0} {1}'.format(CARRIER_LOAD_PARAM, reason)
 
-        ok, reason = _raw_set(target, name, probe)
-        if not ok:
-            tried.append('{0} ({1}): {2}'.format(name, scope, reason))
-            continue
+    moved = _panel_load(dp_elem, classification) - base
+    if abs(moved - probe) <= probe * VERIFY_TOLERANCE:
+        _PROVEN_FAMILIES.add(key)
+        return None
 
-        moved = _panel_load(dp_elem, classification) - base
-        if abs(moved - probe) <= probe * VERIFY_TOLERANCE:
-            _LOAD_PARAM_CACHE[key] = (scope, name)
-            return ((scope, name), None)
-
-        tried.append('{0} ({1}): written, but the panel did not '
-                     'change'.format(name, scope))
-        _raw_set(target, name, 0.0)
-
-    if not tried:
-        return (None, 'the borrowed device has no writable load parameter')
-    return (None, 'no parameter drove the load. Tried -- {0}'.format(
-        '; '.join(tried)))
+    _raw_set(carrier, CARRIER_LOAD_PARAM, 0.0)
+    return ('{0} was written, but the panel did not change -- is the family '
+            'in families/ the one that shipped with the tool?'.format(
+                CARRIER_LOAD_PARAM))
 
 
 def _raw_set(elem, name, value):
@@ -1201,98 +1194,15 @@ def _raw_set(elem, name, value):
     return (True, '')
 
 
-def _write_target(carrier, row, classification, index, scope, name):
-    """The element to write a load onto: the carrier, or its private type.
-
-    A type-level load is shared by every instance of that type, so each
-    carrier gets its own duplicate -- INCLUDING the index, because a
-    classification now has three carriers and one shared type would give all
-    three the same value.
-    """
-    if scope != 'type':
-        return carrier
-    return _private_type(carrier, row, classification, index)
-
-
-def _set_carrier_load(carrier, row, classification, index, resolved, value):
-    """Write one value onto one carrier. Returns (ok, reason)."""
-    scope, name = resolved
-    target = _write_target(carrier, row, classification, index, scope, name)
-    if target is None:
-        return (False, 'could not duplicate the type for {0}'.format(name))
-    return _raw_set(target, name, value)
-
-
-# Which parameter turned out to drive the load, per family. Panel 1 pays for
-# the search; every panel after it goes straight to the answer.
-_LOAD_PARAM_CACHE = {}
+# Families whose load parameter has been shown to move the panel. The first
+# panel pays for the check; every panel after it goes straight through.
+_PROVEN_FAMILIES = set()
 
 
 def _family_key(carrier):
-    """Family name of a carrier, as both caches key on it.
-
-    Read through _elem_name so this agrees exactly with the key
-    prepare_adjustable_family stores under -- two different name routes
-    would silently miss each other.
-    """
+    """Family name of a carrier, as _PROVEN_FAMILIES keys on it."""
     try:
         return _elem_name(carrier.Symbol.Family)
-    except Exception:
-        return None
-
-
-def _load_param_candidates(carrier):
-    """Every (scope, name) pair that might drive this device's apparent load.
-
-    Ordered by how likely and how cheap each is: the parameter already proven
-    to work on this family first, then conventional instance names, then any
-    instance parameter that mentions load, then the same two at type level.
-    Type-level writes come last because each one costs a duplicated type.
-    """
-    found = []
-    seen = set()
-
-    def add(scope, name):
-        if name and (scope, name) not in seen:
-            seen.add((scope, name))
-            found.append((scope, name))
-
-    cached = _LOAD_PARAM_CACHE.get(_family_key(carrier))
-    if cached:
-        add(cached[0], cached[1])
-
-    # The parameter that exists for exactly this purpose, whether the tool
-    # added it or Omar did by hand. Trying it first is not just faster: it
-    # keeps a decoy like ApparentLoadPhase1 -- writable, plausible, wired to
-    # nothing -- from being tested ahead of the one that works.
-    add('instance', PREPARED_PARAM)
-
-    for scope, holder in (('instance', carrier), ('type', _symbol_of(carrier))):
-        if holder is None:
-            continue
-        for name in LOAD_PARAM_CANDIDATES:
-            try:
-                p = holder.LookupParameter(name)
-            except Exception:
-                p = None
-            if p is not None and p.StorageType == StorageType.Double:
-                add(scope, name)
-        try:
-            for p in holder.Parameters:
-                if p.StorageType != StorageType.Double or p.IsReadOnly:
-                    continue
-                pname = p.Definition.Name
-                low = pname.lower()
-                if 'load' in low or 'apparent' in low or 'va' == low:
-                    add(scope, pname)
-        except Exception:
-            pass
-    return found
-
-
-def _symbol_of(carrier):
-    try:
-        return carrier.Symbol
     except Exception:
         return None
 
@@ -1320,87 +1230,23 @@ def _carriers_of(dp_elem):
     return found
 
 
-def _private_type(carrier, row, classification, index):
-    """Give this carrier its own type so writing its load affects nothing else.
-
-    Real device families often hold apparent load on the TYPE. Writing that
-    directly would change every socket of that type across the whole model,
-    so each carrier gets a private duplicate instead.
-    """
-    try:
-        symbol = carrier.Symbol
-        if symbol is None:
-            return None
-        new_name = 'PLB {0} {1} {2}'.format(
-            row.PanelName, classification, index)
-        # On a re-run this carrier already has its private type. Duplicating
-        # again would throw on the name collision and the load would quietly
-        # stop updating, so reuse it.
-        if _elem_name(symbol) == new_name:
-            return symbol
-        try:
-            dup = symbol.Duplicate(new_name)
-        except Exception:
-            # The name is taken by an earlier attempt in this same run -- the
-            # pilot builds, is judged, and is rebuilt from scratch, and the
-            # types it made the first time are still in the document. Reuse
-            # rather than fail: an abandoned carrier's type is exactly the
-            # type this carrier wants.
-            dup = _existing_sibling_type(symbol, new_name)
-            if dup is None:
-                return None
-        carrier.Symbol = dup
-        doc.Regenerate()
-        return dup
-    except Exception:
-        return None
-
-
-def _existing_sibling_type(symbol, name):
-    """A type of this symbol's family already carrying this name."""
-    try:
-        for sid in symbol.Family.GetFamilySymbolIds():
-            other = doc.GetElement(sid)
-            if other is not None and _elem_name(other) == name:
-                return other
-    except Exception:
-        pass
-    return None
-
-
 # =============================================================================
-# MAKING A STUBBORN FAMILY ADJUSTABLE
+# CARRIER FAMILIES
 # =============================================================================
 #
-# Some real device families hard-code the connector's apparent load. On a
-# socket borrowed out of a link the project sees 'Apparent Load' as READ-ONLY,
-# and the writable-looking 'ApparentLoadPhase1' / 'Apparent Load PH.A' are the
-# author's own scheduling parameters, wired to nothing. The probe proves this
-# rather than assuming it -- it writes each one and watches the panel refuse to
-# move.
-#
-# When that happens the only remaining route is to change the family itself:
-# open it, hang an instance parameter off the connector's load, and save it
-# under a new name. The original content in the model is never touched, and
-# the load classification, voltage and poles all come along because it is a
-# copy of a device that already served that classification.
-
-# original family name -> prepared FamilySymbol with a settable load.
-_ADJUSTABLE = {}
-
-PREPARED_PARAM = 'BEC Bridge Load'
-PREPARED_SUFFIX = '_BEC Bridge'
+# One geometry-free family per load classification ships in families/ (see
+# families/FAMILY_SPEC.md). Each is loaded into the host the first time it is
+# needed and placed fresh for every DP, so no real device is ever copied.
 
 
 class _OverwriteFamily(IFamilyLoadOptions):
-    """Load the prepared family without a modal question.
+    """Load a carrier family without a modal question.
 
     IronPython hands each `out` parameter in as a reference object: set its
     .Value and return the bool. Returning a tuple instead -- which is the
     convention for out params in some other IronPython contexts -- makes
-    LoadFamily quietly return False the moment the family already exists,
-    which is exactly what happens on the second run. Pattern taken from
-    pyRevit's own FamilyLoaderOptionsHandler.
+    LoadFamily quietly return False. Pattern taken from pyRevit's own
+    FamilyLoaderOptionsHandler.
     """
 
     def OnFamilyFound(self, familyInUse, overwriteParameterValues):
@@ -1414,295 +1260,100 @@ class _OverwriteFamily(IFamilyLoadOptions):
         return True
 
 
-def _forge(holder, names):
-    """First ForgeTypeId on `holder` that exists under any of these names.
+# Carrier symbol ids by classification. Held as ids and re-checked on use:
+# the pilot panel's transaction can roll back, and a FamilySymbol kept across
+# that would point at an element that no longer exists.
+_SYMBOL_IDS = {}
 
-    The spec and group identifiers were renamed across versions, so ask
-    rather than hard-code one.
-    """
-    for name in names:
-        value = getattr(holder, name, None)
-        if value is not None:
-            return value
+
+def _find_family(name):
+    for fam in FilteredElementCollector(doc).OfClass(Family):
+        if _elem_name(fam) == name:
+            return fam
     return None
 
 
-def _can_associate(fm, param):
-    """Whether a family parameter may be bound to this element parameter.
+def _first_symbol(family):
+    for symbol_id in family.GetFamilySymbolIds():
+        symbol = doc.GetElement(symbol_id)
+        if symbol is not None:
+            return symbol
+    return None
 
-    NOT the same question as IsReadOnly, and conflating them is what stalled
-    this tool: a connector's "Apparent Load" reports read-only -- nothing can
-    type a value into it -- yet it is precisely the parameter Revit expects a
-    family parameter to drive. Ask Revit rather than infer it.
+
+def ensure_carrier_family(classification):
+    """The carrier FamilySymbol for a load classification, loaded if needed.
+
+    Returns (symbol, why): symbol is None when there is no usable family and
+    `why` says so. Needs an open transaction, because loading and activating
+    a family are both writes.
+
+    A family already in the project is reused as it is, never reloaded: a
+    reload would rewrite a family whose instances are already circuited.
     """
-    checker = getattr(fm, 'CanElementParameterBeAssociated', None)
-    if checker is None:
-        return not param.IsReadOnly
-    try:
-        return checker(param)
-    except Exception:
-        return False
+    symbol = None
+    cached = _SYMBOL_IDS.get(classification)
+    if cached is not None:
+        found = doc.GetElement(ElementId(cached))
+        if isinstance(found, FamilySymbol):
+            symbol = found
 
-
-def _connector_load_params(conn, fm):
-    """Connector load parameters that a family parameter can drive.
-
-    Prefers the ones already carrying a value: on a three-phase connector the
-    load is split across phases, and driving a phase that currently reads
-    zero would leave the real load untouched.
-    """
-    hot, cold = [], []
-    try:
-        params = list(conn.Parameters)
-    except Exception:
-        return []
-    for p in params:
-        try:
-            if p.StorageType != StorageType.Double:
-                continue
-            low = p.Definition.Name.lower()
-            if 'load' not in low and 'apparent' not in low:
-                continue
-            if not _can_associate(fm, p):
-                continue
-            (hot if p.AsDouble() > 0 else cold).append(p)
-        except Exception:
-            continue
-    return hot or cold
-
-
-def prepare_adjustable_family(carrier):
-    """Save a copy of this device's family whose connector load is settable.
-
-    Returns (FamilySymbol, note). Must run with NO transaction and NO
-    transaction group open: Document.EditFamily drives its own transaction
-    and refuses to start while any API transaction phase is open.
-    """
-    symbol = _symbol_of(carrier)
     if symbol is None:
-        return (None, 'no family type on the carrier')
-    try:
-        family = symbol.Family
-    except Exception:
-        family = None
-    if family is None:
-        return (None, 'the carrier has no editable family')
-
-    orig_family = _elem_name(family)
-    if orig_family in _ADJUSTABLE:
-        return (_ADJUSTABLE[orig_family], '')
-
-    symbol_name = _elem_name(symbol)
-    new_family = '{0}{1}'.format(orig_family, PREPARED_SUFFIX)
-
-    try:
-        fam_doc = doc.EditFamily(family)
-    except Exception as ex:
-        return (None, '{0}: could not be opened for editing ({1})'.format(
-            orig_family, ex))
-    if fam_doc is None:
-        return (None, '{0}: could not be opened for editing'.format(
-            orig_family))
-
-    # A fresh directory each time, keeping the file name -- and so the family
-    # name -- stable. Saving over a path Revit has already loaded from is one
-    # of the ways this step failed.
-    path = os.path.join(tempfile.mkdtemp(prefix='plb_'), new_family + '.rfa')
-    prepared = None
-    try:
-        associated, problem = _associate_load(fam_doc)
-        if associated:
-            opts = SaveAsOptions()
-            opts.OverwriteExistingFile = True
-            fam_doc.SaveAs(path, opts)
-            prepared, problem = _load_prepared(fam_doc, symbol_name)
-    except Exception as ex:
-        problem = 'preparing the family failed ({0})'.format(ex)
-    finally:
-        # Closed only after the load: _load_prepared needs it open.
-        try:
-            fam_doc.Close(False)
-        except Exception:
-            pass
-
-    if prepared is None:
-        return (None, '{0}: {1}'.format(orig_family, problem))
-
-    _ADJUSTABLE[orig_family] = prepared
-    return (prepared, '{0}: made adjustable via "{1}"'.format(
-        orig_family, PREPARED_PARAM))
-
-
-def _associate_load(fam_doc):
-    """Hang an instance parameter off the connector's load.
-
-    Returns (True, '') or (False, a reason specific enough to act on).
-
-    Four quite different things can go wrong here and an earlier version
-    reported all of them as "no connector load could be made adjustable",
-    which says nothing about what to do next. Each is now named, and the
-    no-candidate case lists what the connector actually exposes -- if a
-    family specifies its load as voltage x current rather than as an
-    apparent load, that listing is what will show it.
-    """
-    conns = [c for c in FilteredElementCollector(fam_doc)
-             .OfClass(ConnectorElement).ToElements()
-             if _is_electrical(c)]
-    if not conns:
-        return (False, 'the family has no electrical connector to drive')
-
-    group = _forge(GroupTypeId, ('Electrical', 'ElectricalLoads', 'General'))
-    spec = _forge(SpecTypeId, ('ApparentPower', 'ElectricalApparentPower',
-                               'ElectricalPower'))
-    if group is None or spec is None:
-        return (False, 'this Revit build exposes no apparent-power parameter '
-                       'type to create')
-
-    fm = fam_doc.FamilyManager
-    candidates = []
-    for conn in conns:
-        candidates.extend(_connector_load_params(conn, fm))
-    if not candidates:
-        return (False, 'no load parameter on the connector can be driven by '
-                       'a family parameter. It has: {0}'.format(
-                           _connector_param_summary(conns, fm)))
-
-    refusals = []
-    done = False
-    t = Transaction(fam_doc, 'Make load adjustable')
-    try:
-        t.Start()
-        fam_param = None
-        for existing in fm.Parameters:
-            if existing.Definition.Name == PREPARED_PARAM:
-                fam_param = existing
-                break
-        if fam_param is None:
-            fam_param = fm.AddParameter(PREPARED_PARAM, group, spec, True)
-
-        for p in candidates:
+        name = family_name(classification)
+        family = _find_family(name)
+        if family is None:
+            path = family_path(classification)
+            if not os.path.isfile(path):
+                return (None, 'families/{0}.rfa is missing'.format(name))
             try:
-                fm.AssociateElementParameterToFamilyParameter(p, fam_param)
-                done = True
+                doc.LoadFamily(path, _OverwriteFamily())
             except Exception as ex:
-                refusals.append('{0} ({1})'.format(p.Definition.Name, ex))
-        if done:
-            t.Commit()
-        else:
-            t.RollBack()
+                return (None, 'Revit could not load {0}: {1}'.format(name, ex))
+            family = _find_family(name)
+            if family is None:
+                return (None, 'Revit did not load {0}'.format(name))
+        symbol = _first_symbol(family)
+        if symbol is None:
+            return (None, '{0} has no type'.format(name))
+
+    try:
+        if not symbol.IsActive:
+            symbol.Activate()
+            doc.Regenerate()
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
-        return (False, 'editing the family failed ({0})'.format(ex))
+        return (None, 'could not activate {0}: {1}'.format(
+            family_name(classification), ex))
 
-    if not done:
-        return (False, 'Revit refused every association -- {0}'.format(
-            '; '.join(refusals)))
-    return (True, '')
+    _SYMBOL_IDS[classification] = symbol.Id.IntegerValue
+    return (symbol, '')
 
 
-def _connector_param_summary(conns, fm):
-    """Every parameter on these connectors, for a failure report.
+def _dp_ground_voltage_internal(new_dp):
+    """The DP's line-to-ground voltage in internal units, or None.
 
-    Deliberately unfiltered, and it reports associability alongside
-    read-only, because those are the two different questions that matter
-    here and only one of them decides whether a family can be repaired.
+    A carrier is single-pole, so its circuit runs line to ground and has to
+    come out at this voltage for the DP to accept it. A system with no
+    line-to-ground voltage (single-phase two-wire) falls back to line-to-line.
+
+    VoltageType.ActualValue is raw volts, not internal units: converting it
+    FROM internal units read 21.4 for a 230 V system.
     """
-    seen = []
-    for conn in conns:
-        try:
-            params = list(conn.Parameters)
-        except Exception:
-            continue
-        for p in params:
-            try:
-                flags = ''
-                if p.IsReadOnly:
-                    flags += ' [ro]'
-                if _can_associate(fm, p):
-                    flags += ' [associable]'
-                label = '{0}{1}'.format(p.Definition.Name, flags)
-            except Exception:
+    try:
+        system_id = elec.get_distribution_system_id(new_dp)
+        if system_id is None or system_id == ElementId.InvalidElementId:
+            return None
+        system = doc.GetElement(system_id)
+        for attr in ('VoltageLineToGround', 'VoltageLineToLine'):
+            voltage_type = getattr(system, attr, None)
+            if voltage_type is None:
                 continue
-            if label not in seen:
-                seen.append(label)
-    return ', '.join(seen) if seen else '(nothing readable)'
-
-
-def _is_electrical(conn):
-    try:
-        return str(conn.Domain) == 'DomainElectrical'
-    except Exception:
-        return False
-
-
-def _load_prepared(fam_doc, symbol_name):
-    """Load the still-open family document into the project, return one type.
-
-    Loads from the OPEN DOCUMENT, not from the file it was just saved to.
-    Going back through the path made Revit refuse the load outright on a
-    second run -- returning a bare False with no reason -- while the very
-    same code had worked the run before. Revit tracks the paths it has
-    loaded families from, and re-loading over one it already knows is a
-    fight not worth having.
-
-    The document is saved first purely to RENAME it: a family loaded under
-    its original name would overwrite the host's copy, and it would then no
-    longer match the version inside the link, so the next copy out of the
-    link would arrive as a second family with a "1" on the end. That is
-    exactly what happened to the socket family in the federated model.
-
-    Returns (symbol, problem).
-    """
-    try:
-        family = fam_doc.LoadFamily(doc, _OverwriteFamily())
-    except Exception as ex:
-        return (None, 'the prepared family would not load ({0})'.format(ex))
-    if family is None:
-        return (None, 'the prepared family would not load')
-
-    try:
-        symbol_ids = list(family.GetFamilySymbolIds())
-    except Exception as ex:
-        return (None, 'the prepared family loaded but could not be read '
-                      '({0})'.format(ex))
-    if not symbol_ids:
-        return (None, 'the prepared family loaded with no types in it')
-
-    fallback = None
-    for sid in symbol_ids:
-        sym = doc.GetElement(sid)
-        if sym is None:
-            continue
-        if _elem_name(sym) == symbol_name:
-            return (sym, '')
-        if fallback is None:
-            fallback = sym
-    if fallback is None:
-        return (None, 'the prepared family loaded but none of its types '
-                      'could be read')
-    return (fallback, '')
-
-
-def _swap_if_prepared(carrier):
-    """Point a freshly copied carrier at the prepared family, if there is one.
-
-    Done before circuiting: changing the family under a live circuit is a
-    different and far more fragile operation.
-    """
-    key = _family_key(carrier)
-    prepared = _ADJUSTABLE.get(key)
-    if prepared is None:
-        return
-    try:
-        if not prepared.IsActive:
-            prepared.Activate()
-        carrier.Symbol = prepared
+            volts = voltage_type.ActualValue
+            if volts and volts > 0:
+                return UnitUtils.ConvertToInternalUnits(
+                    volts, UnitTypeId.Volts)
     except Exception:
         pass
+    return None
 
 
 def _tag(new_dp, row):
@@ -1723,30 +1374,23 @@ def _tag(new_dp, row):
 def verify_panel(new_dp, row):
     """Does Revit agree with the load we thought we wrote?
 
-    This is the whole reason the tool can be trusted with a borrowed device.
-    A real socket may have its load hard-coded rather than parameter-driven,
-    in which case every write silently does nothing and the board reports a
+    A carrier whose load did not take would leave the board reporting a
     plausible but wrong total. Reading the panel's own computed loads back
     through the same code used on the link makes that impossible to miss.
 
-    Returns (mismatches, failing classification names).
+    Returns the list of mismatches, empty when the panel adds up.
     """
     _regen()
     actual, _ = elec.loads_by_classification(new_dp)
 
     # Only judge classifications this panel actually got a carrier for.
-    # Ones with no borrowable device were never written and are already
+    # Ones with no carrier family were never written and are already
     # reported as warnings -- counting them here would abort a run that is
     # behaving exactly as designed.
     carried = set(_carriers_of(new_dp).keys())
 
     problems = []
-    failing = []
 
-    # Phase balance is judged as well as the totals, but never counted as a
-    # failing classification: a phase that does not add up is a distribution
-    # problem, not a family that refuses to take a load, and repairing a
-    # family would do nothing for it.
     if row.phase_totals:
         got_phases = elec.phase_loads(new_dp)
         if got_phases is not None:
@@ -1770,21 +1414,19 @@ def verify_panel(new_dp, row):
                 classification,
                 elec.format_apparent(doc, wanted),
                 elec.format_apparent(doc, got)))
-            failing.append(classification)
-    return (problems, failing)
+    return problems
 
 
 # =============================================================================
-# THE PILOT PANEL -- build one, prove it, repair the families if it fails
+# THE PILOT PANEL -- build one and prove it before the rest
 # =============================================================================
 
 def build_pilot(row, target_smdb, workset_id):
     """Build the first panel and make Revit agree with it before the rest.
 
-    Runs OUTSIDE the TransactionGroup deliberately. When the borrowed devices
-    turn out to hard-code their load the repair is Document.EditFamily, and
-    that refuses to start while any API transaction phase is open -- a
-    TransactionGroup counts as one.
+    The panel is committed first and judged afterwards, so what is checked is
+    what Revit really computes for it. A pilot that does not add up is left in
+    the model for inspection and nothing further is built.
 
     Returns (abort_message_or_None, panel, log_lines).
     """
@@ -1794,86 +1436,34 @@ def build_pilot(row, target_smdb, workset_id):
         return ('The first panel could not be built.\n\n{0}'.format(err),
                 None, notes)
 
-    mismatches, failing = verify_panel(panel, row)
-    if not mismatches:
-        if msg not in ('created', 'updated'):
-            notes.append(u'{0}: {1}'.format(row.PanelName, msg))
-        return (None, panel, notes)
-
-    # The panel disagrees with what the link says. Every load parameter was
-    # already written and measured, so the load is baked into these families.
-    # Give them an adjustable copy, then build the panel again from scratch
-    # and judge it a second time.
-    if not getattr(row, 'unresolved', None):
-        # Every classification had a parameter that demonstrably drives the
-        # panel, so the numbers are wrong for some other reason and opening
-        # families would not help.
-        return (_pilot_abort(mismatches, msg, []), panel, notes)
-
-    output.print_md('    [FIX] borrowed devices hard-code their load -- '
-                    'preparing adjustable copies...')
-    repairs = []
-    carriers = _carriers_of(panel)
-    for classification in getattr(row, 'unresolved', None) or failing:
-        group = carriers.get(classification) or []
-        if not group:
-            continue
-        _prepared, note = prepare_adjustable_family(group[0])
-        if note:
-            repairs.append(note)
-
-    if _ADJUSTABLE:
-        panel2, msg2, err2 = _build_in_transaction(
-            row, target_smdb, workset_id, replacing=panel)
-        if panel2 is not None:
-            panel, msg = panel2, msg2
-            mismatches, failing = verify_panel(panel, row)
-        else:
-            repairs.append('rebuild failed: {0}'.format(err2))
-
-    # Collected after the rebuild, so its outcome lands in them too.
-    notes.extend(repairs)
     if msg not in ('created', 'updated', None):
         notes.append(u'{0}: {1}'.format(row.PanelName, msg))
 
-    if not mismatches:
-        notes.append('Prepared adjustable families: {0}'.format(
-            ', '.join(sorted(_ADJUSTABLE.keys()))))
-        return (None, panel, notes)
-
-    return (_pilot_abort(mismatches, msg, repairs), panel, notes)
+    mismatches = verify_panel(panel, row)
+    if mismatches:
+        return (_pilot_abort(mismatches, msg), panel, notes)
+    return (None, panel, notes)
 
 
-def _pilot_abort(mismatches, msg, repairs):
+def _pilot_abort(mismatches, msg):
     """The message shown when the first panel cannot be made to add up."""
     parts = ['The first panel does not add up.',
              '',
              '\n'.join(mismatches[:6]),
-             '',
-             'What was tried on the borrowed devices:',
-             msg if msg not in ('created', 'updated', None)
-             else 'every load parameter was written and measured']
-    if repairs:
-        parts.extend(['', 'Making their families adjustable:',
-                      '\n'.join(repairs)])
-    parts.extend(['', 'Nothing further was built.'])
+             '']
+    if msg not in ('created', 'updated', None):
+        parts.extend(['Notes from the build:', msg, ''])
+    parts.append('Nothing further was built. The first panel was left in the '
+                 'model so you can look at it.')
     return '\n'.join(parts)
 
 
-def _build_in_transaction(row, target_smdb, workset_id, replacing=None):
-    """Build one panel in its own transaction. Returns (panel, msg, error).
-
-    `replacing` is a stand-in from an earlier attempt: it and its carriers are
-    deleted first, so the retry goes through exactly the same build path as a
-    first run rather than a patched-up variant of it.
-    """
+def _build_in_transaction(row, target_smdb, workset_id):
+    """Build one panel in its own transaction. Returns (panel, msg, error)."""
     t = Transaction(doc, 'Panel Load Bridge -- {0}'.format(row.PanelName))
     _quiet(t)
     try:
         t.Start()
-        if replacing is not None:
-            _delete_stand_in(replacing)
-            doc.Regenerate()
         _created, msg, panel = build_one(row, target_smdb, workset_id)
         t.Commit()
         return (panel, msg, None)
@@ -1884,19 +1474,6 @@ def _build_in_transaction(row, target_smdb, workset_id, replacing=None):
             except Exception:
                 pass
         return (None, None, str(ex))
-
-
-def _delete_stand_in(panel):
-    """Remove a stand-in and the carriers wired to it."""
-    ids = List[ElementId]()
-    for group in _carriers_of(panel).values():
-        for carrier in group:
-            ids.Add(carrier.Id)
-    ids.Add(panel.Id)
-    try:
-        doc.Delete(ids)
-    except Exception:
-        pass
 
 
 # =============================================================================
@@ -1996,9 +1573,9 @@ def main():
     log = []
     aborted = None
 
-    # Prove one panel before trusting the rest. This runs before the
-    # TransactionGroup opens because the repair path calls EditFamily, which
-    # refuses to start while any transaction phase is open.
+    # Prove one panel before trusting the rest. It is committed on its own,
+    # before the TransactionGroup opens, so a failed pilot stays in the model
+    # to be looked at.
     pilot = None
     for row in selected:
         if row.existing_id is None:
