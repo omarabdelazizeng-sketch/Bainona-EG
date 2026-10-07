@@ -73,6 +73,11 @@ Notes:
   overlay, cannot be read; it is reported and surplus deletion is skipped.
 - The first nested row is logged as parent / own / composed transform so
   the composition can be checked against the model before trusting it.
+- The checkbox caption shows how many nested link files were found. If
+  none were, a popup lists what the scan read in each project (how many
+  link instances, how many documents opened) so the cause is visible.
+- A nested link whose own document cannot be opened is still LISTED
+  (its position is readable) but its own nested links are not followed.
 
 _____________________________________________________________________
 TODO:
@@ -80,6 +85,23 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [07.10.2026] v2.3 (fix) -- Nested links now show up and say why when they
+                       do not. The first v2.3 build showed nothing on a real
+                       model: a nested instance whose document did not
+                       resolve through GetLinkDocument() was dropped
+                       silently, and the reason sat in a tooltip. Now the
+                       document is also
+                       looked up by exact path among the open linked
+                       documents, an unresolvable one is still listed with
+                       a note, overlays are reported, the collector falls
+                       back to the Revit Links category, the checkbox shows
+                       "N found", and an empty result pops up a diagnostic
+                       of what was read. Also fixes link_doc_for_type: its
+                       path fallback called ModelPathUtils.
+                       ModelPathToUserVisiblePath, which does not exist, so
+                       it never ran (the real name is
+                       ConvertModelPathToUserVisiblePath). Needs a full
+                       Revit restart (lib/bainona/links.py changed).
 - [07.10.2026] v2.3 -- Optional NESTED link sources. The Arch combo could not
                        see an AR link attached inside a linked project: the
                        host collector never returns nested instances (they

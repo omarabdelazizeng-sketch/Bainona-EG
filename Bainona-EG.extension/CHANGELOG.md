@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.1]
+### Fixed
+- **Sync Link Coords v2.3 (fix) — nested links now appear, and say why when
+  they do not.** The tool stays at v2.3. The first v2.3 build showed nothing
+  on a real federated model: ticking *Show nested links* left the Arch box
+  and grid unchanged. A nested link instance
+  whose document did not resolve through `GetLinkDocument()` was skipped
+  silently, with the reason only in a status-line tooltip that never showed
+  once a source was selected.
+
+  `collect_nested_placements` now also finds the nested document by **exact
+  path** among the open linked documents (never by title), lists a nested
+  placement even when its own document cannot be opened (with a note, and
+  without following links inside it), reports overlay links explicitly, and
+  falls back to the Revit Links category if the class collector returns
+  nothing. The window shows **"N found"** on the checkbox, and when the first
+  scan finds nothing it pops up what was read in each project (link instances
+  seen, documents opened, found by path, not open, overlays).
+
+  Also fixes a latent bug in `link_doc_for_type` (used by Link to All Sites
+  and the publish step): its path fallback called
+  `ModelPathUtils.ModelPathToUserVisiblePath`, which does not exist — the real
+  API is `ConvertModelPathToUserVisiblePath` — so the fallback never ran and
+  the swallowed exception hid it.
+
+  Changed `lib/bainona/links.py`: needs a **full Revit restart**.
+
+---
+
 ## [1.33.0]
 ### Added
 - **Sync Link Coords v2.3 — optional nested-link sources.**

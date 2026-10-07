@@ -73,6 +73,8 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
 
         self._top_sources = []
         self._nested_scan = None        # (placements, notes), filled on first tick
+        self._nested_trace = []         # one line per document the scan read
+        self._nested_caption = self.UI_chk_nested.Content
 
         self._load_link_types()
 
@@ -103,7 +105,8 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         if self._nested_scan is None:
             Mouse.OverrideCursor = Cursors.Wait
             try:
-                self._nested_scan = collect_nested_placements(self.doc)
+                self._nested_scan = collect_nested_placements(
+                    self.doc, trace=self._nested_trace)
             finally:
                 Mouse.OverrideCursor = None
         return self._nested_scan
@@ -154,11 +157,33 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
                     break
 
         if show_nested:
-            self._report_nested_status(len(sources) - len(self._top_sources))
+            self._nested_count = len(sources) - len(self._top_sources)
+            # The Arch list changes silently when a source is already selected,
+            # so say how many nested files were found next to the checkbox.
+            self.UI_chk_nested.Content = '{0} - {1} found'.format(
+                self._nested_caption, self._nested_count)
+            self._report_nested_status(self._nested_count)
         else:
+            self._nested_count = 0
+            self.UI_chk_nested.Content = self._nested_caption
             self.UI_status_label.ToolTip = None
             if self.UI_combo_arch.SelectedItem is None:
                 self.UI_status_label.Text = "Waiting for link selection..."
+
+    def _show_nested_diagnostics(self):
+        """Explain an empty nested list: what the scan actually read."""
+        placements, notes = self._nested_scan
+        lines = ['No nested links were found.', '', 'What the scan read:']
+        lines.extend('  ' + t for t in self._nested_trace[:14])
+        if len(self._nested_trace) > 14:
+            lines.append('  ... {0} more'.format(len(self._nested_trace) - 14))
+        if notes:
+            lines.append('')
+            lines.append('Notes:')
+            lines.extend('  ' + msg for kind, msg in notes[:6])
+            if len(notes) > 6:
+                lines.append('  ... {0} more'.format(len(notes) - 6))
+        MessageBox.Show('\n'.join(lines), 'BEC - nested links', MessageBoxButton.OK)
 
     def _report_nested_status(self, file_count):
         # With a source selected, the status line belongs to that selection.
@@ -178,9 +203,13 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
     # =========================================================================
     def UIe_nested_toggled(self, sender, e):
         try:
+            first_scan = self._nested_scan is None and bool(self.UI_chk_nested.IsChecked)
             self._rebuild_arch_sources()
+            if first_scan and self._nested_count == 0:
+                self._show_nested_diagnostics()
         except Exception as ex:
             self.UI_chk_nested.IsChecked = False
+            self.UI_chk_nested.Content = self._nested_caption
             self.UI_combo_arch.ItemsSource = self._top_sources
             MessageBox.Show(
                 "Could not read the nested links:\n\n{0}".format(str(ex)),
