@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.2
-Date    = 22.09.2026
+__doc__ = """Version = 2.3
+Date    = 07.10.2026
 
 _____________________________________________________________________
 Description:
@@ -24,10 +24,13 @@ How-To:
 1. Save the federated model first.
 2. Click the button to open the Sync Link Coords window.
 3. Pick the MEP Link (to be copied) in the left combo box.
-4. Pick the Arch Link (coordinate source) in the right combo box.
-5. Tick the shared-coordinate instances to acquire in the grid.
-6. Click "Sync Coordinates".
-7. Done -- check the output panel for the full report.
+4. If the Arch link is attached INSIDE a linked project, tick "Show nested
+   links (inside linked projects)" above the right combo box.
+5. Pick the Arch Link (coordinate source) in the right combo box.
+6. Tick the shared-coordinate instances to acquire in the grid.
+7. Click "Sync Coordinates".
+8. Answer the "Publish Shared Sites?" prompt (not asked for nested sources).
+9. Done -- check the output panel for the full report.
 
 _____________________________________________________________________
 Naming Convention (for auto-matching):
@@ -52,6 +55,24 @@ Notes:
   transform (rotation about Z plus a translation) and has no way to
   express a reflection. Those instances stay "<Not Shared>" by necessity.
 - Run Site Audit on the MEP file before and after to diff its sites.
+- NESTED LINKS are opt-in and SOURCE ONLY. With the checkbox off the
+  window behaves exactly as v2.2. With it on, the Arch combo also lists
+  links attached inside a linked project; their positions are read
+  through the parent link and composed into this model's coordinates.
+  The MEP link must still be linked directly in this model -- Revit
+  cannot move or create an instance of a link that lives inside another
+  linked file.
+- Nested sources NEVER publish shared sites. The composed position
+  depends on how the parent project is placed here; if that placement is
+  not by shared coordinates the published site would be wrong, inside a
+  file other projects link. Geometry is still placed and verified;
+  instances read "<Not Shared>".
+- One grid row per (parent placement x nested placement): a project placed
+  3 times that nests an AR link 10 times gives 30 rows (see "Via").
+- Only attachment links are listed. An unloaded nested link, or an
+  overlay, cannot be read; it is reported and surplus deletion is skipped.
+- The first nested row is logged as parent / own / composed transform so
+  the composition can be checked against the model before trusting it.
 
 _____________________________________________________________________
 TODO:
@@ -59,6 +80,18 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [07.10.2026] v2.3 -- Optional NESTED link sources. The Arch combo could not
+                       see an AR link attached inside a linked project: the
+                       host collector never returns nested instances (they
+                       live in the parent link's document) and the window
+                       filtered nested link types out. New checkbox lists
+                       them; positions are read through the parent link
+                       (read-only) and composed into host coordinates. Source
+                       only -- the MEP target stays top-level. Publishing
+                       shared sites is disabled for nested sources.
+                       X / Y / Angle columns added so a position can be
+                       checked before syncing. Needs a full Revit restart
+                       (lib/bainona/links.py changed).
 - [22.09.2026] v2.2 -- Shared site publishing RESTORED, with gates. v2.0 removed
                        it after PublishCoordinates corrupted apartment files --
                        but that damage came from Link to All Sites, which
@@ -119,6 +152,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+import os
 import traceback
 
 from Autodesk.Revit.DB import (
@@ -141,6 +175,7 @@ from bainona.links import (
     apply_transform,
     is_reflected,
     link_doc_for_type,
+    transform_angle_degrees,
     verify_placement,
 )
 
@@ -187,6 +222,48 @@ doc   = uidoc.Document
 #
 # Keep all four gates in publish_shared_sites: verified placements only,
 # non-mirrored only, existing site names only, and an explicit confirmation.
+#
+# A fifth restriction, added in v2.3, sits in main() rather than in
+# publish_shared_sites: a NESTED source never publishes. Its position is the
+# nested link's own placement composed with the parent project's placement in
+# this model. That is still a copy rather than a derivation, but it is only as
+# good as the parent's placement -- if the parent was dropped in by hand rather
+# than by shared coordinates, the composed position is correct HERE and wrong
+# as a site definition, and it would be written into a file other projects link.
+# The geometry is still placed and verified; the label stays "<Not Shared>".
+
+_TOOL_PATH = os.path.abspath(__file__)
+
+_VERSION_FILE = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'VERSION.md')
+)
+
+
+def _tool_version():
+    """The 'Version = X.Y' value out of this module's own __doc__."""
+    try:
+        for line in (__doc__ or '').splitlines():
+            if line.strip().startswith('Version'):
+                return line.split('=', 1)[1].strip()
+    except Exception:
+        pass
+    return '(unknown)'
+
+
+def _extension_version():
+    try:
+        with open(_VERSION_FILE, 'r') as handle:
+            return handle.read().strip() or '(unknown)'
+    except Exception:
+        return '(unknown)'
+
+
+def _describe(transform):
+    return 'X={0:.3f}  Y={1:.3f}  Z={2:.3f}  angle={3:.3f} deg{4}'.format(
+        transform.Origin.X, transform.Origin.Y, transform.Origin.Z,
+        transform_angle_degrees(transform),
+        '  [MIRRORED]' if is_reflected(transform) else '')
+
 
 def _extract_site_name(full_instance_name):
     """
@@ -461,8 +538,8 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
     if not allow_delete:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[SKIP] Surplus deletion skipped: some AR placements '
-            'were not synced, so the target list is incomplete and deleting against '
-            'it could remove MEP placements that are still wanted.'
+            'could not be read or listed, so the target list may be incomplete and '
+            'deleting against it could remove MEP placements that are still wanted.'
         )
         return created, moved, deleted, synced, completed
 
@@ -487,7 +564,75 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
 
 
 # =============================================================================
-# STEP 4 -- MAIN
+# STEP 4 -- READ THE AR SOURCES
+# =============================================================================
+
+def _read_host_sources(arch_instance_ids):
+    """
+    Top-level AR instances, read from the host document.
+
+    Returns ([(display_name, transform, via), ...], [ids that could not be read]).
+    """
+    sources    = []
+    unreadable = []
+    for val in arch_instance_ids:
+        inst_id = ElementId(val)
+        inst    = doc.GetElement(inst_id)
+        if not inst:
+            # Cannot read it, so cannot sync it -- and the target list is
+            # now short, which must suppress surplus deletion.
+            unreadable.append(str(inst_id))
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;[WARN] AR instance {0} could not be read -- skipped.'.format(str(inst_id))
+            )
+            continue
+        # Element.Name on a link instance returns the full display name:
+        # '<file.rvt> : <ElementId> : location <SiteName>'
+        sources.append((Element.Name.GetValue(inst) or '(unnamed)',
+                        inst.GetTotalTransform(), ''))
+    return sources, unreadable
+
+
+def _read_nested_sources(placements):
+    """
+    Nested AR placements. They were read in the window -- before it closed,
+    purely reading -- and already carry their composed host transform.
+    """
+    return [(p.display_name or '(unnamed)', p.transform, p.via) for p in placements]
+
+
+def _print_nested_banner(placements, notes):
+    output.print_md(
+        '**Sync Link Coords v{0}**  |  extension {1}'.format(
+            _tool_version(), _extension_version())
+    )
+    output.print_md('`Running from: {0}`'.format(_TOOL_PATH))
+    parents = sorted(set(p.top_label for p in placements))
+    output.print_md(
+        '**[4] NESTED source:** {0} placement(s), reached through: {1}'.format(
+            len(placements), '; '.join(parents))
+    )
+    for message in notes:
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}'.format(message))
+
+    # The one assumption this feature rests on and cannot prove here: that a
+    # nested instance's GetTotalTransform() is relative to its parent project.
+    # Print every factor for the first row so it can be checked against the model.
+    first = placements[0]
+    output.print_md(
+        '**[4] Composition check, first row** ("{0}"):\n\n'
+        '- parent project -> model : {1}\n'
+        '- nested link -> parent   : {2}\n'
+        '- composed (used)         : {3}\n\n'
+        'If the composed position is not where this unit sits in the model, '
+        'stop and report it -- do not trust the rest of the run.'.format(
+            first.display_name, _describe(first.parent_transform),
+            _describe(first.local_transform), _describe(first.transform))
+    )
+
+
+# =============================================================================
+# STEP 5 -- MAIN
 # =============================================================================
 
 def main():
@@ -509,8 +654,13 @@ def main():
         return
 
     # [3] Extract data from the UI
-    mep_type_id       = ui_window.result_params['mep_type_id']
-    arch_instance_ids = ui_window.result_params['arch_instance_ids']
+    params            = ui_window.result_params
+    mep_type_id       = params['mep_type_id']
+    arch_instance_ids = params['arch_instance_ids']
+    arch_nested       = params.get('arch_nested') or []
+    nested_unreadable = params.get('arch_nested_unreadable') or 0
+    nested_notes      = params.get('nested_notes') or []
+    nested_source     = bool(arch_nested)
 
     mep_type = doc.GetElement(mep_type_id)
     if mep_type is None:
@@ -527,22 +677,15 @@ def main():
     mirrored_names = []
     unreadable     = []
     try:
-        for val in arch_instance_ids:
-            inst_id = ElementId(val)
-            inst    = doc.GetElement(inst_id)
-            if not inst:
-                # Cannot read it, so cannot sync it -- and the target list is
-                # now short, which must suppress surplus deletion below.
-                unreadable.append(str(inst_id))
-                output.print_md(
-                    '&nbsp;&nbsp;&nbsp;[WARN] AR instance {0} could not be read -- skipped.'.format(str(inst_id))
-                )
-                continue
-            transform = inst.GetTotalTransform()
-            # Element.Name on a link instance returns the full display name:
-            # '<file.rvt> : <ElementId> : location <SiteName>'
+        if nested_source:
+            _print_nested_banner(arch_nested, nested_notes)
+            sources = _read_nested_sources(arch_nested)
+        else:
+            sources, unreadable = _read_host_sources(arch_instance_ids)
+
+        for full_name, transform, via in sources:
+            # full_name is '<file.rvt> : <ElementId> : location <SiteName>'.
             # We extract just the bare site name for reporting.
-            full_name = Element.Name.GetValue(inst) or '(unnamed)'
             site_name = _extract_site_name(full_name)
 
             # A mirrored AR placement is reproduced as a mirrored MEP placement.
@@ -557,13 +700,14 @@ def main():
             ar_transforms.append(transform)
             ar_site_names.append(site_name)
             output.print_md(
-                '&nbsp;&nbsp;&nbsp;[+] "{0}" -> site: "{1}"  X={2:.3f}  Y={3:.3f}  Z={4:.3f}{5}'.format(
+                '&nbsp;&nbsp;&nbsp;[+] "{0}" -> site: "{1}"  X={2:.3f}  Y={3:.3f}  Z={4:.3f}{5}{6}'.format(
                     full_name,
                     site_name,
                     transform.Origin.X,
                     transform.Origin.Y,
                     transform.Origin.Z,
-                    '  [MIRRORED]' if mirrored else '')
+                    '  [MIRRORED]' if mirrored else '',
+                    '  via {0}'.format(via) if via else '')
             )
     except Exception:
         output.print_md('**[ERROR] Failed to extract transforms:**')
@@ -616,7 +760,7 @@ def main():
         t.Start()
         created, moved, deleted, synced, completed = sync_instances(
             mep_type_id, ar_transforms, ar_site_names, existing_mep,
-            allow_delete=(not unreadable)
+            allow_delete=(not unreadable and not nested_unreadable)
         )
         if not completed:
             # User cancelled mid-run: discard everything, commit nothing.
@@ -643,10 +787,21 @@ def main():
     # [7] Publish shared sites -- separate, confirmed, and only for placements
     # that just passed verification. See the note at the top of this module.
     # -------------------------------------------------------------------------
-    # _pub_mirrored repeats len(mirrored_names); the summary reports that instead.
-    published, _pub_mirrored, pub_no_site, pub_cancelled = publish_shared_sites(
-        synced, mep_type_id, mep_type_name
-    )
+    if nested_source:
+        # Fifth restriction -- see the note at the top of this module.
+        output.print_md(
+            '**[SKIP] [7] Shared sites not published -- the source is a nested link.** '
+            'Its position is composed through the parent project, so it is only as '
+            'reliable as that project\'s placement here, and a published site would '
+            'be written into a file other projects link. Placements are correct and '
+            'verified; they read "<Not Shared>".'
+        )
+        published, pub_no_site, pub_cancelled = 0, 0, False
+    else:
+        # _pub_mirrored repeats len(mirrored_names); the summary reports that instead.
+        published, _pub_mirrored, pub_no_site, pub_cancelled = publish_shared_sites(
+            synced, mep_type_id, mep_type_name
+        )
 
     # [8] Summary
     output.print_md('---')
@@ -679,6 +834,13 @@ def main():
         )
     elif pub_cancelled:
         extra += '\n\n[SKIP] Shared sites not published (cancelled at confirm).'
+    if nested_source:
+        extra += (
+            '\n\n[OK] Source was NESTED, reached through: {0}.\n'
+            '[SKIP] Shared sites were not published for a nested source; the '
+            'placements read "<Not Shared>".'.format(
+                '; '.join(sorted(set(p.top_label for p in arch_nested))))
+        )
     if pub_no_site:
         extra += (
             '\n\n[SKIP] {0} site name(s) do not exist in the MEP file, so nothing '
@@ -689,6 +851,12 @@ def main():
             '\n\n[WARN] {0} AR instance(s) could not be read, so surplus deletion '
             'was skipped this run -- no MEP placement was removed on the strength '
             'of an incomplete target list.'.format(len(unreadable))
+        )
+    if nested_unreadable:
+        extra += (
+            '\n\n[WARN] {0} nested link(s) could not be listed (unloaded or '
+            'unreadable), so the AR list may be incomplete and surplus deletion '
+            'was skipped this run.'.format(nested_unreadable)
         )
 
     TaskDialog.Show(
