@@ -5,6 +5,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.34.0]
+### Changed
+- **Panel Load Bridge v2.2 — the load is carried by empty carrier families, not
+  real devices copied out of the link.** v2.0 copied about three real devices
+  per load type per DP into the host. That made the federated model heavy and
+  failed whenever a device was face-hosted or under Copy/Monitor. Now only the
+  DP itself is copied; each classification's load rides on a tiny family with
+  no geometry and no host, placed fresh in the host.
+
+  Seven families ship in `Panel Load Bridge.pushbutton/families/`:
+  `PLB_Load_` + `LIGTHING` (spelled as in the model), `SOCKET`, `SOCKET-1`,
+  `HVAC`, `WH`, `Motor`, `Spare`. Each has one Power-Balanced, single-pole,
+  power-factor-1.0 connector, and two instance parameters: `BEC Bridge Load`
+  (apparent power) and `BEC Bridge Voltage`. Load classification cannot be
+  changed from a project document, which is why there is one family per
+  classification. `families/FAMILY_SPEC.md` says how to add another.
+
+  Kept as before: three carriers per classification so the phase split is
+  reproduced, the first-panel self-check, in-place update on re-run, the
+  distribution-system and REVIT-180706 guards. A classification with no family
+  is named in that panel's problems and its load is left out.
+
+  **Limits:** kW equals kVA (power factor 1.0); the element and circuit count
+  per DP is not reduced, only the geometry and the family/type clutter.
+
+  Removed from `script.py`: the EditFamily "adjustable family" repair, the
+  type-level and private-type load-parameter guessing, and the pilot repair
+  loop. `lib/bainona/electrical.py` is untouched; `representative_devices` is
+  now unused.
+
+  **Not yet verified end to end in Revit.** The carrier families themselves
+  were built and tested in a live model; the rewritten tool paths are checked
+  offline only. Does not fix the separate DP copy failure (a face-hosted or
+  monitored DP) or the long board list in the picker.
+
+---
+
 ## [1.33.1]
 ### Fixed
 - **Sync Link Coords v2.3 (fix) — nested links now appear, and say why when

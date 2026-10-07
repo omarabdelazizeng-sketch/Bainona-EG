@@ -3,8 +3,8 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 2.0
-  Date    = 27.08.2026
+  Version = 2.2
+  Date    = 07.10.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
   models, circuits them to the correct floor SMDB, and writes their
@@ -19,16 +19,17 @@ tooltip: >
     are read-only -- so a DP pasted into a federated model reports ZERO.
     A host-side stand-in is the only route to a native panel schedule.
 
-  Nothing is hand-built (v2.0):
-    The tool borrows every part it needs out of the link -- the DP itself,
-    plus one REAL device per load classification to carry the load. There
-    is no carrier family to author.
+  Nothing is hand-built, nothing heavy is copied (v2.2):
+    The tool copies only the DP itself out of the link. The load is carried
+    by small families that ship with the tool (the families folder, one
+    PLB_Load_<classification>.rfa per load type). They have no geometry and
+    no host, so the federated model does not get heavier and nothing can
+    fail on a device that is face-hosted or under Copy/Monitor.
 
-    That is also more correct. A connector's load classification is baked
-    in at family-authoring time and cannot be set from a project document,
-    so a device that already serves that classification upstream already
-    has it right, and its voltage and poles already agree with the DP it
-    was designed alongside.
+    Each family already has its load classification set -- that cannot be
+    changed from a project document, which is why there is one per
+    classification. They are invisible in views; find them through their
+    workset or Comments.
 
   How-To:
     1. Click the button and pick the SMDB you want to fill.
@@ -45,27 +46,33 @@ tooltip: >
   Notes:
     * The FIRST panel built is verified against what Revit actually
       computes, through the same code used to read the link, and the run
-      stops on a mismatch. This catches a borrowed device whose load is
-      hard-coded rather than parameter-driven -- which would otherwise
-      give a plausible but wrong total on every panel.
+      stops on a mismatch -- so a carrier that does not move the panel
+      cannot give a plausible but wrong total on every panel.
     * Connected load is written, never post-diversity -- the SMDB applies
       its own diversity factors, and pushing a diversified figure would
       apply diversity twice.
-    * Exactly one circuit per carrier device; a multi-connector device
-      would otherwise count its classification once per connector.
-    * The distribution system is re-matched BY NAME (it is a project-level
-      element, so ids are meaningless across documents) and set BEFORE any
-      circuiting, or SelectPanel throws.
+    * Carriers are single-pole with power factor 1.0, so the schedule's kW
+      equals its kVA. Each classification gets three carriers so the phase
+      split of the source panel can be reproduced.
+    * Exactly one circuit per carrier.
+    * A load classification with no family in the families folder is
+      reported on that panel and its load is left out; drop a new
+      PLB_Load_<classification>.rfa in the folder to cover it (see
+      FAMILY_SPEC.md there).
+    * The distribution system is copied across from the link and set on the
+      stand-in BEFORE any circuiting, or SelectPanel throws.
     * On Revit 2024.0 / 2024.1 a known Autodesk defect (REVIT-180706) makes
       code-created circuits come out at 0 V when the family's Voltage and
       Poles are INSTANCE parameters. The tool detects this and stops rather
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
-    - [27.08.2026] v2.0 -- SMDB-first and level-scoped. Every part is
-      borrowed out of the link, so there is no template DP to build by
-      hand. Adds first-panel verification, workset choice, and
-      {Panel}/{Link}/{Level}/{#} naming with a live grid preview.
+    - [07.10.2026] v2.2 -- Carrier families replace the real devices that
+      v2.0 copied out of the link: lighter model, no face-hosted copy
+      failures. The DP itself is still copied.
+    - [27.08.2026] v2.0 -- SMDB-first and level-scoped. Adds first-panel
+      verification, workset choice, and {Panel}/{Link}/{Level}/{#} naming
+      with a live grid preview.
     - [27.08.2026] v1.0 -- First release.
 
 author: Omar Abdelaziz

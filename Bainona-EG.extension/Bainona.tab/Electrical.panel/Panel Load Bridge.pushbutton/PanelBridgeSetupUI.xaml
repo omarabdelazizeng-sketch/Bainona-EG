@@ -37,7 +37,7 @@
             <StackPanel Grid.Row="1" Margin="24,18,24,0">
 
                 <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"
-                           Text="Pick the board you want to fill. The tool copies each DP -- and one real device per load type -- straight out of your links, wires them up, and writes the numbers. Nothing to build by hand."/>
+                           Text="Pick the board you want to fill. The tool copies each DP out of your links, adds small empty carrier families to hold the load, wires them up, and writes the numbers. Nothing to build by hand."/>
 
                 <TextBlock Text="SMDB to fill" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                 <ComboBox x:Name="UI_smdb_combo" Height="28" VerticalContentAlignment="Center"

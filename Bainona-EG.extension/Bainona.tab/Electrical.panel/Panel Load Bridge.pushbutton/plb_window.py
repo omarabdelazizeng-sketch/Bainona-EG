@@ -9,10 +9,10 @@ Two windows, two phases (see CLAUDE.md "no Revit writes inside ShowDialog"):
 script.py scans the links between the two ShowDialog() calls and does every
 Revit write after the second one returns.
 
-v2.0 removes the hand-built template entirely. Everything needed is borrowed
-out of the linked model at build time: the DP itself, and one real device per
-load classification to act as a load carrier. Nothing has to be authored, and
-there is no "build one by hand first" step.
+Nothing has to be hand-built. At build time the tool copies the DP out of the
+linked model and places one small geometry-free carrier family per load
+classification (shipped in the families/ folder) to hold that classification's
+load.
 
 NOTHING in this module touches the Revit API. Every value it needs is
 pre-read by script.py and handed in as plain data, which is what keeps the
@@ -138,11 +138,6 @@ class BridgeRow(object):
     There is no per-row target: the board is chosen before the grid opens and
     the rows are scoped to its level, so every row goes to the same board.
 
-    device_ids maps a load classification to the id of a real device inside
-    the LINKED document. Those are the elements borrowed at build time to
-    carry each classification's load -- they already have the right
-    classification baked into their family.
-
     Loads is a .NET Dictionary so the dynamic classification columns can bind
     to it by indexer (Loads[PWR]); loads_internal keeps the raw internal-unit
     values that actually get written, untouched by display formatting.
@@ -150,7 +145,7 @@ class BridgeRow(object):
 
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
-                 device_ids, existing_id=None, phase_totals=None):
+                 existing_id=None, phase_totals=None):
         self.IsSelected = True
         self.LinkName = link_name
         self.DpName = dp_name
@@ -165,15 +160,11 @@ class BridgeRow(object):
         self.level_id = level_id
         self.loads_internal = loads_internal or {}
         self.notes = notes or []
-        self.device_ids = device_ids or {}
         self.existing_id = existing_id
         # {'A': load, 'B': ..., 'C': ...} off the LINKED panel, or None on a
         # single-phase board. The stand-in reproduces this split so the
         # federated board's phase currents are not fiction.
         self.phase_totals = phase_totals
-        # Classifications whose carrier has no parameter that demonstrably
-        # drives the panel. Only these are worth opening a family to repair.
-        self.unresolved = []
         self.host_point = None
 
         self.Loads = Dictionary[String, Object]()
@@ -182,16 +173,6 @@ class BridgeRow(object):
 
     def total_internal(self):
         return sum(self.loads_internal.values())
-
-    def missing_devices(self):
-        """Classifications with load but no borrowable device in the link.
-
-        A classification carrying no load needs no device. Spare is normally
-        0 kW, and warning about it on every row buries the rows that have a
-        real problem.
-        """
-        return [c for c, v in self.loads_internal.items()
-                if v > 0 and c not in self.device_ids]
 
 
 # =============================================================================
@@ -278,7 +259,7 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
             else u'(not reported by the family)'))
         lines.append(u'')
         lines.append(u'The tool will look for DP panels on this level inside')
-        lines.append(u'your links, and copy what it needs out of them.')
+        lines.append(u'your links, copy each one, and add carrier families for the load.')
         self.UI_board_info.Text = u'\n'.join(lines)
 
 
