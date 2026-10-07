@@ -5,6 +5,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.0]
+### Added
+- **Sync Link Coords v2.3 — optional nested-link sources.**
+  A federated model often links a project whose `-AR` links are attached
+  *inside* it. The tool could not see them: Revit's host collector returns
+  top-level link instances only, and the window filtered every nested link
+  type out of both dropdowns. Simply removing that filter would have been a
+  trap — a nested type has **zero** host instances, so it would have listed
+  "0 instances", and it can never be a *target* because Revit will not move or
+  create an instance that lives inside another linked file.
+
+  A new **Show nested links (inside linked projects)** checkbox, **off by
+  default** (off = v2.2 behaviour, unchanged), adds the nested AR links to the
+  **Arch (source) box only**. The MEP box stays top-level.
+
+  `lib/bainona/links.py` gains `collect_nested_placements(host_doc)`, a purely
+  read-only walk: host instance → its linked document → every link instance in
+  that document, recursing (depth cap 4, cycle guard). Each nested placement is
+  composed into host coordinates (`parent_total.Multiply(child_total)`). Rows are
+  one per parent placement × nested placement, labelled in a **Via (parent
+  link)** column; the grid also gains **X / Y / Angle** columns so a position can
+  be eyeballed before syncing. Unloaded / overlay / unreadable nested links are
+  counted and reported, never silently dropped, and any such note suppresses
+  surplus deletion for the run.
+
+  **Nested sources never publish shared sites** — a fifth restriction beside the
+  four publishing gates. The composed position is only as good as the parent
+  project's placement here; publishing it would write a possibly-wrong site into
+  a file other projects link. Geometry is still placed and read-back verified;
+  the instances read `<Not Shared>`.
+
+  A nested run prints the tool version, extension version, the executing
+  `script.py` path and, for the first row, the parent / local / composed
+  transforms. **Unverified in Revit:** the composition assumes a nested
+  instance's `GetTotalTransform()` is relative to its owning project. Compare one
+  row's X / Y / Angle against the same unit in the parent project before
+  trusting a large run. Needs a **full Revit restart** (lib change).
+
 ## [1.32.0]
 ### Added
 - **Sync Link Coords v2.1 — mirrored placements are reproduced, not skipped.**

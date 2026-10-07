@@ -7,6 +7,7 @@ import os
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
+    Element,
     ElementId,
     ElementTransformUtils,
     FailureProcessingResult,
@@ -525,6 +526,271 @@ def verify_placement(link_inst, target_transform, origin_tol=1e-4, angle_tol_deg
         return (False, d_origin, max(d_angle, 180.0))
 
     return ((d_origin <= origin_tol and d_angle <= angle_tol_deg), d_origin, d_angle)
+
+
+# =============================================================================
+# NESTED LINKS -- read-only
+# =============================================================================
+#
+# A link attached INSIDE a linked project is invisible to the host. The host's
+# RevitLinkInstance collector returns top-level instances only; the nested ones
+# live in the parent link's Document, which the host can read but never write.
+#
+# So a nested link can be a SOURCE (read its placement, compose the parent's
+# placement onto it to reach host coordinates) but never a TARGET -- Revit will
+# not move or create an instance that lives inside another linked file.
+#
+# Everything here only reads. Nothing is written to any document.
+#
+# Composition: host <- nested = parent_total . child_total, per level, where
+# Transform.Multiply applies its right operand first. This assumes a nested
+# instance's GetTotalTransform() is expressed relative to the document that
+# OWNS it (its parent project), not already composed up to the host. That has
+# to be confirmed in Revit -- callers print the factors so it can be.
+
+
+class NestedPlacement(object):
+    """
+    One attachment link instance found inside a linked project, with its
+    placement composed into HOST coordinates.
+
+    Holds plain values only (ids as ints, Transforms, strings) -- no Element
+    from a linked document -- so it is safe to carry out of a dialog.
+
+        leaf_id          -- id of the nested instance inside its own document
+        type_name        -- its RevitLinkType name, e.g. "2BT3-AR.rvt"
+        group_key        -- identifies the linked FILE (normalised path), so one
+                            AR file nested in several projects groups together
+        display_name     -- instance display name, '<file> : <id> : location <Site>'
+        via              -- parent chain, host-most first, joined with ' > '
+        top_id           -- host id (int) of the top-level instance it sits under
+        top_label        -- display name of that top-level instance
+        transform        -- composed transform, nested link -> host
+        parent_transform -- composed transform of the parent project -> host
+        local_transform  -- nested instance's own transform, relative to its parent
+        depth            -- 1 = attached directly to a top-level link
+    """
+
+    def __init__(self, leaf_id, type_name, group_key, display_name, via,
+                 top_id, top_label, transform, parent_transform,
+                 local_transform, depth):
+        self.leaf_id = leaf_id
+        self.type_name = type_name
+        self.group_key = group_key
+        self.display_name = display_name
+        self.via = via
+        self.top_id = top_id
+        self.top_label = top_label
+        self.transform = transform
+        self.parent_transform = parent_transform
+        self.local_transform = local_transform
+        self.depth = depth
+
+
+class _NestedChild(object):
+    """One readable link instance inside a document, before composition."""
+
+    def __init__(self, key, doc, local, label, type_name, group_key, leaf_id):
+        self.key = key
+        self.doc = doc
+        self.local = local
+        self.label = label
+        self.type_name = type_name
+        self.group_key = group_key
+        self.leaf_id = leaf_id
+
+
+def _instance_label(inst):
+    try:
+        return Element.Name.GetValue(inst) or '(unnamed)'
+    except Exception:
+        return '(unnamed)'
+
+
+def _doc_label(doc):
+    try:
+        return doc.Title or '(untitled)'
+    except Exception:
+        return '(untitled)'
+
+
+def _doc_key(doc):
+    """
+    Normalised file path of a document, or '' when it has none.
+
+    Used only for exact-equality caching and the cycle guard -- never to match
+    one document to another by title. An empty key disables both for that
+    document rather than guessing.
+    """
+    try:
+        return _normalised_path(doc.PathName)
+    except Exception:
+        return ''
+
+
+class _NestedScan(object):
+    def __init__(self, max_depth):
+        self.max_depth = max_depth
+        self.placements = []
+        self.notes = []
+        self._cache = {}
+        self._noted = set()
+
+    def note(self, kind, message):
+        # One note per distinct message: a project placed 50 times must not
+        # report its one unloaded child 50 times.
+        if message in self._noted:
+            return
+        self._noted.add(message)
+        self.notes.append((kind, message))
+
+    def children(self, doc):
+        """Readable link instances inside `doc`; read once per document."""
+        key = _doc_key(doc)
+        if key and key in self._cache:
+            return self._cache[key]
+
+        where = _doc_label(doc)
+        rows = []
+        try:
+            instances = list(
+                FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
+            )
+        except Exception as ex:
+            self.note('unreadable',
+                      'Could not list the links inside "{0}": {1}'.format(where, str(ex)))
+            instances = []
+
+        for ci in instances:
+            label = _instance_label(ci)
+            try:
+                child_doc = ci.GetLinkDocument()
+            except Exception:
+                child_doc = None
+            if child_doc is None:
+                self.note('unloaded',
+                          '"{0}" inside "{1}" has no loaded document (unloaded, or an '
+                          'overlay link) -- skipped.'.format(label, where))
+                continue
+            try:
+                local = ci.GetTotalTransform()
+            except Exception as ex:
+                self.note('unreadable',
+                          'Could not read the placement of "{0}" inside "{1}": {2}'.format(
+                              label, where, str(ex)))
+                continue
+
+            try:
+                type_name = Element.Name.GetValue(doc.GetElement(ci.GetTypeId())) or label
+            except Exception:
+                type_name = label
+            group_key = _doc_key(child_doc) or 'type:' + type_name.lower()
+
+            rows.append(_NestedChild(
+                _doc_key(child_doc), child_doc, local, label, type_name,
+                group_key, ci.Id.IntegerValue
+            ))
+
+        if key:
+            self._cache[key] = rows
+        return rows
+
+    def walk(self, doc, parent_total, chain, top_id, top_label, trail, depth):
+        """
+        List every link inside `doc` and recurse into each one.
+
+        parent_total -- transform taking `doc`'s coordinates to the host
+        chain        -- labels of the instances leading from the host to `doc`
+        trail        -- document keys already on this path (cycle guard)
+        depth        -- nesting level of the children being listed (1 = first)
+        """
+        via = ' > '.join(chain)
+        for child in self.children(doc):
+            try:
+                composed = parent_total.Multiply(child.local)
+            except Exception as ex:
+                self.note('unreadable',
+                          'Could not compose the placement of "{0}": {1}'.format(
+                              child.label, str(ex)))
+                continue
+
+            self.placements.append(NestedPlacement(
+                child.leaf_id, child.type_name, child.group_key, child.label,
+                via, top_id, top_label, composed, parent_total, child.local,
+                depth
+            ))
+
+            if child.key and child.key in trail:
+                self.note('cycle',
+                          '"{0}" links back to a file already on its own path -- '
+                          'not followed further.'.format(child.label))
+                continue
+            if depth >= self.max_depth:
+                if self.children(child.doc):
+                    self.note('depth',
+                              'Links nested more than {0} levels deep inside "{1}" '
+                              'were not listed.'.format(self.max_depth, child.label))
+                continue
+            self.walk(child.doc, composed, chain + [child.label], top_id,
+                      top_label, trail + (child.key,), depth + 1)
+
+
+def collect_nested_placements(host_doc, max_depth=4):
+    """
+    Every link attached INSIDE a loaded top-level link of host_doc, with its
+    placement composed into host coordinates.
+
+    Returns (placements, notes):
+        placements -- [NestedPlacement, ...], sorted by type name, parent, name
+        notes      -- [(kind, message), ...] for anything not listed. kind is
+                      'unloaded', 'unreadable', 'depth' or 'cycle'.
+
+    One row per (parent placement x nested placement): a project placed 3 times
+    that nests an AR link 10 times yields 30 rows. Each parent document is read
+    once however many times it is placed.
+
+    A top-level link that is not loaded is reported -- whatever it contains is
+    invisible, so a caller that treats this list as complete must treat any
+    note as "possibly incomplete".
+
+    Purely a read. Nothing in any document is modified.
+    """
+    scan = _NestedScan(max_depth)
+
+    try:
+        tops = list(
+            FilteredElementCollector(host_doc).OfClass(RevitLinkInstance).ToElements()
+        )
+    except Exception as ex:
+        scan.note('unreadable', 'Could not list the host links: {0}'.format(str(ex)))
+        return ([], scan.notes)
+
+    for top in tops:
+        label = _instance_label(top)
+        try:
+            parent_doc = top.GetLinkDocument()
+        except Exception:
+            parent_doc = None
+        if parent_doc is None:
+            scan.note('unloaded',
+                      '"{0}" is not loaded -- any links nested inside it cannot be '
+                      'listed.'.format(label))
+            continue
+        try:
+            parent_total = top.GetTotalTransform()
+        except Exception as ex:
+            scan.note('unreadable',
+                      'Could not read the placement of "{0}": {1}'.format(label, str(ex)))
+            continue
+
+        scan.walk(parent_doc, parent_total, [label], top.Id.IntegerValue, label,
+                  (_doc_key(parent_doc),), 1)
+
+    scan.placements.sort(
+        key=lambda p: ((p.type_name or '').lower(), (p.via or '').lower(),
+                       (p.display_name or '').lower())
+    )
+    return (scan.placements, scan.notes)
 
 
 class LoggingFailuresPreprocessor(IFailuresPreprocessor):

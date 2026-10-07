@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.2
-  Date    = 22.09.2026
+  Version = 2.3
+  Date    = 07.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -22,12 +22,15 @@ tooltip: >
   1. Save the federated model first.
   2. Click the button to open the Sync Link Coords window.
   3. Pick the MEP Link (to be copied) on the left.
-  4. Pick the Arch Link (coordinate source) on the right.
-  5. Tick the shared-coordinate instances to acquire.
-  6. Click "Sync Coordinates".
-  7. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
+  4. If the Arch link is attached INSIDE a linked project, tick
+     "Show nested links (inside linked projects)" above the right box.
+  5. Pick the Arch Link (coordinate source) on the right.
+  6. Tick the shared-coordinate instances to acquire.
+  7. Click "Sync Coordinates".
+  8. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
      names into the MEP file, No leaves them "<Not Shared>".
-  8. Done -- check the output panel for the full report.
+     (Not asked for nested sources -- see below.)
+  9. Done -- check the output panel for the full report.
 
   Naming Convention:
     {FLAT-TYPE}-{DISCIPLINE}  e.g.  2BT3-EL / 2BT3-ME / 2BT3-ST
@@ -47,11 +50,30 @@ tooltip: >
   - MIRRORED placements can never be published: a shared site is a rigid
     transform and cannot express a reflection. Those stay "<Not Shared>".
   - Run Site Audit on the MEP file before and after to diff its sites.
+  - NESTED links: the checkbox is opt-in and affects the Arch box only.
+    The AR link is read THROUGH its parent project; its position is
+    composed with the parent's placement. The MEP link must still be
+    linked directly in this model. One grid row per parent placement x
+    nested placement (see the Via column). X / Y / Angle are shown so a
+    position can be checked before syncing.
+  - Nested sources NEVER publish shared sites -- the position depends on
+    how the parent project is placed here, and a wrong site would be
+    written into a file other projects link. Geometry is still placed
+    and verified; instances read "<Not Shared>".
+  - An unloaded or overlay nested link cannot be read: it is reported
+    and surplus deletion is skipped for that run.
 
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [07.10.2026] v2.3 -- Optional NESTED link sources. An AR link attached
+                         inside a linked project could not be seen: the host
+                         never lists nested instances and the window filtered
+                         nested types out. New checkbox lists them, reading
+                         through the parent link and composing its placement.
+                         Source only; publishing disabled for nested sources.
+                         Needs a full Revit restart (lib changed).
   - [22.09.2026] v2.2 -- Shared site publishing RESTORED behind four gates:
                          verified placements only, non-mirrored only, site
                          names that already exist in the MEP file only, and

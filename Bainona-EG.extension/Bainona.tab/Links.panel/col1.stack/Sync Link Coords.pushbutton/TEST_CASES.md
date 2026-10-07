@@ -1,5 +1,62 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.3 — nested link sources (optional checkbox)
+
+> `lib/bainona/links.py` changed (`collect_nested_placements`), so verify after a
+> **full Revit restart**, not a pyRevit Reload.
+>
+> Test model: a federated model that links a project (`Tower-A.rvt`) with the
+> `-AR` link attached INSIDE it, plus the MEP/EL link linked directly in the
+> federated model.
+
+### Regression — checkbox OFF (default)
+- [ ] Window opens with **Show nested links** unticked
+- [ ] Arch combo lists only top-level links, exactly as v2.2
+- [ ] **Via** column is hidden; X / Y / Angle columns show values for a top-level source
+- [ ] A normal top-level sync behaves as in v2.2 (counts, verification, publish prompt)
+
+### Checkbox ON — listing
+- [ ] Ticking it shows a short wait cursor on the first tick only, then the nested
+      `-AR` entries appear in the Arch combo as `NAME  (nested, N placements)`
+- [ ] The **MEP combo is unchanged** (top-level links only)
+- [ ] Unticking restores the top-level-only list; a still-valid selection is kept
+- [ ] With nothing selected, the status line reports the nested placement / file count
+- [ ] A nested `-AR` file nested in two different projects appears **once**, with
+      both projects' placements merged
+
+### Rows and positions
+- [ ] Selecting a nested source shows the **Via (parent link)** column
+- [ ] Parent project placed 3 times, AR placed 10 times in it → **30 rows**, each
+      labelled with the parent placement it came through
+- [ ] Two levels of nesting (project → project → AR) → rows appear, Via shows the chain
+- [ ] **Ground truth for the composed transform** (the one thing the tool cannot
+      check itself): for one row, compare X / Y / Angle with the same unit in the
+      parent project, or temporarily link that `-AR` file top-level at the same
+      site and compare. They must agree.
+- [ ] First nested run prints the tool version, `script.py` path, and for the first
+      row the parent / local / composed transforms in the output panel
+
+### Sync from a nested source
+- [ ] Sync completes; MEP copies overlay the nested AR in a plan view
+- [ ] Every placement logged `verified`; log lines carry `via <parent>`
+- [ ] Output prints the nested-source banner
+- [ ] **No** "Publish Shared Sites?" prompt; output shows `[SKIP]` for step 7 with
+      the reason; instances read `<Not Shared>`
+- [ ] Summary dialog notes that the source was nested
+- [ ] Mirrored nested placement → mirrored MEP copy, verified, `<Not Shared>`
+- [ ] Cancel the progress bar mid-run → model unchanged, same as v2.0 cancel test
+
+### Unreadable nested links
+- [ ] Unload a nested link (or use an overlay) → it is **not listed**, the status
+      line / tooltip names it, and the note count is shown
+- [ ] While any note exists, **surplus MEP deletion is skipped** and the output
+      says the list may be incomplete
+- [ ] A parent link that is itself unloaded is noted, not a crash
+
+### Limits
+- [ ] The nested MEP link cannot be chosen as a target (not in the MEP combo)
+- [ ] Unticking the box with a nested source selected clears the grid cleanly
+
 ## v2.0 baseline
 
 > `lib/bainona/links.py` changed, so verify after a **full Revit restart**,
