@@ -1,9 +1,10 @@
 # TEST_CASES — Sync Link Coords
 
-## v2.4 — nested links must actually appear (fix for v2.3)
+## v2.3 (fix) — nested links must actually appear
 
 > `lib/bainona/links.py` changed again — **full Revit restart** required.
-> v2.3 listed nothing on a real model. Re-run the whole v2.3 section below, plus:
+> The first v2.3 build listed nothing on a real model. Re-run the whole v2.3
+> section below, plus:
 
 - [ ] Ticking **Show nested links** adds `N found` to the checkbox caption
 - [ ] With a project that nests ~30 AR/ID links: the Arch dropdown lists them

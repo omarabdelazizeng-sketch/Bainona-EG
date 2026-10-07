@@ -123,7 +123,7 @@ The checkbox is **off by default**; with it off the tool behaves exactly as befo
 
 !!! note "Needs a full Revit restart"
     Nested-link support lives in a shared helper in `lib/`, so a pyRevit Reload is not
-    enough — close and reopen Revit once after updating (v2.3 and again for v2.4).
+    enough — close and reopen Revit once after updating.
 
 ## Notes & limits
 

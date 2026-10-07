@@ -3,7 +3,7 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.4
+  Version = 2.3
   Date    = 07.10.2026
 
   Copies all shared-coordinate placements from an Existing link
@@ -69,9 +69,10 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
-  - [07.10.2026] v2.4 -- Nested links now show up, and say why when they do
-                         not. v2.3 showed nothing on a real model because a
-                         nested instance whose document did not resolve was
+  - [07.10.2026] v2.3 (fix) -- Nested links now show up, and say why when
+                         they do not. The first v2.3 build showed nothing on a
+                         real model because a nested instance whose document
+                         did not resolve was
                          dropped silently. Now it is also found by exact
                          path, still listed when it cannot be opened, the
                          checkbox shows "N found", and an empty result pops

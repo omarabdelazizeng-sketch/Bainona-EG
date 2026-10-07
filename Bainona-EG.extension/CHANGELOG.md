@@ -7,9 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.33.1]
 ### Fixed
-- **Sync Link Coords v2.4 — nested links now appear, and say why when they
-  do not.** v2.3 showed nothing on a real federated model: ticking *Show
-  nested links* left the Arch box and grid unchanged. A nested link instance
+- **Sync Link Coords v2.3 (fix) — nested links now appear, and say why when
+  they do not.** The tool stays at v2.3. The first v2.3 build showed nothing
+  on a real federated model: ticking *Show nested links* left the Arch box
+  and grid unchanged. A nested link instance
   whose document did not resolve through `GetLinkDocument()` was skipped
   silently, with the reason only in a status-line tooltip that never showed
   once a source was selected.

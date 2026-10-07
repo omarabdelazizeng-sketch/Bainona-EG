@@ -4,7 +4,7 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.4
+__doc__ = """Version = 2.3
 Date    = 07.10.2026
 
 _____________________________________________________________________
@@ -85,11 +85,12 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [07.10.2026] v2.4 -- Nested links now show up and say why when they do
-                       not. v2.3 showed nothing on a real model: a nested
-                       instance whose document did not resolve through
-                       GetLinkDocument() was dropped silently, and the
-                       reason sat in a tooltip. Now the document is also
+- [07.10.2026] v2.3 (fix) -- Nested links now show up and say why when they
+                       do not. The first v2.3 build showed nothing on a real
+                       model: a nested instance whose document did not
+                       resolve through GetLinkDocument() was dropped
+                       silently, and the reason sat in a tooltip. Now the
+                       document is also
                        looked up by exact path among the open linked
                        documents, an unresolvable one is still listed with
                        a note, overlays are reported, the collector falls
