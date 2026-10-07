@@ -3,7 +3,7 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.3
+  Version = 2.4
   Date    = 07.10.2026
 
   Copies all shared-coordinate placements from an Existing link
@@ -62,11 +62,22 @@ tooltip: >
     and verified; instances read "<Not Shared>".
   - An unloaded or overlay nested link cannot be read: it is reported
     and surplus deletion is skipped for that run.
+  - The checkbox caption shows how many nested link files were found.
+    If none, a popup lists what the scan read in each project.
 
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [07.10.2026] v2.4 -- Nested links now show up, and say why when they do
+                         not. v2.3 showed nothing on a real model because a
+                         nested instance whose document did not resolve was
+                         dropped silently. Now it is also found by exact
+                         path, still listed when it cannot be opened, the
+                         checkbox shows "N found", and an empty result pops
+                         up what was read. Also fixes the path fallback in
+                         link_doc_for_type (wrong API name, never ran).
+                         Needs a full Revit restart (lib changed).
   - [07.10.2026] v2.3 -- Optional NESTED link sources. An AR link attached
                          inside a linked project could not be seen: the host
                          never lists nested instances and the window filtered

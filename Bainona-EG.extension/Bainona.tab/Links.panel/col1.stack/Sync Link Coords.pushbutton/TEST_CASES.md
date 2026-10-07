@@ -1,5 +1,22 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.4 — nested links must actually appear (fix for v2.3)
+
+> `lib/bainona/links.py` changed again — **full Revit restart** required.
+> v2.3 listed nothing on a real model. Re-run the whole v2.3 section below, plus:
+
+- [ ] Ticking **Show nested links** adds `N found` to the checkbox caption
+- [ ] With a project that nests ~30 AR/ID links: the Arch dropdown lists them
+      (open the dropdown — the list changes even when a source is already selected)
+- [ ] A nested file whose document cannot be opened is still listed; selecting it
+      shows rows, and the status explains the links inside it were not read
+- [ ] If the first tick finds **zero**, a popup shows what was read per project
+      (link instances seen / documents opened / by path / not open / overlay) —
+      screenshot it if it happens, it names the failure point
+- [ ] Unticking restores the original checkbox caption
+- [ ] Link to All Sites still places correctly (`link_doc_for_type` path fallback
+      now uses `ConvertModelPathToUserVisiblePath`)
+
 ## v2.3 — nested link sources (optional checkbox)
 
 > `lib/bainona/links.py` changed (`collect_nested_placements`), so verify after a

@@ -115,9 +115,15 @@ The checkbox is **off by default**; with it off the tool behaves exactly as befo
   output panel, and **surplus deletion is skipped** for that run because the list may be
   incomplete.
 
+- **See what was found.** The checkbox caption shows `N found` once ticked. If the first
+  scan finds nothing, a popup lists what was read in each project (link instances seen,
+  documents opened, found by path, not open, overlay) so the cause is visible. A nested
+  link whose own document cannot be opened is still listed; links inside *it* are not
+  followed.
+
 !!! note "Needs a full Revit restart"
-    v2.3 adds a shared helper in `lib/`, so a pyRevit Reload is not enough — close and
-    reopen Revit once after updating.
+    Nested-link support lives in a shared helper in `lib/`, so a pyRevit Reload is not
+    enough — close and reopen Revit once after updating (v2.3 and again for v2.4).
 
 ## Notes & limits
 

@@ -6,6 +6,7 @@ import math
 import os
 
 from Autodesk.Revit.DB import (
+    BuiltInCategory,
     BuiltInParameter,
     Element,
     ElementId,
@@ -338,7 +339,7 @@ def link_doc_for_type(doc, link_type_id):
         link_type = doc.GetElement(link_type_id)
         ref = link_type.GetExternalFileReference()
         wanted = _normalised_path(
-            ModelPathUtils.ModelPathToUserVisiblePath(ref.GetAbsolutePath())
+            ModelPathUtils.ConvertModelPathToUserVisiblePath(ref.GetAbsolutePath())
         )
     except Exception:
         return None
@@ -628,11 +629,52 @@ def _doc_key(doc):
         return ''
 
 
+def _type_path_key(link_type):
+    """Normalised file path a RevitLinkType points at, or '' when unreadable."""
+    if link_type is None:
+        return ''
+    try:
+        ref = link_type.GetExternalFileReference()
+        return _normalised_path(
+            ModelPathUtils.ConvertModelPathToUserVisiblePath(ref.GetAbsolutePath())
+        )
+    except Exception:
+        return ''
+
+
+def _open_linked_doc_by_path(app, key):
+    """
+    The open LINKED document whose file path equals `key` exactly, or None.
+
+    Exact path equality only -- never a title match (see link_doc_for_type).
+    """
+    if not key:
+        return None
+    try:
+        for open_doc in app.Documents:
+            try:
+                if open_doc.IsLinked and _normalised_path(open_doc.PathName) == key:
+                    return open_doc
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def _is_overlay(link_type):
+    try:
+        return str(link_type.AttachmentType) == 'Overlay'
+    except Exception:
+        return False
+
+
 class _NestedScan(object):
     def __init__(self, max_depth):
         self.max_depth = max_depth
         self.placements = []
         self.notes = []
+        self.trace = []
         self._cache = {}
         self._noted = set()
 
@@ -644,34 +686,82 @@ class _NestedScan(object):
         self._noted.add(message)
         self.notes.append((kind, message))
 
+    def _link_instances(self, doc, where):
+        try:
+            found = list(
+                FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
+            )
+        except Exception as ex:
+            self.note('unreadable',
+                      'Could not list the links inside "{0}": {1}'.format(where, str(ex)))
+            return []
+        if found:
+            return found
+
+        # Same elements through their category, in case the class filter comes
+        # back empty for a linked document.
+        try:
+            return [
+                e for e in FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_RvtLinks)
+                .WhereElementIsNotElementType().ToElements()
+                if isinstance(e, RevitLinkInstance)
+            ]
+        except Exception:
+            return []
+
     def children(self, doc):
-        """Readable link instances inside `doc`; read once per document."""
+        """Link instances inside `doc` with their placements; read once per document."""
         key = _doc_key(doc)
         if key and key in self._cache:
             return self._cache[key]
 
         where = _doc_label(doc)
         rows = []
-        try:
-            instances = list(
-                FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
-            )
-        except Exception as ex:
-            self.note('unreadable',
-                      'Could not list the links inside "{0}": {1}'.format(where, str(ex)))
-            instances = []
+        instances = self._link_instances(doc, where)
+        opened = by_path = unopened = overlays = 0
 
         for ci in instances:
             label = _instance_label(ci)
             try:
+                link_type = doc.GetElement(ci.GetTypeId())
+            except Exception:
+                link_type = None
+            try:
+                type_name = Element.Name.GetValue(link_type) or label
+            except Exception:
+                type_name = label
+
+            # An overlay link is not carried through its parent: the host never
+            # sees that geometry, so it is not a source of anything here.
+            if _is_overlay(link_type):
+                overlays += 1
+                self.note('unloaded',
+                          '"{0}" inside "{1}" is an overlay link (Revit does not carry '
+                          'overlays through a linked project) -- skipped.'.format(
+                              label, where))
+                continue
+
+            try:
                 child_doc = ci.GetLinkDocument()
             except Exception:
                 child_doc = None
-            if child_doc is None:
-                self.note('unloaded',
-                          '"{0}" inside "{1}" has no loaded document (unloaded, or an '
-                          'overlay link) -- skipped.'.format(label, where))
-                continue
+            if child_doc is not None:
+                opened += 1
+            else:
+                child_doc = _open_linked_doc_by_path(
+                    doc.Application, _type_path_key(link_type))
+                if child_doc is not None:
+                    by_path += 1
+                else:
+                    unopened += 1
+                    # The placement itself is still readable, so it is listed;
+                    # only anything nested INSIDE this link cannot be read.
+                    self.note('unloaded',
+                              '"{0}" inside "{1}" has no open document (unloaded?) -- '
+                              'listed, but links inside it were not read.'.format(
+                                  label, where))
+
             try:
                 local = ci.GetTotalTransform()
             except Exception as ex:
@@ -680,16 +770,21 @@ class _NestedScan(object):
                               label, where, str(ex)))
                 continue
 
-            try:
-                type_name = Element.Name.GetValue(doc.GetElement(ci.GetTypeId())) or label
-            except Exception:
-                type_name = label
-            group_key = _doc_key(child_doc) or 'type:' + type_name.lower()
+            if child_doc is not None:
+                child_key = _doc_key(child_doc)
+            else:
+                child_key = ''
+            group_key = child_key or _type_path_key(link_type) or 'type:' + type_name.lower()
 
             rows.append(_NestedChild(
-                _doc_key(child_doc), child_doc, local, label, type_name,
+                child_key, child_doc, local, label, type_name,
                 group_key, ci.Id.IntegerValue
             ))
+
+        self.trace.append(
+            '"{0}": {1} link instance(s) inside; {2} document(s) opened, {3} found by '
+            'path, {4} not open, {5} overlay'.format(
+                where, len(instances), opened, by_path, unopened, overlays))
 
         if key:
             self._cache[key] = rows
@@ -720,6 +815,8 @@ class _NestedScan(object):
                 depth
             ))
 
+            if child.doc is None:
+                continue        # listed above; nothing inside it can be read
             if child.key and child.key in trail:
                 self.note('cycle',
                           '"{0}" links back to a file already on its own path -- '
@@ -735,7 +832,7 @@ class _NestedScan(object):
                       top_label, trail + (child.key,), depth + 1)
 
 
-def collect_nested_placements(host_doc, max_depth=4):
+def collect_nested_placements(host_doc, max_depth=4, trace=None):
     """
     Every link attached INSIDE a loaded top-level link of host_doc, with its
     placement composed into host coordinates.
@@ -744,6 +841,10 @@ def collect_nested_placements(host_doc, max_depth=4):
         placements -- [NestedPlacement, ...], sorted by type name, parent, name
         notes      -- [(kind, message), ...] for anything not listed. kind is
                       'unloaded', 'unreadable', 'depth' or 'cycle'.
+
+    trace -- optional list; one line per document read is appended, saying how
+             many links were found in it and how many documents could be opened.
+             It explains an empty result.
 
     One row per (parent placement x nested placement): a project placed 3 times
     that nests an AR link 10 times yields 30 rows. Each parent document is read
@@ -765,12 +866,21 @@ def collect_nested_placements(host_doc, max_depth=4):
         scan.note('unreadable', 'Could not list the host links: {0}'.format(str(ex)))
         return ([], scan.notes)
 
+    scan.trace.append('{0} top-level link instance(s) in this model'.format(len(tops)))
+
     for top in tops:
         label = _instance_label(top)
         try:
             parent_doc = top.GetLinkDocument()
         except Exception:
             parent_doc = None
+        if parent_doc is None:
+            try:
+                parent_doc = _open_linked_doc_by_path(
+                    host_doc.Application,
+                    _type_path_key(host_doc.GetElement(top.GetTypeId())))
+            except Exception:
+                parent_doc = None
         if parent_doc is None:
             scan.note('unloaded',
                       '"{0}" is not loaded -- any links nested inside it cannot be '
@@ -790,6 +900,8 @@ def collect_nested_placements(host_doc, max_depth=4):
         key=lambda p: ((p.type_name or '').lower(), (p.via or '').lower(),
                        (p.display_name or '').lower())
     )
+    if trace is not None:
+        trace.extend(scan.trace)
     return (scan.placements, scan.notes)
 
 
