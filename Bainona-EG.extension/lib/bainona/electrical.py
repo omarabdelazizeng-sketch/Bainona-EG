@@ -456,7 +456,7 @@ def circuit_apparent_load(circuit):
 # THE MAIN READ  --  per-classification connected load
 # =============================================================================
 
-def loads_by_classification(family_instance):
+def loads_by_classification(family_instance, has_carrier=None):
     """Connected load per load classification for one panel.
 
     Returns (loads, notes) where:
@@ -472,6 +472,12 @@ def loads_by_classification(family_instance):
     circuit alone.  This resolves them per-connector where possible and, when
     that fails, attributes the whole load to the first classification and
     records a note.  Nothing is ever silently dropped.
+
+    has_carrier -- optional callable(classification) -> bool.  When given, an
+    unsplittable mixed circuit goes to the first of its classifications that
+    this returns True for, so the load lands somewhere that can hold it
+    instead of on a classification the caller has no carrier for.  Falls back
+    to the first classification when none qualify.
     """
     loads = {}
     notes = []
@@ -481,9 +487,11 @@ def loads_by_classification(family_instance):
         total = circuit_apparent_load(circuit)
 
         if not names:
-            notes.append('circuit {0} has no load classification; '
-                         '{1:.1f} VA not attributed'.format(
-                             _circuit_label(circuit), to_va(total)))
+            # An empty circuit (no devices, 0 VA) loses nothing: stay silent.
+            if to_va(total) >= 0.05:
+                notes.append('circuit {0} has no load classification; '
+                             '{1:.1f} VA not attributed'.format(
+                                 _circuit_label(circuit), to_va(total)))
             continue
 
         if len(names) == 1:
@@ -496,11 +504,17 @@ def loads_by_classification(family_instance):
             for name, value in split.items():
                 _add(loads, name, value)
         else:
-            _add(loads, names[0], total)
+            target = names[0]
+            if has_carrier is not None:
+                for name in names:
+                    if has_carrier(name):
+                        target = name
+                        break
+            _add(loads, target, total)
             notes.append('circuit {0} mixes {1}; could not split per '
                          'connector, attributed all {2:.1f} VA to {3}'.format(
                              _circuit_label(circuit), ' + '.join(names),
-                             to_va(total), names[0]))
+                             to_va(total), target))
 
     return (loads, notes)
 
