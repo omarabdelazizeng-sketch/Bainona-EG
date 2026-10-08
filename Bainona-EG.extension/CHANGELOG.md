@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.34.1]
+### Fixed
+- **Panel Load Bridge (still v2.2) -- a mixed-classification circuit no longer
+  loses its load when the first classification has no carrier family.** A
+  circuit can carry several classifications (for example
+  `SOCKETS - NORMAL; SOCKET-1`). When it cannot be split per connector, the
+  tool puts its whole load on one classification -- until now always the first
+  listed, which was dropped if that class has no `PLB_Load_*` family. It now
+  goes to the first listed classification that HAS a family, so the load lands
+  on the stand-in and the board's schedule total is no longer short.
+- Empty circuits (no devices, 0 VA) no longer raise a "no load classification"
+  warning in the picker. A circuit that does carry load but has no
+  classification is still reported.
+- The full Status text now shows as a tooltip on the review grid, since the
+  column cuts long messages off.
+- `lib/bainona/electrical.py` changed: do a FULL Revit restart, not just a
+  pyRevit Reload.
+
 ## [1.34.0]
 ### Changed
 - **Panel Load Bridge v2.2 — the load is carried by empty carrier families, not

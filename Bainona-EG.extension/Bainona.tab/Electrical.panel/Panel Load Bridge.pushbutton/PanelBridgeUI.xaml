@@ -20,6 +20,7 @@
             </Style>
             <!-- Status tint: red blocks the build, gold is advisory only -->
             <Style x:Key="StatusCell" TargetType="TextBlock" BasedOn="{StaticResource CellLeft}">
+                <Setter Property="ToolTip" Value="{Binding Status}"/>
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Severity}" Value="error">
                         <Setter Property="Background" Value="#F6C9C9"/>

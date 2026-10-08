@@ -461,7 +461,8 @@ def scan_links(smdb_choice, levels, existing):
             if not elec.is_panel(equip):
                 continue
             panel_count += 1
-            loads, panel_notes = elec.loads_by_classification(equip)
+            loads, panel_notes = elec.loads_by_classification(
+                equip, has_carrier=has_carrier_family)
             if not loads:
                 excluded.add('{0}: "{1}" carries no circuited load'.format(
                     link_name, elec.get_panel_name(equip)
@@ -564,6 +565,10 @@ def family_path(classification):
     return os.path.join(FAMILY_DIR, family_name(classification) + '.rfa')
 
 
+def has_carrier_family(classification):
+    return os.path.isfile(family_path(classification))
+
+
 def validate_rows(rows):
     """Annotate every row with a Status / Severity before anything is built.
 
@@ -578,7 +583,7 @@ def validate_rows(rows):
 
         loaded = [c for c, v in r.loads_internal.items() if v > 0]
         missing = sorted(c for c in loaded
-                         if not os.path.isfile(family_path(c)))
+                         if not has_carrier_family(c))
         if missing and len(missing) == len(loaded):
             problems.append(
                 'no carrier family file for {0} (families/{1}<NAME>.rfa)'
