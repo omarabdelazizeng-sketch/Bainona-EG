@@ -3,8 +3,8 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 2.2
-  Date    = 07.10.2026
+  Version = 2.3
+  Date    = 08.10.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
   models, circuits them to the correct floor SMDB, and writes their
@@ -51,9 +51,18 @@ tooltip: >
     * Connected load is written, never post-diversity -- the SMDB applies
       its own diversity factors, and pushing a diversified figure would
       apply diversity twice.
-    * Carriers are single-pole with power factor 1.0, so the schedule's kW
-      equals its kVA. Each classification gets three carriers so the phase
-      split of the source panel can be reproduced.
+    * The source DP's overall diversity (Total Estimated Demand / Total
+      Connected) is carried as the carriers' POWER FACTOR (v2.3). The
+      schedule's True Load columns then read the source's Load After
+      Diversity per phase, and its Overall Diversity column reads the
+      diversity itself. Connected (apparent) load and every demand total
+      are unchanged. Carriers are bookkeeping, not real devices, so the
+      power factor is free to carry this.
+    * Each classification gets three carriers so the phase split of the
+      source panel can be reproduced.
+    * Carrier families loaded by an earlier version are reloaded once to
+      gain the new BEC Bridge PF parameter; their circuits and loads are
+      kept.
     * Exactly one circuit per carrier.
     * A load classification with no family in the families folder is
       reported on that panel and its load is left out; drop a new
@@ -67,6 +76,9 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+    - [08.10.2026] v2.3 -- Each stand-in carries the source DP's overall
+      diversity in its carriers' power factor, so the board's schedule shows
+      the source's Load After Diversity in its True Load columns.
     - [07.10.2026] v2.2 -- Carrier families replace the real devices that
       v2.0 copied out of the link: lighter model, no face-hosted copy
       failures. The DP itself is still copied.

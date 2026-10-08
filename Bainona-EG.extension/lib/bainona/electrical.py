@@ -372,6 +372,35 @@ def phase_loads(family_instance):
     return out
 
 
+def panel_diversity(family_instance):
+    """A panel's overall diversity: Total Estimated Demand / Total Connected.
+
+    This is the figure the panel schedule prints as "Overall Diversity", and
+    the one its Load After Diversity is built from (uniform across phases).
+    Returns a float, or None when the panel has no connected load or reports
+    no usable demand -- the caller then leaves the stand-in undiversified
+    rather than guessing.
+
+    Falls back to the panel's Total Demand Factor when the two totals are not
+    both readable.
+    """
+    connected = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALLOAD_PARAM',),
+        StorageType.Double)
+    demand = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALESTLOAD_PARAM',),
+        StorageType.Double)
+    if connected is not None and connected > 0 \
+            and demand is not None and demand > 0:
+        return demand / connected
+    factor = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTAL_DEMAND_FACTOR_PARAM',),
+        StorageType.Double)
+    if factor is not None and factor > 0:
+        return factor
+    return None
+
+
 def _lookup_double(element, name):
     """A Double parameter read by display name, or None."""
     try:
@@ -427,6 +456,35 @@ def get_branch_circuits(family_instance):
         return list(systems)
     except Exception:
         return []
+
+
+def feeder_circuit(family_instance):
+    """The circuit that FEEDS this panel (its row on the upstream board).
+
+    GetElectricalSystems() returns parents and children; the children are
+    what get_branch_circuits() returns, so the feeder is what is left over.
+    None for a panel that has not been circuited to anything yet.
+    """
+    mep = get_mep_model(family_instance)
+    if mep is None:
+        return None
+    try:
+        everything = list(mep.GetElectricalSystems() or [])
+    except Exception:
+        return None
+    fed = set(c.Id.IntegerValue for c in get_branch_circuits(family_instance))
+    for circuit in everything:
+        if circuit.Id.IntegerValue not in fed:
+            return circuit
+    return None
+
+
+def circuit_power_factor(circuit):
+    """A circuit's power factor, or None if it cannot be read."""
+    try:
+        return float(circuit.PowerFactor)
+    except Exception:
+        return None
 
 
 def circuit_classifications(circuit):

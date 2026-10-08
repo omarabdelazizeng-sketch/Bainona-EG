@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 2.2
+"""Version = 2.3
 
 Panel Load Bridge -- build host stand-in DPs from linked DP panels.
 
@@ -28,9 +28,21 @@ under Copy/Monitor. A carrier has no geometry, is not hosted, and already has
 the right load classification baked in (that cannot be set from a project
 document, which is why there is one family per classification).
 
-Each carrier exposes two instance parameters, BEC Bridge Load (apparent power)
-and BEC Bridge Voltage, wired to its connector. The load is written to the
-first, the DP's line-to-ground voltage to the second.
+Each carrier exposes three instance parameters wired to its connector: BEC
+Bridge Load (apparent power), BEC Bridge Voltage and BEC Bridge PF. The load is
+written to the first, the DP's line-to-ground voltage to the second.
+
+The third carries the DIVERSITY. The board's panel schedule prints, per
+stand-in, the connected load (apparent) AND a True Load per phase, and the
+True Load is apparent x power factor. A stand-in's own diversity is computed
+by the host from demand factors it does not have, so instead the source DP's
+overall diversity (Total Estimated Demand / Total Connected) is written to
+every one of that DP's carriers as their power factor. Apparent load stays the
+connected load, so every demand total on the board is unchanged; the schedule's
+True Load columns then read the source DP's Load After Diversity, phase by
+phase, and its Overall Diversity column reads the diversity itself. This is a
+deliberate use of the power factor as a carrier for the diversity -- the
+carriers are bookkeeping, not real devices.
 
 One panel is built first and checked against what Revit actually computes, so
 a carrier that does not move the panel stops the run before the rest are
@@ -116,6 +128,12 @@ FAMILY_PREFIX = 'PLB_Load_'
 # voltage. Both are on every carrier family, so no parameter has to be guessed.
 CARRIER_LOAD_PARAM = 'BEC Bridge Load'
 VOLTAGE_PARAM = 'BEC Bridge Voltage'
+
+# Drives the connector's Power Factor. Holds the source DP's overall
+# diversity (see the module docstring); 1.0 on a carrier that carries none.
+# Added in v2.3, so a carrier family loaded by an earlier version lacks it and
+# is reloaded on first use.
+PF_PARAM = 'BEC Bridge PF'
 
 # How far apart carriers are spread, so they are individually selectable
 # instead of stacked in one spot.
@@ -469,7 +487,9 @@ def scan_links(smdb_choice, levels, existing):
                     or _elem_name(equip)))
                 continue
             phase_totals = elec.phase_loads(equip)
-            panels.append((equip, loads, panel_notes, phase_totals))
+            diversity = elec.panel_diversity(equip)
+            panels.append((equip, loads, panel_notes, phase_totals,
+                           diversity))
 
         if not panels:
             if not panel_count:
@@ -484,9 +504,10 @@ def scan_links(smdb_choice, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
-            for equip, loads, panel_notes, phases in panels:
+            for equip, loads, panel_notes, phases, diversity in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
-                                link_name, levels, existing, phases)
+                                link_name, levels, existing, phases,
+                                diversity)
                 if row is None:
                     excluded.add('{0}: "{1}" has no location to place a '
                                  'stand-in at'.format(
@@ -517,7 +538,7 @@ def scan_links(smdb_choice, levels, existing):
 
 
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, phase_totals):
+              levels, existing, phase_totals, diversity):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -548,6 +569,7 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         existing_id=(existing_elem.Id.IntegerValue
                      if existing_elem is not None else None),
         phase_totals=phase_totals,
+        diversity=diversity,
     )
     row.host_point = host_pt
     return row
@@ -624,6 +646,7 @@ def build_one(row, target_smdb, workset_id):
         existing = doc.GetElement(ElementId(row.existing_id))
         if existing is not None:
             problems = _write_loads(existing, row)
+            problems.extend(_write_diversity(existing, row))
             name_problem = _write_name(existing, row)
             if name_problem:
                 problems.append(name_problem)
@@ -706,6 +729,7 @@ def build_one(row, target_smdb, workset_id):
     doc.Regenerate()
 
     problems = _write_loads(new_dp, row, carriers)
+    problems.extend(_write_diversity(new_dp, row, carriers))
     if name_problem:
         problems.append(name_problem)
     if voltage_problem:
@@ -988,7 +1012,8 @@ def _write_loads(dp_elem, row, carriers=None):
 
     CONNECTED load is written, never post-diversity: the board applies its
     own diversity factors, and pushing an already diversified figure would
-    apply diversity twice.
+    apply diversity twice. The source's diversity travels separately, as the
+    carriers' power factor (see _write_diversity).
 
     `carriers` is {classification: [carrier, ...]}: three per classification
     when the source panel reports a phase balance worth reproducing, one
@@ -1106,6 +1131,75 @@ def _phase_targets(dp_elem, row, carriers, resolved):
         if row_values:
             targets[classification] = row_values
     return (targets, None)
+
+
+def _wanted_power_factor(row):
+    """(power_factor, note) to put on a row's carriers.
+
+    The source's overall diversity, as a power factor. A power factor cannot
+    exceed 1, so a diversity above 1 (a demand larger than the connected load)
+    is clamped and the note says so. No diversity read from the source means
+    1.0: the stand-in is left undiversified.
+    """
+    if row.diversity is None:
+        return (1.0, None)
+    if row.diversity > 1.0:
+        return (1.0, 'overall diversity {0:.3f} is above 1 and cannot be '
+                     'carried as a power factor; left at 1.0'.format(
+                         row.diversity))
+    return (row.diversity, None)
+
+
+def _write_diversity(dp_elem, row, carriers=None):
+    """Carry the source DP's overall diversity in its carriers' power factor.
+
+    Every carrier of a stand-in gets the same value. A circuit's True Load is
+    apparent x power factor, so with the apparent load left at the connected
+    load the board's schedule reads Connected = the source's connected load
+    and True Load = connected x diversity -- the source's Load After
+    Diversity, phase by phase. Apparent-based totals (connected, estimated
+    demand, demand factors) do not move with power factor, so nothing else on
+    the board changes.
+
+    A carrier from a family loaded by an earlier version has no PF parameter.
+    The family is reloaded once and the write retried; reloading with
+    overwrite keeps its instances, circuits and loads.
+
+    Returns a list of human-readable problems, empty on full success.
+    """
+    problems = []
+    wanted, note = _wanted_power_factor(row)
+    if note:
+        problems.append(note)
+    if carriers is None:
+        carriers = _carriers_of(dp_elem)
+
+    for classification in sorted(carriers.keys()):
+        group = list(carriers[classification])
+        reloaded = False
+        for index in range(len(group)):
+            ok, reason = _raw_set(group[index], PF_PARAM, wanted)
+            if not ok and reason == 'not found' and wanted < 1.0 \
+                    and not reloaded:
+                reloaded = True
+                why = reload_carrier_family(classification)
+                if why:
+                    problems.append('{0}: diversity not applied ({1})'.format(
+                        classification, why))
+                    break
+                # The reload may have replaced the instances' wrappers.
+                group = [doc.GetElement(c.Id) for c in group]
+                ok, reason = _raw_set(group[index], PF_PARAM, wanted)
+            if ok:
+                continue
+            if reason == 'not found' and wanted >= 1.0:
+                # An older family already runs at power factor 1.0, which is
+                # exactly what is wanted: nothing to write, nothing to reload.
+                continue
+            problems.append('{0}: diversity not applied ({1} {2})'.format(
+                classification, PF_PARAM, reason))
+            break
+    return problems
 
 
 def _regen():
@@ -1293,8 +1387,9 @@ def ensure_carrier_family(classification):
     `why` says so. Needs an open transaction, because loading and activating
     a family are both writes.
 
-    A family already in the project is reused as it is, never reloaded: a
-    reload would rewrite a family whose instances are already circuited.
+    A family already in the project is reused as it is. It is reloaded only
+    by reload_carrier_family, when a carrier turns out to lack BEC Bridge PF
+    (a family loaded by an earlier version of the tool).
     """
     symbol = None
     cached = _SYMBOL_IDS.get(classification)
@@ -1331,6 +1426,25 @@ def ensure_carrier_family(classification):
 
     _SYMBOL_IDS[classification] = symbol.Id.IntegerValue
     return (symbol, '')
+
+
+def reload_carrier_family(classification):
+    """Reload a carrier family over the copy already in the project.
+
+    Upgrades a family loaded by an earlier version of the tool (one without
+    BEC Bridge PF). The overwrite keeps every instance, its circuit and its
+    BEC Bridge Load / Voltage values; the new parameter arrives at 1.0.
+    Needs an open transaction. Returns a problem string, or None on success.
+    """
+    name = family_name(classification)
+    path = family_path(classification)
+    if not os.path.isfile(path):
+        return 'families/{0}.rfa is missing'.format(name)
+    try:
+        doc.LoadFamily(path, _OverwriteFamily())
+    except Exception as ex:
+        return 'Revit could not reload {0}: {1}'.format(name, ex)
+    return None
 
 
 def _dp_ground_voltage_internal(new_dp):
@@ -1419,6 +1533,17 @@ def verify_panel(new_dp, row):
                 classification,
                 elec.format_apparent(doc, wanted),
                 elec.format_apparent(doc, got)))
+
+    # The diversity rides on the carriers' power factor, and the stand-in's
+    # feeder is where the board's schedule reads it back.
+    wanted_pf, _note = _wanted_power_factor(row)
+    feeder = elec.feeder_circuit(new_dp)
+    got_pf = elec.circuit_power_factor(feeder) if feeder is not None else None
+    if got_pf is not None \
+            and abs(got_pf - wanted_pf) > wanted_pf * VERIFY_TOLERANCE:
+        problems.append(
+            'diversity: expected power factor {0:.3f} on the feeder, panel '
+            'reports {1:.3f}'.format(wanted_pf, got_pf))
     return problems
 
 
