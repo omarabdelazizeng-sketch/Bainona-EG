@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.35.0]
+### Added
+- **Panel Load Bridge v2.3 -- a stand-in DP now carries the source DP's overall
+  diversity, so the board's native panel schedule shows it.** The schedule's
+  red columns (Connected R/Y/B/Total) already matched. Its yellow columns
+  (Overall Diversity and True Load R/Y/B/Total) read each circuit's power
+  factor and true load, which were left at 1.0 and so showed connected load.
+  The tool now reads the source DP's overall diversity (Total Estimated
+  Demand / Total Connected) and writes it to every carrier's new
+  `BEC Bridge PF` instance parameter. The board's schedule then shows the
+  source's Load After Diversity per phase and its Overall Diversity. Connected
+  load, Total Estimated Demand and demand factors are unchanged, and the
+  schedule template is not touched.
+- The 7 carrier families (`PLB_Load_*.rfa`) gain the `BEC Bridge PF` instance
+  parameter (default 1.0, drives the connector's Power Factor). Families
+  already loaded in a model by v2.2 are reloaded once, on first use, with
+  their circuits and loads kept.
+- The first built panel is also verified on diversity: the run stops if the
+  stand-in's feeder circuit does not report the expected power factor.
+- `lib/bainona/electrical.py` changed (`panel_diversity`, `feeder_circuit`,
+  `circuit_power_factor`): do a FULL Revit restart, not just a pyRevit Reload.
+
 ## [1.34.1]
 ### Fixed
 - **Panel Load Bridge (still v2.2) -- a mixed-classification circuit no longer
