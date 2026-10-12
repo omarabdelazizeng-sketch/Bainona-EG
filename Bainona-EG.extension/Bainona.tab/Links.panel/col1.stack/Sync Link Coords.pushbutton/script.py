@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.3
-Date    = 07.10.2026
+__doc__ = """Version = 2.4
+Date    = 12.10.2026
 
 _____________________________________________________________________
 Description:
@@ -27,7 +27,8 @@ How-To:
 4. If the Arch link is attached INSIDE a linked project, tick "Show nested
    links (inside linked projects)" above the right combo box.
 5. Pick the Arch Link (coordinate source) in the right combo box.
-6. Tick the shared-coordinate instances to acquire in the grid.
+6. Tick the shared-coordinate instances to acquire in the grid. Each row
+   shows its Shared Site name and its X / Y / Z / Angle.
 7. Click "Sync Coordinates".
 8. Answer the "Publish Shared Sites?" prompt (not asked for nested sources).
 9. Done -- check the output panel for the full report.
@@ -42,6 +43,13 @@ Naming Convention (for auto-matching):
 _____________________________________________________________________
 Notes:
 
+- The grid shows, per AR placement, the saved Shared Site name and the
+  X / Y / Z (ft) / Angle of the instance origin in this model's internal
+  coordinates (the same frame for all three -- Z is the instance's
+  elevation, not the shared-coordinate Elevation). The site name is read
+  from Revit's own " : location <Site>" suffix on the instance name, so an
+  instance that is not associated with a site reads "<Not Shared>" -- the
+  Revit API cannot say which site an unshared instance sits at.
 - Mirrored AR placements ARE copied, mirrored to match. The AR placement
   is the authority: a handed flat type placed left handed gets a left
   handed MEP copy. Each one is read back and its hand verified.
@@ -85,6 +93,15 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [12.10.2026] v2.4 -- Grid now shows the Z coordinate and the saved Shared
+                       Site name. Z (ft) sits beside X / Y (instance origin,
+                       model-internal). "Shared Site" is its own column,
+                       parsed from the instance name; the old combined
+                       "Instance Identifier / Shared Site" column is now just
+                       "Instance Identifier". Display only -- the sync
+                       itself is unchanged (Z was already copied, because
+                       the whole transform is). Window code only, so a
+                       pyRevit Reload is enough.
 - [07.10.2026] v2.3 (fix) -- Nested links now show up and say why when they
                        do not. The first v2.3 build showed nothing on a real
                        model: a nested instance whose document did not

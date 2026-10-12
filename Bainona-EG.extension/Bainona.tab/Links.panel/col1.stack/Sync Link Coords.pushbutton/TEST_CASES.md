@@ -1,5 +1,20 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.4 — Z column and Shared Site column
+
+> Window code only (`slc_window.py` + XAML) — a pyRevit **Reload** is enough.
+
+- [ ] Grid columns read: Sync · Shared Site · Instance Identifier · X (ft) · Y (ft) · Z (ft) · Angle · Element ID
+- [ ] Top-level AR source placed through the UI by shared coordinates: **Shared Site**
+      shows the saved site name (e.g. `New Site`) and matches the `location <Site>`
+      suffix in Instance Identifier
+- [ ] **Z (ft)** matches the Z printed in the output panel (`[+] ... Z=`) after a sync
+- [ ] A placement at a non-zero elevation shows a non-zero Z; one on the origin shows 0.000
+- [ ] An instance not associated with a site shows `<Not Shared>` in Shared Site
+- [ ] Nested source: Via column still appears (now between Sync and Shared Site) and
+      Shared Site / Z are filled for each row
+- [ ] Window is not clipped at the default size, Via column visible or not
+
 ## v2.3 (fix) — nested links must actually appear
 
 > `lib/bainona/links.py` changed again — **full Revit restart** required.
