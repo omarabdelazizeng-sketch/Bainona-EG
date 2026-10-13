@@ -3,7 +3,7 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.8
+  Version = 2.9
   Date    = 13.10.2026
 
   Copies all shared-coordinate placements from an Existing link
@@ -87,6 +87,11 @@ tooltip: >
     and verified; instances read "<Not Shared>".
   - An unloaded or overlay nested link cannot be read: it is reported
     and surplus deletion is skipped for that run.
+  - A parent link placed more than once in this model (a tower copied
+    in the federated file) carries every nested link once per copy.
+    Those are duplicates: one placement per position is listed, the
+    combo caption and status line say how many are hidden. Right-click
+    the grid > "Show duplicate placements" lists them too, unticked.
   - The checkbox caption shows how many nested link files were found.
     If none, a popup lists what the scan read.
 
@@ -94,6 +99,13 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [13.10.2026] v2.9 -- A nested file is listed once per position when
+                         its parent link is placed more than once (a tower
+                         copied in the federated file doubled every
+                         apartment's placements). Duplicates are hidden and
+                         counted; the right-click menu can show them,
+                         unticked. Window code only -- a pyRevit Reload is
+                         enough.
   - [13.10.2026] v2.8 -- Right-click the grid to show or hide columns, like
                          DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
                          are hidden by default; the choice is remembered

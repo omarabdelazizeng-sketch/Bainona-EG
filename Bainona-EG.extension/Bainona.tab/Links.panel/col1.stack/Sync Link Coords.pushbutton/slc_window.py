@@ -105,6 +105,44 @@ def _describe_shared(host_loc, transform):
         return ('?', '?', '?')
 
 
+def _frame_signature(transform):
+    """Hashable fingerprint of a transform's origin and axes (rounded to 1e-5)."""
+    return tuple(round(v, 5) for v in (
+        transform.Origin.X, transform.Origin.Y, transform.Origin.Z,
+        transform.BasisX.X, transform.BasisX.Y, transform.BasisX.Z,
+        transform.BasisY.X, transform.BasisY.Y, transform.BasisY.Z,
+        transform.BasisZ.X, transform.BasisZ.Y, transform.BasisZ.Z))
+
+
+def _copy_key(p):
+    """
+    Placements with the same key are ONE nested link seen through different
+    copies of its parent: same parent link type, same position inside the parent
+    file. A tower linked twice in the federated model gives every apartment in it
+    two host instances with the same key. A placement whose parent could not be
+    identified keeps a key of its own and is never treated as a copy.
+    """
+    # The pre-v2.7 lib (kept in memory by a Reload) has no `doc` and 4-tuple hops.
+    hops = (getattr(p, 'hops', None) or ()) if hasattr(p, 'doc') else ()
+    if not hops:
+        return ('alone', p.leaf_id)
+    last = hops[-1]
+    try:
+        return (last.key, _frame_signature(last.local))
+    except Exception:
+        return ('alone', p.leaf_id)
+
+
+def _on_saved_site(transform, sites):
+    """True when a link -> host transform equals one of the saved sites' transforms."""
+    if transform is None:
+        return False
+    for name, site_t in sites:
+        if _same_placement(transform, site_t):
+            return True
+    return False
+
+
 def _hop_site_name(label, local, sites):
     """Site one hop sits on: name suffix, else geometry; '?' when sites is None."""
     named = _site_name(label)
@@ -170,6 +208,8 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._host_loc_read = False
 
         self._nested_columns_on = False     # a nested source is selected
+        self._show_copies = False           # list copies of a placement too (session only)
+        self._copies_item = None            # the menu item that toggles it
         self._hidden_columns = self._load_hidden_columns()
         self._column_items = {}             # header -> MenuItem
         self._build_column_menu()
@@ -226,8 +266,11 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         seen_names = {}
         for gk in order:
             members = groups[gk]
-            base = '{0}  (nested, {1} placement{2})'.format(
-                members[0].type_name, len(members), '' if len(members) == 1 else 's')
+            distinct = len(set(_copy_key(m) for m in members))
+            copies = len(members) - distinct
+            base = '{0}  (nested, {1} placement{2}{3})'.format(
+                members[0].type_name, distinct, '' if distinct == 1 else 's',
+                ', {0} duplicate{1}'.format(copies, '' if copies == 1 else 's') if copies else '')
             # Two different files can share a link name; keep the entries apart.
             count = seen_names.get(base, 0) + 1
             seen_names[base] = count
@@ -337,6 +380,8 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             item = self._column_items.get(header)
             if item is not None:
                 item.IsEnabled = visible
+        if self._copies_item is not None:
+            self._copies_item.IsEnabled = visible
         self._apply_column_visibility()
 
     # =========================================================================
@@ -404,6 +449,19 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         reset.Click += self.UIe_columns_reset
         menu.Items.Add(reset)
 
+        menu.Items.Add(Separator())
+        copies = MenuItem()
+        copies.Header = 'Show duplicate placements   (nested only)'
+        copies.ToolTip = ('A nested link seen through another copy of its parent link, e.g. a '
+                          'tower linked twice. Hidden by default; shown unticked.')
+        copies.IsCheckable = True
+        copies.IsChecked = self._show_copies
+        copies.IsEnabled = self._nested_columns_on
+        copies.StaysOpenOnClick = True
+        copies.Click += self.UIe_show_copies_click
+        self._copies_item = copies
+        menu.Items.Add(copies)
+
         self.UI_instances_grid.ContextMenu = menu
 
     def _apply_column_visibility(self):
@@ -435,6 +493,16 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
 
     def UIe_columns_reset(self, sender, e):
         self._set_hidden_columns(DEFAULT_HIDDEN_COLUMNS)
+
+    def UIe_show_copies_click(self, sender, e):
+        """Show or hide the duplicate placements; ticks the user made are kept."""
+        self._show_copies = bool(sender.IsChecked)
+        selected = self.UI_combo_arch.SelectedItem
+        if selected is None or not selected.is_nested:
+            return
+        ticks = dict((item.Id, item.IsSelected) for item in self._instance_collection)
+        self._instance_collection.Clear()
+        self._load_nested_rows(selected, ticks)
 
     def _host_location(self):
         """The host's project -> shared Transform, or None when it cannot be read."""
@@ -582,13 +650,50 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self.UI_status_label.ToolTip = self._status_tooltip(
             self._sites_tooltip(sites, problem, host_loc), [])
 
-    def _load_nested_rows(self, selected):
+    @staticmethod
+    def _duplicate_ids(placements, sites):
+        """
+        Host ids of the placements that are copies of another one.
+
+        A nested link has the same position inside its parent file whichever
+        copy of the parent carries it, so a parent linked twice (a tower copied
+        in the federated model) lists every nested link twice. One placement per
+        position is kept: the one sitting on a saved site, else the lowest
+        element id (the older link instance).
+        """
+        groups = {}
+        for p in placements:
+            groups.setdefault(_copy_key(p), []).append(p)
+
+        copies = set()
+        for members in groups.values():
+            if len(members) < 2:
+                continue
+            members.sort(key=lambda m: m.leaf_id)
+            keep = members[0]
+            for m in members:
+                if _on_saved_site(m.transform, sites):
+                    keep = m
+                    break
+            copies.update(m.leaf_id for m in members if m is not keep)
+        return copies
+
+    def _load_nested_rows(self, selected, ticks=None):
+        """
+        Fill the grid for a nested source. `ticks` ({host id: bool}) restores the
+        user's Sync ticks when the rows are rebuilt; a duplicate starts unticked.
+        """
         sites, problem = self._saved_sites(selected)
         host_loc = self._host_location()
+        copy_ids = self._duplicate_ids(selected.placements, sites)
         on_site = 0
+        shown = 0
         old_lib = False         # a Reload keeps the previous lib/ in memory
         no_parent = 0
         for p in selected.placements:
+            is_copy = p.leaf_id in copy_ids
+            if is_copy and not self._show_copies:
+                continue
             x, y, z, angle = _describe_transform(p.transform)
             east, north, elev = _describe_shared(host_loc, p.transform)
             if not hasattr(p, 'doc'):
@@ -598,14 +703,22 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             parent_site, site = self._nested_sites(p, sites)
             if site not in (NOT_SHARED, UNKNOWN_SITE):
                 on_site += 1
-            self._instance_collection.Add(LinkInstanceData(
-                p.leaf_id, p.display_name or '', site, via=p.via,
+            item = LinkInstanceData(
+                p.leaf_id, p.display_name or '',
+                site + '  [duplicate]' if is_copy else site, via=p.via,
                 x=x, y=y, z=z, angle=angle, placement=p,
-                parent_site=parent_site, east=east, north=north, elev=elev))
+                parent_site=parent_site, east=east, north=north, elev=elev)
+            item.IsSelected = (ticks or {}).get(p.leaf_id, not is_copy)
+            self._instance_collection.Add(item)
+            shown += 1
 
         notes = self._nested_scan[1] if self._nested_scan else []
         text = "Found {0} nested placement(s), {1} matched to a saved site.".format(
-            len(selected.placements), on_site)
+            shown, on_site)
+        if copy_ids:
+            text += (" {0} duplicate(s) shown, unticked.".format(len(copy_ids))
+                     if self._show_copies else
+                     " {0} duplicate(s) hidden.".format(len(copy_ids)))
         if old_lib:
             text += " Restart Revit fully -- the old nested scan is still loaded."
         elif no_parent:
@@ -619,6 +732,12 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             'nested file, read from the nested link\'s own placement inside its parent.',
             'E/W, N/S, Elev = where the nested file\'s origin lands in this model\'s shared coordinates.',
         ]
+        if copy_ids:
+            key_lines.extend([
+                'Duplicate = the same nested link at the same position inside its parent link, seen',
+                'through another copy of that parent (e.g. a tower linked twice). One placement per',
+                'position is listed. Right-click the grid > Show duplicate placements to list the rest.',
+            ])
         key_lines.extend(t for t in self._nested_trace
                          if t.startswith('nested placements') or ' link instance(s) in this model' in t)
         key_lines.append('')
