@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.6
-Date    = 13.10.2026
+__doc__ = """Version = 2.7
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -83,27 +83,25 @@ Notes:
 - Run Site Audit on the MEP file before and after to diff its sites.
 - NESTED LINKS are opt-in and SOURCE ONLY. With the checkbox off the
   window behaves exactly as v2.2. With it on, the Arch combo also lists
-  links attached inside a linked project; their positions are read
-  through the parent link and composed into this model's coordinates.
-  The MEP link must still be linked directly in this model -- Revit
-  cannot move or create an instance of a link that lives inside another
-  linked file.
-- Nested sources NEVER publish shared sites. The composed position
-  depends on how the parent project is placed here; if that placement is
-  not by shared coordinates the published site would be wrong, inside a
-  file other projects link. Geometry is still placed and verified;
-  instances read "<Not Shared>".
-- One grid row per (parent placement x nested placement): a project placed
-  3 times that nests an AR link 10 times gives 30 rows (see "Via").
+  links attached inside a linked project. Revit loads each of those as
+  its own link instance in this model, so they are read from this model's
+  own instance list, already in this model's coordinates -- nothing is
+  composed or walked through the linked files. The MEP link must still be
+  linked directly in this model -- Revit cannot move or create an
+  instance of a link that lives inside another linked file.
+- Nested sources NEVER publish shared sites. Their position is only as
+  good as the placement of the parent project here; a wrong site would be
+  written into a file other projects link. Geometry is still placed and
+  verified; instances read "<Not Shared>".
+- One grid row per nested link instance Revit loaded, so each file is
+  listed once with its real count. The Via column names the parent link
+  each one sits in; the parent is found by comparing the nested instance
+  with the parent file's own link instances.
 - Only attachment links are listed. An unloaded nested link, or an
   overlay, cannot be read; it is reported and surplus deletion is skipped.
-- The first nested row is logged as parent / own / composed transform so
-  the composition can be checked against the model before trusting it.
 - The checkbox caption shows how many nested link files were found. If
-  none were, a popup lists what the scan read in each project (how many
-  link instances, how many documents opened) so the cause is visible.
-- A nested link whose own document cannot be opened is still LISTED
-  (its position is readable) but its own nested links are not followed.
+  none were, a popup lists what the scan read (how many link instances,
+  how many nested, how many matched to a parent) so the cause is visible.
 
 _____________________________________________________________________
 TODO:
@@ -111,6 +109,21 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [14.10.2026] v2.7 -- Nested links are read from this model's own link
+                       instances. v2.6 walked the linked projects' link
+                       instances and composed placements, which also followed
+                       federated routes Revit never loads: a file showed up
+                       4-5x its real count (189 instead of 42, 450 instead of
+                       100), twice under two names, and many rows could not
+                       resolve their site. Now each nested link is the
+                       instance Revit loaded: its position is already in
+                       this model's coordinates, its documents are the ones
+                       Revit holds (no path matching), and the parent link is
+                       found by geometry. One entry per file, real counts,
+                       every row can name its site. Display and scan only;
+                       the sync and publish gates are unchanged.
+                       lib/bainona/links.py changed, so a FULL Revit restart
+                       is needed.
 - [13.10.2026] v2.6 -- Reads the coordinates from the links themselves.
                        v2.5 left most nested placements "<Not Shared>" because
                        it compared the COMPOSED placement with the sites as
@@ -674,7 +687,7 @@ def _read_host_sources(arch_instance_ids):
 def _read_nested_sources(placements):
     """
     Nested AR placements. They were read in the window -- before it closed,
-    purely reading -- and already carry their composed host transform.
+    purely reading -- and already carry their host-coordinates transform.
     """
     return [(p.display_name or '(unnamed)', p.transform, p.via) for p in placements]
 
@@ -693,20 +706,24 @@ def _print_nested_banner(placements, notes):
     for message in notes:
         output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0}'.format(message))
 
-    # The one assumption this feature rests on and cannot prove here: that a
-    # nested instance's GetTotalTransform() is relative to its parent project.
-    # Print every factor for the first row so it can be checked against the model.
+    # The position is the nested instance's own GetTotalTransform() in this
+    # model -- nothing is composed. Print it for the first row so it can be
+    # checked against where that unit sits in the model.
     first = placements[0]
-    output.print_md(
-        '**[4] Composition check, first row** ("{0}"):\n\n'
-        '- parent project -> model : {1}\n'
-        '- nested link -> parent   : {2}\n'
-        '- composed (used)         : {3}\n\n'
-        'If the composed position is not where this unit sits in the model, '
-        'stop and report it -- do not trust the rest of the run.'.format(
-            first.display_name, _describe(first.parent_transform),
-            _describe(first.local_transform), _describe(first.transform))
-    )
+    lines = [
+        '**[4] Position check, first row** ("{0}"):\n'.format(first.display_name),
+        '- in this model (used)    : {0}'.format(_describe(first.transform)),
+    ]
+    if first.parent_transform is not None:
+        lines.append('- parent link -> model    : {0}'.format(
+            _describe(first.parent_transform)))
+    if first.local_transform is not None:
+        lines.append('- nested link -> parent   : {0}'.format(
+            _describe(first.local_transform)))
+    lines.append(
+        '\nIf the position is not where this unit sits in the model, '
+        'stop and report it -- do not trust the rest of the run.')
+    output.print_md('\n'.join(lines))
 
 
 # =============================================================================

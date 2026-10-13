@@ -1,5 +1,33 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.7 — nested links read from the host's own instances
+
+> `lib/bainona/links.py` changed (nested scan rewritten) — **full Revit restart**
+> required. UNVERIFIED in Revit. Test model: the federated model with 549 nested link
+> instances (12 top-level). v2.6 listed the same file twice with 189/42, 100/450,
+> 225/50, 243/54 placements, and `ST-000004` resolved only 10 of 32 rows.
+
+- [ ] Tick **Show nested links**: the Arch dropdown lists each nested file **once**
+- [ ] Counts equal the real per-type counts: `1BR-ID-000001` = 42, `1BR-ID-000002` = 100,
+      `1BR-ID-000003` = 50, `2BR-ID-000001` = 54, `4BR-ID-000002` = 6, `ST-000004` = 1
+- [ ] All counts together add up to 549 (the number of nested instances in the host)
+- [ ] The status line / caption does not report an absurd note count (v2.6 showed 121)
+- [ ] `ST-000004`: its single row names its Shared Site (v2.6 left 22 of 32 `<Not Shared>`)
+- [ ] `4BR-ID-000002`: every row still names its site (v2.6 matched 33 of 33)
+- [ ] Rows that sit on no saved site stay `<Not Shared>`; the rest all show a site name
+- [ ] Via names the parent link of each row; rows under the same tower group together
+      when sorted by Parent Site
+- [ ] E/W · N/S · Elev, X · Y · Z and Angle are the same as v2.6 for rows that existed
+      there (the position is the host instance's own total transform)
+- [ ] Output panel, first nested sync: `Position check, first row` prints the position
+      used (plus the parent and own transforms when the parent was identified)
+- [ ] Hover the status line with a nested file selected: `561 link instance(s) in this
+      model: 12 top-level, 549 nested` and `nested placements: 549 matched to a parent
+      instance, 0 ambiguous, 0 unmatched`
+- [ ] Reload-only (no restart): status says to restart Revit fully
+- [ ] Sync is unchanged: counts, verification, no publish prompt for a nested source
+- [ ] Top-level source and the checkbox OFF behave exactly as in v2.6
+
 ## v2.6 — coordinates read from the links themselves
 
 > `lib/bainona/links.py` changed (`NestedPlacement.hops`) — **full Revit restart**

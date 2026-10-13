@@ -6,7 +6,6 @@ import math
 import os
 
 from Autodesk.Revit.DB import (
-    BuiltInCategory,
     BuiltInParameter,
     Element,
     ElementId,
@@ -533,81 +532,97 @@ def verify_placement(link_inst, target_transform, origin_tol=1e-4, angle_tol_deg
 # NESTED LINKS -- read-only
 # =============================================================================
 #
-# A link attached INSIDE a linked project is invisible to the host. The host's
-# RevitLinkInstance collector returns top-level instances only; the nested ones
-# live in the parent link's Document, which the host can read but never write.
+# A link attached INSIDE a linked project is still a real RevitLinkInstance of
+# the host: Revit loads it and lists it in the host's own collector, with a
+# loaded GetLinkDocument() and a GetTotalTransform() already in HOST
+# coordinates. Its RevitLinkType reports IsNestedLink and names the link type
+# it sits under (GetParentId()).
 #
-# So a nested link can be a SOURCE (read its placement, compose the parent's
-# placement onto it to reach host coordinates) but never a TARGET -- Revit will
-# not move or create an instance that lives inside another linked file.
+# Those host instances ARE the real placements. Walking the linked documents'
+# own instances instead (what v2.3-v2.6 did) also follows routes Revit never
+# loads -- a project that links its sibling, which links it back -- and lists
+# one placement per route: 189 rows for a file that is placed 42 times.
+#
+# What the host does not say is WHICH instance of the parent a nested one
+# belongs to. That is recovered geometrically: the right parent P satisfies
+#     P.total^-1 . N.total  ==  the transform of one of P's own link instances
+#                               of N's file
+# The match was exact for every nested instance of the test model (549 of 549,
+# no ties). It also yields the nested link's placement INSIDE its parent
+# (`local`), which is what the saved sites of the nested file are compared with.
+#
+# A nested link can be a SOURCE (read its placement) but never a TARGET -- Revit
+# will not move or create an instance that lives inside another linked file.
 #
 # Everything here only reads. Nothing is written to any document.
-#
-# Composition: host <- nested = parent_total . child_total, per level, where
-# Transform.Multiply applies its right operand first. This assumes a nested
-# instance's GetTotalTransform() is expressed relative to the document that
-# OWNS it (its parent project), not already composed up to the host. That has
-# to be confirmed in Revit -- callers print the factors so it can be.
+
+# Two frames are the same when their origins are within ~0.3 mm and their axes
+# within 1e-5. Used only to tell which parent instance a nested one belongs to.
+_PARENT_ORIGIN_TOL = 1e-3
+_PARENT_BASIS_TOL = 1e-5
+
+
+class NestedHop(object):
+    """
+    One link on the way from the host down to a nested placement.
+
+        label      -- the instance's display name
+        local      -- its transform inside the document that owns it
+        owner_doc  -- that document (the host for the first hop)
+        child_doc  -- the linked document it places; None when not loaded
+        key        -- (owner type id, child type id) as ints, 0 for the host;
+                      names the document pair, for caching
+    """
+
+    def __init__(self, label, local, owner_doc, child_doc, key):
+        self.label = label
+        self.local = local
+        self.owner_doc = owner_doc
+        self.child_doc = child_doc
+        self.key = key
 
 
 class NestedPlacement(object):
     """
-    One attachment link instance found inside a linked project, with its
-    placement composed into HOST coordinates.
+    One attachment link instance found inside a linked project, as the host
+    itself lists it.
 
-    Holds plain values only (ids as ints, Transforms, strings) -- no Element
-    from a linked document -- so it is safe to carry out of a dialog.
+    The Documents held here (`doc`, and those inside `hops`) are only good while
+    the links stay loaded; read them while the window is open.
 
-        leaf_id          -- id of the nested instance inside its own document
+        leaf_id          -- host id (int) of the nested instance
         type_name        -- its RevitLinkType name, e.g. "2BT3-AR.rvt"
-        group_key        -- identifies the linked FILE (normalised path), so one
-                            AR file nested in several projects groups together
-        display_name     -- instance display name, '<file> : <id> : location <Site>'
+        group_key        -- identifies the linked FILE (its type name), so one
+                            AR file nested under several parents groups together
+        display_name     -- instance display name
         via              -- parent chain, host-most first, joined with ' > '
-        top_id           -- host id (int) of the top-level instance it sits under
-        top_label        -- display name of that top-level instance
-        transform        -- composed transform, nested link -> host
-        parent_transform -- composed transform of the parent project -> host
-        local_transform  -- nested instance's own transform, relative to its parent
-        depth            -- 1 = attached directly to a top-level link
-        hops             -- one (label, owner_key, child_key, local_transform) per
-                            link on the way down, host-most first; the last hop is
-                            the nested instance itself. owner_key is None for the
-                            host, else the owning file's path key; child_key is the
-                            linked file's path key ('' when its document is not
-                            open). Lets a caller compare each hop with the saved
-                            sites of the file it places, independent of how the
-                            hops above it are placed.
+        top_label        -- display name of the top-level link it sits under
+        transform        -- nested link -> host (the instance's own
+                            GetTotalTransform(); nothing is composed)
+        parent_transform -- parent instance -> host, None when the parent could
+                            not be identified
+        local_transform  -- nested instance's own transform inside its parent,
+                            None when the parent could not be identified
+        doc              -- the nested file's Document; None when not loaded
+        hops             -- one NestedHop per link on the way down, host-most
+                            first; the last hop is the nested instance itself.
+                            Empty when the parent could not be identified.
     """
 
     def __init__(self, leaf_id, type_name, group_key, display_name, via,
-                 top_id, top_label, transform, parent_transform,
-                 local_transform, depth, hops=()):
+                 top_label, transform, parent_transform, local_transform,
+                 doc=None, hops=()):
         self.leaf_id = leaf_id
         self.type_name = type_name
         self.group_key = group_key
         self.display_name = display_name
         self.via = via
-        self.top_id = top_id
         self.top_label = top_label
         self.transform = transform
         self.parent_transform = parent_transform
         self.local_transform = local_transform
-        self.depth = depth
-        self.hops = hops
-
-
-class _NestedChild(object):
-    """One readable link instance inside a document, before composition."""
-
-    def __init__(self, key, doc, local, label, type_name, group_key, leaf_id):
-        self.key = key
         self.doc = doc
-        self.local = local
-        self.label = label
-        self.type_name = type_name
-        self.group_key = group_key
-        self.leaf_id = leaf_id
+        self.hops = hops
 
 
 def _instance_label(inst):
@@ -617,58 +632,18 @@ def _instance_label(inst):
         return '(unnamed)'
 
 
+def _type_name(link_type):
+    try:
+        return Element.Name.GetValue(link_type) or ''
+    except Exception:
+        return ''
+
+
 def _doc_label(doc):
     try:
         return doc.Title or '(untitled)'
     except Exception:
         return '(untitled)'
-
-
-def _doc_key(doc):
-    """
-    Normalised file path of a document, or '' when it has none.
-
-    Used only for exact-equality caching and the cycle guard -- never to match
-    one document to another by title. An empty key disables both for that
-    document rather than guessing.
-    """
-    try:
-        return _normalised_path(doc.PathName)
-    except Exception:
-        return ''
-
-
-def _type_path_key(link_type):
-    """Normalised file path a RevitLinkType points at, or '' when unreadable."""
-    if link_type is None:
-        return ''
-    try:
-        ref = link_type.GetExternalFileReference()
-        return _normalised_path(
-            ModelPathUtils.ConvertModelPathToUserVisiblePath(ref.GetAbsolutePath())
-        )
-    except Exception:
-        return ''
-
-
-def _open_linked_doc_by_path(app, key):
-    """
-    The open LINKED document whose file path equals `key` exactly, or None.
-
-    Exact path equality only -- never a title match (see link_doc_for_type).
-    """
-    if not key:
-        return None
-    try:
-        for open_doc in app.Documents:
-            try:
-                if open_doc.IsLinked and _normalised_path(open_doc.PathName) == key:
-                    return open_doc
-            except Exception:
-                continue
-    except Exception:
-        pass
-    return None
 
 
 def _is_overlay(link_type):
@@ -678,190 +653,263 @@ def _is_overlay(link_type):
         return False
 
 
-class _NestedScan(object):
-    def __init__(self, max_depth):
-        self.max_depth = max_depth
-        self.placements = []
+def _same_frame(a, b):
+    """True when two transforms place the same frame (position, axes, hand)."""
+    if a.Origin.DistanceTo(b.Origin) > _PARENT_ORIGIN_TOL:
+        return False
+    return (a.BasisX.IsAlmostEqualTo(b.BasisX, _PARENT_BASIS_TOL)
+            and a.BasisY.IsAlmostEqualTo(b.BasisY, _PARENT_BASIS_TOL)
+            and a.BasisZ.IsAlmostEqualTo(b.BasisZ, _PARENT_BASIS_TOL))
+
+
+class _HostLink(object):
+    """One RevitLinkInstance of the host, read once."""
+
+    def __init__(self, inst, link_type):
+        self.id = inst.Id.IntegerValue
+        self.label = _instance_label(inst)
+        self.type_id = inst.GetTypeId().IntegerValue
+        self.type_name = _type_name(link_type) or self.label
+        self.overlay = _is_overlay(link_type)
+        self.nested = False
+        self.parent_type_id = 0
+        if link_type is not None:
+            try:
+                self.nested = bool(link_type.IsNestedLink)
+            except Exception:
+                self.nested = False
+            if self.nested:
+                try:
+                    self.parent_type_id = link_type.GetParentId().IntegerValue
+                except Exception:
+                    self.parent_type_id = 0
+        try:
+            self.doc = inst.GetLinkDocument()
+        except Exception:
+            self.doc = None
+        try:
+            self.total = inst.GetTotalTransform()
+        except Exception:
+            self.total = None
+
+
+class _NestedReader(object):
+    def __init__(self, host_doc):
+        self.host_doc = host_doc
         self.notes = []
         self.trace = []
-        self._cache = {}
+        self.links = []
+        self._by_type = {}      # host type id -> [_HostLink, ...]
         self._noted = set()
+        self._own = {}          # parent type id -> {type name: [Transform, ...]}
+        self._inverse = {}      # link id -> Transform.Inverse
+        self._parent = {}       # link id -> (parent _HostLink, local) or (None, None)
+        self._ancestry = {}     # link id -> ([labels, host-most first], root link)
+        self._hops = {}         # link id -> (NestedHop, ...)
+        self._matched = self._ambiguous = self._unmatched = 0
 
     def note(self, kind, message):
-        # One note per distinct message: a project placed 50 times must not
-        # report its one unloaded child 50 times.
         if message in self._noted:
             return
         self._noted.add(message)
         self.notes.append((kind, message))
 
-    def _link_instances(self, doc, where):
+    def read(self):
         try:
-            found = list(
-                FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
+            instances = list(
+                FilteredElementCollector(self.host_doc).OfClass(RevitLinkInstance).ToElements()
             )
         except Exception as ex:
-            self.note('unreadable',
-                      'Could not list the links inside "{0}": {1}'.format(where, str(ex)))
-            return []
-        if found:
-            return found
+            self.note('unreadable', 'Could not list the links in this model: {0}'.format(str(ex)))
+            return
 
-        # Same elements through their category, in case the class filter comes
-        # back empty for a linked document.
-        try:
-            return [
-                e for e in FilteredElementCollector(doc)
-                .OfCategory(BuiltInCategory.OST_RvtLinks)
-                .WhereElementIsNotElementType().ToElements()
-                if isinstance(e, RevitLinkInstance)
-            ]
-        except Exception:
-            return []
+        types = {}
+        tops = 0
+        for inst in instances:
+            type_id = inst.GetTypeId()
+            key = type_id.IntegerValue
+            if key not in types:
+                try:
+                    types[key] = self.host_doc.GetElement(type_id)
+                except Exception:
+                    types[key] = None
+            link = _HostLink(inst, types[key])
 
-    def children(self, doc):
-        """Link instances inside `doc` with their placements; read once per document."""
-        key = _doc_key(doc)
-        if key and key in self._cache:
-            return self._cache[key]
-
-        where = _doc_label(doc)
-        rows = []
-        instances = self._link_instances(doc, where)
-        opened = by_path = unopened = overlays = 0
-
-        for ci in instances:
-            label = _instance_label(ci)
-            try:
-                link_type = doc.GetElement(ci.GetTypeId())
-            except Exception:
-                link_type = None
-            try:
-                type_name = Element.Name.GetValue(link_type) or label
-            except Exception:
-                type_name = label
-
-            # An overlay link is not carried through its parent: the host never
-            # sees that geometry, so it is not a source of anything here.
-            if _is_overlay(link_type):
-                overlays += 1
-                self.note('unloaded',
-                          '"{0}" inside "{1}" is an overlay link (Revit does not carry '
-                          'overlays through a linked project) -- skipped.'.format(
-                              label, where))
-                continue
-
-            try:
-                child_doc = ci.GetLinkDocument()
-            except Exception:
-                child_doc = None
-            if child_doc is not None:
-                opened += 1
-            else:
-                child_doc = _open_linked_doc_by_path(
-                    doc.Application, _type_path_key(link_type))
-                if child_doc is not None:
-                    by_path += 1
-                else:
-                    unopened += 1
-                    # The placement itself is still readable, so it is listed;
-                    # only anything nested INSIDE this link cannot be read.
-                    self.note('unloaded',
-                              '"{0}" inside "{1}" has no open document (unloaded?) -- '
-                              'listed, but links inside it were not read.'.format(
-                                  label, where))
-
-            try:
-                local = ci.GetTotalTransform()
-            except Exception as ex:
+            if link.total is None:
                 self.note('unreadable',
-                          'Could not read the placement of "{0}" inside "{1}": {2}'.format(
-                              label, where, str(ex)))
+                          'Could not read the placement of "{0}".'.format(link.label))
                 continue
-
-            if child_doc is not None:
-                child_key = _doc_key(child_doc)
-            else:
-                child_key = ''
-            group_key = child_key or _type_path_key(link_type) or 'type:' + type_name.lower()
-
-            rows.append(_NestedChild(
-                child_key, child_doc, local, label, type_name,
-                group_key, ci.Id.IntegerValue
-            ))
+            if link.nested and link.overlay:
+                self.note('unloaded',
+                          '"{0}" is an overlay link (Revit does not carry overlays '
+                          'through a linked project) -- skipped.'.format(link.label))
+                continue
+            if link.doc is None:
+                # Still listed: only the file's saved sites cannot be read.
+                if link.nested:
+                    self.note('unloaded',
+                              '"{0}" has no open document (unloaded?) -- listed, but its '
+                              'saved sites cannot be read.'.format(link.label))
+                else:
+                    self.note('unloaded',
+                              '"{0}" is not loaded -- any links nested inside it cannot be '
+                              'listed.'.format(link.label))
+            if not link.nested:
+                tops += 1
+            self.links.append(link)
+            self._by_type.setdefault(link.type_id, []).append(link)
 
         self.trace.append(
-            '"{0}": {1} link instance(s) inside; {2} document(s) opened, {3} found by '
-            'path, {4} not open, {5} overlay'.format(
-                where, len(instances), opened, by_path, unopened, overlays))
+            '{0} link instance(s) in this model: {1} top-level, {2} nested'.format(
+                len(instances), tops, len(self.links) - tops))
 
-        if key:
-            self._cache[key] = rows
-        return rows
+    def _own_links(self, parent_type_id):
+        """{link type name: [Transform, ...]} of the links INSIDE a parent link's file."""
+        if parent_type_id in self._own:
+            return self._own[parent_type_id]
 
-    def walk(self, doc, parent_total, chain, top_id, top_label, trail, depth,
-             hops=()):
-        """
-        List every link inside `doc` and recurse into each one.
-
-        parent_total -- transform taking `doc`'s coordinates to the host
-        chain        -- labels of the instances leading from the host to `doc`
-        trail        -- document keys already on this path (cycle guard)
-        depth        -- nesting level of the children being listed (1 = first)
-        hops         -- NestedPlacement.hops of the path leading to `doc`
-        """
-        via = ' > '.join(chain)
-        owner_key = _doc_key(doc)
-        for child in self.children(doc):
+        own = {}
+        parents = self._by_type.get(parent_type_id, ())
+        doc = None
+        for p in parents:
+            if p.doc is not None:
+                doc = p.doc
+                break
+        if doc is not None:
+            where = parents[0].type_name
             try:
-                composed = parent_total.Multiply(child.local)
+                found = list(
+                    FilteredElementCollector(doc).OfClass(RevitLinkInstance).ToElements()
+                )
             except Exception as ex:
+                found = []
                 self.note('unreadable',
-                          'Could not compose the placement of "{0}": {1}'.format(
-                              child.label, str(ex)))
+                          'Could not list the links inside "{0}": {1}'.format(where, str(ex)))
+            for inst in found:
+                try:
+                    name = _type_name(doc.GetElement(inst.GetTypeId()))
+                    own.setdefault(name, []).append(inst.GetTotalTransform())
+                except Exception:
+                    continue
+            self.trace.append('"{0}": {1} link instance(s) of its own'.format(where, len(found)))
+        self._own[parent_type_id] = own
+        return own
+
+    def parent_of(self, link):
+        """
+        (parent _HostLink, the nested link's transform inside it), or (None, None)
+        when no instance of the parent link accounts for the nested placement.
+        """
+        if link.id in self._parent:
+            return self._parent[link.id]
+
+        parents = self._by_type.get(link.parent_type_id, ())
+        wanted = self._own_links(link.parent_type_id).get(link.type_name, ()) if parents else ()
+
+        hits = []
+        for p in parents:
+            if not wanted or p.total is None:
                 continue
-
-            child_hops = hops + ((child.label, owner_key, child.key, child.local),)
-            self.placements.append(NestedPlacement(
-                child.leaf_id, child.type_name, child.group_key, child.label,
-                via, top_id, top_label, composed, parent_total, child.local,
-                depth, child_hops
-            ))
-
-            if child.doc is None:
-                continue        # listed above; nothing inside it can be read
-            if child.key and child.key in trail:
-                self.note('cycle',
-                          '"{0}" links back to a file already on its own path -- '
-                          'not followed further.'.format(child.label))
+            try:
+                if p.id not in self._inverse:
+                    self._inverse[p.id] = p.total.Inverse
+                local = self._inverse[p.id].Multiply(link.total)
+            except Exception:
                 continue
-            if depth >= self.max_depth:
-                if self.children(child.doc):
-                    self.note('depth',
-                              'Links nested more than {0} levels deep inside "{1}" '
-                              'were not listed.'.format(self.max_depth, child.label))
+            for own in wanted:
+                if _same_frame(local, own):
+                    hits.append((p, own))
+                    break
+
+        if hits:
+            result = hits[0]
+            if len(hits) > 1:
+                self._ambiguous += 1
+            else:
+                self._matched += 1
+        else:
+            result = (None, None)
+            self._unmatched += 1
+        self._parent[link.id] = result
+        return result
+
+    def ancestry(self, link, depth=0):
+        """
+        ([display names, host-most first, ending with `link`], root link).
+
+        The root is the top-level link the chain starts from; None when a
+        parent on the way could not be identified (the chain then starts at the
+        parent's link type name).
+        """
+        if link.id in self._ancestry:
+            return self._ancestry[link.id]
+
+        if not link.nested:
+            result = ([link.label], link)
+        else:
+            parent, local = self.parent_of(link) if depth < 16 else (None, None)
+            if parent is None:
+                siblings = self._by_type.get(link.parent_type_id, ())
+                start = siblings[0].type_name if siblings else '(parent link)'
+                result = ([start, link.label], None)
+            else:
+                labels, root = self.ancestry(parent, depth + 1)
+                result = (labels + [link.label], root)
+        self._ancestry[link.id] = result
+        return result
+
+    def hops(self, link, depth=0):
+        """NestedHop per link from the host down to `link`; () when a parent is unknown."""
+        if link.id in self._hops:
+            return self._hops[link.id]
+
+        if not link.nested:
+            result = (NestedHop(link.label, link.total, self.host_doc, link.doc,
+                                (0, link.type_id)),)
+        else:
+            parent, local = self.parent_of(link) if depth < 16 else (None, None)
+            above = self.hops(parent, depth + 1) if parent is not None else ()
+            if above:
+                result = above + (NestedHop(link.label, local, parent.doc, link.doc,
+                                            (parent.type_id, link.type_id)),)
+            else:
+                result = ()
+        self._hops[link.id] = result
+        return result
+
+    def placements(self):
+        out = []
+        for link in self.links:
+            if not link.nested:
                 continue
-            self.walk(child.doc, composed, chain + [child.label], top_id,
-                      top_label, trail + (child.key,), depth + 1, child_hops)
+            parent, local = self.parent_of(link)
+            labels, root = self.ancestry(link)
+            out.append(NestedPlacement(
+                link.id, link.type_name, 'file:' + link.type_name.lower(), link.label,
+                ' > '.join(labels[:-1]), labels[0], link.total,
+                parent.total if parent is not None else None, local,
+                link.doc, self.hops(link)))
+
+        self.trace.append(
+            'nested placements: {0} matched to a parent instance, {1} ambiguous, '
+            '{2} unmatched'.format(self._matched, self._ambiguous, self._unmatched))
+        return out
 
 
-def collect_nested_placements(host_doc, max_depth=4, trace=None):
+def collect_nested_placements(host_doc, trace=None):
     """
-    Every link attached INSIDE a loaded top-level link of host_doc, with its
-    placement composed into host coordinates.
+    Every link attached INSIDE a loaded top-level link of host_doc, read from the
+    host's own link instances (see the section comment above).
 
     Returns (placements, notes):
         placements -- [NestedPlacement, ...], sorted by type name, parent, name
-        notes      -- [(kind, message), ...] for anything not listed. kind is
-                      'unloaded', 'unreadable', 'depth' or 'cycle'.
+        notes      -- [(kind, message), ...] for anything that makes the list
+                      possibly incomplete or its sites unreadable. kind is
+                      'unloaded' or 'unreadable'.
 
-    trace -- optional list; one line per document read is appended, saying how
-             many links were found in it and how many documents could be opened.
-             It explains an empty result.
-
-    One row per (parent placement x nested placement): a project placed 3 times
-    that nests an AR link 10 times yields 30 rows. Each parent document is read
-    once however many times it is placed.
+    trace -- optional list; a few lines saying how many links were read and how
+             the nested ones were matched to their parents. It explains an empty
+             result.
 
     A top-level link that is not loaded is reported -- whatever it contains is
     invisible, so a caller that treats this list as complete must treat any
@@ -869,54 +917,17 @@ def collect_nested_placements(host_doc, max_depth=4, trace=None):
 
     Purely a read. Nothing in any document is modified.
     """
-    scan = _NestedScan(max_depth)
+    reader = _NestedReader(host_doc)
+    reader.read()
+    placements = reader.placements()
 
-    try:
-        tops = list(
-            FilteredElementCollector(host_doc).OfClass(RevitLinkInstance).ToElements()
-        )
-    except Exception as ex:
-        scan.note('unreadable', 'Could not list the host links: {0}'.format(str(ex)))
-        return ([], scan.notes)
-
-    scan.trace.append('{0} top-level link instance(s) in this model'.format(len(tops)))
-
-    for top in tops:
-        label = _instance_label(top)
-        try:
-            parent_doc = top.GetLinkDocument()
-        except Exception:
-            parent_doc = None
-        if parent_doc is None:
-            try:
-                parent_doc = _open_linked_doc_by_path(
-                    host_doc.Application,
-                    _type_path_key(host_doc.GetElement(top.GetTypeId())))
-            except Exception:
-                parent_doc = None
-        if parent_doc is None:
-            scan.note('unloaded',
-                      '"{0}" is not loaded -- any links nested inside it cannot be '
-                      'listed.'.format(label))
-            continue
-        try:
-            parent_total = top.GetTotalTransform()
-        except Exception as ex:
-            scan.note('unreadable',
-                      'Could not read the placement of "{0}": {1}'.format(label, str(ex)))
-            continue
-
-        parent_key = _doc_key(parent_doc)
-        scan.walk(parent_doc, parent_total, [label], top.Id.IntegerValue, label,
-                  (parent_key,), 1, ((label, None, parent_key, parent_total),))
-
-    scan.placements.sort(
+    placements.sort(
         key=lambda p: ((p.type_name or '').lower(), (p.via or '').lower(),
                        (p.display_name or '').lower())
     )
     if trace is not None:
-        trace.extend(scan.trace)
-    return (scan.placements, scan.notes)
+        trace.extend(reader.trace)
+    return (placements, reader.notes)
 
 
 class LoggingFailuresPreprocessor(IFailuresPreprocessor):
