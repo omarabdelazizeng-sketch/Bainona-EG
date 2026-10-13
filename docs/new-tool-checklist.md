@@ -67,7 +67,7 @@ My Tool.pushbutton/
 
 __title__  = 'Tool Name'     # plain text, no \n
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
+__doc__    = """Version = 1.0.0.0
 Date    = DD.MM.YYYY
 
 <Description>
@@ -264,7 +264,8 @@ tool. Rule of three: extract on the third copy, not the second.
 ## 9. Before Promoting to Main
 
 - [ ] All items in this tool's `TEST_CASES.md` ticked
-- [ ] Version number bumped in `__doc__` AND in `CHANGELOG.md` (`[Unreleased]` section)
+- [ ] Tool version is `x.c.v.b` (see `CLAUDE.md` > Versioning), the same string in `__doc__` AND `bundle.yaml`; a new tool is `1.0.0.0` with a `pending test` Last Updates line until its first Revit run passes
+- [ ] `CHANGELOG.md` entry under `[Unreleased]` (the extension-wide version, bumped by `/pr`)
 - [ ] Any new shared helper added to `bainona/*.py`, not copy-pasted
 - [ ] PyRevit reload done in a clean Revit session — button appears, no Python errors
 - [ ] Report Bug dialog shows a `[LAUNCH]` entry for this tool after clicking it

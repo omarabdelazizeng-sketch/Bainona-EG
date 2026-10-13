@@ -31,6 +31,11 @@ Apply these rules:
 - Breaking architectural change → Major bump (e.g. 1.2.0 → 2.0.0)
 - Docs / icon change only → Patch bump
 
+This is the EXTENSION version only. A tool's own version (`Version = x.c.v.b` in its
+`script.py` and `bundle.yaml`) is NOT bumped here — it moves only when the owner
+confirms a result in Revit (`CLAUDE.md` > Versioning). Leave it alone unless this PR
+is that outcome PR.
+
 ## Step 4 — Update VERSION.md
 
 Write the new version string to `VERSION.md`. One line only, e.g.:

@@ -42,7 +42,7 @@ based on what the user described. Do NOT use f-strings. Use `# -*- coding: ascii
 ```yaml
 title: {Tool Name}
 tooltip: >
-  Version = 1.0
+  Version = 1.0.0.0
   Date    = {today's date DD.MM.YYYY}
   {one-line description}
 author: Omar Abdelaziz

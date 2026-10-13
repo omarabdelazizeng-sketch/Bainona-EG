@@ -186,6 +186,102 @@ any `ProjectLocation` but won't crash.
 
 ---
 
+### Nested links: read the host's OWN `RevitLinkInstance`s — never walk the linked documents
+**Button:** Sync Link Coords (v2.3 → v2.7)
+**Revit version:** 2024/2025
+**Status:** verified in Revit (v2.7).
+
+A link attached inside a linked project (a "nested" link) still gets **its own real
+`RevitLinkInstance` in the host document**, flagged by `RevitLinkType.IsNestedLink`.
+That instance has a non-null `GetLinkDocument()` and a `GetTotalTransform()` that is
+**already in host coordinates** — no composing needed. Live count on the federated
+model: 561 instances = 12 top-level + 549 nested.
+
+v2.3–v2.6 did it the other way: host instance → `GetLinkDocument()` → collector on the
+parent document → recurse, multiplying `parent_total.Multiply(child_total)`. A linked
+document's own instance list also holds routes Revit **never loads** (federated and
+cyclic links: every apartment file links its neighbours). Symptoms:
+
+- a file showed 4–5× its real count (189 vs 42, 450 vs 100);
+- the same file appeared twice, once under the resolved `W:` path and once under the
+  raw UNC path, because the path was used as the grouping key.
+
+```python
+# Group by TYPE name, not by path, and take only what the host really holds:
+for inst in FilteredElementCollector(host).OfClass(RevitLinkInstance):
+    ctype = host.GetElement(inst.GetTypeId())
+    if ctype.IsNestedLink:
+        ...          # inst.GetLinkDocument() is the nested file, already open
+```
+
+**There is no API from a nested instance to its parent instance.** Find it
+geometrically: `ctype.GetParentId()` gives the parent link *type*; exactly one parent
+instance `P` satisfies `P.total⁻¹ · N.total == ` the local transform of one of the
+parent file's own link instances of that type. 549 of 549 matched, 0 ambiguous.
+
+A change under `lib/` — a full Revit restart is needed, a Reload keeps the old scan.
+
+---
+
+### Name a nested link's site from each hop's own transform, not from the composed one
+**Button:** Sync Link Coords (v2.5 → v2.6)
+**Status:** verified in Revit (v2.7).
+
+Matching the **composed** host-level transform of a nested link against the nested
+file's saved sites only works when every parent is *itself* placed by shared
+coordinates. On the live model 24 of 33 rows stayed `<Not Shared>`.
+
+Compare each hop instead: the nested link's transform **inside its parent file** (the
+instance's own `GetTotalTransform()` read in the parent document) against
+`site_transforms(parent_doc, child_doc)`. That is independent of how the parents
+above it are placed, so a nested file sitting on one of its saved sites reads that
+name even when its tower sits on a different site.
+
+Equality used (all three must hold): origin within 0.01 ft, axes within 1e-4,
+handedness equal.
+
+---
+
+### A parent link placed twice doubles every nested link — dedupe by position INSIDE the parent
+**Button:** Sync Link Coords (v2.9)
+**Revit version:** 2024/2025
+**Status:** verified in Revit (v2.9).
+
+The tower file was linked twice in the federated model (T01 and T08). Revit then holds
+**one nested instance of every apartment per tower copy**, so each apartment listed
+twice. The tell in the grid: two parents, **identical** Shared Site names and
+identical Elev on the duplicated rows.
+
+They are identical on purpose. The hop-based reading above is independent of where the
+parent sits, and both copies of a nested link have the **same local frame inside the
+tower file**. So the host-level transform is the only thing that differs, and it cannot
+tell you which copy is "real".
+
+```python
+def _copy_key(p):
+    last = p.hops[-1]                       # NestedHop: the nested link itself
+    return (last.key, frame_signature(last.local))
+    # last.key = (parent link type id, nested link type id)
+    # frame_signature = the 12 numbers of last.local, rounded to 1e-5
+```
+
+Same key = the same nested link seen through different copies of its parent. Keep one
+per key — the member whose host transform sits on a saved site of the nested file, else
+the lowest element id — and hide the rest. Show them on demand, **unticked**, so a sync
+can never place a copy by accident.
+
+Traps:
+
+- Do **not** key on the nested file name alone: a tower holds 40 different apartments
+  of the same file at different positions inside it.
+- A placement with no identified parent (old lib after a Reload, unmatched parent)
+  gets a key of its own and is never called a copy. Wrongly hiding a real placement is
+  worse than showing one duplicate.
+- A link nested only one level deep with a single parent copy has no duplicates;
+  nothing changes for it.
+
+---
+
 ## Revit API — Transactions
 
 ### Two-transaction pattern for operations that touch separate documents
@@ -290,6 +386,43 @@ self.UI_sites_grid.Items.Refresh()
 
 This re-evaluates bindings in place without clearing the selection. If you
 must rebuild the collection, re-apply `SelectedItems` manually afterwards.
+
+---
+
+### Right-click column show/hide on a DataGrid: key columns by HEADER, not by `x:Name`
+**Button:** Sync Link Coords (v2.8)
+**Status:** verified in Revit (v2.8).
+
+DiRoots-style "right-click the grid, tick the columns you want". Four things decide
+whether it works under `wpf.LoadComponent`:
+
+- **Key columns by their header text.** `x:Name` on a `DataGridColumn` is unreliable
+  there (a column is not in the visual tree, so it is not a normal named element).
+  Read `col.Header` once at start-up and build the menu from that.
+- **One `ContextMenu` on the `DataGrid`** opens from the column headers, the rows and
+  the blank space below them. Per-row or per-header menus leave dead zones.
+- **Checkable items toggle `IsChecked` BEFORE `Click` fires**, so the handler reads the
+  new state — do not invert it. Set `StaysOpenOnClick = True` so several columns can be
+  ticked in one visit.
+- **Persist the hidden headers**, not the visible ones: a column added later then shows
+  by default instead of being hidden forever. Plain JSON in `%APPDATA%\Bainona\`
+  (`{version, hidden: [headers]}`), restore wrapped in `except Exception` — a corrupt
+  file must never stop the window opening.
+
+```python
+for col in grid.Columns:
+    key = str(col.Header)               # not col.Name
+    item = MenuItem(); item.Header = key
+    item.IsCheckable = True; item.IsChecked = key not in hidden
+    item.StaysOpenOnClick = True
+    item.Click += self._on_column_toggled
+    ...
+col.Visibility = Visibility.Visible if item.IsChecked else Visibility.Collapsed
+```
+
+A column that only makes sense in some modes (Sync Link Coords: Via, Parent Site, only
+for a nested source) is **forced collapsed by the mode**, whatever the menu says; its
+item is disabled while the mode does not apply, and the user's tick is remembered.
 
 ---
 
