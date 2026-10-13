@@ -11,7 +11,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 from bainona.links import (collect_nested_placements, transform_angle_degrees,
                            is_reflected, site_transforms, link_doc_for_type,
-                           project_location_transform, _open_linked_doc_by_path)
+                           project_location_transform)
 
 from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance, Element
 
@@ -158,7 +158,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._nested_trace = []         # one line per document the scan read
         self._nested_caption = self.UI_chk_nested.Content
         self._site_cache = {}           # source key -> (sites, problem text)
-        self._hop_cache = {}            # (owner key, child key) -> sites, or None
+        self._hop_cache = {}            # NestedHop.key -> sites, or None
         self._host_loc = None           # host project -> shared Transform
         self._host_loc_read = False
 
@@ -333,26 +333,22 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
                 self._host_loc = None
         return self._host_loc
 
-    def _hop_sites(self, owner_key, child_key):
+    def _hop_sites(self, hop):
         """
-        Saved sites of the file `child_key`, as placements INSIDE the file
-        `owner_key` (None = this model): [(name, Transform)], or None when
-        either document is not open or its sites cannot be read. Cached.
+        Saved sites of the file `hop` places, as placements INSIDE the file that
+        owns the hop: [(name, Transform)], or None when either document is not
+        loaded or its sites cannot be read. Cached per document pair.
         """
-        cache_key = (owner_key, child_key)
-        if cache_key in self._hop_cache:
-            return self._hop_cache[cache_key]
+        if hop.key in self._hop_cache:
+            return self._hop_cache[hop.key]
 
         sites = None
         try:
-            app = self.doc.Application
-            owner = self.doc if owner_key is None else _open_linked_doc_by_path(app, owner_key)
-            child = _open_linked_doc_by_path(app, child_key)
-            if owner is not None and child is not None:
-                sites = site_transforms(owner, child)[0]
+            if hop.owner_doc is not None and hop.child_doc is not None:
+                sites = site_transforms(hop.owner_doc, hop.child_doc)[0]
         except Exception:
             sites = None
-        self._hop_cache[cache_key] = sites
+        self._hop_cache[hop.key] = sites
         return sites
 
     def _nested_sites(self, p, host_sites):
@@ -363,13 +359,14 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         it places, using its OWN transform inside its owner. That does not depend
         on how the links above it are placed, so a nested file standing on a
         saved site reads that site's name even when the parent sits on a
-        different tower. Falls back to comparing the composed placement with the
-        sites as seen from this model (v2.5) when the hops cannot be read.
+        different tower. Falls back to comparing the host-level placement with
+        the sites as seen from this model (v2.5) when the hops cannot be read.
         """
         names = []
-        for label, owner_key, child_key, local in (getattr(p, 'hops', None) or ()):
-            names.append(_hop_site_name(
-                label, local, self._hop_sites(owner_key, child_key)))
+        # The pre-v2.7 lib (kept in memory by a Reload) has no `doc` and 4-tuple hops.
+        hops = (getattr(p, 'hops', None) or ()) if hasattr(p, 'doc') else ()
+        for hop in hops:
+            names.append(_hop_site_name(hop.label, hop.local, self._hop_sites(hop)))
 
         leaf = names[-1] if names else UNKNOWN_SITE
         if leaf in (NOT_SHARED, UNKNOWN_SITE):
@@ -391,8 +388,11 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         problem = ''
         try:
             if selected.is_nested:
-                ar_doc = _open_linked_doc_by_path(
-                    self.doc.Application, selected.placements[0].group_key)
+                ar_doc = None
+                for p in selected.placements:
+                    ar_doc = getattr(p, 'doc', None)
+                    if ar_doc is not None:
+                        break
             else:
                 ar_doc = link_doc_for_type(self.doc, selected.type_id)
             if ar_doc is None:
@@ -473,12 +473,15 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         sites, problem = self._saved_sites(selected)
         host_loc = self._host_location()
         on_site = 0
-        hops_missing = False
+        old_lib = False         # a Reload keeps the previous lib/ in memory
+        no_parent = 0
         for p in selected.placements:
             x, y, z, angle = _describe_transform(p.transform)
             east, north, elev = _describe_shared(host_loc, p.transform)
-            if not getattr(p, 'hops', None):
-                hops_missing = True
+            if not hasattr(p, 'doc'):
+                old_lib = True
+            elif not p.hops:
+                no_parent += 1
             parent_site, site = self._nested_sites(p, sites)
             if site not in (NOT_SHARED, UNKNOWN_SITE):
                 on_site += 1
@@ -488,20 +491,24 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
                 parent_site=parent_site, east=east, north=north, elev=elev))
 
         notes = self._nested_scan[1] if self._nested_scan else []
-        text = "Found {} nested placement(s), {} matched to a saved site.".format(
+        text = "Found {0} nested placement(s), {1} matched to a saved site.".format(
             len(selected.placements), on_site)
-        if hops_missing:
-            text += " Restart Revit fully to read each link's own site."
+        if old_lib:
+            text += " Restart Revit fully -- the old nested scan is still loaded."
+        elif no_parent:
+            text += " {0} placement(s) have no identified parent link.".format(no_parent)
         if notes:
-            text += " {} note(s) - hover; deletion of surplus MEP placements will be skipped.".format(len(notes))
+            text += " {0} note(s) - hover; deletion of surplus MEP placements will be skipped.".format(len(notes))
         self.UI_status_label.Text = text
 
         key_lines = [
             'Parent Site = saved site each parent link sits on. Shared Site = saved site of the',
             'nested file, read from the nested link\'s own placement inside its parent.',
             'E/W, N/S, Elev = where the nested file\'s origin lands in this model\'s shared coordinates.',
-            '',
         ]
+        key_lines.extend(t for t in self._nested_trace
+                         if t.startswith('nested placements') or ' link instance(s) in this model' in t)
+        key_lines.append('')
         self.UI_status_label.ToolTip = self._status_tooltip(
             key_lines + self._sites_tooltip(sites, problem, host_loc),
             [msg for kind, msg in notes])

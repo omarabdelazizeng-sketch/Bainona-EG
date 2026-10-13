@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.6
-  Date    = 13.10.2026
+  Version = 2.7
+  Date    = 14.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -57,7 +57,8 @@ tooltip: >
     parent. "Shared Site" = the nested file's site, "Parent Site" = the
     site each parent link sits on. Independent of how the parent is
     placed, so a nested file on one of its saved sites reads that name
-    even when its parent sits on a different tower.
+    even when its parent sits on a different tower. A nested file is
+    listed ONCE, with the number of nested links Revit really loaded.
   - Mirrored AR placements ARE copied, mirrored to match. The AR
     placement is the authority: a handed flat type placed left handed
     gets a left handed MEP copy. Position, angle AND hand are read back
@@ -72,11 +73,12 @@ tooltip: >
     transform and cannot express a reflection. Those stay "<Not Shared>".
   - Run Site Audit on the MEP file before and after to diff its sites.
   - NESTED links: the checkbox is opt-in and affects the Arch box only.
-    The AR link is read THROUGH its parent project; its position is
-    composed with the parent's placement. The MEP link must still be
-    linked directly in this model. One grid row per parent placement x
-    nested placement (see the Via column). X / Y / Angle are shown so a
-    position can be checked before syncing.
+    Revit loads every link attached inside a linked project as its own
+    link instance in this model, so each one is read from this model's
+    instance list, already in this model's coordinates. The MEP link must
+    still be linked directly in this model. One grid row per nested link
+    instance (the Via column names its parent link). X / Y / Angle are
+    shown so a position can be checked before syncing.
   - Nested sources NEVER publish shared sites -- the position depends on
     how the parent project is placed here, and a wrong site would be
     written into a file other projects link. Geometry is still placed
@@ -84,12 +86,21 @@ tooltip: >
   - An unloaded or overlay nested link cannot be read: it is reported
     and surplus deletion is skipped for that run.
   - The checkbox caption shows how many nested link files were found.
-    If none, a popup lists what the scan read in each project.
+    If none, a popup lists what the scan read.
 
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [14.10.2026] v2.7 -- Nested links are read from this model's own link
+                         instances. v2.6 walked the linked projects' links
+                         and composed placements, which also followed
+                         routes Revit never loads: a file showed 4-5x its
+                         real count, twice under two names, and many rows
+                         could not name their site. Now each file is listed
+                         once with its real count and every row can name
+                         its site. Display and scan only. lib changed --
+                         needs a FULL Revit restart.
   - [13.10.2026] v2.6 -- Reads the coordinates from the links themselves.
                          Nested placements left "<Not Shared>" by v2.5 are
                          now named: each hop is compared with the saved
