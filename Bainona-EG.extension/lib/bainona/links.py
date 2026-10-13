@@ -570,11 +570,19 @@ class NestedPlacement(object):
         parent_transform -- composed transform of the parent project -> host
         local_transform  -- nested instance's own transform, relative to its parent
         depth            -- 1 = attached directly to a top-level link
+        hops             -- one (label, owner_key, child_key, local_transform) per
+                            link on the way down, host-most first; the last hop is
+                            the nested instance itself. owner_key is None for the
+                            host, else the owning file's path key; child_key is the
+                            linked file's path key ('' when its document is not
+                            open). Lets a caller compare each hop with the saved
+                            sites of the file it places, independent of how the
+                            hops above it are placed.
     """
 
     def __init__(self, leaf_id, type_name, group_key, display_name, via,
                  top_id, top_label, transform, parent_transform,
-                 local_transform, depth):
+                 local_transform, depth, hops=()):
         self.leaf_id = leaf_id
         self.type_name = type_name
         self.group_key = group_key
@@ -586,6 +594,7 @@ class NestedPlacement(object):
         self.parent_transform = parent_transform
         self.local_transform = local_transform
         self.depth = depth
+        self.hops = hops
 
 
 class _NestedChild(object):
@@ -790,7 +799,8 @@ class _NestedScan(object):
             self._cache[key] = rows
         return rows
 
-    def walk(self, doc, parent_total, chain, top_id, top_label, trail, depth):
+    def walk(self, doc, parent_total, chain, top_id, top_label, trail, depth,
+             hops=()):
         """
         List every link inside `doc` and recurse into each one.
 
@@ -798,8 +808,10 @@ class _NestedScan(object):
         chain        -- labels of the instances leading from the host to `doc`
         trail        -- document keys already on this path (cycle guard)
         depth        -- nesting level of the children being listed (1 = first)
+        hops         -- NestedPlacement.hops of the path leading to `doc`
         """
         via = ' > '.join(chain)
+        owner_key = _doc_key(doc)
         for child in self.children(doc):
             try:
                 composed = parent_total.Multiply(child.local)
@@ -809,10 +821,11 @@ class _NestedScan(object):
                               child.label, str(ex)))
                 continue
 
+            child_hops = hops + ((child.label, owner_key, child.key, child.local),)
             self.placements.append(NestedPlacement(
                 child.leaf_id, child.type_name, child.group_key, child.label,
                 via, top_id, top_label, composed, parent_total, child.local,
-                depth
+                depth, child_hops
             ))
 
             if child.doc is None:
@@ -829,7 +842,7 @@ class _NestedScan(object):
                               'were not listed.'.format(self.max_depth, child.label))
                 continue
             self.walk(child.doc, composed, chain + [child.label], top_id,
-                      top_label, trail + (child.key,), depth + 1)
+                      top_label, trail + (child.key,), depth + 1, child_hops)
 
 
 def collect_nested_placements(host_doc, max_depth=4, trace=None):
@@ -893,8 +906,9 @@ def collect_nested_placements(host_doc, max_depth=4, trace=None):
                       'Could not read the placement of "{0}": {1}'.format(label, str(ex)))
             continue
 
+        parent_key = _doc_key(parent_doc)
         scan.walk(parent_doc, parent_total, [label], top.Id.IntegerValue, label,
-                  (_doc_key(parent_doc),), 1)
+                  (parent_key,), 1, ((label, None, parent_key, parent_total),))
 
     scan.placements.sort(
         key=lambda p: ((p.type_name or '').lower(), (p.via or '').lower(),

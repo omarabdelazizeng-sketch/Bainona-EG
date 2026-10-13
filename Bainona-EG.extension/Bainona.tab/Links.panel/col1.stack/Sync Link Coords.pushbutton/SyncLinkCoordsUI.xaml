@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Sync Link Coords" Height="600" Width="1280"
+        Title="Sync Link Coords" Height="600" Width="1500"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize">
@@ -70,7 +70,7 @@
                 <GroupBox Grid.Row="2" Header="3. Select Shared Coordinates to Acquire" Foreground="{DynamicResource BrandEmerald}" BorderBrush="Transparent">
                     <DataGrid x:Name="UI_instances_grid" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource DeepSlate}" AlternatingRowBackground="{DynamicResource DeepSlate}" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" Margin="5">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="Sync" Width="60">
+                            <DataGridTemplateColumn Header="Sync" Width="50">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
@@ -80,14 +80,18 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Via (parent link)" Binding="{Binding Via}" Width="150" IsReadOnly="True" Visibility="Collapsed"/>
-                            <DataGridTextColumn Header="Shared Site" Binding="{Binding Site}" Width="165" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Via (parent link)" Binding="{Binding Via}" Width="140" IsReadOnly="True" Visibility="Collapsed"/>
+                            <DataGridTextColumn Header="Parent Site" Binding="{Binding ParentSite}" Width="120" IsReadOnly="True" Visibility="Collapsed"/>
+                            <DataGridTextColumn Header="Shared Site" Binding="{Binding Site}" Width="235" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Instance Identifier" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="X (ft)" Binding="{Binding X}" Width="85" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Y (ft)" Binding="{Binding Y}" Width="85" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Z (ft)" Binding="{Binding Z}" Width="85" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Angle" Binding="{Binding Angle}" Width="80" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="X (ft)" Binding="{Binding X}" Width="75" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Y (ft)" Binding="{Binding Y}" Width="75" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Z (ft)" Binding="{Binding Z}" Width="65" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Angle" Binding="{Binding Angle}" Width="60" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="E/W (ft)" Binding="{Binding East}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="N/S (ft)" Binding="{Binding North}" Width="95" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Elev (ft)" Binding="{Binding Elev}" Width="70" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="75" IsReadOnly="True"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </GroupBox>

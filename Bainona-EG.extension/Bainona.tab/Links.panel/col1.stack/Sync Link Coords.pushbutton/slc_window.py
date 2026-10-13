@@ -11,20 +11,23 @@ from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
 from bainona.links import (collect_nested_placements, transform_angle_degrees,
                            is_reflected, site_transforms, link_doc_for_type,
-                           _open_linked_doc_by_path)
+                           project_location_transform, _open_linked_doc_by_path)
 
 from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance, Element
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SyncLinkCoordsUI.xaml')
 
-# Position of the "Via (parent link)" column in the grid. Toggled by index:
-# x:Name on a DataGridColumn is not reliable under wpf.LoadComponent.
-COL_VIA = 1
+# Positions of the "Via (parent link)" and "Parent Site" columns in the grid;
+# both are shown for nested sources only. Toggled by index: x:Name on a
+# DataGridColumn is not reliable under wpf.LoadComponent.
+NESTED_ONLY_COLUMNS = (1, 2)
 
 # Revit appends ' : location <SiteName>' to the display name of a link instance
 # only when that instance is associated with a saved shared site.
 SITE_MARKER = ' : location '
 NOT_SHARED = '<Not Shared>'
+UNKNOWN_SITE = '?'              # the sites of that file could not be read
+SITE_CHAIN_SEP = ' > '
 
 # A placement "sits on" a saved site when its transform equals that site's
 # link -> host transform: origin within ~3 mm, axes within ~0.006 degrees.
@@ -80,17 +83,47 @@ def _describe_transform(transform):
         return ('?', '?', '?', '?')
 
 
+def _describe_shared(host_loc, transform):
+    """
+    (E/W, N/S, Elev) display strings: where the origin of a link -> host
+    transform lands in the host's shared coordinates. `host_loc` is the host's
+    project -> shared Transform.
+    """
+    if host_loc is None or transform is None:
+        return ('?', '?', '?')
+    try:
+        p = host_loc.OfPoint(transform.Origin)
+        return ('{0:.3f}'.format(p.X), '{0:.3f}'.format(p.Y), '{0:.3f}'.format(p.Z))
+    except Exception:
+        return ('?', '?', '?')
+
+
+def _hop_site_name(label, local, sites):
+    """Site one hop sits on: name suffix, else geometry; '?' when sites is None."""
+    named = _site_name(label)
+    if named != NOT_SHARED:
+        return named
+    if sites is None:
+        return UNKNOWN_SITE
+    return _resolve_site(label, local, sites)
+
+
 class LinkInstanceData(object):
     """Wrapper class for the DataGrid to track selection state."""
-    def __init__(self, element_id, name, site, via='', x='', y='', z='', angle='', placement=None):
+    def __init__(self, element_id, name, site, via='', x='', y='', z='', angle='',
+                 placement=None, parent_site='', east='', north='', elev=''):
         self.Id = element_id
         self.Name = name
         self.Site = site
+        self.ParentSite = parent_site
         self.Via = via
         self.X = x
         self.Y = y
         self.Z = z
         self.Angle = angle
+        self.East = east
+        self.North = north
+        self.Elev = elev
         self.Placement = placement      # NestedPlacement, or None for a top-level instance
         self.IsSelected = True
 
@@ -125,6 +158,9 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._nested_trace = []         # one line per document the scan read
         self._nested_caption = self.UI_chk_nested.Content
         self._site_cache = {}           # source key -> (sites, problem text)
+        self._hop_cache = {}            # (owner key, child key) -> sites, or None
+        self._host_loc = None           # host project -> shared Transform
+        self._host_loc_read = False
 
         self._load_link_types()
 
@@ -271,16 +307,76 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         selected = self.UI_combo_arch.SelectedItem
 
         if selected is None:
-            self.UI_instances_grid.Columns[COL_VIA].Visibility = Visibility.Collapsed
+            self._show_nested_columns(False)
             self.UI_status_label.Text = "Waiting for link selection..."
             return
 
         if selected.is_nested:
-            self.UI_instances_grid.Columns[COL_VIA].Visibility = Visibility.Visible
+            self._show_nested_columns(True)
             self._load_nested_rows(selected)
         else:
-            self.UI_instances_grid.Columns[COL_VIA].Visibility = Visibility.Collapsed
+            self._show_nested_columns(False)
             self._load_top_level_rows(selected)
+
+    def _show_nested_columns(self, visible):
+        state = Visibility.Visible if visible else Visibility.Collapsed
+        for index in NESTED_ONLY_COLUMNS:
+            self.UI_instances_grid.Columns[index].Visibility = state
+
+    def _host_location(self):
+        """The host's project -> shared Transform, or None when it cannot be read."""
+        if not self._host_loc_read:
+            self._host_loc_read = True
+            try:
+                self._host_loc = project_location_transform(self.doc.ActiveProjectLocation)
+            except Exception:
+                self._host_loc = None
+        return self._host_loc
+
+    def _hop_sites(self, owner_key, child_key):
+        """
+        Saved sites of the file `child_key`, as placements INSIDE the file
+        `owner_key` (None = this model): [(name, Transform)], or None when
+        either document is not open or its sites cannot be read. Cached.
+        """
+        cache_key = (owner_key, child_key)
+        if cache_key in self._hop_cache:
+            return self._hop_cache[cache_key]
+
+        sites = None
+        try:
+            app = self.doc.Application
+            owner = self.doc if owner_key is None else _open_linked_doc_by_path(app, owner_key)
+            child = _open_linked_doc_by_path(app, child_key)
+            if owner is not None and child is not None:
+                sites = site_transforms(owner, child)[0]
+        except Exception:
+            sites = None
+        self._hop_cache[cache_key] = sites
+        return sites
+
+    def _nested_sites(self, p, host_sites):
+        """
+        (parent site text, nested file's site) for one nested placement.
+
+        Each link on the way down is compared with the saved sites of the file
+        it places, using its OWN transform inside its owner. That does not depend
+        on how the links above it are placed, so a nested file standing on a
+        saved site reads that site's name even when the parent sits on a
+        different tower. Falls back to comparing the composed placement with the
+        sites as seen from this model (v2.5) when the hops cannot be read.
+        """
+        names = []
+        for label, owner_key, child_key, local in (getattr(p, 'hops', None) or ()):
+            names.append(_hop_site_name(
+                label, local, self._hop_sites(owner_key, child_key)))
+
+        leaf = names[-1] if names else UNKNOWN_SITE
+        if leaf in (NOT_SHARED, UNKNOWN_SITE):
+            composed = _resolve_site(p.display_name or '', p.transform, host_sites)
+            if composed != NOT_SHARED:
+                leaf = composed
+        return (SITE_CHAIN_SEP.join(names[:-1]), leaf)
 
     def _saved_sites(self, selected):
         """
@@ -313,17 +409,19 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         return self._site_cache[selected.key]
 
     @staticmethod
-    def _sites_tooltip(sites, problem):
+    def _sites_tooltip(sites, problem, host_loc):
         """Hover text listing the file's saved sites in the same units as the grid."""
         lines = []
         if problem:
             lines.append(problem)
         if sites:
-            lines.append('Saved sites in this file, as host placements '
-                         '(X, Y, Z ft, angle):')
+            lines.append('Saved sites in this file -- shared E/W, N/S, Elev (ft)  |  '
+                         'as host placements X, Y, Z (ft), angle:')
             for name, site_t in sites:
-                lines.append('  {0}:  {1}'.format(
-                    name, ',  '.join(_describe_transform(site_t))))
+                lines.append('  {0}:  {1}  |  {2}'.format(
+                    name,
+                    ',  '.join(_describe_shared(host_loc, site_t)),
+                    ',  '.join(_describe_transform(site_t))))
         elif not problem:
             lines.append('This file has no saved shared sites.')
         return lines
@@ -346,6 +444,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         arch_instances = [inst for inst in instances if inst.GetTypeId() == selected.type_id]
 
         sites, problem = self._saved_sites(selected)
+        host_loc = self._host_location()
         on_site = 0
         for inst in arch_instances:
             name = Element.Name.GetValue(inst) or ''
@@ -357,37 +456,55 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
                 x, y, z, angle = _describe_transform(transform)
             else:
                 x, y, z, angle = ('?', '?', '?', '?')
+            east, north, elev = _describe_shared(host_loc, transform)
             site = _resolve_site(name, transform, sites)
             if site != NOT_SHARED:
                 on_site += 1
             self._instance_collection.Add(LinkInstanceData(
-                inst.Id.IntegerValue, name, site, x=x, y=y, z=z, angle=angle))
+                inst.Id.IntegerValue, name, site, x=x, y=y, z=z, angle=angle,
+                east=east, north=north, elev=elev))
 
         self.UI_status_label.Text = "Found {} instance(s), {} on a saved site.".format(
             len(arch_instances), on_site)
         self.UI_status_label.ToolTip = self._status_tooltip(
-            self._sites_tooltip(sites, problem), [])
+            self._sites_tooltip(sites, problem, host_loc), [])
 
     def _load_nested_rows(self, selected):
         sites, problem = self._saved_sites(selected)
+        host_loc = self._host_location()
         on_site = 0
+        hops_missing = False
         for p in selected.placements:
             x, y, z, angle = _describe_transform(p.transform)
-            site = _resolve_site(p.display_name or '', p.transform, sites)
-            if site != NOT_SHARED:
+            east, north, elev = _describe_shared(host_loc, p.transform)
+            if not getattr(p, 'hops', None):
+                hops_missing = True
+            parent_site, site = self._nested_sites(p, sites)
+            if site not in (NOT_SHARED, UNKNOWN_SITE):
                 on_site += 1
             self._instance_collection.Add(LinkInstanceData(
                 p.leaf_id, p.display_name or '', site, via=p.via,
-                x=x, y=y, z=z, angle=angle, placement=p))
+                x=x, y=y, z=z, angle=angle, placement=p,
+                parent_site=parent_site, east=east, north=north, elev=elev))
 
         notes = self._nested_scan[1] if self._nested_scan else []
-        text = "Found {} nested placement(s), {} on a saved site (composed through the parent link).".format(
+        text = "Found {} nested placement(s), {} matched to a saved site.".format(
             len(selected.placements), on_site)
+        if hops_missing:
+            text += " Restart Revit fully to read each link's own site."
         if notes:
             text += " {} note(s) - hover; deletion of surplus MEP placements will be skipped.".format(len(notes))
         self.UI_status_label.Text = text
+
+        key_lines = [
+            'Parent Site = saved site each parent link sits on. Shared Site = saved site of the',
+            'nested file, read from the nested link\'s own placement inside its parent.',
+            'E/W, N/S, Elev = where the nested file\'s origin lands in this model\'s shared coordinates.',
+            '',
+        ]
         self.UI_status_label.ToolTip = self._status_tooltip(
-            self._sites_tooltip(sites, problem), [msg for kind, msg in notes])
+            key_lines + self._sites_tooltip(sites, problem, host_loc),
+            [msg for kind, msg in notes])
 
     # =========================================================================
     # EXECUTION

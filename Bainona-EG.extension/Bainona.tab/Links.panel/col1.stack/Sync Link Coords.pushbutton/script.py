@@ -4,7 +4,7 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.5
+__doc__ = """Version = 2.6
 Date    = 13.10.2026
 
 _____________________________________________________________________
@@ -28,7 +28,8 @@ How-To:
    links (inside linked projects)" above the right combo box.
 5. Pick the Arch Link (coordinate source) in the right combo box.
 6. Tick the shared-coordinate instances to acquire in the grid. Each row
-   shows its Shared Site name and its X / Y / Z / Angle.
+   shows its Shared Site name, its X / Y / Z / Angle and its shared
+   E/W, N/S, Elev. A nested source also shows the Parent Site.
 7. Click "Sync Coordinates".
 8. Answer the "Publish Shared Sites?" prompt (not asked for nested sources).
 9. Done -- check the output panel for the full report.
@@ -52,9 +53,21 @@ Notes:
   All Sites placements do), so the placement is also compared with every
   saved site of the AR file, and the matching site name is shown instead.
   A placement that sits on no saved site stays "<Not Shared>". Hover the
-  status line to list the file's saved sites with their X / Y / Z / Angle,
-  so a placement can be compared by eye. Display only: the sync, and what
-  it may publish, still use the instance name.
+  status line to list the file's saved sites with their shared E/W, N/S,
+  Elev and their X / Y / Z / Angle, so a placement can be compared by eye.
+  Display only: the sync, and what it may publish, still use the instance
+  name.
+- E/W, N/S, Elev (ft) is where the link's origin lands in this model's
+  shared coordinates. It is always available, for every row, whether or not
+  the instance is assigned to a site: a link placed at the right
+  coordinates but never assigned still shows the right numbers.
+- For a NESTED source each link on the way down is compared with the saved
+  sites of the file it places, using that link's own transform inside its
+  parent. "Shared Site" is the saved site of the nested file; "Parent Site"
+  is the saved site each parent link sits on (host-most first, joined with
+  " > "). This does not depend on how the parent is placed, so a nested file
+  standing on one of its saved sites reads that name even when its parent
+  sits on a different tower.
 - Mirrored AR placements ARE copied, mirrored to match. The AR placement
   is the authority: a handed flat type placed left handed gets a left
   handed MEP copy. Each one is read back and its hand verified.
@@ -98,6 +111,20 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [13.10.2026] v2.6 -- Reads the coordinates from the links themselves.
+                       v2.5 left most nested placements "<Not Shared>" because
+                       it compared the COMPOSED placement with the sites as
+                       seen from this model, which only matches when every
+                       parent is placed by shared coordinates too. Now each
+                       hop is compared with the saved sites of the file it
+                       places, using its own transform inside its parent
+                       ("Shared Site" = the nested file's site, new "Parent
+                       Site" column = the parents' sites). New E/W, N/S, Elev
+                       columns show the shared position of every link's
+                       origin, assigned or not. Display only; the sync and
+                       publish gates are unchanged. lib/bainona/links.py
+                       changed (NestedPlacement.hops), so a FULL Revit
+                       restart is needed.
 - [13.10.2026] v2.5 -- Shared Site now works for placements Revit reports as
                        "<Not Shared>": each placement is matched against the
                        saved sites of the AR file (transform equality, ~3 mm /
