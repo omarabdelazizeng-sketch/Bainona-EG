@@ -3,7 +3,7 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.5
+  Version = 2.6
   Date    = 13.10.2026
 
   Copies all shared-coordinate placements from an Existing link
@@ -26,7 +26,8 @@ tooltip: >
      "Show nested links (inside linked projects)" above the right box.
   5. Pick the Arch Link (coordinate source) on the right.
   6. Tick the shared-coordinate instances to acquire. Each row shows its
-     Shared Site name and its X / Y / Z / Angle.
+     Shared Site name, its X / Y / Z / Angle and its shared E/W, N/S, Elev.
+     A nested source also shows the Parent Site.
   7. Click "Sync Coordinates".
   8. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
      names into the MEP file, No leaves them "<Not Shared>".
@@ -46,8 +47,17 @@ tooltip: >
     All Sites placements do), so each placement is also compared with every
     saved site of the AR file and shows the site it sits on. One that sits
     on no saved site stays "<Not Shared>". Hover the status line to list the
-    file's saved sites with their X / Y / Z / Angle. Display only -- the
-    sync and what it may publish still use the instance name.
+    file's saved sites with their shared E/W, N/S, Elev and X / Y / Z /
+    Angle. Display only -- the sync and what it may publish still use the
+    instance name.
+  - E/W, N/S, Elev (ft) is where each link's origin lands in this model's
+    shared coordinates. Always shown, assigned to a site or not.
+  - NESTED source: each link on the way down is compared with the saved
+    sites of the file it places, using its own transform inside its
+    parent. "Shared Site" = the nested file's site, "Parent Site" = the
+    site each parent link sits on. Independent of how the parent is
+    placed, so a nested file on one of its saved sites reads that name
+    even when its parent sits on a different tower.
   - Mirrored AR placements ARE copied, mirrored to match. The AR
     placement is the authority: a handed flat type placed left handed
     gets a left handed MEP copy. Position, angle AND hand are read back
@@ -80,6 +90,14 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [13.10.2026] v2.6 -- Reads the coordinates from the links themselves.
+                         Nested placements left "<Not Shared>" by v2.5 are
+                         now named: each hop is compared with the saved
+                         sites of the file it places, using its own
+                         transform inside its parent (new "Parent Site"
+                         column). New E/W, N/S, Elev columns show every
+                         link's shared position. Display only. lib changed
+                         -- needs a FULL Revit restart.
   - [13.10.2026] v2.5 -- Shared Site now works for placements Revit reports
                          as "<Not Shared>": each is matched against the saved
                          sites of the AR file (transform equality) and shows

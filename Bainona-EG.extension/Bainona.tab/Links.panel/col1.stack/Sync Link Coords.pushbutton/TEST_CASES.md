@@ -1,5 +1,28 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.6 — coordinates read from the links themselves
+
+> `lib/bainona/links.py` changed (`NestedPlacement.hops`) — **full Revit restart**
+> required. UNVERIFIED in Revit. Test model: the federated model whose nested
+> `IMD0201-BEC-4BR-XXX-MOD-ID-000002.rvt` showed 24 of 33 rows as `<Not Shared>` in v2.5.
+
+- [ ] Grid columns read: Sync · Via · Parent Site · Shared Site · Instance Identifier ·
+      X · Y · Z · Angle · E/W · N/S · Elev · Element ID; Via and Parent Site only for a
+      nested source
+- [ ] Nested ID-000002: every row now shows a Shared Site (`T01 - TF2.5 - 25th/26th/27th
+      Floor- A`), none left `<Not Shared>`; the status line count matches
+- [ ] Parent Site shows the site the parent link sits on (`T01`, `T08`, ...); rows under
+      the same tower group together when the column is sorted
+- [ ] E/W · N/S · Elev of a row on the T01 tower equal that site's saved coordinates in
+      the status hover (780655.419 · 8900544.799 · 348.425 / 360.236 / 372.047)
+- [ ] Rows on the T08 tower differ from those by (+209.25, −221.19, 0)
+- [ ] Hover lists each saved site with its shared E/W, N/S, Elev and its X / Y / Z / Angle
+- [ ] Top-level source: E/W · N/S · Elev appear too; Via and Parent Site stay hidden;
+      Shared Site behaves as in v2.5
+- [ ] Reload-only (no restart): status says to restart Revit and rows fall back to v2.5
+- [ ] Window is not clipped at the default size
+- [ ] Sync is unchanged: counts, verification and the publish prompt behave as in v2.5
+
 ## v2.5 — Shared Site inferred from the placement
 
 > Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED
