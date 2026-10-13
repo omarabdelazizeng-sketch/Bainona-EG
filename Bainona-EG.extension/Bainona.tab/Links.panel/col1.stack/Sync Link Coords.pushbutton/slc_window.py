@@ -19,28 +19,43 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'SyncLinkCoordsUI.xaml')
 # x:Name on a DataGridColumn is not reliable under wpf.LoadComponent.
 COL_VIA = 1
 
+# Revit appends ' : location <SiteName>' to the display name of a link instance
+# only when that instance is associated with a saved shared site.
+SITE_MARKER = ' : location '
+NOT_SHARED = '<Not Shared>'
+
+
+def _site_name(display_name):
+    """Saved shared-site name out of an instance display name, or '<Not Shared>'."""
+    if display_name and SITE_MARKER in display_name:
+        return display_name.split(SITE_MARKER)[-1].strip() or NOT_SHARED
+    return NOT_SHARED
+
 
 def _describe_transform(transform):
-    """(x, y, angle) display strings for a link -> host transform."""
+    """(x, y, z, angle) display strings for a link -> host transform."""
     try:
         angle = '{0:.2f}'.format(transform_angle_degrees(transform))
         if is_reflected(transform):
             angle += ' (M)'
         return ('{0:.3f}'.format(transform.Origin.X),
                 '{0:.3f}'.format(transform.Origin.Y),
+                '{0:.3f}'.format(transform.Origin.Z),
                 angle)
     except Exception:
-        return ('?', '?', '?')
+        return ('?', '?', '?', '?')
 
 
 class LinkInstanceData(object):
     """Wrapper class for the DataGrid to track selection state."""
-    def __init__(self, element_id, name, via='', x='', y='', angle='', placement=None):
+    def __init__(self, element_id, name, via='', x='', y='', z='', angle='', placement=None):
         self.Id = element_id
         self.Name = name
+        self.Site = _site_name(name)
         self.Via = via
         self.X = x
         self.Y = y
+        self.Z = z
         self.Angle = angle
         self.Placement = placement      # NestedPlacement, or None for a top-level instance
         self.IsSelected = True
@@ -239,23 +254,23 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
 
         for inst in arch_instances:
             try:
-                x, y, angle = _describe_transform(inst.GetTotalTransform())
+                x, y, z, angle = _describe_transform(inst.GetTotalTransform())
             except Exception:
-                x, y, angle = ('?', '?', '?')
-            # inst.Name usually contains the Shared Site name in Revit
+                x, y, z, angle = ('?', '?', '?', '?')
+            # The display name carries the shared site name; LinkInstanceData parses it
             self._instance_collection.Add(LinkInstanceData(
                 inst.Id.IntegerValue, Element.Name.GetValue(inst) or '',
-                x=x, y=y, angle=angle))
+                x=x, y=y, z=z, angle=angle))
 
         self.UI_status_label.Text = "Found {} instance(s) with shared coordinates.".format(len(arch_instances))
         self.UI_status_label.ToolTip = None
 
     def _load_nested_rows(self, selected):
         for p in selected.placements:
-            x, y, angle = _describe_transform(p.transform)
+            x, y, z, angle = _describe_transform(p.transform)
             self._instance_collection.Add(LinkInstanceData(
                 p.leaf_id, p.display_name or '', via=p.via,
-                x=x, y=y, angle=angle, placement=p))
+                x=x, y=y, z=z, angle=angle, placement=p))
 
         notes = self._nested_scan[1] if self._nested_scan else []
         text = "Found {} nested placement(s) (positions composed through the parent link).".format(

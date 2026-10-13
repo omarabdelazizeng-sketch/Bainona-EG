@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.3
-  Date    = 07.10.2026
+  Version = 2.4
+  Date    = 12.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -25,7 +25,8 @@ tooltip: >
   4. If the Arch link is attached INSIDE a linked project, tick
      "Show nested links (inside linked projects)" above the right box.
   5. Pick the Arch Link (coordinate source) on the right.
-  6. Tick the shared-coordinate instances to acquire.
+  6. Tick the shared-coordinate instances to acquire. Each row shows its
+     Shared Site name and its X / Y / Z / Angle.
   7. Click "Sync Coordinates".
   8. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
      names into the MEP file, No leaves them "<Not Shared>".
@@ -37,6 +38,11 @@ tooltip: >
     AR file must end with  -AR
 
   Note:
+  - The grid shows the saved Shared Site name and X / Y / Z (ft) / Angle of
+    each AR placement (instance origin, model-internal coordinates -- Z is
+    the instance elevation, not the shared-coordinate Elevation). The site
+    name comes from Revit's " : location <Site>" instance-name suffix, so an
+    unshared instance reads "<Not Shared>".
   - Mirrored AR placements ARE copied, mirrored to match. The AR
     placement is the authority: a handed flat type placed left handed
     gets a left handed MEP copy. Position, angle AND hand are read back
@@ -69,6 +75,9 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [12.10.2026] v2.4 -- Grid shows the Z coordinate and the saved Shared
+                         Site name (own column). Display only; the sync is
+                         unchanged. A pyRevit Reload is enough.
   - [07.10.2026] v2.3 (fix) -- Nested links now show up, and say why when
                          they do not. The first v2.3 build showed nothing on a
                          real model because a nested instance whose document
