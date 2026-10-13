@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.7
-  Date    = 14.10.2026
+  Version = 2.8
+  Date    = 13.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -28,6 +28,8 @@ tooltip: >
   6. Tick the shared-coordinate instances to acquire. Each row shows its
      Shared Site name, its X / Y / Z / Angle and its shared E/W, N/S, Elev.
      A nested source also shows the Parent Site.
+     Right-click the grid (header, a row or the blank space) to show or
+     hide columns. Instance Identifier, E/W and N/S start hidden.
   7. Click "Sync Coordinates".
   8. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
      names into the MEP file, No leaves them "<Not Shared>".
@@ -92,6 +94,12 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [13.10.2026] v2.8 -- Right-click the grid to show or hide columns, like
+                         DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
+                         are hidden by default; the choice is remembered
+                         between sessions. Show all / Reset to default at
+                         the bottom of the menu. Window code only -- a
+                         pyRevit Reload is enough.
   - [14.10.2026] v2.7 -- Nested links are read from this model's own link
                          instances. v2.6 walked the linked projects' links
                          and composed placements, which also followed
