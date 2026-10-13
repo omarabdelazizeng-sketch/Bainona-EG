@@ -4,7 +4,7 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.8
+__doc__ = """Version = 2.9
 Date    = 13.10.2026
 
 _____________________________________________________________________
@@ -99,6 +99,15 @@ Notes:
   listed once with its real count. The Via column names the parent link
   each one sits in; the parent is found by comparing the nested instance
   with the parent file's own link instances.
+- A parent link placed more than once in this model (a tower copied in the
+  federated file) carries every nested link once per copy, so each one has
+  the same position inside the parent file but two or more host instances.
+  Those are DUPLICATES: only one placement per position is listed (the one
+  sitting on a saved site, else the lowest element id), the combo caption
+  says how many duplicates there are, and the status line says how many are
+  hidden. Right-click the grid > "Show duplicate placements" lists them
+  too, marked [duplicate] and unticked so a sync cannot place them by
+  accident. Your other ticks are kept when you toggle it.
 - Only attachment links are listed. An unloaded nested link, or an
   overlay, cannot be read; it is reported and surplus deletion is skipped.
 - The checkbox caption shows how many nested link files were found. If
@@ -111,6 +120,14 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [13.10.2026] v2.9 -- A nested file is listed once per position when its
+                       parent link is placed more than once. A tower copied
+                       in the federated model gave every apartment in it a
+                       second set of placements with the same saved sites;
+                       now only one is listed and the rest are counted as
+                       duplicates (hidden, or shown unticked from the
+                       right-click menu). Window code only -- a pyRevit
+                       Reload is enough.
 - [13.10.2026] v2.8 -- Right-click the grid to show or hide columns, like
                        DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
                        are hidden by default; the choice is remembered

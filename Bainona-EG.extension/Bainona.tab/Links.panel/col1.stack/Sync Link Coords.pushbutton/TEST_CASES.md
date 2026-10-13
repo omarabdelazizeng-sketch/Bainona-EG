@@ -1,5 +1,31 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.9 — a nested link is listed once when its parent link is placed twice
+
+> Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED in
+> Revit. Test model: the federated model where the tower file is linked twice (parents on
+> the T01 and T08 sites). v2.8 listed `IMD0201-BEC-4BR-XXX-MOD-ID-000002.rvt` with
+> 6 placements: 3 through the T01 tower, 3 through the T08 tower, all with the same
+> Shared Site names.
+
+- [ ] Tick **Show nested links**: the `4BR-ID-000002` entry reads
+      `(nested, 3 placements, 3 duplicates)`, not `6 placements`
+- [ ] Select it: 3 rows (25th / 26th / 27th Floor), all ticked; the status line says
+      `3 duplicate(s) hidden`
+- [ ] The 3 rows kept are the ones that sit on the apartment file's saved sites (the T01
+      tower's), not the T08 copy's; hover the status line to read the explanation
+- [ ] Right-click the grid > **Show duplicate placements** (ticked): 6 rows; the 3 extra
+      read `<site>  [duplicate]` and are **unticked**; status says `3 duplicate(s) shown, unticked`
+- [ ] With duplicates shown, untick one kept row, then untick the menu item: that row is
+      still unticked (ticks survive the toggle)
+- [ ] **Sync Coordinates** with the default view creates/moves the MEP link at 3 positions only
+- [ ] A top-level source: the menu item is greyed out and nothing changes
+- [ ] A nested file whose parent is linked once: no `duplicate` text, nothing hidden
+- [ ] Per-file counts of v2.7 that have no copies are unchanged (`1BR-ID-000001` = 42, ...);
+      a file carried by a copied tower now shows its distinct count plus its duplicates
+- [ ] Distinct + duplicate counts still add up to the 549 nested instances in the host
+- [ ] A placement whose parent could not be identified is never called a duplicate
+
 ## v2.8 — right-click column show/hide menu
 
 > Window code only (`slc_window.py` + XAML) — a pyRevit **Reload** is enough.
