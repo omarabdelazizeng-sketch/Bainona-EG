@@ -1,5 +1,30 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.8 — right-click column show/hide menu
+
+> Window code only (`slc_window.py` + XAML) — a pyRevit **Reload** is enough.
+> UNVERIFIED in Revit. The choice is stored in
+> `%APPDATA%\Bainona\sync_link_coords_columns.json`.
+
+- [ ] First open (delete the json first): the grid shows Sync · Shared Site · X · Y · Z ·
+      Angle · Elev · Element ID; **Instance Identifier, E/W, N/S are hidden**
+- [ ] Right-click a column header, a row, and the blank space under the rows: the same
+      menu opens each time
+- [ ] The menu lists every column with a tick on the visible ones; unticking one hides
+      it at once and the menu stays open so several can be toggled in one go
+- [ ] Ticking Instance Identifier shows it again and it fills the free width
+- [ ] **Sync** is not in the menu (the column carrying the checkbox cannot be hidden)
+- [ ] Top-level source: Via (parent link) and Parent Site are greyed out in the menu
+- [ ] Nested source: Via and Parent Site become tickable; both are visible by default
+- [ ] Hide Parent Site with a nested source, switch to a top-level source and back: it
+      stays hidden (the choice is not lost on switching)
+- [ ] **Show all columns** shows every column that applies to the current source
+- [ ] **Reset to default** hides Instance Identifier, E/W, N/S again and shows the rest
+- [ ] Close and reopen the window: the same columns are hidden
+- [ ] Delete or corrupt the json: the window still opens, with the default columns
+- [ ] Sorting, the Sync checkbox and the Sync Coordinates button behave as in v2.7
+- [ ] Window is not clipped at the default size with the default columns
+
 ## v2.7 — nested links read from the host's own instances
 
 > `lib/bainona/links.py` changed (nested scan rewritten) — **full Revit restart**

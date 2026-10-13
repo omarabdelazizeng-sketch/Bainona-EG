@@ -67,7 +67,7 @@
                         <ComboBox x:Name="UI_combo_arch" Height="30" DisplayMemberPath="Name" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="Transparent" SelectionChanged="UIe_arch_link_changed"/>
                     </StackPanel>
                 </Grid>
-                <GroupBox Grid.Row="2" Header="3. Select Shared Coordinates to Acquire" Foreground="{DynamicResource BrandEmerald}" BorderBrush="Transparent">
+                <GroupBox Grid.Row="2" Header="3. Select Shared Coordinates to Acquire   (right-click the grid to show or hide columns)" Foreground="{DynamicResource BrandEmerald}" BorderBrush="Transparent">
                     <DataGrid x:Name="UI_instances_grid" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource DeepSlate}" AlternatingRowBackground="{DynamicResource DeepSlate}" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" Margin="5">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Sync" Width="50">

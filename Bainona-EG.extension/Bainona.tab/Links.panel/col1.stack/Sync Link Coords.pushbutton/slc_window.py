@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 import os
+import json
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
 import wpf
 from System.Windows import MessageBox, MessageBoxButton, Visibility
+from System.Windows.Controls import ContextMenu, MenuItem, Separator
 from System.Windows.Input import Cursors, Mouse
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
@@ -17,10 +19,15 @@ from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLink
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SyncLinkCoordsUI.xaml')
 
-# Positions of the "Via (parent link)" and "Parent Site" columns in the grid;
-# both are shown for nested sources only. Toggled by index: x:Name on a
-# DataGridColumn is not reliable under wpf.LoadComponent.
-NESTED_ONLY_COLUMNS = (1, 2)
+# Grid columns are identified by their header text: x:Name on a DataGridColumn
+# is not reliable under wpf.LoadComponent. The right-click menu can show or hide
+# every column except "Sync". "Via (parent link)" and "Parent Site" exist for
+# nested sources only, so they stay hidden for a top-level source whatever the
+# menu says.
+ALWAYS_SHOWN_COLUMNS = ('Sync',)
+NESTED_ONLY_COLUMNS = ('Via (parent link)', 'Parent Site')
+DEFAULT_HIDDEN_COLUMNS = ('Instance Identifier', 'E/W (ft)', 'N/S (ft)')
+COLUMNS_FILE = 'sync_link_coords_columns.json'
 
 # Revit appends ' : location <SiteName>' to the display name of a link instance
 # only when that instance is associated with a saved shared site.
@@ -161,6 +168,12 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._hop_cache = {}            # NestedHop.key -> sites, or None
         self._host_loc = None           # host project -> shared Transform
         self._host_loc_read = False
+
+        self._nested_columns_on = False     # a nested source is selected
+        self._hidden_columns = self._load_hidden_columns()
+        self._column_items = {}             # header -> MenuItem
+        self._build_column_menu()
+        self._apply_column_visibility()
 
         self._load_link_types()
 
@@ -319,9 +332,109 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             self._load_top_level_rows(selected)
 
     def _show_nested_columns(self, visible):
-        state = Visibility.Visible if visible else Visibility.Collapsed
-        for index in NESTED_ONLY_COLUMNS:
-            self.UI_instances_grid.Columns[index].Visibility = state
+        self._nested_columns_on = visible
+        for header in NESTED_ONLY_COLUMNS:
+            item = self._column_items.get(header)
+            if item is not None:
+                item.IsEnabled = visible
+        self._apply_column_visibility()
+
+    # =========================================================================
+    # COLUMN MENU  (right-click anywhere on the grid)
+    # =========================================================================
+    def _toggleable_columns(self):
+        return [c for c in self.UI_instances_grid.Columns
+                if str(c.Header) not in ALWAYS_SHOWN_COLUMNS]
+
+    def _columns_path(self):
+        appdata = os.environ.get('APPDATA')
+        if not appdata:
+            return None
+        return os.path.join(appdata, 'Bainona', COLUMNS_FILE)
+
+    def _load_hidden_columns(self):
+        """Headers hidden last time; the defaults when nothing usable is saved."""
+        try:
+            path = self._columns_path()
+            if path and os.path.isfile(path):
+                with open(path, 'r') as f:
+                    hidden = json.load(f).get('hidden')
+                if isinstance(hidden, list):
+                    return set(str(h) for h in hidden)
+        except Exception:
+            pass    # a convenience restore, never a hard requirement
+        return set(DEFAULT_HIDDEN_COLUMNS)
+
+    def _save_hidden_columns(self):
+        try:
+            path = self._columns_path()
+            if not path:
+                return
+            folder = os.path.dirname(path)
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            with open(path, 'w') as f:
+                json.dump({'version': 1, 'hidden': sorted(self._hidden_columns)}, f, indent=2)
+        except Exception:
+            pass    # the choice still applies for this session
+
+    def _build_column_menu(self):
+        menu = ContextMenu()
+        for col in self._toggleable_columns():
+            header = str(col.Header)
+            nested_only = header in NESTED_ONLY_COLUMNS
+            item = MenuItem()
+            item.Header = header + '   (nested only)' if nested_only else header
+            item.Tag = header
+            item.IsCheckable = True
+            item.IsChecked = header not in self._hidden_columns
+            item.IsEnabled = (not nested_only) or self._nested_columns_on
+            item.StaysOpenOnClick = True
+            item.Click += self.UIe_column_menu_click
+            self._column_items[header] = item
+            menu.Items.Add(item)
+
+        menu.Items.Add(Separator())
+        show_all = MenuItem()
+        show_all.Header = 'Show all columns'
+        show_all.Click += self.UIe_columns_show_all
+        menu.Items.Add(show_all)
+        reset = MenuItem()
+        reset.Header = 'Reset to default'
+        reset.Click += self.UIe_columns_reset
+        menu.Items.Add(reset)
+
+        self.UI_instances_grid.ContextMenu = menu
+
+    def _apply_column_visibility(self):
+        for col in self._toggleable_columns():
+            header = str(col.Header)
+            show = header not in self._hidden_columns
+            if header in NESTED_ONLY_COLUMNS and not self._nested_columns_on:
+                show = False
+            col.Visibility = Visibility.Visible if show else Visibility.Collapsed
+
+    def _set_hidden_columns(self, hidden):
+        self._hidden_columns = set(hidden)
+        for header, item in self._column_items.items():
+            item.IsChecked = header not in self._hidden_columns
+        self._apply_column_visibility()
+        self._save_hidden_columns()
+
+    def UIe_column_menu_click(self, sender, e):
+        header = str(sender.Tag)
+        if sender.IsChecked:
+            self._hidden_columns.discard(header)
+        else:
+            self._hidden_columns.add(header)
+        self._apply_column_visibility()
+        self._save_hidden_columns()
+
+    def UIe_columns_show_all(self, sender, e):
+        self._set_hidden_columns(())
+
+    def UIe_columns_reset(self, sender, e):
+        self._set_hidden_columns(DEFAULT_HIDDEN_COLUMNS)
 
     def _host_location(self):
         """The host's project -> shared Transform, or None when it cannot be read."""

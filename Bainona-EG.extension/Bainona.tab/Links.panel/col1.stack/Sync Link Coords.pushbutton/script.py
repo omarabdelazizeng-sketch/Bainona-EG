@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.7
-Date    = 14.10.2026
+__doc__ = """Version = 2.8
+Date    = 13.10.2026
 
 _____________________________________________________________________
 Description:
@@ -30,6 +30,8 @@ How-To:
 6. Tick the shared-coordinate instances to acquire in the grid. Each row
    shows its Shared Site name, its X / Y / Z / Angle and its shared
    E/W, N/S, Elev. A nested source also shows the Parent Site.
+   Right-click the grid (header, a row or the blank space) to show or hide
+   columns. Instance Identifier, E/W and N/S start hidden.
 7. Click "Sync Coordinates".
 8. Answer the "Publish Shared Sites?" prompt (not asked for nested sources).
 9. Done -- check the output panel for the full report.
@@ -109,6 +111,13 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [13.10.2026] v2.8 -- Right-click the grid to show or hide columns, like
+                       DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
+                       are hidden by default; the choice is remembered
+                       between sessions (%APPDATA%\\Bainona). Via and Parent
+                       Site are listed too but only apply to a nested source.
+                       Show all / Reset to default at the bottom of the menu.
+                       Window code only -- a pyRevit Reload is enough.
 - [14.10.2026] v2.7 -- Nested links are read from this model's own link
                        instances. v2.6 walked the linked projects' link
                        instances and composed placements, which also followed
