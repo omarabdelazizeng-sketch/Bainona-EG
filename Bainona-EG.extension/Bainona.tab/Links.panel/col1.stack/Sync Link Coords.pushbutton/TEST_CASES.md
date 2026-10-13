@@ -1,5 +1,25 @@
 # TEST_CASES — Sync Link Coords
 
+## v2.5 — Shared Site inferred from the placement
+
+> Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED
+> in Revit: written without a live model (the Revit MCP was not connected).
+
+- [ ] Status line reads `Found N ... , M on a saved site` and M matches the count of
+      rows whose Shared Site is not `<Not Shared>`
+- [ ] Hover the status line: the file's saved sites are listed first, each with
+      X / Y / Z / Angle in the same units as the grid
+- [ ] A row whose X / Y / Z / Angle equals a listed site's shows that site's name
+- [ ] Place the AR link with **Link to All Sites** (instances read `<Not Shared>` in
+      Properties) → every one of those rows now shows its site name
+- [ ] A top-level AR instance placed through the UI by shared coordinates still shows
+      the site name from its ` : location <Site>` suffix (unchanged)
+- [ ] A placement that sits on no saved site stays `<Not Shared>`; a mirrored one too
+- [ ] Nested source: rows show a site name when the composed placement equals a saved
+      site of the nested AR file; if none do, M is 0 and the hover still lists the sites
+- [ ] If the AR file's sites cannot be read, the hover says why and nothing else changes
+- [ ] Sync is unchanged: counts, verification and the publish prompt behave as in v2.4
+
 ## v2.4 — Z column and Shared Site column
 
 > Window code only (`slc_window.py` + XAML) — a pyRevit **Reload** is enough.

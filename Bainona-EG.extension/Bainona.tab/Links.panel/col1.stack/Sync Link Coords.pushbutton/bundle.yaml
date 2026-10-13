@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.4
-  Date    = 12.10.2026
+  Version = 2.5
+  Date    = 13.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -41,8 +41,13 @@ tooltip: >
   - The grid shows the saved Shared Site name and X / Y / Z (ft) / Angle of
     each AR placement (instance origin, model-internal coordinates -- Z is
     the instance elevation, not the shared-coordinate Elevation). The site
-    name comes from Revit's " : location <Site>" instance-name suffix, so an
-    unshared instance reads "<Not Shared>".
+    name comes from Revit's " : location <Site>" instance-name suffix. Many
+    instances read "<Not Shared>" there however they were placed (Link to
+    All Sites placements do), so each placement is also compared with every
+    saved site of the AR file and shows the site it sits on. One that sits
+    on no saved site stays "<Not Shared>". Hover the status line to list the
+    file's saved sites with their X / Y / Z / Angle. Display only -- the
+    sync and what it may publish still use the instance name.
   - Mirrored AR placements ARE copied, mirrored to match. The AR
     placement is the authority: a handed flat type placed left handed
     gets a left handed MEP copy. Position, angle AND hand are read back
@@ -75,6 +80,12 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [13.10.2026] v2.5 -- Shared Site now works for placements Revit reports
+                         as "<Not Shared>": each is matched against the saved
+                         sites of the AR file (transform equality) and shows
+                         the site it sits on. Status line counts the matches;
+                         hover lists the file's saved sites. Display only.
+                         A pyRevit Reload is enough.
   - [12.10.2026] v2.4 -- Grid shows the Z coordinate and the saved Shared
                          Site name (own column). Display only; the sync is
                          unchanged. A pyRevit Reload is enough.
