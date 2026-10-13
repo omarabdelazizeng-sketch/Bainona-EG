@@ -9,7 +9,9 @@ from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Windows.Input import Cursors, Mouse
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
-from bainona.links import collect_nested_placements, transform_angle_degrees, is_reflected
+from bainona.links import (collect_nested_placements, transform_angle_degrees,
+                           is_reflected, site_transforms, link_doc_for_type,
+                           _open_linked_doc_by_path)
 
 from Autodesk.Revit.DB import FilteredElementCollector, RevitLinkType, RevitLinkInstance, Element
 
@@ -24,12 +26,44 @@ COL_VIA = 1
 SITE_MARKER = ' : location '
 NOT_SHARED = '<Not Shared>'
 
+# A placement "sits on" a saved site when its transform equals that site's
+# link -> host transform: origin within ~3 mm, axes within ~0.006 degrees.
+SITE_ORIGIN_TOL = 0.01
+SITE_BASIS_TOL = 1e-4
+
 
 def _site_name(display_name):
     """Saved shared-site name out of an instance display name, or '<Not Shared>'."""
     if display_name and SITE_MARKER in display_name:
         return display_name.split(SITE_MARKER)[-1].strip() or NOT_SHARED
     return NOT_SHARED
+
+
+def _same_placement(a, b):
+    """True when two link -> host transforms put the link in the same place."""
+    if is_reflected(a) != is_reflected(b):
+        return False
+    if a.Origin.DistanceTo(b.Origin) > SITE_ORIGIN_TOL:
+        return False
+    return (a.BasisX.IsAlmostEqualTo(b.BasisX, SITE_BASIS_TOL)
+            and a.BasisY.IsAlmostEqualTo(b.BasisY, SITE_BASIS_TOL)
+            and a.BasisZ.IsAlmostEqualTo(b.BasisZ, SITE_BASIS_TOL))
+
+
+def _resolve_site(display_name, transform, sites):
+    """
+    Saved site a placement belongs to.
+
+    The instance-name suffix wins. An instance Revit does not associate with a
+    site reads '<Not Shared>' however it was placed (Link to All Sites
+    placements do), so the placement is then compared with every saved site of
+    the source file and the matching site name(s) are returned.
+    """
+    named = _site_name(display_name)
+    if named != NOT_SHARED or transform is None:
+        return named
+    matches = [name for name, site_t in sites if _same_placement(transform, site_t)]
+    return ', '.join(matches) if matches else NOT_SHARED
 
 
 def _describe_transform(transform):
@@ -48,10 +82,10 @@ def _describe_transform(transform):
 
 class LinkInstanceData(object):
     """Wrapper class for the DataGrid to track selection state."""
-    def __init__(self, element_id, name, via='', x='', y='', z='', angle='', placement=None):
+    def __init__(self, element_id, name, site, via='', x='', y='', z='', angle='', placement=None):
         self.Id = element_id
         self.Name = name
-        self.Site = _site_name(name)
+        self.Site = site
         self.Via = via
         self.X = x
         self.Y = y
@@ -90,6 +124,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._nested_scan = None        # (placements, notes), filled on first tick
         self._nested_trace = []         # one line per document the scan read
         self._nested_caption = self.UI_chk_nested.Content
+        self._site_cache = {}           # source key -> (sites, problem text)
 
         self._load_link_types()
 
@@ -247,39 +282,112 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             self.UI_instances_grid.Columns[COL_VIA].Visibility = Visibility.Collapsed
             self._load_top_level_rows(selected)
 
+    def _saved_sites(self, selected):
+        """
+        ([(site name, link -> host Transform)], problem text) for the selected
+        Arch file. Read-only; cached per source. The problem text is '' unless
+        the file's sites could not be read.
+        """
+        if selected.key in self._site_cache:
+            return self._site_cache[selected.key]
+
+        sites = []
+        problem = ''
+        try:
+            if selected.is_nested:
+                ar_doc = _open_linked_doc_by_path(
+                    self.doc.Application, selected.placements[0].group_key)
+            else:
+                ar_doc = link_doc_for_type(self.doc, selected.type_id)
+            if ar_doc is None:
+                problem = 'The file is not open, so its saved sites cannot be read.'
+            else:
+                sites, errors = site_transforms(self.doc, ar_doc)
+                if errors:
+                    problem = 'Could not read site(s): {0}'.format(
+                        '; '.join('{0} ({1})'.format(n, m) for n, m in errors))
+        except Exception as ex:
+            problem = 'Could not read the saved sites: {0}'.format(str(ex))
+
+        self._site_cache[selected.key] = (sites, problem)
+        return self._site_cache[selected.key]
+
+    @staticmethod
+    def _sites_tooltip(sites, problem):
+        """Hover text listing the file's saved sites in the same units as the grid."""
+        lines = []
+        if problem:
+            lines.append(problem)
+        if sites:
+            lines.append('Saved sites in this file, as host placements '
+                         '(X, Y, Z ft, angle):')
+            for name, site_t in sites:
+                lines.append('  {0}:  {1}'.format(
+                    name, ',  '.join(_describe_transform(site_t))))
+        elif not problem:
+            lines.append('This file has no saved shared sites.')
+        return lines
+
+    @staticmethod
+    def _status_tooltip(site_lines, note_lines, max_notes=8):
+        """Saved sites first, then the scan notes (capped -- there can be 100+)."""
+        lines = list(site_lines)
+        if note_lines:
+            if lines:
+                lines.append('')
+            lines.extend(note_lines[:max_notes])
+            if len(note_lines) > max_notes:
+                lines.append('... {0} more note(s)'.format(len(note_lines) - max_notes))
+        return '\n'.join(lines) if lines else None
+
     def _load_top_level_rows(self, selected):
         # Find all instances belonging to the selected Link Type
         instances = FilteredElementCollector(self.doc).OfClass(RevitLinkInstance).ToElements()
         arch_instances = [inst for inst in instances if inst.GetTypeId() == selected.type_id]
 
+        sites, problem = self._saved_sites(selected)
+        on_site = 0
         for inst in arch_instances:
+            name = Element.Name.GetValue(inst) or ''
             try:
-                x, y, z, angle = _describe_transform(inst.GetTotalTransform())
+                transform = inst.GetTotalTransform()
             except Exception:
+                transform = None
+            if transform is not None:
+                x, y, z, angle = _describe_transform(transform)
+            else:
                 x, y, z, angle = ('?', '?', '?', '?')
-            # The display name carries the shared site name; LinkInstanceData parses it
+            site = _resolve_site(name, transform, sites)
+            if site != NOT_SHARED:
+                on_site += 1
             self._instance_collection.Add(LinkInstanceData(
-                inst.Id.IntegerValue, Element.Name.GetValue(inst) or '',
-                x=x, y=y, z=z, angle=angle))
+                inst.Id.IntegerValue, name, site, x=x, y=y, z=z, angle=angle))
 
-        self.UI_status_label.Text = "Found {} instance(s) with shared coordinates.".format(len(arch_instances))
-        self.UI_status_label.ToolTip = None
+        self.UI_status_label.Text = "Found {} instance(s), {} on a saved site.".format(
+            len(arch_instances), on_site)
+        self.UI_status_label.ToolTip = self._status_tooltip(
+            self._sites_tooltip(sites, problem), [])
 
     def _load_nested_rows(self, selected):
+        sites, problem = self._saved_sites(selected)
+        on_site = 0
         for p in selected.placements:
             x, y, z, angle = _describe_transform(p.transform)
+            site = _resolve_site(p.display_name or '', p.transform, sites)
+            if site != NOT_SHARED:
+                on_site += 1
             self._instance_collection.Add(LinkInstanceData(
-                p.leaf_id, p.display_name or '', via=p.via,
+                p.leaf_id, p.display_name or '', site, via=p.via,
                 x=x, y=y, z=z, angle=angle, placement=p))
 
         notes = self._nested_scan[1] if self._nested_scan else []
-        text = "Found {} nested placement(s) (positions composed through the parent link).".format(
-            len(selected.placements))
+        text = "Found {} nested placement(s), {} on a saved site (composed through the parent link).".format(
+            len(selected.placements), on_site)
         if notes:
             text += " {} note(s) - hover; deletion of surplus MEP placements will be skipped.".format(len(notes))
         self.UI_status_label.Text = text
-        self.UI_status_label.ToolTip = (
-            '\n'.join(msg for kind, msg in notes) if notes else None)
+        self.UI_status_label.ToolTip = self._status_tooltip(
+            self._sites_tooltip(sites, problem), [msg for kind, msg in notes])
 
     # =========================================================================
     # EXECUTION

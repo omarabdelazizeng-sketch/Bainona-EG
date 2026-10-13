@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.4
-Date    = 12.10.2026
+__doc__ = """Version = 2.5
+Date    = 13.10.2026
 
 _____________________________________________________________________
 Description:
@@ -47,9 +47,14 @@ Notes:
   X / Y / Z (ft) / Angle of the instance origin in this model's internal
   coordinates (the same frame for all three -- Z is the instance's
   elevation, not the shared-coordinate Elevation). The site name is read
-  from Revit's own " : location <Site>" suffix on the instance name, so an
-  instance that is not associated with a site reads "<Not Shared>" -- the
-  Revit API cannot say which site an unshared instance sits at.
+  from Revit's own " : location <Site>" suffix on the instance name. Many
+  instances read "<Not Shared>" there however they were placed (Link to
+  All Sites placements do), so the placement is also compared with every
+  saved site of the AR file, and the matching site name is shown instead.
+  A placement that sits on no saved site stays "<Not Shared>". Hover the
+  status line to list the file's saved sites with their X / Y / Z / Angle,
+  so a placement can be compared by eye. Display only: the sync, and what
+  it may publish, still use the instance name.
 - Mirrored AR placements ARE copied, mirrored to match. The AR placement
   is the authority: a handed flat type placed left handed gets a left
   handed MEP copy. Each one is read back and its hand verified.
@@ -93,6 +98,13 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [13.10.2026] v2.5 -- Shared Site now works for placements Revit reports as
+                       "<Not Shared>": each placement is matched against the
+                       saved sites of the AR file (transform equality, ~3 mm /
+                       0.006 deg) and shows the site it sits on. The status
+                       line says how many placements matched and its hover
+                       lists the file's saved sites. Display only; read-only;
+                       window code only, so a pyRevit Reload is enough.
 - [12.10.2026] v2.4 -- Grid now shows the Z coordinate and the saved Shared
                        Site name. Z (ft) sits beside X / Y (instance origin,
                        model-internal). "Shared Site" is its own column,
