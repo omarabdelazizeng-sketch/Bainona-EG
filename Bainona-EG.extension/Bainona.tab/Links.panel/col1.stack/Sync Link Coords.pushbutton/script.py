@@ -4,8 +4,8 @@
 
 __title__  = 'Sync Link Coords'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.9
-Date    = 13.10.2026
+__doc__ = """Version = 1.3.1.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -84,7 +84,7 @@ Notes:
   express a reflection. Those instances stay "<Not Shared>" by necessity.
 - Run Site Audit on the MEP file before and after to diff its sites.
 - NESTED LINKS are opt-in and SOURCE ONLY. With the checkbox off the
-  window behaves exactly as v2.2. With it on, the Arch combo also lists
+  window behaves exactly as 1.0.4.0. With it on, the Arch combo also lists
   links attached inside a linked project. Revit loads each of those as
   its own link instance in this model, so they are read from this model's
   own instance list, already in this model's coordinates -- nothing is
@@ -120,146 +120,133 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [13.10.2026] v2.9 -- A nested file is listed once per position when its
-                       parent link is placed more than once. A tower copied
-                       in the federated model gave every apartment in it a
-                       second set of placements with the same saved sites;
-                       now only one is listed and the rest are counted as
-                       duplicates (hidden, or shown unticked from the
-                       right-click menu). Window code only -- a pyRevit
-                       Reload is enough.
-- [13.10.2026] v2.8 -- Right-click the grid to show or hide columns, like
-                       DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
-                       are hidden by default; the choice is remembered
-                       between sessions (%APPDATA%\\Bainona). Via and Parent
-                       Site are listed too but only apply to a nested source.
-                       Show all / Reset to default at the bottom of the menu.
-                       Window code only -- a pyRevit Reload is enough.
-- [14.10.2026] v2.7 -- Nested links are read from this model's own link
-                       instances. v2.6 walked the linked projects' link
-                       instances and composed placements, which also followed
-                       federated routes Revit never loads: a file showed up
-                       4-5x its real count (189 instead of 42, 450 instead of
-                       100), twice under two names, and many rows could not
-                       resolve their site. Now each nested link is the
-                       instance Revit loaded: its position is already in
-                       this model's coordinates, its documents are the ones
-                       Revit holds (no path matching), and the parent link is
-                       found by geometry. One entry per file, real counts,
-                       every row can name its site. Display and scan only;
-                       the sync and publish gates are unchanged.
-                       lib/bainona/links.py changed, so a FULL Revit restart
-                       is needed.
-- [13.10.2026] v2.6 -- Reads the coordinates from the links themselves.
-                       v2.5 left most nested placements "<Not Shared>" because
-                       it compared the COMPOSED placement with the sites as
-                       seen from this model, which only matches when every
-                       parent is placed by shared coordinates too. Now each
-                       hop is compared with the saved sites of the file it
-                       places, using its own transform inside its parent
-                       ("Shared Site" = the nested file's site, new "Parent
-                       Site" column = the parents' sites). New E/W, N/S, Elev
-                       columns show the shared position of every link's
-                       origin, assigned or not. Display only; the sync and
-                       publish gates are unchanged. lib/bainona/links.py
-                       changed (NestedPlacement.hops), so a FULL Revit
-                       restart is needed.
-- [13.10.2026] v2.5 -- Shared Site now works for placements Revit reports as
-                       "<Not Shared>": each placement is matched against the
-                       saved sites of the AR file (transform equality, ~3 mm /
-                       0.006 deg) and shows the site it sits on. The status
-                       line says how many placements matched and its hover
-                       lists the file's saved sites. Display only; read-only;
-                       window code only, so a pyRevit Reload is enough.
-- [12.10.2026] v2.4 -- Grid now shows the Z coordinate and the saved Shared
-                       Site name. Z (ft) sits beside X / Y (instance origin,
-                       model-internal). "Shared Site" is its own column,
-                       parsed from the instance name; the old combined
-                       "Instance Identifier / Shared Site" column is now just
-                       "Instance Identifier". Display only -- the sync
-                       itself is unchanged (Z was already copied, because
-                       the whole transform is). Window code only, so a
-                       pyRevit Reload is enough.
-- [07.10.2026] v2.3 (fix) -- Nested links now show up and say why when they
-                       do not. The first v2.3 build showed nothing on a real
-                       model: a nested instance whose document did not
-                       resolve through GetLinkDocument() was dropped
-                       silently, and the reason sat in a tooltip. Now the
-                       document is also
-                       looked up by exact path among the open linked
-                       documents, an unresolvable one is still listed with
-                       a note, overlays are reported, the collector falls
-                       back to the Revit Links category, the checkbox shows
-                       "N found", and an empty result pops up a diagnostic
-                       of what was read. Also fixes link_doc_for_type: its
-                       path fallback called ModelPathUtils.
-                       ModelPathToUserVisiblePath, which does not exist, so
-                       it never ran (the real name is
-                       ConvertModelPathToUserVisiblePath). Needs a full
-                       Revit restart (lib/bainona/links.py changed).
-- [07.10.2026] v2.3 -- Optional NESTED link sources. The Arch combo could not
-                       see an AR link attached inside a linked project: the
-                       host collector never returns nested instances (they
-                       live in the parent link's document) and the window
-                       filtered nested link types out. New checkbox lists
-                       them; positions are read through the parent link
-                       (read-only) and composed into host coordinates. Source
-                       only -- the MEP target stays top-level. Publishing
-                       shared sites is disabled for nested sources.
-                       X / Y / Angle columns added so a position can be
-                       checked before syncing. Needs a full Revit restart
-                       (lib/bainona/links.py changed).
-- [22.09.2026] v2.2 -- Shared site publishing RESTORED, with gates. v2.0 removed
-                       it after PublishCoordinates corrupted apartment files --
-                       but that damage came from Link to All Sites, which
-                       DERIVES placements arithmetically and published a
-                       position computed by a formula that had a sign error.
-                       This tool derives nothing: it copies GetTotalTransform()
-                       off an AR instance a human placed, so what it publishes
-                       is the architect's own coordinate. What actually made
-                       v1.3 unsafe HERE was the mirror drop (fixed in v2.1),
-                       document resolution by title substring (now
-                       link_doc_for_type), and a preprocessor that deleted
-                       Revit's own warning (now logged). Publishing runs after
-                       the placement transaction commits, only on verified
-                       non-mirrored placements, only onto site names that
-                       already exist in the MEP file, and only after an
-                       explicit confirmation naming that file.
-- [22.09.2026] v2.1 -- Mirrored AR placements are now REPRODUCED rather than
-                       skipped. v2.0 skipped them because a move plus a
-                       rotation about Z cannot make a mirror; the instance is
-                       now mirrored once about a vertical plane through its own
-                       origin and then aligned, which reproduces the target
-                       exactly. (Proof: with both frames keeping BasisZ = +Z,
-                       BasisY is fixed at +/-(BasisZ x BasisX) by handedness
-                       alone, so matching handedness plus matching BasisX
-                       matches the whole frame.)
-                       verify_placement now compares handedness too -- without
-                       that a mirrored and an unmirrored placement read as
-                       identical whenever their BasisX lines up, which is
-                       exactly the pair it has to tell apart.
-                       Surplus deletion is no longer suppressed for mirrored
-                       placements, since the target list is complete again; it
-                       is still suppressed if an AR instance cannot be read.
-- [11.09.2026] v2.0 -- Removed PublishCoordinates. It is the API form of the
-                       Publish Coordinates command: it OVERWRITES the named
-                       ProjectLocation inside the linked file with wherever the
-                       instance currently sits. Used here in the belief that it
-                       "bound" an instance to a site, it rewrote the shared
-                       sites of the MEP files it touched -- damage the host's
-                       undo stack does not cover and that propagates to every
-                       other project linking those files.
-                       Mirrored AR placements are now skipped and reported
-                       instead of silently copied unmirrored. Every placement
-                       is verified against its target, and warnings are logged
-                       rather than deleted.
-- [01.07.2026] v1.3 -- Cancelling the progress bar now rolls back cleanly
-                       (no surplus deletion); progress shown for publish step;
-                       removed unused imports and load-time log noise
-- [01.04.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
-                       dialog logic moved to private helpers
-- [01.04.2026] v1.1 -- Added step dialogs, improved error handling
-- [01.04.2026] v1.0 -- Initial release
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [13.10.2026] 1.3.1.0 -- FIX (was v2.9). A nested file is listed once per
+                          position when its parent link is placed more than once. A tower copied
+                          in the federated model gave every apartment in it a second set of
+                          placements with the same saved sites; now only one is listed and the
+                          rest are counted as duplicates (hidden, or shown unticked from the
+                          right-click menu). Window code only -- a pyRevit Reload is enough.
+- [13.10.2026] 1.3.0.0 -- FEATURE (was v2.8). Right-click the grid to show or
+                          hide columns, like DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
+                          are hidden by default; the choice is remembered between sessions
+                          (%APPDATA%\\Bainona). Via and Parent Site are listed too but only apply
+                          to a nested source. Show all / Reset to default at the bottom of the
+                          menu. Window code only -- a pyRevit Reload is enough.
+- [14.10.2026] 1.2.1.0 -- FIX (was v2.7). Nested links are read from this
+                          model's own link instances. v2.6 walked the linked projects' link
+                          instances and composed placements, which also followed federated routes
+                          Revit never loads: a file showed up 4-5x its real count (189 instead of
+                          42, 450 instead of 100), twice under two names, and many rows could not
+                          resolve their site. Now each nested link is the instance Revit loaded:
+                          its position is already in this model's coordinates, its documents are
+                          the ones Revit holds (no path matching), and the parent link is found by
+                          geometry. One entry per file, real counts, every row can name its site.
+                          Display and scan only; the sync and publish gates are unchanged.
+                          lib/bainona/links.py changed, so a FULL Revit restart is needed.
+                          This is the confirmed fix for the Shared Site name that 1.2.0.0 added:
+                          three attempts had failed to read it (the name column of v2.4, v2.5 and
+                          v2.6), so b stood at 3 and this version resets it.
+- [13.10.2026] b+1 -- FAILED ATTEMPT (was v2.6). Reads the coordinates from
+                          the links themselves. v2.5 left most nested placements "<Not Shared>"
+                          because it compared the COMPOSED placement with the sites as seen from
+                          this model, which only matches when every parent is placed by shared
+                          coordinates too. Now each hop is compared with the saved sites of the
+                          file it places, using its own transform inside its parent ("Shared Site"
+                          = the nested file's site, new "Parent Site" column = the parents' sites).
+                          New E/W, N/S, Elev columns show the shared position of every link's
+                          origin, assigned or not. Display only; the sync and publish gates are
+                          unchanged. lib/bainona/links.py changed (NestedPlacement.hops), so a FULL
+                          Revit restart is needed. Reported: some links right, some wrong, some with
+                          an absurd number of placements.
+- [13.10.2026] b+1 -- FAILED ATTEMPT (was v2.5). Shared Site now works for
+                          placements Revit reports as "<Not Shared>": each placement is matched
+                          against the saved sites of the AR file (transform equality, ~3 mm /
+                          0.006 deg) and shows the site it sits on. The status line says how many
+                          placements matched and its hover lists the file's saved sites. Display
+                          only; read-only; window code only, so a pyRevit Reload is enough.
+                          Reported: only some of the names became readable.
+- [12.10.2026] 1.2.0.0 -- FEATURE (was v2.4). Grid now shows the Z coordinate
+                          and the saved Shared Site name. Z (ft) sits beside X / Y (instance
+                          origin, model-internal). "Shared Site" is its own column, parsed from the
+                          instance name; the old combined "Instance Identifier / Shared Site"
+                          column is now just "Instance Identifier". Display only -- the sync itself
+                          is unchanged (Z was already copied, because the whole transform is).
+                          Window code only, so a pyRevit Reload is enough. The Z column was
+                          confirmed working; the Shared Site name could not be read on a real
+                          model (counted as the first of the failed attempts above).
+- [07.10.2026] 1.1.0.0 -- FEATURE (was v2.3 and its fix). Optional NESTED link
+                          sources. The Arch combo could not see an AR link attached inside a linked
+                          project: the host collector never returns nested instances (they live in
+                          the parent link's document) and the window filtered nested link types
+                          out. New checkbox lists them; positions are read through the parent link
+                          (read-only) and composed into host coordinates. Source only -- the MEP
+                          target stays top-level. Publishing shared sites is disabled for nested
+                          sources. X / Y / Angle columns added so a position can be checked before
+                          syncing. Needs a full Revit restart (lib/bainona/links.py changed).
+                          The first build showed nothing on a real model (one failed attempt): a
+                          nested instance whose document did not resolve through GetLinkDocument()
+                          was dropped silently, and the reason sat in a tooltip. The fix, which
+                          confirmed the feature: the document is also looked up by exact path among
+                          the open linked documents, an unresolvable one is still listed with a
+                          note, overlays are reported, the collector falls back to the Revit Links
+                          category, the checkbox shows "N found", and an empty result pops up a
+                          diagnostic of what was read. Also fixes link_doc_for_type: its path
+                          fallback called ModelPathUtils.ModelPathToUserVisiblePath, which does not
+                          exist, so it never ran (the real name is
+                          ConvertModelPathToUserVisiblePath).
+- [22.09.2026] 1.0.4.0 -- FIX (was v2.2). Shared site publishing RESTORED,
+                          with gates. Reported as a bug: v2.0 had removed it and left every MEP
+                          link reading "<Not Shared>". v2.0 removed it after PublishCoordinates
+                          corrupted apartment files -- but that damage came from Link to All Sites,
+                          which DERIVES placements arithmetically and published a position
+                          computed by a formula that had a sign error. This tool derives nothing:
+                          it copies GetTotalTransform() off an AR instance a human placed, so what
+                          it publishes is the architect's own coordinate. What actually made v1.3
+                          unsafe HERE was the mirror drop (fixed in v2.1), document resolution by
+                          title substring (now link_doc_for_type), and a preprocessor that deleted
+                          Revit's own warning (now logged). Publishing runs after the placement
+                          transaction commits, only on verified non-mirrored placements, only onto
+                          site names that already exist in the MEP file, and only after an
+                          explicit confirmation naming that file.
+- [22.09.2026] 1.0.3.0 -- FIX (was v2.1). Mirrored AR placements are now
+                          REPRODUCED rather than skipped. v2.0 skipped them because a move plus a
+                          rotation about Z cannot make a mirror; the instance is now mirrored once
+                          about a vertical plane through its own origin and then aligned, which
+                          reproduces the target exactly. (Proof: with both frames keeping
+                          BasisZ = +Z, BasisY is fixed at +/-(BasisZ x BasisX) by handedness
+                          alone, so matching handedness plus matching BasisX matches the whole
+                          frame.) verify_placement now compares handedness too -- without that a
+                          mirrored and an unmirrored placement read as identical whenever their
+                          BasisX lines up, which is exactly the pair it has to tell apart.
+                          Surplus deletion is no longer suppressed for mirrored placements, since
+                          the target list is complete again; it is still suppressed if an AR
+                          instance cannot be read.
+- [11.09.2026] 1.0.2.0 -- FIX (was v2.0). Removed PublishCoordinates. It is
+                          the API form of the Publish Coordinates command: it OVERWRITES the named
+                          ProjectLocation inside the linked file with wherever the instance
+                          currently sits. Used here in the belief that it "bound" an instance to a
+                          site, it rewrote the shared sites of the MEP files it touched -- damage
+                          the host's undo stack does not cover and that propagates to every other
+                          project linking those files. Mirrored AR placements are now skipped and
+                          reported instead of silently copied unmirrored. Every placement is
+                          verified against its target, and warnings are logged rather than
+                          deleted.
+- [01.07.2026] 1.0.1.0 -- FIX (was v1.3). Cancelling the progress bar now
+                          rolls back cleanly (no surplus deletion); progress shown for publish
+                          step; removed unused imports and load-time log noise.
+- [01.04.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). All three were
+                          built on 01.04.2026, the release day: v1.1 added step dialogs and error
+                          handling, v1.2 moved the shared helpers into lib/oa_utils.py. They are
+                          the first build-up of the tool, so they count as 1.0.0.0, not as
+                          separate outcomes.
 
 _____________________________________________________________________
 """
@@ -357,7 +344,7 @@ _VERSION_FILE = os.path.abspath(
 
 
 def _tool_version():
-    """The 'Version = X.Y' value out of this module's own __doc__."""
+    """The 'Version = x.c.v.b' value out of this module's own __doc__."""
     try:
         for line in (__doc__ or '').splitlines():
             if line.strip().startswith('Version'):
