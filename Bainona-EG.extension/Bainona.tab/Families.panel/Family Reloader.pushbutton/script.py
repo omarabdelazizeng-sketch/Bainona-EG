@@ -4,8 +4,8 @@
 
 __title__  = 'Family\nReloader'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.3
-Date    = 06.07.2026
+__doc__ = """Version = 1.0.1.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -45,14 +45,22 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [06.07.2026] v1.3 -- Audit pass: fixed OverwriteFamily out-parameters
-                       (.Value assignment so overwrite actually takes
-                       effect on families already in use), dropped dead
-                       imports/log scaffolding, refreshed docs
-- [17.03.2026] v1.2 -- Extracted shared helpers to lib/oa_utils.py,
-                       added _dlg_confirm, fixed step numbering
-- [17.03.2026] v1.1 -- Added workshare detection and ownership check
-- [17.03.2026] v1.0 -- Initial release
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [06.07.2026] 1.0.1.0 -- FIX (was v1.3). Audit pass: the OverwriteFamily out-parameters are now
+                          assigned through .Value so an overwrite actually takes effect on families
+                          already in use. Dead imports and log scaffolding dropped, docs refreshed.
+- [17.03.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). Reloads RFA families into many
+                          projects, file-based or already open. The same-day build-up (old v1.1 and
+                          v1.2) added workshare detection and the ownership check, extracted the
+                          shared helpers to lib/oa_utils.py, added _dlg_confirm and fixed the step
+                          numbering.
 
 _____________________________________________________________________
 """

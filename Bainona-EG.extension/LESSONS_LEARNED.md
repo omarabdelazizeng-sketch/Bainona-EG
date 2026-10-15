@@ -102,7 +102,7 @@ Autodesk's own Revit API Developers Guide says the same thing outright: a
 shared-coordinates relationship **cannot be established with a link instance through
 the API**, and the shared location of a link instance cannot be read from it either.
 The property does exist as `BuiltInParameter.GEO_LOCATION`, but it is not writable —
-`Place Link All Coords` v3.2 prints it, read-only, for both a UI placement and its own,
+`Place Link All Coords` 1.0.4.0 (was v3.2) prints it, read-only, for both a UI placement and its own,
 so the claim is checked against the Revit actually in front of you rather than taken on
 trust. The single API call that touches the relationship is `PublishCoordinates`, and
 that is the one banned above.
@@ -115,7 +115,7 @@ property is not worth corrupting a file shared across the project.
 an instance's *name* when that instance carries the association. No association means
 no suffix, and the suffix is what `sites_already_placed` matched on to spot an existing
 placement. So the tool could not see its own output: a second run placed every site
-again, on top of the first. Fixed in v3.2 by stamping `OA_LINK_SITE|<site>` into each
+again, on top of the first. Fixed in 1.0.4.0 (was v3.2) by stamping `OA_LINK_SITE|<site>` into each
 placement's **Comments** and matching on both. The general lesson: when you give up a
 piece of Revit's own bookkeeping, find everything that was reading it.
 
@@ -1123,8 +1123,8 @@ run ends mid-curve (winders).
 
 **Wider lesson:** when simplifying a tool's UI, check whether an option being
 dropped is *cosmetic* or *semantic*. The Tread/Riser toggle looked like a
-placement option and was removed with the justify/offset controls during a v2.1
-UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
+placement option and was removed with the justify/offset controls during the
+1.3.0.0 (was v2.1) UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
 off-by-one.
 
 ---

@@ -6,8 +6,8 @@ from __future__ import division
 
 __title__  = 'Builder Work\nManager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.1
-Date    = 01.06.2026
+__doc__ = """Version = 1.2.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -100,6 +100,22 @@ TODO:
 [FEATURE] - Merge nearby openings into one
 [FEATURE] - IFC-linked MEP support
 [FEATURE] - CAD / PDF link clash sources
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [01.06.2026] 1.2.0.0 -- FEATURE (was v2.1). Single Bainona_Opening_Void family; tiered OD
+                          clearance; insulation handling; mark numbering + metadata; lintel flag;
+                          richer filtered/sorted schedule; persisted settings.
+- [31.05.2026] 1.1.0.0 -- FEATURE (was v2.0). Preview grid, broader MEP, round void, schedule.
+- [15.05.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from the Dynamo OA_ClashOpenings node.
 
 _____________________________________________________________________
 """

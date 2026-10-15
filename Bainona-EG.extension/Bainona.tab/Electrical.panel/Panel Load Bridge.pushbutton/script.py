@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Version = 2.3
+"""Version = 1.4.0.0
+Date    = 14.10.2026
 
 Panel Load Bridge -- build host stand-in DPs from linked DP panels.
 
@@ -11,8 +12,8 @@ DP pasted into a federated model with nothing wired into it reports zero.
 That is why a federated panel schedule comes out empty, and why a host-side
 stand-in is the only route to a native one.
 
-v2.2 copies only the DP out of the link and carries the load on tiny
-geometry-free families that ship with the tool:
+Since 1.3.0.0 the tool copies only the DP out of the link and carries the
+load on tiny geometry-free families that ship with the tool:
 
     1. pick the SMDB to fill
     2. for each linked DP on that board's level, copy the DP itself out of
@@ -22,11 +23,12 @@ geometry-free families that ship with the tool:
        DP, and wire the DP into the board
     4. write each classification's connected load onto its carrier
 
-No real device is copied. v2.0 borrowed one per classification per DP, which
-made the federated model heavy and failed on devices that were face-hosted
-under Copy/Monitor. A carrier has no geometry, is not hosted, and already has
-the right load classification baked in (that cannot be set from a project
-document, which is why there is one family per classification).
+No real device is copied. Before 1.3.0.0 the tool borrowed one per
+classification per DP, which made the federated model heavy and failed on
+devices that were face-hosted under Copy/Monitor. A carrier has no geometry,
+is not hosted, and already has the right load classification baked in (that
+cannot be set from a project document, which is why there is one family per
+classification).
 
 Each carrier exposes three instance parameters wired to its connector: BEC
 Bridge Load (apparent power), BEC Bridge Voltage and BEC Bridge PF. The load is
@@ -49,6 +51,47 @@ a carrier that does not move the panel stops the run before the rest are
 built.
 
 All Revit writes live in this file. plb_window.py is pure UI.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [08.10.2026] 1.4.0.0 -- FEATURE (was v2.3, PR #133). Live-verified, all 9 stand-ins match their
+                          source DPs. Each stand-in carries the source DP's overall diversity (Total
+                          Estimated Demand / Total Connected) as its carriers' power factor, so the
+                          board's native schedule shows the source's Load After Diversity in its
+                          True Load columns. Connected load and every demand total are unchanged.
+- [08.10.2026] 1.3.1.0 -- FIX (was v2.2, PR #132). A mixed-classification circuit keeps its load
+                          when one of its carrier families is missing: the load is attributed whole
+                          to the first classification that HAS a family, not blindly the first.
+- [07.10.2026] 1.3.0.0 -- FEATURE (was v2.2, PR #131). Only the DP is copied out of the link. The
+                          load is carried by tiny geometry-free PLB_Load_<CLASSIFICATION> carrier
+                          families placed with NewFamilyInstance, replacing the borrowed real
+                          devices (lighter model, no face-hosted copy failures).
+- [01.09.2026] 1.2.1.0 -- FIX (was v2.1). A panel belongs to the level it stands on, panels left out
+                          now say why, and a load write is never judged by reading it back.
+- [01.09.2026] 1.2.0.0 -- FEATURE (was v2.1). The stand-in reproduces the source panel's phase
+                          balance (verified in Revit).
+- [01.09.2026] 1.1.2.0 -- FIX (was v2.0). The load parameter is found by measuring, a stubborn
+                          family is repaired automatically, and family-load failures and a
+                          _describe() NameError are fixed. At this point the tool still borrowed
+                          real devices; the same-day refactor moved nothing.
+- [31.08.2026] 1.1.1.0 -- FIX (was v2.0). The distribution system is resolved by ElementId, plus
+                          circuit diagnostics (PRs #107, #110).
+- [31.08.2026] 1.1.0.0 -- FEATURE (was v2.0). SMDB-first and level-scoped, first-panel verification,
+                          workset choice, and {Panel}/{Link}/{Level}/{#} naming with a live grid
+                          preview, nothing hand-built (PR #106).
+- [27.08.2026] 1.0.0.0 -- Initial release (was v1.0). Builds host stand-in DP panels from the DP
+                          panels inside a link and writes their load, so the board's native panel
+                          schedule totals them (PRs #104, #105).
+
+_____________________________________________________________________
 """
 
 __title__ = 'Panel Load Bridge'

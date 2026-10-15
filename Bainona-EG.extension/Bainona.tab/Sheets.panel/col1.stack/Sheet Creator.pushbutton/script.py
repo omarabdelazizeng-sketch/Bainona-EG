@@ -4,8 +4,8 @@
 
 __title__  = 'Sheet Creator'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 2.4
-Date    = 16.07.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -32,7 +32,7 @@ How-To:
     3. Layout bar: keep "Simple stack", or pick "Copy from template sheet"
        to drop each card's views onto the template's viewport positions
        (optionally re-placing the template's legends and schedules too).
-       Auto-number (v2.3): prefix + start + step fills every card's
+       Auto-number: prefix + start + step fills every card's
        SheetNumber in card order (leading zeros on Start set the padding).
     4. Pick a title block, click Generate Sheets.
 
@@ -48,16 +48,16 @@ Notes:
 - All sheet / viewport creation runs after the window closes, inside a single
   transaction with per-item error capture.
 - Sheet numbers that already exist are made unique automatically (suffix *).
-- Template layout (v2.1): a "template" is just an existing sheet with views
+- Template layout: a "template" is just an existing sheet with views
   placed. Card views land on the template's viewport centres in reading order
   (top row first, left to right); extra views continue in the classic
   two-column stack. Legends / schedules are re-placed at the template's
   positions when their checkboxes are ticked.
-- Placeholders (v2.4): "Create new rows as placeholder sheets" makes every
+- Placeholders: "Create new rows as placeholder sheets" makes every
   NEW CSV row a placeholder (no title block; Views column skipped + reported;
   parameters still applied). Existing rows update normally. Manage / convert
   placeholders in Sheet Manager's Placeholders tab.
-- CSV round-trip (v2.2): reserved headers SheetNumber / SheetName / Views;
+- CSV round-trip: reserved headers SheetNumber / SheetName / Views;
   every other header must match a Revit sheet parameter name exactly
   (e.g. "Drawn By"). Empty cells never blank an existing value. Read-only /
   unknown parameters and unknown / ambiguous view names are reported per
@@ -66,6 +66,27 @@ Notes:
 _____________________________________________________________________
 TODO:
 [FEATURE] - Per-view scale control on placement
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [16.07.2026] pending test -- FEATURE (was v2.4). New CSV rows can be created as placeholder
+                               sheets.
+- [16.07.2026] pending test -- FEATURE (was v2.3). Auto-number fills card numbers from prefix /
+                               start / step.
+- [16.07.2026] pending test -- FEATURE (was v2.2). CSV is a true round-trip: export with chosen
+                               parameter columns, import upserts by Sheet Number.
+- [16.07.2026] pending test -- FEATURE (was v2.1). Copy a template sheet's viewport layout.
+- [12.06.2026] 1.0.0.0 -- Initial release (was v1.0). Split out of Sheet Manager (From Views + From
+                          CSV).
 
 _____________________________________________________________________
 """

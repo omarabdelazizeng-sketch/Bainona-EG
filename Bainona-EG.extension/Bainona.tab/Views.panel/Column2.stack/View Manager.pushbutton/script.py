@@ -4,8 +4,8 @@
 
 __title__   = 'View\nManager'
 __author__  = 'Omar Abdelaziz'
-__doc__     = """Version = 1.4
-Date    = 06.07.2026
+__doc__     = """Version = 1.1.1.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -33,27 +33,27 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [06.07.2026] v1.4 -- Audit pass: write_detail_level/write_discipline now
-                       catch exceptions from unsupported view types (Sheets,
-                       Schedules, Legends) instead of aborting the rest of
-                       that row's pending edits; Rename dialog now inherits
-                       OABaseWindow so its header actually picks up OAStyles;
-                       doc updated to list Annotation Crop / Scope Box;
-                       dropped load-time log noise.
-- [13.06.2026] v1.3 -- Removed the separate View Templates tab (the View
-                       Template column already covers it), dropped the
-                       Workset / Author / Edited By columns, added a
-                       per-row "modified" dot, and restyled the type-filter
-                       pills + rename dialog to the light UI theme.
-- [11.04.2026] v1.2 -- Split into focused modules (vm_constants, vm_readers,
-                       vm_writers, vm_operations, vm_tables, vm_window, vm_dialogs).
-                       Fixed double collector call in _load_templates_grid.
-                       Fixed _confirm() to use MessageBoxResult enum (not string).
-                       Removed dead clr import from OA_DuplicateDialog.ShowDialog().
-- [10.04.2026] v1.1 -- Extracted shared collectors to lib/oa_utils.py,
-                       fixed missing get_user_worksets def (SyntaxError bug),
-                       structural cleanup to match project standard
-- [10.04.2026] v1.0 -- Initial release (Phase 1)
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [06.07.2026] 1.1.1.0 -- FIX (was v1.4). Audit pass: fixed silent per-row edit loss on unsupported
+                          view types (Sheets, Schedules, Legends) and the Rename dialog styling (it
+                          now inherits OABaseWindow). Docs now list Annotation Crop / Scope Box;
+                          load-time log noise dropped.
+- [13.06.2026] 1.1.0.0 -- FEATURE (was v1.3). Removed the separate View Templates tab, dropped the
+                          Workset / Author / Edited By columns, added a per-row "modified" dot, and
+                          restyled the type-filter pills and the rename dialog to the light UI
+                          theme.
+- [10.04.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). Phase 1. Over 10-11.04.2026 the shared
+                          collectors were extracted to lib/oa_utils.py, a missing get_user_worksets
+                          def (a SyntaxError) was fixed, and the code was split into focused modules
+                          (vm_constants, vm_readers, vm_writers, vm_operations, vm_tables,
+                          vm_window, vm_dialogs).
 
 _____________________________________________________________________
 """

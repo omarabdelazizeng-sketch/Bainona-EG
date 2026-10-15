@@ -6,8 +6,8 @@ from __future__ import division
 
 __title__  = 'Tread Numbers'
 __author__ = ['Omar Abdelaziz', 'Saber Hassan']
-__doc__ = """Version = 2.1
-Date    = 16.07.2026
+__doc__ = """Version = 1.3.3.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -59,6 +59,36 @@ Notes:
   scaled by the view scale so it stays constant relative to the text.
 - Annotations are placed once; re-run after editing the stair to refresh.
 - Sketch-based (pre-2013) stairs expose no runs and are skipped/reported.
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [20.07.2026] 1.3.3.0 -- FIX (was v2.1, PR #100). Numbers are centred on the tread they lead onto
+                          instead of sitting on the riser lines, and the stairs path is extrapolated
+                          past the run end so the top riser's number lands on the landing.
+- [20.07.2026] 1.3.2.0 -- FIX (was v2.1, PR #99). Counts risers instead of treads, to match Revit
+                          native (every stair came out one number short). Confirmed in Revit.
+- [16.07.2026] 1.3.1.0 -- FIX (was v2.1, PR #84). In section / elevation views the numbers are
+                          lifted above the tread, with a default lift derived from the circle radius
+                          so the circle rests on the nosing line.
+- [16.07.2026] 1.3.0.0 -- FEATURE (was v2.1, PR #83). Section / elevation support, plus simplified
+                          placement: Orientation, Display rule (All / Both ends / Every Nth) and a
+                          single Offset.
+- [16.07.2026] 1.2.0.0 -- FEATURE (was v2.0, PR #81). The bundled family is replaced by native Text
+                          Notes plus detail-line arc circles, with a found-or-created TextNoteType
+                          and one detail group per stair. Font, size and colour are set in the
+                          dialog.
+- [16.06.2026] 1.1.0.0 -- FEATURE (was v1.2, PR #59). Native-style Placement controls.
+- [12.06.2026] 1.0.0.0 -- Initial release (was v1.0). Bundled Generic Annotation family; the path is
+                          divided into ActualTreadsNumber segments; numbering is continuous; host
+                          and linked stairs.
+
 _____________________________________________________________________
 """
 

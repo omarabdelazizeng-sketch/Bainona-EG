@@ -5,8 +5,8 @@
 
 __title__  = 'Annotation\nLegend'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 02.06.2026
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Builds a legend of the project's annotation standards. For each chosen type it
 draws a graphic sample and a text label, cascading top-to-bottom with optional
@@ -20,6 +20,21 @@ Covers in one run:
 
 Best run on a Drafting View or Legend. Spacing, label gap and the label font
 (text style) are all controllable in the dialog.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from pyChilizer List Text Styles / Line
+                          Styles / Filled Regions, plus Dimension Styles.
+
+_____________________________________________________________________
 """
 
 # =============================================================================

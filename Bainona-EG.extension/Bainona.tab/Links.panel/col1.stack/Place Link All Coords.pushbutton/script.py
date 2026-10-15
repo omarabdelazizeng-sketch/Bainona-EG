@@ -4,8 +4,8 @@
 
 __title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 3.3
-Date    = 15.09.2026
+__doc__ = """Version = 1.1.0.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -47,49 +47,36 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
-- [15.09.2026] v3.3 -- Print, as the first line of every run, which version this is
-                       and WHICH FILE Revit loaded it from. Nothing else reports
-                       that. pyRevit can be pointed at more than one extension
-                       folder -- a local clone, the office server copy -- and the
-                       ribbon tooltip is a cached string that survives a Reload
-                       and a full restart, so it proves nothing either way. This
-                       has now cost real time twice: once when a run believed to
-                       be patched was still v1.1 and wrote PublishCoordinates
-                       into a live apartment file, and once chasing a tooltip
-                       that read 3.1 after a correct pull.
-- [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements, and
-                       the shared-site association is probed rather than assumed.
-                       Instances placed here get no shared site, so Revit does
-                       not add " : location <Site>" to their name -- which is
-                       what v3.1 matched on to detect an existing placement.
-                       A second run therefore placed every site again. Each
-                       placement now also carries "OA_LINK_SITE|<site>" in its
-                       Comments, and detection reads both.
-                       Adds a read-only probe that prints every "site"/"shared"
-                       parameter Revit exposes on a link instance, for the
-                       reference placement and for each new one, next to the
-                       ProjectLocation ids of both documents. Nothing is
-                       written from it -- it exists to settle with evidence
-                       whether the association can be set at all.
-- [15.09.2026] v3.1 -- Select the placement formula instead of assuming it.
-                       v3.0 tried to let Revit place each link by pointing the
-                       linked document at the wanted site and calling
-                       RevitLinkInstance.Create with ImportPlacement.Shared.
-                       Revit refuses: setting ActiveProjectLocation on a LINKED
-                       document raises "Attempt to modify the model outside of
-                       transaction", and a transaction cannot be opened on a
-                       linked document at all. So there is no API route to a
-                       NAMED site, and the transform has to be computed.
-                       Rather than guess the API's conventions a third time,
-                       four candidate formulas are computed and checked against
-                       a link already placed correctly by shared coordinates.
-                       The one that reproduces it wins; if none does, nothing
-                       is placed and every candidate's error is printed.
-- [15.09.2026] v3.0 -- Tried ImportPlacement.Shared. See above.
-- [11.09.2026] v2.0 -- Removed PublishCoordinates, which overwrote the named
-                       ProjectLocation inside the linked file.
-- [01.07.2026] v1.1 -- Safe cancel.
-- [30.04.2026] v1.0 -- Initial release
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [15.09.2026] 1.1.0.0 -- FEATURE (was v3.3). Prints the tool version, the extension version and the
+                          FILE Revit loaded the script from at the start of every run (the ribbon
+                          tooltip is a cached string).
+- [15.09.2026] 1.0.4.0 -- FIX (was v3.2). Re-runs no longer duplicate placements
+                          (OA_LINK_SITE|<site> is written to Comments and detection reads both that
+                          and the instance name), plus a read-only probe of every site / shared
+                          parameter.
+- [15.09.2026] 1.0.3.0 -- FIX (was v3.1). The formula is selected from four candidates against a
+                          link already placed through the UI; if none matches nothing is placed and
+                          every error is printed. Confirmed in Revit (0.0000 ft / 0.0000 deg).
+- [15.09.2026] b+1 -- FAILED ATTEMPT (was v3.0). Tried ImportPlacement.Shared after pointing the
+                          linked document at the wanted site. Revit refuses: ActiveProjectLocation
+                          on a linked document needs a transaction, which cannot be opened.
+- [11.09.2026] 1.0.2.0 -- FIX (was v2.0). Removed PublishCoordinates, which overwrote the named
+                          ProjectLocation inside the linked file (not undoable from the host,
+                          inherited by every project linking it), and a sign error in the rotation /
+                          translation maths. Positions are now derived by probing GetProjectPosition
+                          at four points, each placement is read back and verified, and warnings are
+                          logged instead of deleting. A correctness fix, not a feature.
+- [01.07.2026] 1.0.1.0 -- FIX (was v1.1). Safe cancel.
+- [30.04.2026] 1.0.0.0 -- Initial release (was v1.0). Places a loaded link once at each of its
+                          shared coordinate sites.
 
 _____________________________________________________________________
 """

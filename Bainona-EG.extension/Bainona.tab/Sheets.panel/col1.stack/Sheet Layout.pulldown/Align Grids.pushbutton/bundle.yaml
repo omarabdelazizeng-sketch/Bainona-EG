@@ -3,8 +3,8 @@
 
 title: Align Grids
 tooltip: >
-  Version = 1.0
-  Date    = 05.06.2026
+  Version = 1.0.0.0
+  Date    = 14.10.2026
 
   Tidy grid 2D extents across views.
 
@@ -32,8 +32,14 @@ tooltip: >
     * Copy mode filters out targets of a different view type / orientation.
 
   Last Updates:
-    - [05.06.2026] v1.1 -- Copy-from-reference mode + crop-mismatch fallback
-    - [05.06.2026] v1.0 -- Initial release (reach-the-crop)
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [05.06.2026] 1.0.0.0 -- Initial release (was v1.0 and v1.1). Reach-the-crop mode, plus a
+                              copy-from-reference mode with a crop-mismatch fallback (same-day
+                              build-up).
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

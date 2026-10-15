@@ -4,8 +4,8 @@
 
 __title__  = 'Link Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.4
-Date    = 22.08.2026
+__doc__ = """Version = 1.3.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -29,7 +29,7 @@ How-To:
 _____________________________________________________________________
 Notes:
 
-- v1.4 makes the Workset column editable per row (same ComboBox pattern
+- 1.3.0.0 makes the Workset column editable per row (same ComboBox pattern
   as Level): pick a workset on any rows you want, then Apply Worksets
   writes every one of them in a single transaction. The toolbar's
   Set Workset (one target for all ticked links) still works as before.
@@ -39,13 +39,13 @@ Notes:
   workset. Links are checked out first, and a pinned link is unpinned
   for the write and re-pinned straight after (Revit will not move a
   pinned element between worksets) -- all inside the one transaction.
-- v1.3 is an internal audit pass: link names in the output log now
+- The audit pass of 01.07.2026 is internal: link names in the output log now
   resolve via Element.Name.GetValue (so per-link messages show the real
   name, not "id 12345"); the action dispatch was consolidated; no
   user-facing action changed.
-- v1.2 adds Attachment / Pinned / Size / Modified columns, Pin All /
+- 1.2.0.0 adds Attachment / Pinned / Size / Modified columns, Pin All /
   Unpin All, Bulk Repath (dry-run preview), and Export (CSV / HTML).
-- v1.1 added Level column, Workset column, Set Workset, and Reload All.
+- 1.1.0.0 added Level column, Workset column, Set Workset, and Reload All.
 - Handles RVT links only. CAD / IFC / PDF / Image support is on the
   backlog (same API shape, different collector pass).
 - Reload / Unload / Repath are called with NO open transaction (the Revit
@@ -64,6 +64,28 @@ _____________________________________________________________________
 TODO:
 [FEATURE] - Add CAD / IFC / PDF / Image links
 [FEATURE] - Path Type column (Absolute / Relative / Server)
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [22.08.2026] 1.3.0.0 -- FEATURE (was v1.4). The Workset column is editable per row (same ComboBox
+                          pattern as Level) and a new Apply Worksets action writes every changed row
+                          in one transaction.
+- [01.07.2026] 1.2.0.0 -- FEATURE (was v1.2 and v1.3). Attachment / Pinned / Size / Modified
+                          columns, Pin All / Unpin All, Bulk Repath with a dry-run preview, and
+                          Export. The audit pass of the same day (old v1.3) changed no action: log
+                          messages now resolve real link names through Element.Name.GetValue and the
+                          action dispatch is consolidated.
+- [26.04.2026] 1.1.0.0 -- FEATURE (was v1.1). Level column, Workset column, Set Workset, Reload All
+                          and Apply Levels.
+- [23.04.2026] 1.0.0.0 -- Initial release (was v1.0).
 
 _____________________________________________________________________
 """

@@ -4,7 +4,7 @@
 
 __title__  = '<TOOL_NAME>'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
+__doc__    = """Version = 1.0.0.0
 Date    = <DATE>
 
 <DESCRIPTION>

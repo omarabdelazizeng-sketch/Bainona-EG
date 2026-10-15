@@ -1,7 +1,7 @@
 title: "View\nManager"
 tooltip: |
-  Version = 1.4
-  Date    = 06.07.2026
+  Version = 1.1.1.0
+  Date    = 14.10.2026
 
   Batch-edit view properties across the entire model in a
   spreadsheet-style grid. Edit Detail Level, Discipline, Scale,
@@ -10,9 +10,25 @@ tooltip: |
   committed in a single undo-able transaction.
 
   Last Updates:
-  - [06.07.2026] v1.4 -- Audit pass: fixed silent per-row edit loss on
-                         Sheets/Schedules/Legends; Rename dialog styling;
-                         doc updated to list all editable columns.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new
+  feature tested and working in Revit, v a fix confirmed working, b a failed
+  attempt. Only a Revit-confirmed outcome moves the number. On 14.10.2026
+  the whole history below was replayed under that rule; "(was vN.N)" is the
+  old label.
+
+  - [06.07.2026] 1.1.1.0 -- FIX (was v1.4). Audit pass: fixed silent per-row edit loss on unsupported
+                            view types (Sheets, Schedules, Legends) and the Rename dialog styling (it
+                            now inherits OABaseWindow). Docs now list Annotation Crop / Scope Box;
+                            load-time log noise dropped.
+  - [13.06.2026] 1.1.0.0 -- FEATURE (was v1.3). Removed the separate View Templates tab, dropped the
+                            Workset / Author / Edited By columns, added a per-row "modified" dot, and
+                            restyled the type-filter pills and the rename dialog to the light UI
+                            theme.
+  - [10.04.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). Phase 1. Over 10-11.04.2026 the shared
+                            collectors were extracted to lib/oa_utils.py, a missing get_user_worksets
+                            def (a SyntaxError) was fixed, and the code was split into focused modules
+                            (vm_constants, vm_readers, vm_writers, vm_operations, vm_tables,
+                            vm_window, vm_dialogs).
 
   Author: Omar Abdelaziz
 min_revit_ver: 2022

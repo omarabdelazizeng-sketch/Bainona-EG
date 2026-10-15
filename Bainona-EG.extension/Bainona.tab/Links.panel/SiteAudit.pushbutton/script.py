@@ -4,8 +4,8 @@
 
 __title__  = 'Site Audit'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 11.09.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -37,7 +37,16 @@ Workflow:
 
 _____________________________________________________________________
 Last Updates:
-- [11.09.2026] v1.0 -- Initial release
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [11.09.2026] 1.0.0.0 -- Initial release (was v1.0). Read-only report of every ProjectLocation in
+                          the active document and loaded links, to the output panel plus CSV export.
 
 _____________________________________________________________________
 """

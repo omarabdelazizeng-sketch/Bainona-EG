@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 6.0
-Date    = 26.08.2026
+__doc__ = """Version = 1.2.2.0
+Date    = 14.10.2026
 
 Builds a sloped floor as a ramp. Two ways in:
 
@@ -19,6 +19,34 @@ Builds a sloped floor as a ramp. Two ways in:
 
 Cross-sections stay horizontal in both modes: elevation is a function of
 distance along the ramp only.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [26.08.2026] pending test -- FEATURE (was v6.0, PR #103). Boundary + Slope Path mode: build a ramp
+                               from its closed outline (the width can vary) with more than one slope
+                               segment and a solve-for-top-level segment. Open question: DrawPoint
+                               on arc floor edges.
+- [20.07.2026] 1.2.2.0 -- FIX (was v5.1, PR #98). Corners between straight legs are mitered, so a
+                          right-angle turn keeps its full width and no longer cuts diagonally or
+                          folds. Very sharp hairpins are capped, and a corner that cannot be built
+                          is reported up front.
+- [10.06.2026] 1.2.1.0 -- FIX (was v5.0). Load crash fixed by declaring UTF-8 on the source files.
+- [10.05.2026] 1.2.0.0 -- FEATURE (was v5.0). Compliance report window replaces the output-panel
+                          report, plus a standards toggle.
+- [09.05.2026] 1.1.0.0 -- FEATURE (was v4.0). Rebuilt with curved paths, slope applied through shape
+                          points (DrawPoint), and a design-standard compliance check.
+- [04.05.2026] 1.0.0.0 -- Initial release (was v1.0). First release of the ramp button.
+
+_____________________________________________________________________
 """
 import math
 import traceback
