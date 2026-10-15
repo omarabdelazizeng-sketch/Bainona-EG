@@ -4,8 +4,8 @@
 
 __title__  = 'Views From\nLevels'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.2
-Date    = 06.07.2026
+__doc__    = """Version = 1.0.2.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -38,12 +38,20 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [06.07.2026] v1.2 -- Audit pass: Remove Row now deletes by row identity
-  instead of Name+Suffix match (fixed wrong-row deletion when two rows
-  share the same name/suffix); dropped dead MessageBox import and
-  load-time log noise
-- [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
-- [11.04.2026] v1.0 -- Initial release
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [06.07.2026] 1.0.2.0 -- FIX (was v1.2). Audit pass: Remove Row now deletes by row identity instead
+                          of a Name + Suffix match, fixing a wrong-row deletion. Dead MessageBox
+                          import and load-time log noise dropped.
+- [12.04.2026] 1.0.1.0 -- FIX (was v1.1). Revit writes moved to main() so they run in a proper API
+                          context.
+- [11.04.2026] 1.0.0.0 -- Initial release (was v1.0).
 
 _____________________________________________________________________
 """

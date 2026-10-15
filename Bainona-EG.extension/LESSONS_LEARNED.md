@@ -102,7 +102,7 @@ Autodesk's own Revit API Developers Guide says the same thing outright: a
 shared-coordinates relationship **cannot be established with a link instance through
 the API**, and the shared location of a link instance cannot be read from it either.
 The property does exist as `BuiltInParameter.GEO_LOCATION`, but it is not writable —
-`Place Link All Coords` v3.2 prints it, read-only, for both a UI placement and its own,
+`Place Link All Coords` 1.0.4.0 (was v3.2) prints it, read-only, for both a UI placement and its own,
 so the claim is checked against the Revit actually in front of you rather than taken on
 trust. The single API call that touches the relationship is `PublishCoordinates`, and
 that is the one banned above.
@@ -115,7 +115,7 @@ property is not worth corrupting a file shared across the project.
 an instance's *name* when that instance carries the association. No association means
 no suffix, and the suffix is what `sites_already_placed` matched on to spot an existing
 placement. So the tool could not see its own output: a second run placed every site
-again, on top of the first. Fixed in v3.2 by stamping `OA_LINK_SITE|<site>` into each
+again, on top of the first. Fixed in 1.0.4.0 (was v3.2) by stamping `OA_LINK_SITE|<site>` into each
 placement's **Comments** and matching on both. The general lesson: when you give up a
 piece of Revit's own bookkeeping, find everything that was reading it.
 
@@ -187,9 +187,9 @@ any `ProjectLocation` but won't crash.
 ---
 
 ### Nested links: read the host's OWN `RevitLinkInstance`s — never walk the linked documents
-**Button:** Sync Link Coords (v2.3 → v2.7)
+**Button:** Sync Link Coords (now 1.1.0.0 → 1.2.1.0; was v2.3 → v2.7)
 **Revit version:** 2024/2025
-**Status:** verified in Revit (v2.7).
+**Status:** verified in Revit (1.2.1.0, was v2.7).
 
 A link attached inside a linked project (a "nested" link) still gets **its own real
 `RevitLinkInstance` in the host document**, flagged by `RevitLinkType.IsNestedLink`.
@@ -224,8 +224,8 @@ A change under `lib/` — a full Revit restart is needed, a Reload keeps the old
 ---
 
 ### Name a nested link's site from each hop's own transform, not from the composed one
-**Button:** Sync Link Coords (v2.5 → v2.6)
-**Status:** verified in Revit (v2.7).
+**Button:** Sync Link Coords (two failed attempts, was v2.5 → v2.6; fixed in 1.2.1.0)
+**Status:** verified in Revit (1.2.1.0, was v2.7).
 
 Matching the **composed** host-level transform of a nested link against the nested
 file's saved sites only works when every parent is *itself* placed by shared
@@ -243,9 +243,9 @@ handedness equal.
 ---
 
 ### A parent link placed twice doubles every nested link — dedupe by position INSIDE the parent
-**Button:** Sync Link Coords (v2.9)
+**Button:** Sync Link Coords (now 1.3.1.0; was v2.9)
 **Revit version:** 2024/2025
-**Status:** verified in Revit (v2.9).
+**Status:** verified in Revit (1.3.1.0, was v2.9).
 
 The tower file was linked twice in the federated model (T01 and T08). Revit then holds
 **one nested instance of every apartment per tower copy**, so each apartment listed
@@ -390,8 +390,8 @@ must rebuild the collection, re-apply `SelectedItems` manually afterwards.
 ---
 
 ### Right-click column show/hide on a DataGrid: key columns by HEADER, not by `x:Name`
-**Button:** Sync Link Coords (v2.8)
-**Status:** verified in Revit (v2.8).
+**Button:** Sync Link Coords (now 1.3.0.0; was v2.8)
+**Status:** verified in Revit (1.3.0.0, was v2.8).
 
 DiRoots-style "right-click the grid, tick the columns you want". Four things decide
 whether it works under `wpf.LoadComponent`:
@@ -1123,8 +1123,8 @@ run ends mid-curve (winders).
 
 **Wider lesson:** when simplifying a tool's UI, check whether an option being
 dropped is *cosmetic* or *semantic*. The Tread/Riser toggle looked like a
-placement option and was removed with the justify/offset controls during a v2.1
-UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
+placement option and was removed with the justify/offset controls during the
+1.3.0.0 (was v2.1) UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
 off-by-one.
 
 ---

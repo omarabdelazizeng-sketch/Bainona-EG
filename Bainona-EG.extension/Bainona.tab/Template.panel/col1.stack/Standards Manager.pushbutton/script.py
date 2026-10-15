@@ -11,8 +11,8 @@ __author__ = 'Omar Abdelaziz'
 # callbacks and the watcher keep working.
 __persistentengine__ = True
 
-__doc__ = """Version = 2.1
-Date    = 29.06.2026
+__doc__ = """Version = 1.2.0.0
+Date    = 14.10.2026
 
 Pick one office-standard source file, tick which standards to push, add the
 target projects, then click Run. The tool opens each target, drives Revit's
@@ -22,6 +22,29 @@ can't be driven safely it pauses for a manual step. Several standards (Line
 Weights above all -- CF-3772) have no Revit API, so Transfer Project Standards
 is the only route; which dialog row(s) each checklist item ticks is defined
 in standards_catalog.py.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [29.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v2.2). Generalized into a multi-select "Update
+                          Standards" checklist (Line Weights, Line Patterns, Line Styles, Fill
+                          Patterns, Filled Region Types, Materials, Object Styles, View Templates,
+                          Filters, Text/Dimension Styles, View Tags, Browser Organization). The
+                          same-day rename to Standards Manager and the move out of its pulldown
+                          wrapper to a plain pushbutton (old v2.2) changed no behaviour.
+- [29.06.2026] 1.1.0.0 -- FEATURE (was v2.0). Full automation: the Transfer Project Standards dialog
+                          is driven by UI Automation, with a fail-safe manual fallback.
+- [29.06.2026] 1.0.0.0 -- Initial release (was v1.0). Update Line Weights, with a manual per-file
+                          Transfer.
+
+_____________________________________________________________________
 """
 
 # =============================================================================

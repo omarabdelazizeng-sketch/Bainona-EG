@@ -4,13 +4,13 @@
 
 __title__  = 'Sheet Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 4.4
-Date    = 16.07.2026
+__doc__ = """Version = 1.2.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
 Manage EXISTING sheets in one editable grid (Sheets tab), plus a
-Placeholders tab (v4.3):
+Placeholders tab:
 
   * Placeholders -- list / create / edit / delete placeholder sheets (staged,
     committed on Apply) and Convert Ticked... into real sheets: pick a title
@@ -20,12 +20,12 @@ Placeholders tab (v4.3):
 
 Sheets tab:
 
-  * Sheet Number / Sheet Name -- edit directly in the grid (v4.0). Changed
+  * Sheet Number / Sheet Name -- edit directly in the grid. Changed
     cells are tinted gold and committed on Apply.
   * Parameter columns -- Columns... adds any writable sheet parameter as an
     editable column (Drawn By, Checked By, dates, project params...). The
-    chosen column set is remembered between sessions (v4.4).
-  * Build Number / Build Name (v4.2) -- stage numbers/names on the ticked
+    chosen column set is remembered between sessions.
+  * Build Number / Build Name -- stage numbers/names on the ticked
     sheets from a token pattern: {#} counter (start/step/pad), {Number},
     {Name}, {any parameter name}. Live preview; duplicate numbers blocked.
   * CSV round-trip -- Export CSV writes the grid as displayed; Import CSV
@@ -37,7 +37,7 @@ Sheets tab:
   * Revisions -- tick sheets, pick a project revision, and Add / Remove it to
     the ticked rows. The "Assigned Revisions" column shows each sheet's current
     additional revisions.
-  * Duplicate... (v4.1) -- tick sheets and duplicate them N times with options:
+  * Duplicate... -- tick sheets and duplicate them N times with options:
     duplicate views (with detailing), keep legends / schedules (re-placed at
     the same positions), copy revisions, copy title block parameter values.
     Copies get the source number with a * suffix.
@@ -58,12 +58,39 @@ Notes:
 - Import CSV never creates sheets -- unknown numbers are reported and
   skipped (that is Sheet Creator's job).
 - The Sheets tab excludes placeholder sheets; they live on their own
-  Placeholders tab (v4.3). Apply order: placeholder deletes -> cell edits ->
+  Placeholders tab. Apply order: placeholder deletes -> cell edits ->
   placeholder creates -> title blocks -> revisions.
 
 _____________________________________________________________________
 TODO:
 [FEATURE] - Edit title block instance params (Drawn By / Date / Status)
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [16.07.2026] pending test -- FEATURE (was v4.4). Parameter columns are remembered between
+                               sessions.
+- [16.07.2026] pending test -- FEATURE (was v4.3). Placeholders tab: create / edit / delete, and
+                               Convert Ticked... into real sheets.
+- [16.07.2026] pending test -- FEATURE (was v4.2). Build Number / Build Name token patterns.
+- [16.07.2026] pending test -- FEATURE (was v4.1). Duplicate sheets with views, legends, schedules
+                               and revisions.
+- [16.07.2026] pending test -- FEATURE (was v4.0). Editable Sheet Number / Sheet Name, parameter
+                               columns, and CSV round-trip.
+- [09.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v3.0). Revisions tab. On 12.06.2026 sheet creation
+                          moved out to the new Sheet Creator button (old v3.0), so this button
+                          manages EXISTING sheets only; nothing else changed.
+- [09.06.2026] 1.1.0.0 -- FEATURE (was v2.0). Renamed from Title Block Manager; added From Views and
+                          From CSV sheet creation.
+- [05.06.2026] 1.0.0.0 -- Initial release (was v1.0). Title Block Manager.
 
 _____________________________________________________________________
 """

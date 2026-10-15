@@ -4,8 +4,8 @@
 
 __title__  = 'Align\nGrids'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 05.06.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -27,6 +27,20 @@ Notes:
   touched. A single Ctrl+Z undoes the whole run.
 - Views with the annotation crop OFF are skipped and reported.
 - Arc / curved grids are skipped and reported (straight grids only in v1).
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [05.06.2026] 1.0.0.0 -- Initial release (was v1.0 and v1.1). Reach-the-crop mode, plus a
+                          copy-from-reference mode with a crop-mismatch fallback (same-day
+                          build-up).
+
 _____________________________________________________________________
 """
 

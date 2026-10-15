@@ -1,7 +1,7 @@
 title: "Family\nReloader"
 tooltip: >
-  Version = 1.3
-  Date    = 06.07.2026
+  Version = 1.0.1.0
+  Date    = 14.10.2026
 
   Reload one or more RFA family files into multiple Revit projects at once.
   Works with both workshared (central) and standalone RVT files, and with
@@ -20,9 +20,20 @@ tooltip: >
   [FEATURE] Dry-run mode (report without saving)
 
   Last Updates:
-  - [06.07.2026] v1.3 -- Audit pass: fixed family-overwrite out-parameters
-  - [17.03.2026] v1.2 -- Extracted helpers to oa_utils, added workshare detection
-  - [17.03.2026] v1.0 -- Initial release
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [06.07.2026] 1.0.1.0 -- FIX (was v1.3). Audit pass: the OverwriteFamily out-parameters are now
+                              assigned through .Value so an overwrite actually takes effect on families
+                              already in use. Dead imports and log scaffolding dropped, docs refreshed.
+    - [17.03.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). Reloads RFA families into many
+                              projects, file-based or already open. The same-day build-up (old v1.1 and
+                              v1.2) added workshare detection and the ownership check, extracted the
+                              shared helpers to lib/oa_utils.py, added _dlg_confirm and fixed the step
+                              numbering.
+
 author: Omar Abdelaziz
 min_revit_ver: 2021
 max_revit_ver: 2026

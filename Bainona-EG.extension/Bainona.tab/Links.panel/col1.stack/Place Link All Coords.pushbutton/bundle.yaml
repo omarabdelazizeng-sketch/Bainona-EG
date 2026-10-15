@@ -3,8 +3,8 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 3.3
-  Date    = 15.09.2026
+  Version = 1.1.0.0
+  Date    = 14.10.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
   in one operation.
@@ -34,18 +34,33 @@ tooltip: >
     that association; the geometry is correct, only the label is missing.
 
   Last Updates:
-    - [15.09.2026] v3.3 -- Every run prints which version it is and which
-      FILE Revit loaded it from. This tooltip is a cached string that
-      survives a Reload and a full restart, so it cannot prove which code
-      is running -- the output panel now can.
-    - [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements.
-      Each placement carries "OA_LINK_SITE|<site>" in Comments, and
-      detection reads that as well as the instance name.
-    - [15.09.2026] v3.1 -- The placement formula is selected against a
-      known-good reference placement, not assumed.
-    - [11.09.2026] v2.0 -- Removed PublishCoordinates, which overwrote the
-      named ProjectLocation inside the linked file.
-    - [30.04.2026] v1.0 -- Initial release.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [15.09.2026] 1.1.0.0 -- FEATURE (was v3.3). Prints the tool version, the extension version and the
+                              FILE Revit loaded the script from at the start of every run (the ribbon
+                              tooltip is a cached string).
+    - [15.09.2026] 1.0.4.0 -- FIX (was v3.2). Re-runs no longer duplicate placements
+                              (OA_LINK_SITE|<site> is written to Comments and detection reads both that
+                              and the instance name), plus a read-only probe of every site / shared
+                              parameter.
+    - [15.09.2026] 1.0.3.0 -- FIX (was v3.1). The formula is selected from four candidates against a
+                              link already placed through the UI; if none matches nothing is placed and
+                              every error is printed. Confirmed in Revit (0.0000 ft / 0.0000 deg).
+    - [15.09.2026] b+1 -- FAILED ATTEMPT (was v3.0). Tried ImportPlacement.Shared after pointing the
+                              linked document at the wanted site. Revit refuses: ActiveProjectLocation
+                              on a linked document needs a transaction, which cannot be opened.
+    - [11.09.2026] 1.0.2.0 -- FIX (was v2.0). Removed PublishCoordinates, which overwrote the named
+                              ProjectLocation inside the linked file (not undoable from the host,
+                              inherited by every project linking it), and a sign error in the rotation /
+                              translation maths. Positions are now derived by probing GetProjectPosition
+                              at four points, each placement is read back and verified, and warnings are
+                              logged instead of deleting. A correctness fix, not a feature.
+    - [01.07.2026] 1.0.1.0 -- FIX (was v1.1). Safe cancel.
+    - [30.04.2026] 1.0.0.0 -- Initial release (was v1.0). Places a loaded link once at each of its
+                              shared coordinate sites.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

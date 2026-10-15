@@ -4,8 +4,8 @@
 
 __title__  = 'Match\nTitle'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0.1
-Date    = 16.07.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -31,6 +31,22 @@ Notes:
 - Reference-match scope targets only sheets that host at least one viewport
   of the reference viewport's view type.
 - All changes run in one transaction (single Ctrl+Z).
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
+                               sheets that host at least one viewport of the reference viewport's
+                               view type, instead of every sheet in scope.
+- [05.06.2026] 1.0.0.0 -- Initial release (was v1.0).
+
 _____________________________________________________________________
 """
 

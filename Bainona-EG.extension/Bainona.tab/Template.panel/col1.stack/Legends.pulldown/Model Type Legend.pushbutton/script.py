@@ -5,8 +5,8 @@
 
 __title__  = 'Model Type\nLegend'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 02.06.2026
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Builds a legend of model system types -- Walls, Floors, Ceilings and Roofs --
 each with a graphic sample and a labelled name, optionally listing the full
@@ -15,6 +15,21 @@ layer build-up (thickness / function / material).
 On a Legend view all chosen categories are drawn as legend components.
 On a Floor Plan, Walls are placed as real sample walls (other categories
 need a Legend). Generalises pyChilizer's List Walls beyond walls.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Generalises pyChilizer List Walls to Floors /
+                          Ceilings / Roofs.
+
+_____________________________________________________________________
 """
 
 # =============================================================================

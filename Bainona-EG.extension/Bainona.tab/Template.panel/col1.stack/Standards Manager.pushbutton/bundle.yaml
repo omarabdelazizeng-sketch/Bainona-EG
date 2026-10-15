@@ -3,8 +3,8 @@
 
 title: Standards Manager
 tooltip: >
-  Version = 2.1
-  Date    = 29.06.2026
+  Version = 1.2.0.0
+  Date    = 14.10.2026
 
   Push office-standard settings out to many project files at once, using
   Transfer Project Standards. Pick a source file, tick which standards to
@@ -47,20 +47,21 @@ tooltip: >
       -- the one file to edit for a locale/version tweak.
 
   Last Updates:
-    - [29.06.2026] v2.2 -- Renamed to "Standards Manager" and moved out of its
-      pulldown wrapper to a plain pushbutton on Template.panel/col1.stack --
-      it only ever housed this one tool, so the extra pulldown level was
-      unnecessary.
-    - [29.06.2026] v2.1 -- Generalized from a single Line Weights tool into a
-      multi-select "Update Standards" checklist (Line Weights, Line Patterns,
-      Line Styles, Fill Patterns, Filled Region Types, Materials, Object
-      Styles, View Templates, Filters, Text/Dimension Styles, View Tags,
-      Browser Organization).
-    - [29.06.2026] v2.0 -- Full automation: the Transfer Project Standards
-      dialog is now driven automatically (UI Automation) instead of requiring
-      a manual click per file, with a fail-safe manual fallback.
-    - [29.06.2026] v1.0 -- Initial release (Update Line Weights, manual
-      per-file Transfer).
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [29.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v2.2). Generalized into a multi-select "Update
+                              Standards" checklist (Line Weights, Line Patterns, Line Styles, Fill
+                              Patterns, Filled Region Types, Materials, Object Styles, View Templates,
+                              Filters, Text/Dimension Styles, View Tags, Browser Organization). The
+                              same-day rename to Standards Manager and the move out of its pulldown
+                              wrapper to a plain pushbutton (old v2.2) changed no behaviour.
+    - [29.06.2026] 1.1.0.0 -- FEATURE (was v2.0). Full automation: the Transfer Project Standards dialog
+                              is driven by UI Automation, with a fail-safe manual fallback.
+    - [29.06.2026] 1.0.0.0 -- Initial release (was v1.0). Update Line Weights, with a manual per-file
+                              Transfer.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

@@ -3,8 +3,8 @@
 
 title: Builder Work Manager
 tooltip: >
-  Version = 2.1
-  Date    = 01.06.2026
+  Version = 1.2.0.0
+  Date    = 14.10.2026
 
   Detects clashes between MEP elements (ducts, pipes, cable trays,
   conduits, flex) in a LINKED model and structural elements in the
@@ -46,11 +46,16 @@ tooltip: >
       those are logged and must be cut manually.
 
   Last Updates:
-    - [01.06.2026] v2.1 -- Single Bainona_Opening_Void family; tiered OD
-      clearance; insulation handling; mark numbering + metadata; lintel
-      flag; richer filtered/sorted schedule; persisted settings.
-    - [31.05.2026] v2.0 -- Preview grid, broader MEP, round void, schedule.
-    - [15.05.2026] v1.0 -- Ported from Dynamo OA_ClashOpenings node.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [01.06.2026] 1.2.0.0 -- FEATURE (was v2.1). Single Bainona_Opening_Void family; tiered OD
+                              clearance; insulation handling; mark numbering + metadata; lintel flag;
+                              richer filtered/sorted schedule; persisted settings.
+    - [31.05.2026] 1.1.0.0 -- FEATURE (was v2.0). Preview grid, broader MEP, round void, schedule.
+    - [15.05.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from the Dynamo OA_ClashOpenings node.
 
 author: Omar Abdelaziz
 min_revit_ver: 2024
