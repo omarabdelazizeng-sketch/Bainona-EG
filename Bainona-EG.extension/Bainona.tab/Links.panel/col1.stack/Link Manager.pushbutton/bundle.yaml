@@ -22,6 +22,9 @@ tooltip: >
     * Bulk Repath -- find/replace a path root across links, with a
       dry-run preview that flags whether each new path resolves on disk
     * Export the full audit table to CSV or a branded HTML report
+    * Site Audit -- list the shared coordinate sites of this model and
+      its links, or Compare them with a saved table to see only what
+      changed, was added or was removed
     * Search / filter by name or path
     * Quick-select toolbar (All / None / Only Missing)
 
@@ -34,8 +37,16 @@ tooltip: >
        For per-link worksets, change the Workset cell on the rows you
        want (no ticking needed) and click Apply Worksets.
     4. Check the output panel for a per-link report.
+    5. Site Audit needs no ticking. Click it, then choose "Audit sites"
+       (list the sites of what you pick) or "Compare with a saved table"
+       (pick an earlier CSV and see only the sites that changed).
 
   Notes:
+    * Site Audit is read-only: it never writes to any document, and the
+      only file it can write is a CSV you choose. Compare also opens the
+      snapshots Sync Link Coords saves automatically before it publishes
+      shared sites (%APPDATA%\Bainona\site_snapshots). It used to be its
+      own ribbon button.
     * Handles RVT links only (CAD / IFC / PDF / Image on backlog).
     * Reload and Unload run one transaction per link so a single
       failure does not abort the rest.
@@ -49,9 +60,16 @@ tooltip: >
   Last Updates:
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.
-  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [16.10.2026] pending test -- FEATURE. Site Audit moved here from its own ribbon button, as a
+                              toolbar button next to Export, and gained a Compare mode: load a saved
+                              CSV (or one of Sync Link Coords' automatic snapshots) and see only the
+                              sites that changed, were added or removed since. New code: lm_audit.py
+                              plus the shared lib/bainona/site_snapshots.py, which needs a FULL Revit
+                              restart. Not yet run in Revit.
     - [22.08.2026] 1.3.0.0 -- FEATURE (was v1.4). The Workset column is editable per row (same ComboBox
                               pattern as Level) and a new Apply Worksets action writes every changed row
                               in one transaction.

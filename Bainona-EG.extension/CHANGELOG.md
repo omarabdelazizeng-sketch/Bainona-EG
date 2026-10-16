@@ -5,6 +5,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.36.0]
+### Added
+- **Sync Link Coords -- an automatic safety snapshot around every publish of
+  shared sites (`pending test`, tool version stays 1.3.1.0).** Once you confirm
+  the publish, and before anything is written to the discipline file, the tool
+  saves a read-only CSV snapshot of ALL shared sites in that file to
+  `%APPDATA%\Bainona\site_snapshots`. If the snapshot cannot be saved, nothing
+  is published. After the write it re-reads the file, saves an "after"
+  snapshot and prints a before/after table that flags any site this run was
+  not expected to change. The four publish gates are unchanged.
+- **Site Audit -- Compare mode (`pending test`).** Pick a CSV saved earlier
+  (a Site Audit export or a Sync Link Coords snapshot) and Site Audit reads
+  the current sites of the documents that CSV names, then prints only what
+  changed, was added or was removed, with each changed cell as
+  `before -> after (+delta)`. A document that is not open now is named and
+  skipped, never reported as "removed".
+- New shared module `lib/bainona/site_snapshots.py` (read, save and diff
+  shared sites; read-only, writes only CSV files). It is new under `lib/`:
+  do a FULL Revit restart, not just a pyRevit Reload.
+
+### Changed
+- **Site Audit moved inside Link Manager.** It is now the **Site Audit**
+  toolbar button in Link Manager (between Unpin All and Export), with the
+  same Audit sites mode plus the new Compare mode. The code lives in
+  `lm_audit.py` and runs after the window closes, so no Revit work happens
+  inside the dialog. Link Manager needs at least one RVT link to open, so
+  Site Audit is reached only on models that have one. The tool versions stay
+  at Link Manager 1.3.0.0 and Sync Link Coords 1.3.1.0 until the owner
+  confirms them in Revit.
+- Docs: Site Audit, Link Manager, Sync Link Coords and the shared-coordinates
+  recovery guide describe the new location, the Compare mode and the
+  automatic snapshot.
+
+### Removed
+- The standalone **Site Audit** ribbon button (`SiteAudit.pushbutton`) and
+  its `Links.panel` layout slot. Nothing is lost -- the same Audit mode is
+  inside Link Manager.
+
 ## [1.35.0]
 ### Added
 - **Panel Load Bridge v2.3 -- a stand-in DP now carries the source DP's overall

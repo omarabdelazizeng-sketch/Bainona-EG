@@ -61,12 +61,18 @@ from them, and wrote again.
 
 [Site Audit](site-audit.md) is the read-only way to prove what changed:
 
-1. Open the **restored backup**. Run Site Audit, save the CSV as `sites-before.csv`.
-2. Open the **current (corrupted) file**. Run Site Audit, save as `sites-after.csv`.
-3. Diff the two in Excel. Every differing row is a site that moved, and the columns show
-   by how much and through what angle.
+1. Open the **restored backup**. In **Link Manager**, click **Site Audit → Audit sites**
+   and save the CSV as `sites-before.csv`.
+2. Open the **current (corrupted) file**. Click **Site Audit → Compare with a saved table**
+   and pick `sites-before.csv`. Only the sites that differ are listed, with by how much each
+   moved and through what angle.
 
-Run the same before/after comparison after any future operation you want to be sure about.
+Compare pairs documents by name, so the two files must carry the same title. If they do
+not, audit both and diff the two CSVs in Excel instead.
+
+You do not need to remember to save a baseline before publishing from
+[Sync Link Coords](sync-link-coords.md): it saves one automatically, and **Compare** can
+open it.
 
 ## If too much work would be lost
 

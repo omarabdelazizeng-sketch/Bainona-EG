@@ -69,7 +69,8 @@ class OA_LinkManagerWindow(OABaseWindow):
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
         #                 'reload_all' / 'apply_levels' / 'apply_worksets' /
-        #                 'pin' / 'unpin' / 'repath' / 'export' / None (cancelled)
+        #                 'pin' / 'unpin' / 'repath' / 'export' / 'site_audit' /
+        #                 None (cancelled)
         # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
@@ -172,6 +173,12 @@ class OA_LinkManagerWindow(OABaseWindow):
     def UIe_btn_export(self, sender, e):
         """Export the full audit table (read-only; script.py writes the file)."""
         self.result_action = 'export'
+        self.result_ids    = self._all_ids()
+        self.Close()
+
+    def UIe_btn_site_audit(self, sender, e):
+        """Site Audit (read-only; script.py runs it once this window is closed)."""
+        self.result_action = 'site_audit'
         self.result_ids    = self._all_ids()
         self.Close()
 

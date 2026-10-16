@@ -1,5 +1,54 @@
 # TEST_CASES — Sync Link Coords
 
+## Automatic site snapshot around Publish Shared Sites (`pending test`)
+
+> `lib/bainona/site_snapshots.py` is new, so verify after a **full Revit restart**, not a
+> pyRevit Reload. UNVERIFIED in Revit. Use a MEP file whose shared sites you can afford to
+> have rewritten (a copy), since a real publish cannot be undone.
+
+### Happy path
+- [ ] Sync a top-level source, answer **Yes** to Publish: the output panel prints
+      `Baseline saved (N site row(s))` with a `.csv` path **before** `Publishing ...`
+- [ ] The file exists in `%APPDATA%\Bainona\site_snapshots`, is named
+      `<timestamp>_<mep name>_before-publish.csv`, is **read-only** in Explorer, and
+      holds one row per shared site in the MEP file (not just the published ones)
+- [ ] After `Published N of M` a `Before / after comparison` section appears with an
+      `after-publish` CSV beside the first one
+- [ ] Each site that really moved shows `CHANGED`, flag `expected`, and cells like
+      `old -> new  (+delta)`; the closing line reads `Every change is one of the sites
+      this run published`
+- [ ] The final dialog says every change is a site this run published and names the
+      snapshot folder
+- [ ] A site that already matched the AR placement is `unchanged` (it is counted, not listed)
+- [ ] Sites in the MEP file that were not published are unchanged
+
+### Safety refusals
+- [ ] Make the snapshot folder unwritable (e.g. set `APPDATA` to a read-only location, or
+      put a **file** named `Bainona` where the folder should be): after Yes the output
+      shows `[STOP] Nothing was published`, **no** `PublishCoordinates` call is made, the
+      MEP file's sites are unchanged (check with Link Manager > Site Audit), placements
+      are still committed, and the final dialog shows the `[STOP]` line
+- [ ] Answer **No** to the Publish prompt: no snapshot file is created at all
+- [ ] Nested source: no snapshot, no publish, same message as before
+- [ ] Every placement mirrored: `Nothing to publish`, no snapshot
+
+### Flagging
+- [ ] If publishing one site also changes another site in the file (or a site appears or
+      disappears), that row is flagged `UNEXPECTED`, the output ends with
+      `[WARN] N UNEXPECTED change(s)` and the dialog carries a `[WARN]` line
+- [ ] Publishing succeeds but nothing differs: the `[NOTE] ... no site differs` line
+      appears instead of a silent pass
+
+### Robustness
+- [ ] Run twice within the same second: the second snapshot gets a `_2` suffix and does
+      not overwrite the first
+- [ ] A MEP link name with spaces, slashes or non-ASCII characters yields a valid filename
+- [ ] A site name containing a comma or a double quote survives the CSV round trip
+      (open the snapshot in Link Manager > Site Audit > Compare and it loads)
+- [ ] Open a snapshot in Excel, change nothing, close: it is not modified
+- [ ] The comparison failing (e.g. the link unloaded mid-run) prints a warning and does
+      not hide the publish result
+
 ## v2.9 — a nested link is listed once when its parent link is placed twice
 
 > Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED in
@@ -218,7 +267,7 @@
 > not a pyRevit Reload.
 
 ### Non-destructiveness — the point of v2.0
-- [ ] Run **Site Audit** on the MEP link, save `before.csv`
+- [ ] Run **Link Manager > Site Audit** on the MEP link, save `before.csv`
 - [ ] Run a full sync
 - [ ] Re-run Site Audit on the MEP link, save `after.csv`
 - [ ] `before.csv` and `after.csv` are **identical**

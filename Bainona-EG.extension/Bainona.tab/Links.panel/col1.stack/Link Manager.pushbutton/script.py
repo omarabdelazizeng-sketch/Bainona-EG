@@ -14,6 +14,8 @@ project with its load status, attachment, path, level, workset, pinned
 state, and source file size + date. Lets you Reload / Unload / Remove
 in batch, reassign workset, apply levels, pin/unpin, bulk-repath, and
 export -- no more click-per-link in Revit's modal Manage Links dialog.
+Site Audit (toolbar) reports the shared coordinate sites of this model
+and its links, or compares them with a table saved earlier.
 
 _____________________________________________________________________
 How-To:
@@ -25,9 +27,18 @@ How-To:
    To move links to different worksets in one go, edit the Workset cell
    on each row (no ticking needed) and click Apply Worksets.
 4. Check the output panel for a per-link report.
+5. Site Audit needs no ticking: click it, then choose "Audit sites" (list
+   the sites of what you pick) or "Compare with a saved table" (pick an
+   earlier CSV and see only the sites that changed, were added or removed).
 
 _____________________________________________________________________
 Notes:
+
+- Site Audit is READ-ONLY. It never writes to any document; the only file
+  it can write is a CSV you choose. Compare also opens the automatic
+  snapshots Sync Link Coords saves in %APPDATA%\\Bainona\\site_snapshots
+  before it publishes shared sites. Site Audit used to be its own ribbon
+  button; it now lives here.
 
 - 1.3.0.0 makes the Workset column editable per row (same ComboBox pattern
   as Level): pick a workset on any rows you want, then Apply Worksets
@@ -69,12 +80,19 @@ _____________________________________________________________________
 Last Updates:
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
-Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+Only a Revit-confirmed outcome moves the number. "pending test" marks a
+release not yet confirmed in Revit. Failed attempts are counted
 until the next confirmed version resets them.
 On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [16.10.2026] pending test -- FEATURE. Site Audit moved here from its own ribbon button, as a
+                          toolbar button next to Export, and gained a Compare mode: load a saved
+                          CSV (or one of Sync Link Coords' automatic snapshots) and see only the
+                          sites that changed, were added or removed since. New code: lm_audit.py
+                          plus the shared lib/bainona/site_snapshots.py, which needs a FULL Revit
+                          restart. Not yet run in Revit.
 - [22.08.2026] 1.3.0.0 -- FEATURE (was v1.4). The Workset column is editable per row (same ComboBox
                           pattern as Level) and a new Apply Worksets action writes every changed row
                           in one transaction.
@@ -125,6 +143,7 @@ from pyrevit import script as pyscript
 
 from oa_utils import get_link_type_name_map, get_user_worksets
 from lm_window import LinkData, OA_LinkManagerWindow
+from lm_audit import run_site_audit
 from rp_window import OA_RepathWindow
 
 output = pyscript.get_output()
@@ -1091,9 +1110,9 @@ def main():
     # bundle, so "the fix did not work" and "the fix was never loaded" look
     # identical without this line.
     try:
-        output.print_md('`v1.4 | running: {0}`'.format(os.path.abspath(__file__)))  # noqa: F821
+        output.print_md('`v1.3.0.0 | running: {0}`'.format(os.path.abspath(__file__)))  # noqa: F821
     except Exception:
-        output.print_md('`v1.4 | running: <path unavailable>`')
+        output.print_md('`v1.3.0.0 | running: <path unavailable>`')
 
     # [1a] Collect worksets first (empty dict if not workshared) -- the grid's
     #      editable Workset column needs the names to build its dropdowns.
@@ -1146,6 +1165,8 @@ def main():
     elif action == 'apply_worksets':
         output.print_md('**[3] Action:** `apply_worksets` on **{0}** link(s)'.format(
             len(window.result_workset_changes)))
+    elif action == 'site_audit':
+        output.print_md('**[3] Action:** `site_audit`')
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
@@ -1231,6 +1252,12 @@ def main():
         # Read-only: prints its own summary + writes the chosen file, then
         # returns so the ok/fail summary block below is skipped.
         _export_report(link_data)
+        return
+    elif action == 'site_audit':
+        # Read-only: lists or compares the shared sites of this model and its
+        # links. Runs here, after the window has closed, and returns so the
+        # ok/fail summary block below is skipped.
+        run_site_audit(doc, output)
         return
     else:
         output.print_md('**[ERROR] Unknown action: {0}**'.format(action))
