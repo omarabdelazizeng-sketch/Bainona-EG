@@ -31,9 +31,10 @@ tooltip: >
      Right-click the grid (header, a row or the blank space) to show or
      hide columns. Instance Identifier, E/W and N/S start hidden.
   7. Click "Sync Coordinates".
-  8. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
-     names into the MEP file, No leaves them "<Not Shared>".
-     (Not asked for nested sources -- see below.)
+  8. Answer the "Publish Shared Sites?" prompt -- Yes saves a read-only
+     snapshot of the MEP file's sites, writes the site names into the
+     file, then prints a before/after comparison. No leaves them
+     "<Not Shared>". (Not asked for nested sources -- see below.)
   9. Done -- check the output panel for the full report.
 
   Naming Convention:
@@ -73,7 +74,13 @@ tooltip: >
     already exist in it. Say No and the geometry is still correct.
   - MIRRORED placements can never be published: a shared site is a rigid
     transform and cannot express a reflection. Those stay "<Not Shared>".
-  - Run Site Audit on the MEP file before and after to diff its sites.
+  - Publishing has an automatic safety net. After you answer Yes and
+    before anything is written, EVERY shared site in the MEP file is saved
+    to a read-only CSV in %APPDATA%\Bainona\site_snapshots; if that cannot
+    be saved, nothing is published. After the write the file is read again,
+    an "after" snapshot is saved, and the output panel flags any site this
+    run did not publish. Older snapshots can be viewed with Link Manager >
+    Site Audit > Compare.
   - NESTED links: the checkbox is opt-in and affects the Arch box only.
     Revit loads every link attached inside a linked project as its own
     link instance in this model, so each one is read from this model's
@@ -101,9 +108,17 @@ tooltip: >
   Last Updates:
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.
-  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
-  history below was replayed under that rule; "(was vN.N)" is the old label.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. On 14.10.2026 the whole history below
+  was replayed under that rule; "(was vN.N)" is the old label.
 
+  - [16.10.2026] pending test -- FEATURE. Automatic site snapshot around
+                            Publish Shared Sites. A read-only CSV of every shared site in the MEP
+                            file is saved before the first write (no snapshot, no publish); after
+                            the write the file is re-read, an "after" snapshot is saved, and a
+                            before/after table flags every site this run did not publish. New
+                            shared module lib/bainona/site_snapshots.py -- needs a FULL Revit
+                            restart. Not yet run in Revit.
   - [13.10.2026] 1.3.1.0 -- FIX (was v2.9). A nested file is listed once per
                             position when its parent link is placed more than once (a tower copied
                             in the federated file doubled every apartment's placements). Duplicates

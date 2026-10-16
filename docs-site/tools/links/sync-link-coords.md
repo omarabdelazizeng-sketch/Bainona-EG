@@ -154,7 +154,12 @@ The checkbox is **off by default**; with it off the tool behaves exactly as befo
     Say **No** and nothing is written. The placements stay geometrically correct and read
     `<Not Shared>`.
 
-    Run [Site Audit](site-audit.md) on the discipline file before and after to diff the result.
+    **Automatic safety net.** Once you answer Yes, and before anything is written, the tool
+    saves a **read-only CSV snapshot of every shared site in the discipline file** to
+    `%APPDATA%\Bainona\site_snapshots`. If that snapshot cannot be saved, nothing is
+    published. After the write it re-reads the file, saves an "after" snapshot, and prints a
+    before/after table that flags any site this run did not publish. Open an older snapshot
+    any time with **Link Manager → Site Audit → Compare** (see [Site Audit](site-audit.md)).
 
 !!! warning "Mirrored placements can never show a Shared Site"
     A Revit shared site is a **rigid** transform — a rotation about Z plus a translation.

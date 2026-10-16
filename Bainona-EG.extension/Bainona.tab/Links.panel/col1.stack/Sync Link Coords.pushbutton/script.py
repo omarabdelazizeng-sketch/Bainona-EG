@@ -34,6 +34,8 @@ How-To:
    columns. Instance Identifier, E/W and N/S start hidden.
 7. Click "Sync Coordinates".
 8. Answer the "Publish Shared Sites?" prompt (not asked for nested sources).
+   A Yes saves a read-only snapshot of the MEP file's sites first, then
+   publishes, then prints a before/after comparison.
 9. Done -- check the output panel for the full report.
 
 _____________________________________________________________________
@@ -82,7 +84,13 @@ Notes:
 - MIRRORED placements can never be published. A shared site is a rigid
   transform (rotation about Z plus a translation) and has no way to
   express a reflection. Those instances stay "<Not Shared>" by necessity.
-- Run Site Audit on the MEP file before and after to diff its sites.
+- Publishing keeps a safety net, automatically. After you answer Yes and
+  before anything is written, EVERY shared site in the MEP file is saved to
+  a read-only CSV in %APPDATA%\\Bainona\\site_snapshots. If that snapshot
+  cannot be saved, nothing is published. After the write the file is read
+  again, an "after" snapshot is saved, and the output panel shows a
+  before/after table that flags any site this run did not publish. To look
+  at an old snapshot later, use Link Manager > Site Audit > Compare.
 - NESTED LINKS are opt-in and SOURCE ONLY. With the checkbox off the
   window behaves exactly as 1.0.4.0. With it on, the Arch combo also lists
   links attached inside a linked project. Revit loads each of those as
@@ -123,11 +131,20 @@ Last Updates:
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. Failed attempts are counted
-until the next confirmed version resets them.
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
 On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [16.10.2026] pending test -- FEATURE. Automatic site snapshot around Publish
+                          Shared Sites. After the confirm and before the first write, every shared
+                          site in the MEP file is saved to a read-only CSV; if that cannot be saved
+                          nothing is published. After the write the file is re-read, an "after"
+                          snapshot is saved and a before/after table flags every site this run did
+                          not publish. The comparison replaces the old advice to run Site Audit by
+                          hand. New shared module lib/bainona/site_snapshots.py, so a FULL Revit
+                          restart is needed. Not yet run in Revit.
 - [13.10.2026] 1.3.1.0 -- FIX (was v2.9). A nested file is listed once per
                           position when its parent link is placed more than once. A tower copied
                           in the federated model gave every apartment in it a second set of
@@ -274,6 +291,7 @@ from Autodesk.Revit.UI import (
 )
 from pyrevit import script as pyscript
 from oa_utils import transforms_are_distinct, iter_with_progress
+from bainona import site_snapshots
 from bainona.links import (
     LoggingFailuresPreprocessor,
     apply_transform,
@@ -326,6 +344,13 @@ doc   = uidoc.Document
 #
 # Keep all four gates in publish_shared_sites: verified placements only,
 # non-mirrored only, existing site names only, and an explicit confirmation.
+#
+# Beside the gates, publish_shared_sites keeps a SAFETY NET: after the confirm
+# and before the first write it saves a read-only CSV snapshot of EVERY shared
+# site in the MEP file, and it refuses to publish if that baseline cannot be
+# saved. After the write it re-reads the file and prints a before/after table.
+# Nothing in Revit can undo a publish, so the snapshot is the only way back.
+# Do not make the snapshot optional or move it after the write.
 #
 # A fifth restriction, added in v2.3, sits in main() rather than in
 # publish_shared_sites: a NESTED source never publishes. Its position is the
@@ -393,6 +418,78 @@ def _extract_site_name(full_instance_name):
 # STEP 2-B -- SHARED SITE PUBLISHING
 # =============================================================================
 
+def _new_publish_report():
+    """
+    What publish_shared_sites tells main() about the snapshot safety net.
+
+    refused      -- True when the baseline snapshot could not be saved and
+                    nothing was published because of it.
+    before_path  -- the baseline CSV, or None when none was saved.
+    after_path   -- the CSV saved after publishing, or None.
+    compared     -- True when a before/after comparison was actually made.
+    changes      -- number of sites that differ between before and after.
+    unexpected   -- how many of those this run did not publish.
+    """
+    return {
+        'refused':     False,
+        'before_path': None,
+        'after_path':  None,
+        'compared':    False,
+        'changes':     0,
+        'unexpected':  0,
+    }
+
+
+def _verify_publish(mep_type_id, label, mep_type_name, before_rows,
+                    before_path, published_names, report):
+    """
+    Re-reads every shared site in the MEP file after a publish, saves an
+    "after" snapshot and prints a before/after table that flags anything this
+    run did not publish. Never raises: a failure here must not hide the
+    publish that already happened. Fills in `report`.
+    """
+    try:
+        # The Document seen before the write may be stale -- resolve it again.
+        linked_doc = link_doc_for_type(doc, mep_type_id)
+        if linked_doc is None:
+            output.print_md(
+                '**[WARN] [7] Could not re-open the MEP file to compare sites** -- '
+                'the link is no longer resolvable. The baseline snapshot is saved; '
+                'run Site Audit > Compare from Link Manager once the link is loaded.'
+            )
+            return
+
+        after_rows = site_snapshots.read_site_rows(label, linked_doc)
+
+        try:
+            report['after_path'] = site_snapshots.save_snapshot(
+                after_rows, mep_type_name, 'after-publish')
+        except Exception:
+            output.print_md(
+                '**[WARN] [7] The after-publish snapshot could not be saved** '
+                '(the comparison below is still valid):'
+            )
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+        expected = set((label, name) for name in published_names)
+        diff = site_snapshots.diff_rows(before_rows, after_rows, expected=expected)
+        report['compared']   = True
+        report['changes']    = len(diff.changes)
+        report['unexpected'] = site_snapshots.print_diff(
+            output, diff, before_path, report['after_path'] or '(not saved)')
+
+        if published_names and not diff.changes:
+            output.print_md(
+                '**[NOTE] [7] Publishing reported success but no site differs.** '
+                'Either the sites already matched the AR placements, or Revit has '
+                'not applied the write to the in-memory link yet. Check Properties '
+                'on a synced instance before assuming either.'
+            )
+    except Exception:
+        output.print_md('**[WARN] [7] The before/after comparison failed:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+
+
 def publish_shared_sites(synced, mep_type_id, mep_type_name):
     """
     Binds each synced instance to its named shared site in the MEP file, so
@@ -401,19 +498,23 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
     Runs only AFTER the placement transaction has committed, so nothing is
     published that was not first read back and verified.
 
-    Returns (published, skipped_mirrored, skipped_no_site, cancelled).
+    Returns (published, skipped_mirrored, skipped_no_site, cancelled, report)
+    where report comes from _new_publish_report.
 
     This WRITES to the MEP file. Read the long note at the top of this module
     before changing it. In particular: rolling back the transaction below does
     NOT undo the write, because Revit's undo stack is per-document. The
     transaction is here because the API requires one, not because it protects
-    anything. The protection is the four gates applied before it.
+    anything. The protection is the four gates applied before it, plus the
+    baseline snapshot of every site in the file: with the gates passed and the
+    user's Yes in hand, nothing is written until that snapshot is on disk.
 
     Mirrored placements are excluded and cannot be included later: a
     ProjectLocation is a rigid transform (rotation about Z plus translation)
     and has no way to express a reflection. Those instances keep correct
     geometry and read "<Not Shared>".
     """
+    report         = _new_publish_report()
     mirrored_skips = [name for _id, name, mirrored in synced if mirrored]
     candidates     = [(inst_id, name) for inst_id, name, mirrored in synced
                       if not mirrored]
@@ -423,7 +524,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
             '**[SKIP] [7] Nothing to publish** -- every synced placement is mirrored, '
             'and a shared site cannot describe a mirror.'
         )
-        return 0, len(mirrored_skips), 0, False
+        return 0, len(mirrored_skips), 0, False, report
 
     # [7-A] Resolve the MEP document by GetLinkDocument, then by exact path --
     # never by title substring. An ElementId from the wrong document is
@@ -435,7 +536,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
             'be resolved (link unloaded?). Placements are correct and will read '
             '"<Not Shared>".'
         )
-        return 0, len(mirrored_skips), 0, False
+        return 0, len(mirrored_skips), 0, False, report
 
     # [7-B] Existing sites only. PublishCoordinates overwrites a site that is
     # already there; it cannot create one, and nothing here should try to.
@@ -450,7 +551,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
         output.print_md(
             '**[SKIP] [7]** Could not read ProjectLocations from the MEP file: {0}'.format(str(ex))
         )
-        return 0, len(mirrored_skips), 0, False
+        return 0, len(mirrored_skips), 0, False, report
 
     targets   = [(inst_id, name) for inst_id, name in candidates if name in sites]
     no_site   = [name for _inst_id, name in candidates if name not in sites]
@@ -466,7 +567,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
         output.print_md(
             '**[SKIP] [7] Nothing to publish** -- no matching site names in the MEP file.'
         )
-        return 0, len(mirrored_skips), len(no_site), False
+        return 0, len(mirrored_skips), len(no_site), False, report
 
     # [7-C] Confirm. This writes to a file other projects link, so it is never
     # silent -- and Revit's own warning is logged rather than deleted.
@@ -483,6 +584,9 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
         'placements just synced. It is a change to the LINKED FILE, so it '
         'reaches every project that links it and Undo in this model will not '
         'reverse it.\n\n'
+        'Before anything is written, every shared site in that file is saved '
+        'to a read-only CSV snapshot. If that cannot be saved, nothing is '
+        'published.\n\n'
         'Skip this and the placements stay geometrically correct but read '
         '"<Not Shared>".\n\n'
         'Publish now?'.format(len(targets), mep_path),
@@ -493,11 +597,37 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
             '**[SKIP] [7] Publishing cancelled at confirm dialog.** Placements are '
             'committed and correct; they will read "<Not Shared>".'
         )
-        return 0, len(mirrored_skips), len(no_site), True
+        return 0, len(mirrored_skips), len(no_site), True, report
+
+    # [7-C2] Baseline snapshot -- every site in the file, not just the ones
+    # about to be written, so a collateral change shows up afterwards. The
+    # write below cannot be undone, so with no baseline there is no write.
+    link_type = doc.GetElement(mep_type_id)
+    label     = site_snapshots.link_label(link_type)
+    try:
+        before_rows = site_snapshots.read_site_rows(label, linked_doc)
+        report['before_path'] = site_snapshots.save_snapshot(
+            before_rows, mep_type_name, 'before-publish')
+    except Exception:
+        report['refused'] = True
+        output.print_md(
+            '**[STOP] [7] Nothing was published** -- the baseline snapshot of the '
+            'MEP file\'s shared sites could not be saved, and a publish cannot be '
+            'undone without one. Placements are committed and correct; they read '
+            '"<Not Shared>". Fix the problem below and run Sync Link Coords again:'
+        )
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        return 0, len(mirrored_skips), len(no_site), False, report
+
+    output.print_md(
+        '&nbsp;&nbsp;&nbsp;[OK] [7] Baseline saved ({0} site row(s)): `{1}`'.format(
+            len(before_rows), report['before_path'])
+    )
 
     # [7-D] Publish.
     output.print_md('**[7] Publishing {0} shared site(s)...**'.format(len(targets)))
     published = 0
+    published_names = []
     t = Transaction(doc, 'Publish Shared Sites: {0}'.format(mep_type_name))
     fho = t.GetFailureHandlingOptions()
     fho.SetFailuresPreprocessor(LoggingFailuresPreprocessor(output))
@@ -509,6 +639,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
             try:
                 doc.PublishCoordinates(LinkElementId(inst_id, sites[site_name].Id))
                 published += 1
+                published_names.append(site_name)
                 output.print_md(
                     '&nbsp;&nbsp;&nbsp;[OK] [7] Published "{0}"'.format(site_name)
                 )
@@ -524,11 +655,15 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
         output.print_md('**[WARN] [7] Publishing failed. Placements are still correct:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
 
-    output.print_md(
-        '**[7] Published {0} of {1}.** Run Site Audit on the MEP file to diff its '
-        'sites before and after.'.format(published, len(targets))
-    )
-    return published, len(mirrored_skips), len(no_site), False
+    output.print_md('**[7] Published {0} of {1}.**'.format(published, len(targets)))
+
+    # [7-E] Re-read the file whatever happened above: an exception after some
+    # PublishCoordinates calls may still have changed the linked file, and
+    # nothing about a host rollback reverts it.
+    _verify_publish(mep_type_id, label, mep_type_name, before_rows,
+                    report['before_path'], published_names, report)
+
+    return published, len(mirrored_skips), len(no_site), False, report
 
 
 # =============================================================================
@@ -905,9 +1040,10 @@ def main():
             'verified; they read "<Not Shared>".'
         )
         published, pub_no_site, pub_cancelled = 0, 0, False
+        pub_report = _new_publish_report()
     else:
         # _pub_mirrored repeats len(mirrored_names); the summary reports that instead.
-        published, _pub_mirrored, pub_no_site, pub_cancelled = publish_shared_sites(
+        published, _pub_mirrored, pub_no_site, pub_cancelled, pub_report = publish_shared_sites(
             synced, mep_type_id, mep_type_name
         )
 
@@ -935,13 +1071,39 @@ def main():
             'site cannot describe a mirror, so these read "<Not Shared>".'.format(
                 len(mirrored_names))
         )
-    if published:
+    if pub_report['refused']:
         extra += (
-            '\n\n[OK] {0} shared site(s) written into the MEP file. Run Site Audit '
-            'on it to diff the result.'.format(published)
+            '\n\n[STOP] Shared sites were NOT published: the baseline snapshot of '
+            'the MEP file could not be saved. See the output panel.'
         )
+    elif published:
+        extra += (
+            '\n\n[OK] {0} shared site(s) written into the MEP file.'.format(published)
+        )
+        if pub_report['compared']:
+            if pub_report['unexpected']:
+                extra += (
+                    '\n[WARN] {0} site(s) changed that this run did not publish -- '
+                    'check the before/after table in the output panel before '
+                    'saving or closing the MEP file.'.format(pub_report['unexpected'])
+                )
+            else:
+                extra += (
+                    '\n[OK] Before/after comparison: every change is a site this '
+                    'run published.'
+                )
+        else:
+            extra += (
+                '\n[WARN] The before/after comparison could not be made. See the '
+                'output panel.'
+            )
     elif pub_cancelled:
         extra += '\n\n[SKIP] Shared sites not published (cancelled at confirm).'
+    if pub_report['before_path']:
+        extra += (
+            '\n[OK] Site snapshots (read-only CSV) are in:\n{0}'.format(
+                os.path.dirname(pub_report['before_path']))
+        )
     if nested_source:
         extra += (
             '\n\n[OK] Source was NESTED, reached through: {0}.\n'

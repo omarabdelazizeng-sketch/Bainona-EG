@@ -24,6 +24,8 @@ and sorted to the top. From there you act on any selection in one pass:
 - **Apply Levels** — reassign the hosting level of a link's placements
 - **Pin All** / **Unpin All** — pin or unpin the selected links' placements
 - **Export** — save the whole table as a CSV or a branded HTML audit report
+- **Site Audit** — list the shared coordinate sites of this model and its links, or compare
+  them with a saved table to see only what changed (see [Site Audit](site-audit.md))
 
 Every action reports a per-link result in the pyRevit output panel.
 
@@ -44,7 +46,7 @@ Every action reports a per-link result in the pyRevit output panel.
 
 - **Columns:** Select · Link Name · Status · Path Status · Instances · Level · Workset ·
   Attachment · Pinned · Size · Modified · Path
-- **Toolbar:** Select All · Select None · Only Missing · Reload All · Pin All · Unpin All · **Export**
+- **Toolbar:** Select All · Select None · Only Missing · Reload All · Pin All · Unpin All · **Site Audit** · **Export**
 - **Action bar:** Unload · Remove · Repath… · Apply Levels · **Reload**
 - **Search box** filters by link name or path; the **Workset** picker and **Set Workset**
   appear only on workshared models
@@ -66,6 +68,7 @@ Every action reports a per-link result in the pyRevit output panel.
     | **Set Workset** | Pick a workset in the toolbar dropdown, then apply it to the selection |
     | **Apply Levels** | Change a link's **Level** in the grid, then apply (asks to confirm — it moves geometry) |
     | **Pin All** / **Unpin All** | Pins or unpins the selected links' placements |
+    | **Site Audit** | Read-only. Lists the shared sites of this model and its links, or compares them with a saved CSV. Needs no ticking |
     | **Export** | Saves the full table as CSV or a branded HTML audit report |
 
 4. Review the per-link report in the output panel and the **Succeeded / Failed** summary.

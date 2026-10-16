@@ -7,10 +7,13 @@
 > the whole session.
 
 ### Non-destructiveness — the point of v2.0
-- [ ] Open an apartment file directly, run **Site Audit**, save `before.csv`
-- [ ] Close it, open a host model, run Link to All Sites over every site
-- [ ] Re-open the apartment file, run Site Audit, save `after.csv`
-- [ ] `before.csv` and `after.csv` are **identical**
+- [ ] In a host model that links the apartment file, run **Link Manager > Site Audit
+      > Audit sites**, tick the apartment link, save `before.csv`
+      (Link Manager needs at least one RVT link, so audit the apartment as a link)
+- [ ] Run Link to All Sites over every site
+- [ ] Run **Link Manager > Site Audit > Compare with a saved table**, pick `before.csv`
+- [ ] Compare reports **no differences** (or audit again, save `after.csv`, and the
+      two CSVs are **identical**)
 - [ ] Revit never prompts to save the linked file during or after the run
 - [ ] `grep -rn "PublishCoordinates" Bainona-EG.extension/` returns comments
       and changelog text only — no call site
