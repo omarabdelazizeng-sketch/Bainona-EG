@@ -97,11 +97,14 @@ State plainly what's already correct so the user knows it was actually checked.
 
 Ask which findings to apply (AskUserQuestion). Then:
 - Apply approved fixes.
-- If behaviour changed, **bump the version** in BOTH `script.py __doc__` and
-  `bundle.yaml`, and add a dated `Last Updates` entry describing the fix.
+- If behaviour changed, **do NOT bump the tool version** -- it is `x.c.v.b` and moves
+  only when the owner confirms a result in Revit (`CLAUDE.md` > Versioning). Keep the
+  number and add a dated `Last Updates` line headed `pending test` in BOTH
+  `script.py __doc__` and `bundle.yaml`, describing the fix.
 - **Update the docs that follow this button** — do not stop at the source files:
-  - `<button>.pushbutton/TEST_CASES.md` — bump the baseline version and add a
-    test case for any behaviour you changed (especially cancel/rollback paths).
+  - `<button>.pushbutton/TEST_CASES.md` — record the tool's current version as the
+    baseline and add a test case for any behaviour you changed (especially
+    cancel/rollback paths).
   - `Bainona-EG.extension/CHANGELOG.md` — add a `### Fixed` / `### Added` bullet
     under `[Unreleased]`.
   - `docs/plugin-ideas.html` and `CLAUDE.md` status table — only if the tool's
