@@ -1,7 +1,7 @@
 # Bainona-EG Extension — CLAUDE.md
 
 Project owner: Omar Abdelaziz (omarabdelazizeng@gmail.com)
-Last updated: 2026-10-16
+Last updated: 2026-10-19
 
 This file is read automatically by Claude Code at the start of every session.
 It captures architecture, patterns, rules, and project state so work can
@@ -25,9 +25,10 @@ Bainona-EG.extension/
 │   ├── Coordination.panel/
 │   │   └── Builder Work Manager.pushbutton/     ✅ DONE v1.2.0.0
 │   ├── Dev.panel/
-│   │   └── Column1.stack/
-│   │       ├── About Bainona.pushbutton/  ✅ DONE v1.0.0.0
-│   │       └── View Logs.pushbutton/      ✅ DONE v1.0.0.0
+│   │   └── Column1.stack/  (full: a .stack holds max 3 buttons)
+│   │       ├── About Bainona.pushbutton/     ✅ DONE v1.0.0.0
+│   │       ├── HTML Window Test.pushbutton/  🧪 SPIKE 1.0.0.0 `pending test` (read-only WebView2 HTML window test)
+│   │       └── View Logs.pushbutton/         ✅ DONE v1.0.0.0
 │   ├── Electrical.panel/
 │   │   └── Panel Load Bridge.pushbutton/  ✅ DONE v1.4.0.0  (host stand-in DPs; load carried by geometry-free carrier families; source diversity carried in their power factor)
 │   ├── Families.panel/
@@ -110,6 +111,7 @@ Status as of 2026-09-21:
 | — | Panel Load Bridge | ✅ Done v1.4.0.0 | **Electrical.panel** (new panel). **The vN.N labels below are the OLD ones; replayed under x.c.v.b on 2026-10-14** (old → now): v1.0 → 1.0.0.0, v2.0 → 1.1.0.0, 1.1.1.0, 1.1.2.0, v2.1 → 1.2.0.0, 1.2.1.0, v2.2 (PR #131) → 1.3.0.0, the mixed-circuit fix (PR #132) → 1.3.1.0, v2.3 (PR #133) → 1.4.0.0. Builds host stand-in DP panels from DP panels inside ANY link, circuits them to a board, and writes their per-classification **connected** load — so the board's own **native** panel schedule totals and diversifies them. Exists because circuits cannot cross a link boundary (`ElectricalSystem.Create()` needs one document; Revit's electrical engine ignores linked elements; a panel's load is computed purely from what is circuited downstream and its load params are read-only) — so a pasted DP reports **zero** and a host-side stand-in is the only route to a federated panel schedule. **SMDB-first, level-scoped, nothing hand-built.** **v2.2 copies ONLY the DP out of the link**; the load is carried by **geometry-free carrier families** that ship in `families/` (`PLB_Load_<CLASSIFICATION>.rfa`: LIGTHING [sic], SOCKET, SOCKET-1, HVAC, WH, Motor, Spare), placed fresh with `NewFamilyInstance` — non-hosted, one Power-Balanced 1-pole connector, instance params `BEC Bridge Load` (apparent power), `BEC Bridge Voltage` and (v2.3) `BEC Bridge PF`. v2.0 borrowed ~3 real devices per classification per DP, which made the federated model heavy and failed on face-hosted / Copy-Monitor devices. **One family per classification because load classification is baked in at family-authoring time and cannot be set from a project document**; a classification with no family is reported on that panel and its load left out (`families/FAMILY_SPEC.md` says how to add one). A mixed-classification circuit that cannot be split per connector is attributed whole to the first of its classifications that HAS a family (1.34.1), not blindly the first. Three carriers per classification with a power-of-two phase probe reproduce the source panel's phase split. Distribution system copied across from the link and set **before** any circuiting, or `SelectPanel` throws. **The first panel is verified** against what Revit computes (`verify_panel` / `build_pilot`, committed outside the TransactionGroup so a failed pilot stays in the model); each family's load parameter is proven once by a delta test. **v2.3 carries the source DP's overall diversity** (`panel_diversity` = Total Estimated Demand / Total Connected) as every carrier's **power factor** (`BEC Bridge PF`) so the board's native schedule — whose template reads True Load per phase and the feeder circuit's PF as "Overall Diversity" — shows the source's Load After Diversity without touching the template; connected/apparent load and every demand total are unchanged (verified live: PF moves true load only). Families loaded by v2.2 lack the parameter and are reloaded once, lazily, with `doc.LoadFamily(path, _OverwriteFamily())` (circuits and loads survive); `verify_panel` also checks the feeder circuit's PF. **Limits:** PF is no longer a real power factor; element/circuit count per DP is not reduced. New panels land on a **chosen workset** (offers `OA_Panel Bridge`). `{Panel}`/`{Link}`/`{Level}`/`{#}` naming with the grid as live preview. Keeps loads in **internal units end to end**; uses `GetAssignedElectricalSystems()`. Detects **REVIT-180706** (0 V circuits on 2024.0/2024.1) and stops. One transaction per panel in a `TransactionGroup` + failure preprocessor. Re-runs update in place via `Comments = "OA_PANEL_BRIDGE\|<link>\|<dp>"`. **Verified live in Revit** (carrier families, the diversity-in-PF carriers, and all 9 stand-in DPs against their real source DPs). **Open, separate efforts:** DP copy failing when the DP itself is face-hosted / Copy-Monitor (next step would be a geometry-free DP family) and the picker UX (type-to-filter, Level dropdown with counts). Files: `script.py` · `plb_window.py` · `PanelBridgeSetupUI.xaml` · `PanelBridgeUI.xaml` · `families/` + shared `lib/bainona/electrical.py` (`representative_devices` now unused) |
 | — | View Logs | ✅ Done v1.0.0.0 | Dev.panel/Column1.stack |
 | — | About Bainona | ✅ Done v1.0.0.0 | Dev.panel/Column1.stack |
+| — | HTML Window Test | 🧪 Spike 1.0.0.0, `pending test` | Dev.panel/Column1.stack. A developer test, not a tool: a read-only window drawn in HTML/CSS/JS inside WebView2 instead of XAML, listing the model's levels and views; every button closes it and the output panel reports the click, open time, bridge round trip and browser memory. Needs a FULL Revit restart (new `lib/bainona/webview.py`). The same window code ran live in Revit 2023 through the pyRevit agent on 2026-10-19; the button itself has not run. Verdict and numbers: `docs/webview2-html-window-spike.md`. Files: `script.py` · `web/index.html` · `web/app.css` · `web/app.js` |
 | — | Report Bug | ✅ Done v1.0.0.0 | Help.panel (single button) |
 | 3 | Link Manager | ✅ Done v1.3.0.0 | **Old → now (replayed 2026-10-14):** v1.0 → 1.0.0.0, v1.1 → 1.1.0.0, v1.2–v1.3 → 1.2.0.0, v1.4 → 1.3.0.0. Reload/Unload/Remove/Set Workset/Reload All/Apply Levels/**Apply Worksets**/Pin·Unpin/Repath/Export; Attachment·Pinned·Size·Modified columns; Level **and Workset** editable per row. **Site Audit (audit + compare, moved in from the old standalone button) is `pending test`, version stays 1.3.0.0** |
 | — | Annotation Legend | ✅ Done v1.0.0.0 | Template.panel/col1.stack/Legends.pulldown; Text/Line/Filled/Dimension styles |
@@ -275,6 +277,40 @@ Key style tokens (use `{DynamicResource ...}` in XAML):
 
 Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGoldButton`,
 `HeaderButtonStyle`, `HeaderCloseButtonStyle`.
+
+---
+
+## HTML Tool Windows (WebView2) — `lib/bainona/webview.py` (spike, `pending test`)
+
+pyRevit 7 ships the WebView2 (Chromium) SDK for its own output window, so a
+Bainona window can be HTML/CSS/JS instead of XAML. **Only Dev.panel > HTML
+Window Test uses it; every real tool is still XAML.** Proven live in Revit
+2023 on 2026-10-19 (see `docs/webview2-html-window-spike.md`).
+
+| Function / class | Notes |
+|---|---|
+| `runtime_version()` | WebView2 Runtime version, or `None` when the runtime or SDK is missing. Never raises; call it before building a window |
+| `user_data_folder(revit_version)` | `%LOCALAPPDATA%\Bainona\WebView2\<version>`. The default profile folder would be next to Revit.exe in Program Files, which is not writable |
+| `oa_tokens()` | every `SolidColorBrush` in `OAStyles.xaml` as `{key: '#RRGGBB'}`; the page gets them as CSS variables (`--BrandNavy`, ...) |
+| `OAHtmlWindow(title, page_dir, data=..., owner_hwnd=...)` | modal window, page served from `page_dir` at `https://bainona.example/`. `.on(type, fn)` handles `oa.post()`; `.post(dict)` and `.run_js(js, cb)` talk back; `show_dialog()` returns `result_action`, with `result_data` alongside |
+
+Page side, injected before any page script: `oa.ready` (Promise of `{data, tokens}`),
+`oa.post(type, data)`, `oa.on(type, fn)`, `oa.action(name, data)`.
+
+**The critical WPF rule is unchanged.** `oa.action()` stashes `result_action` /
+`result_data` and closes; `script.py` does the Revit work after `show_dialog()`.
+`.on()` handlers run while the window is open: they may answer the page, never write.
+
+Rules:
+- **Never put WebView2 in a window with `AllowsTransparency="True"`** (11 XAML
+  windows use it). It is an HWND control and does not render in a layered window.
+  The helper builds its own chrome without it. WPF elements cannot overlap the page.
+- Navigation is locked to the page folder and pop-ups are refused: the page has a
+  bridge to Python, so no outside content may load into it.
+- Cost per open: ~0.85 s to page-ready (warm profile, ~1.1 s on the very first
+  open), ~175-180 MB private memory across 6 `msedgewebview2.exe` processes while
+  open, all gone within 2 s of closing; Revit itself grows by a few MB. Bridge round
+  trip 5-11 ms: keep filtering/sorting in JS, do not round-trip per keystroke.
 
 ---
 

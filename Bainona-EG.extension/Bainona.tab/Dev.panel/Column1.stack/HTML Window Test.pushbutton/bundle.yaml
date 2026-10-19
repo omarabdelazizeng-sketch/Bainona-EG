@@ -1,0 +1,40 @@
+# Bainona-EG -- HTML Window Test.pushbutton
+# bundle.yaml
+
+title: HTML Window Test
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 19.10.2026
+
+  A developer test, not a tool. Opens a window drawn in HTML/CSS/JS
+  inside WebView2 (the Chromium control pyRevit 7 ships for its output
+  window) instead of WPF/XAML, listing this model's levels and views in
+  the Bainona colours.
+
+  Read-only: no button writes to Revit.
+
+  How-To:
+    1. Click the button. The window opens over Revit.
+    2. Try the filter box, the All / Views / Levels switch, sorting by a
+       column header, and ticking rows.
+    3. Click any button (or Esc / the X) to close it.
+    4. The output panel reports the button you clicked, the rows you
+       ticked, how long the window took to open, the bridge round-trip
+       time and the browser's memory use.
+    Shift+click opens it with the browser DevTools (F12).
+
+  Needs the Microsoft Edge WebView2 Runtime (the tool says so if it is
+  missing) and a FULL Revit restart after installing this version,
+  because it adds lib/bainona/webview.py.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new
+  feature tested and working in Revit, v a fix confirmed working, b a failed
+  attempt. Only a Revit-confirmed outcome moves the number. "pending test"
+  marks a release not yet confirmed in Revit.
+
+  - [19.10.2026] pending test -- FEATURE. First release: the test window plus the shared
+    lib/bainona/webview.py (OAHtmlWindow). The same window code ran live in Revit 2023
+    through the pyRevit agent on 19.10.2026; the button itself has not run.
+
+author: Omar Abdelaziz

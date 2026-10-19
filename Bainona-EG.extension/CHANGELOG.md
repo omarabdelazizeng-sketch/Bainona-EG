@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.0]
+### Added
+- **HTML Window Test (Dev panel, `pending test`) -- a test of building a tool
+  window in HTML/CSS/JS instead of XAML.** It is a developer test, not a tool.
+  It opens a read-only window drawn inside WebView2, the Chromium control
+  pyRevit 7 ships for its own output window, that lists the model's levels and
+  views in the Bainona colours. Every button closes the window, and the output
+  panel reports which button was clicked, the rows ticked, the open time, the
+  bridge round-trip time and the browser's memory. Nothing writes to Revit.
+- New shared module `lib/bainona/webview.py` (`OAHtmlWindow`,
+  `runtime_version`, `oa_tokens`). The OAStyles.xaml colours reach the page as
+  CSS variables, and the "no Revit writes inside the window" rule works as it
+  does for XAML windows. It is new under `lib/`: do a FULL Revit restart, not
+  just a pyRevit Reload.
+- `docs/webview2-html-window-spike.md`: the findings. The window code ran live
+  in Revit 2023 on 19.10.2026. It takes about 0.85 s to open, uses about 175 MB
+  of browser memory while open, all freed on close, and has a 5-11 ms bridge
+  round trip. WebView2 cannot be placed in a window that uses
+  `AllowsTransparency="True"`.
+
 ## [1.36.0]
 ### Added
 - **Sync Link Coords -- an automatic safety snapshot around every publish of

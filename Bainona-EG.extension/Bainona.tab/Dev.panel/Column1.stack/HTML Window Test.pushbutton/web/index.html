@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML Window Test</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-text">
+      <div class="eyebrow">Bainona &middot; HTML window test</div>
+      <h1>Elements in <span id="model-name">this model</span></h1>
+      <p id="hero-sub">Waiting for data from Revit&hellip;</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="stat-num" id="stat-total">&ndash;</span><span class="stat-lbl">Rows</span></div>
+      <div class="stat"><span class="stat-num" id="stat-sel">0</span><span class="stat-lbl">Selected</span></div>
+      <div class="stat"><span class="stat-num" id="stat-rtt">&ndash;</span><span class="stat-lbl">Bridge ms</span></div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="filter" type="search" placeholder="Filter by name, type or level" autocomplete="off">
+    </label>
+    <div class="seg" id="seg">
+      <button class="on" data-kind="all">All</button>
+      <button data-kind="View">Views</button>
+      <button data-kind="Level">Levels</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn secondary" data-action="pin">Pin</button>
+    <button class="btn primary" data-action="reload" id="btn-reload">Reload selected</button>
+    <button class="btn gold" data-action="export">Export</button>
+  </div>
+
+  <main class="grid-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th class="c-sel"><input type="checkbox" id="sel-all" title="Select all visible"></th>
+          <th data-sort="name">Name</th>
+          <th data-sort="kind">Kind</th>
+          <th data-sort="detail">Type</th>
+          <th data-sort="level">Level</th>
+          <th data-sort="status">Status</th>
+          <th data-sort="id" class="c-id">Element Id</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No rows match the filter.</div>
+  </main>
+
+  <footer class="footer">
+    <div class="status" id="status">Starting&hellip;</div>
+    <div class="spacer"></div>
+    <button class="btn ghost" data-action="cancel">Cancel</button>
+    <button class="btn primary" data-action="apply">Apply</button>
+  </footer>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
