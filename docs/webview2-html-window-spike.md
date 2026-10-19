@@ -1,15 +1,19 @@
 # Spike: an HTML/CSS/JS tool window in Revit (WebView2)
 
-Date: 2026-10-19 · Machine: Omar's, Windows 11 (26200), Revit 2023 (23.0.1.318,
-.NET Framework 4.8), pyRevit 7.0.0.26278, WebView2 Runtime 155.0.4283.62 (Evergreen,
-machine-wide) · Model: an unsaved empty project (Project1).
+Date: 2026-10-19 · Machine: Omar's, Windows 11 (26200), pyRevit 7.0.0.26278,
+WebView2 Runtime 155.0.4283.62 (Evergreen, machine-wide) · Revit 2023 (23.0.1.318,
+.NET Framework 4.8) and Revit 2025 (25.4.50.35, .NET 8.0.27) · Model: an unsaved
+empty project (Project1) in each.
 
-**Verdict: yes.** A Bainona tool window can be built in HTML/CSS/JS inside Revit,
-using the WebView2 control that pyRevit 7 already ships. It worked the first
-time it was run. Three live windows were opened through the pyRevit agent
-(`run_query`, read-only). Two ran the spike code (a cold and a warm profile). The
-third ran this branch's `lib/bainona/webview.py` with the test button's own page.
-No run modified the model.
+**Verdict: yes, in both Revit 2023 and Revit 2025.** A Bainona tool window can
+be built in HTML/CSS/JS inside Revit, using the WebView2 control that pyRevit 7
+already ships. All test windows were opened live through the pyRevit agent
+(`run_query`, read-only), and none modified the model.
+- **Revit 2023:** three windows. Two ran the spike code (a cold and a warm
+  profile); the third ran this branch's `lib/bainona/webview.py` with the test
+  button's own page.
+- **Revit 2025:** five windows, all running the helper (a cold and a warm run,
+  plus three diagnostic runs). See [Revit 2025 (.NET 8)](#revit-2025-net-8).
 
 ![The test page rendered by lib/bainona/webview.py inside Revit 2023 at 125% DPI](Assets/webview2-html-window-spike.png)
 
@@ -107,6 +111,45 @@ TaskDialog with the Evergreen download link. pyRevit 7's own output window
 needs the same runtime and shows a "WebView2 Runtime not found" page without
 it, so a pyRevit 7 machine normally has it. Windows 11 ships it.
 
+## Revit 2025 (.NET 8)
+
+Everything above holds in Revit 2025: hosting, the bridge both ways,
+`ExecuteScriptAsync` results, the navigation guard, the OAStyles tokens, ids
+resolved after `ShowDialog()`, and `doc.IsModified` staying False. The page
+renders the same. What differs:
+
+- **Assemblies.** `pyrevit.BIN_DIR` is `bin\netcore`, and pyRevit had already
+  loaded its 1.0.4129.50 SDK there into the default load context. Revit 2025
+  also ships an older SDK, 1.0.2045.28, next to `Revit.exe` (and Dynamo another
+  copy). .NET 8 holds one copy per process, so the helper's "reuse whatever is
+  loaded" rule matters here. Every API the helper calls also exists in 1.0.2045.
+- **WMI is gone.** `clr.AddReference('System.Management')` succeeds, but every
+  query throws "System.Management currently is only supported for Windows
+  desktop applications". The first test button used WMI for its memory line and
+  would have closed itself with an error in 2025. It now uses
+  `OAHtmlWindow.browser_process_ids()` (WebView2's own `GetProcessInfos()`) plus
+  `System.Diagnostics.Process`. Also on .NET 8, `Microsoft.Win32.Registry` needs
+  `clr.AddReference('Microsoft.Win32.Registry')`.
+- **Slower page start.** The browser is ready faster than on 2023 (~0.25–0.73 s
+  after `ShowDialog()`), but the page needs ~1.6–2.4 s in total to be ready.
+  Chromium's own timing shows the HTML arrived 6 ms after navigation started,
+  and `app.css`/`app.js` were only requested ~1.7–2.0 s later, with DNS and
+  connect at 0. So it is not network or proxy. `--disable-gpu` changed nothing.
+  The stall is inside the renderer, and the cause is unknown. The same helper and
+  page take ~0.2 s for this step on 2023.
+- **Slower exit.** After closing, the browser processes take ~6.5 s to exit
+  (under 2 s on 2023). Pumping the UI thread or forcing a GC did not change it.
+  They do exit, so nothing leaks, but the button no longer waits for them.
+
+| Revit 2025 | Cold | Warm (4 runs) |
+|---|---|---|
+| `ShowDialog()` → browser ready | 729 ms | 250–277 ms |
+| `ShowDialog()` → page ready | 1642 ms | 2054–2389 ms |
+| Browser while open | 5 processes, 189 MB private | 5, 181 MB (100 MB with `--disable-gpu`) |
+| Revit's own private memory | +14 MB | +8 MB |
+| Bridge round trip | 5.9 ms avg | 4.7–5.5 ms avg |
+| Browser exit after close | > 2 s | ~6.5 s |
+
 ## Limits found
 
 - **`AllowsTransparency="True"` is incompatible.** WebView2 is an HWND-hosted
@@ -120,8 +163,8 @@ it, so a pyRevit 7 machine normally has it. Windows 11 ships it.
   screenshots of the page.
 - **Not yet covered:** a real pyRevit button run (the agent runs scripts through
   an ExternalEvent; a button runs through IExternalCommand, both on the main
-  thread), Revit 2024–2026 and .NET 8, a modeless window, and an editable grid
-  whose edits come back in `result_data`.
+  thread), Revit 2024 and 2026, the cause of the Revit 2025 page-start stall, a
+  modeless window, and an editable grid whose edits come back in `result_data`.
 
 ## What landed
 

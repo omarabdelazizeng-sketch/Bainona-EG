@@ -33,14 +33,9 @@ _____________________________________________________________________
 """
 
 import os
-import time
 import traceback
 
-import clr
-clr.AddReference('System.Management')
-
 from System.Diagnostics import Process, Stopwatch
-from System.Management import ManagementObjectSearcher
 
 from Autodesk.Revit.DB import (
     Element,
@@ -112,16 +107,19 @@ def _collect_rows(doc):
     return rows
 
 
-def _browser_processes(profile_dir):
-    """msedgewebview2.exe processes using this profile: (count, private MB)."""
-    marker = profile_dir.lower()
+def _browser_processes(pids):
+    """Which of these msedgewebview2.exe process ids are still running, and
+    their private memory: (count, MB). Not WMI -- it throws on .NET 8."""
     count, private = 0, 0.0
-    query = ("SELECT PrivatePageCount, CommandLine FROM Win32_Process "
-             "WHERE Name='msedgewebview2.exe'")
-    for mo in ManagementObjectSearcher(query).Get():
-        if marker in (mo['CommandLine'] or '').lower():
+    for pid in pids:
+        try:
+            proc = Process.GetProcessById(pid)
+            if proc.HasExited or proc.ProcessName.lower() != 'msedgewebview2':
+                continue
             count += 1
-            private += float(mo['PrivatePageCount'] or 0) / 1048576.0
+            private += proc.PrivateMemorySize64 / 1048576.0
+        except Exception:
+            continue                    # exited between listing and reading
     return count, round(private, 1)
 
 
@@ -181,14 +179,15 @@ def main():
         TaskDialog.Show(__title__, 'Could not build the HTML window:\n{0}'.format(ex))
         return
 
-    probe = {}
+    probe = {'pids': []}
 
     def on_ping(msg):
         win.post({'type': 'pong', 't0': msg.get('t0'), 'seq': msg.get('seq')})
 
     def on_measured(msg):
         probe['page'] = msg
-        probe['browser_open'] = _browser_processes(win.profile_dir)
+        probe['pids'] = win.browser_process_ids()
+        probe['browser_open'] = _browser_processes(probe['pids'])
         probe['revit_open'] = _revit_private_mb()
         win.run_js('window.htmlTest.toast("Python called this through ExecuteScriptAsync")',
                    lambda value: probe.__setitem__('run_js', value))
@@ -204,8 +203,9 @@ def main():
         el = doc.GetElement(ElementId(int(i)))
         picked.append((int(i), el.Name if el is not None else '(missing)',
                        el.GetType().Name if el is not None else ''))
-    time.sleep(2.0)                     # give the browser processes time to exit
-    browser_after = _browser_processes(win.profile_dir)
+    # No waiting here: the browser exits on its own (under 2 s on Revit 2023,
+    # about 6.5 s on 2025), and a sleep would freeze Revit meanwhile.
+    browser_after = _browser_processes(probe['pids'])
 
     # [5] REPORT
     t = win.timings
@@ -228,7 +228,8 @@ def main():
         output.print_md('- Browser while open: {0} processes, {1} MB private'.format(*probe['browser_open']))
         output.print_md('- Revit private memory: {0} MB before, {1} MB while open, {2} MB after'.format(
             revit_before, probe['revit_open'], _revit_private_mb()))
-    output.print_md('- Browser 2 s after closing: {0} processes, {1} MB private'.format(*browser_after))
+    output.print_md('- Browser right after closing: {0} of {1} processes still running '
+                    '(they exit on their own within seconds)'.format(browser_after[0], len(probe['pids'])))
 
     output.print_md('### Bridge')
     page = probe.get('page')

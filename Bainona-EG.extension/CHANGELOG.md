@@ -20,10 +20,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   does for XAML windows. It is new under `lib/`: do a FULL Revit restart, not
   just a pyRevit Reload.
 - `docs/webview2-html-window-spike.md`: the findings. The window code ran live
-  in Revit 2023 on 19.10.2026. It takes about 0.85 s to open, uses about 175 MB
-  of browser memory while open, all freed on close, and has a 5-11 ms bridge
-  round trip. WebView2 cannot be placed in a window that uses
-  `AllowsTransparency="True"`.
+  on 19.10.2026 in Revit 2023 and Revit 2025. It takes about 0.85 s to open on
+  2023 and about 2-2.4 s on 2025, uses about 175-190 MB of browser memory while
+  open, all freed on close, and has a 5-11 ms bridge round trip. WebView2
+  cannot be placed in a window that uses `AllowsTransparency="True"`, and WMI
+  (`System.Management`) does not work on Revit 2025's .NET 8.
 
 ## [1.36.0]
 ### Added

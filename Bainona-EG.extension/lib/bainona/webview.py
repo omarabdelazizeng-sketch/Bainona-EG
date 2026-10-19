@@ -7,11 +7,14 @@ the extension depends on it; every real tool is still WPF/XAML.
 
 pyRevit 7 ships the WebView2 SDK (Microsoft.Web.WebView2.Core/.Wpf) for its own
 output window, so a Bainona window can host the same control. This module wraps
-the plumbing proven live in Revit 2023 on 19.10.2026 (pyRevit 7.0.0.26278,
-WebView2 Runtime 155):
+the plumbing proven live on 19.10.2026 in Revit 2023 (.NET Framework 4.8) and
+Revit 2025 (.NET 8), pyRevit 7.0.0.26278, WebView2 Runtime 155:
 
   * the SDK assemblies are reused if pyRevit already loaded them, otherwise
-    referenced from pyRevit's bin folder -- never a second copy;
+    referenced from pyRevit's bin folder (pyrevit.BIN_DIR is bin\netfx on 2023,
+    bin\netcore on 2025) -- never a second copy. Revit 2025 ships its own older
+    SDK (1.0.2045) next to Revit.exe; .NET 8 holds one copy per process, so
+    whichever loaded first is the one to use;
   * the browser profile (user-data folder) lives in
     %LOCALAPPDATA%\\Bainona\\WebView2\\<Revit version>. The default would be
     next to Revit.exe in Program Files, which is not writable;
@@ -54,9 +57,14 @@ Known limits
     windows use it): WebView2 is an HWND-based control and does not render in
     a layered window, so this module builds its own chrome without it.
   * WPF elements cannot be drawn over the web view (HWND airspace).
-  * Each open starts a browser process group: ~0.5-0.6 s and ~175 MB private
-    memory while open (6 msedgewebview2.exe processes), all gone within 2 s of
-    closing. Revit's own memory grows by a few MB.
+  * Each open starts a browser process group (5-6 msedgewebview2.exe,
+    ~175-190 MB private memory while open; Revit's own memory grows by a few
+    MB). Page ready after ShowDialog(): ~0.85 s on Revit 2023, ~2.0-2.4 s on
+    Revit 2025, where Chromium stalls ~1.7-2 s between receiving the HTML and
+    fetching its .css/.js (not network, not GPU; cause unknown). The processes
+    exit on their own after closing: under 2 s on 2023, ~6.5 s on 2025.
+  * WMI (System.Management) throws on .NET 8; browser_process_ids() comes from
+    WebView2 itself instead.
   * Missing WebView2 Runtime: runtime_version() returns None. pyRevit 7's own
     output window needs the same runtime, so it is normally present.
 """
@@ -317,6 +325,14 @@ class OAHtmlWindow(object):
         task.ContinueWith(Action[Task[String]](self._safe(done)),
                           TaskScheduler.FromCurrentSynchronizationContext())
 
+    def browser_process_ids(self):
+        """Ids of this window's msedgewebview2.exe processes, from WebView2 itself
+        (GetProcessInfos). Empty until the browser has started. Used instead of
+        WMI, which throws on Revit 2025+ (.NET 8)."""
+        if self._core is None:
+            return []
+        return [int(info.ProcessId) for info in self._core.Environment.GetProcessInfos()]
+
     def close(self, action, data=None):
         """Stash the result and close. The only way a result leaves the window."""
         self.result_action = action
@@ -379,6 +395,7 @@ class OAHtmlWindow(object):
 
         # Navigate only once the bridge script is registered.
         def navigate(t):
+            self._mark('navigate')
             self.window.FindName('UI_loading').Visibility = Visibility.Collapsed
             self._wv.Source = Uri(self._origin + self._page)
         task = core.AddScriptToExecuteOnDocumentCreatedAsync(_BRIDGE_JS)
@@ -386,6 +403,8 @@ class OAHtmlWindow(object):
                           TaskScheduler.FromCurrentSynchronizationContext())
 
     def _on_navigation_starting(self, sender, e):
+        if not any(label == 'navigation_starting' for label, _ in self.timings):
+            self._mark('navigation_starting')
         # The page has a bridge to Python: never let it leave the local folder.
         if not e.Uri.startswith(self._origin):
             e.Cancel = True

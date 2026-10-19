@@ -16,9 +16,11 @@ Do a FULL Revit restart first: this version adds `lib/bainona/webview.py`.
 - [ ] Click Reload selected with 2 rows ticked → window closes; output lists `reload` and both elements by name
 - [ ] Cancel, Esc and the X each close with "closed / cancelled"
 - [ ] Output: "Document modified: before False, after False" on a freshly opened model
-- [ ] Output: "Browser 2 s after closing: 0 processes"
+- [ ] Output: "Browser while open: 5-6 processes" and a "right after closing" line
+- [ ] Open it 3 times in a row: the "Revit private memory ... after" figure does not keep growing
 - [ ] No "Errors inside the window" section in the output
 - [ ] Shift+click → F12 opens DevTools; right-click shows the browser menu
 - [ ] Plain click → F12, F5, Ctrl+P and right-click do nothing
-- [ ] Revit stays responsive after the window closes; open it 3 times in a row with no error
+- [ ] Revit stays responsive after the window closes, with no error on any of the 3 opens
+- [ ] Revit 2025: same checks (in the agent test it took ~2.4 s to show the page, against ~0.85 s on 2023)
 - [ ] Report Bug shows a `[LAUNCH]` entry for HTML Window Test
