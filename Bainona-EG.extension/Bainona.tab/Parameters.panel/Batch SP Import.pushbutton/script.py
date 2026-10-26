@@ -1,10 +1,46 @@
 # -*- coding: utf-8 -*-
-"""Batch Import Shared Parameters to Multiple Revit Projects.
+"""Version = 1.0.0.0
+Date    = 26.10.2026
+_____________________________________________________________________
+Description:
+
+Batch Import Shared Parameters to Multiple Revit Projects.
 
 Automates the process of importing shared parameters into multiple Revit
 projects (central or not) at once. Each parameter row carries its own UI
 Group and Binding Type (Instance/Type), so a single run can mix bindings
 and groups across many projects.
+
+4-step wizard (Projects - Parameters - Categories - Review & Run). Targets
+are .rvt/.rte files and/or the active document, processed in place. Also:
+named unlimited mapping groups, a Review & Run summary step, save/load JSON
+configs (embedded definitions when the SP file is gone), an opt-in
+update-existing mode (union categories on same-GUID parameters) and a
+recently-used SP files list.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 26.10.2026 the whole history below was REPLAYED under that rule; this tool
+had no version before. "(was vN.N)" is the old label, which the commits, PRs,
+CHANGELOG and TEST_CASES.md still use for that release.
+
+- [17.07.2026] pending test -- FEATURE (was v2.0). Named unlimited mapping groups, a Review & Run
+                               step, .rte templates and the active document as targets, per-row
+                               Vary, opt-in update-existing mode, JSON config save/load, recent
+                               SP files and embedded-definition SP file regeneration. The window
+                               opens (a launch crash in the Vary column was fixed the same day),
+                               but no import run has been confirmed in Revit yet.
+- [05.05.2026] 1.0.0.0 -- Initial release (was v1.0). Imports shared parameters into many
+                          projects in one run. The May 2026 build-up (WPF window, 3-step wizard,
+                          per-parameter UI Group / Binding, mapping groups, progress bar) is
+                          counted as this one release.
+
+_____________________________________________________________________
 """
 __title__  = 'Batch SP\nImport'
 __author__ = 'Omar Abdelaziz'
