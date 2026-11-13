@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.0]
+### Added
+- **Water-Proofing (new Structure panel, `pending test`, tool version
+  1.0.0.0).** Calculates the waterproofing area of foundation slabs (Floor
+  elements in Structural Foundations) as top face + all side faces, bottom
+  excluded -- the same rule as the footing family formula
+  L*W + 2*(L+W)*T -- and writes it to the instance parameter
+  "Water-Proofing". Works on the selected slabs, or every foundation slab
+  in the model when nothing is selected. Footing family instances and
+  linked models are never touched.
+- On the first run it creates the "Water-Proofing" project parameter
+  (shared, Area, Instance, Structural Foundations, grouped under
+  Structural) through a temporary shared parameter file and restores your
+  own shared parameter file setting afterwards. An existing compatible
+  "Water-Proofing" parameter (Area, Instance) is reused instead. Footing
+  instances may then show two "Water-Proofing" entries; the report says so.
+- The report lists each slab's Area, Waterproofing and a check value
+  (Area + Perimeter x Thickness), flags slabs more than 5% off it (usually
+  slopes or joins), and lists every skipped slab with its reason: owned by
+  another user, not current with central, read-only parameter, a group the
+  parameter cannot vary in, or no valid solid. Unchanged values are not
+  rewritten, and no transaction is opened when nothing changed.
+
 ## [1.36.0]
 ### Added
 - **Sync Link Coords -- an automatic safety snapshot around every publish of
