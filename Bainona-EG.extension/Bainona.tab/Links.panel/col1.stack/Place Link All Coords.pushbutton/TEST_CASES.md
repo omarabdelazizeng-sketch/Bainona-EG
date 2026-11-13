@@ -1,6 +1,8 @@
 # TEST_CASES — Place Link All Coords
 
-## v2.0 baseline
+> Tool version under test: **1.1.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+
+## 1.1.0.0 baseline (was v2.0)
 
 > `lib/bainona/links.py` changed, so verify after a **full Revit restart**,
 > not a pyRevit Reload — shared lib modules stay cached in `sys.modules` for
@@ -28,14 +30,14 @@
 - [ ] Window opens, link dropdown lists all loaded links
 - [ ] Sites grid populates from the linked file's ProjectLocations
 - [ ] Grid shows Name / X / Y / Z / **Angle**
-- [ ] Info bar says the linked file is read, not modified
+- [ ] Info bar says the numbers are Revit's stored site values and the linked file is only read
 - [ ] All sites checked by default
 - [ ] Cancel button → no instances created
 
 ### Cancellation / rollback
 - [ ] Cancel the "Placing link instances" progress bar mid-run →
       NO instances are placed (transaction rolled back) and a
-      "Cancelled. No instances were placed." dialog appears
+      "Cancelled. Nothing was placed." dialog appears
 
 ### Placement
 - [ ] "Place at All Sites" creates one instance per checked site
@@ -53,12 +55,24 @@
 - [ ] Uncheck all → alert shown, nothing placed
 
 ### Edge cases
-- [ ] Link has only 1 ProjectLocation (default "Project Internal") → places 1 instance
+- [ ] Link has only 1 ProjectLocation (default "Project Internal") and the required UI reference sits on it → "Nothing to place" (the reference site is always skipped)
 - [ ] Link is unloaded → clear message, not a crash
 - [ ] Linked document not reachable → clear message, nothing placed
 - [ ] Two links named `APT-A` and `APT-A10` both loaded → each resolves its own
       document (the old title-substring lookup got this wrong)
 - [ ] Transaction failure (permissions) → rollback, error in output panel
-- [ ] Sites with identical computed origins AND angles → tool warns before placing
+- [ ] All ticked sites unreadable → "Nothing to place -- none of the selected sites could be read: ..." (not "already placed")
+- [ ] No UI-placed reference instance of the link → tool refuses with "No reference placement", nothing placed
+- [ ] Re-run after a successful run → every site is SKIPPED (Comments tag `OA_LINK_SITE|<site>` detected), no duplicates
+- [ ] Final dialog advice says "Move instance to <site>" and warns never to use "Record current position as"
 - [ ] Existing instances already present → they are preserved (not modified)
 - [ ] Revit warnings appear in the output panel prefixed `[REVIT]`, not swallowed
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool with the theme in **Light** (default). Header shows the Bainona logo and the title "Link to All Sites".
+2. Check the buttons have chamfered corners and readable text; the sites grid rows, hover and selection are readable.
+3. Open the Theme button on the Dev panel, switch to **Dark**, reopen the tool.
+4. Repeat steps 1-2 in Dark: no white boxes, dropdowns or scrollbars.
+5. Open the link dropdown and select a link; the sites grid refreshes.
+6. Click Cancel and Place at All Sites (on a scratch model). Cancel places nothing; Place works as before.

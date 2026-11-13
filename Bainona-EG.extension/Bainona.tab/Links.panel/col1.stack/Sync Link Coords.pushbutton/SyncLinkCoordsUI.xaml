@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Sync Link Coords" Height="600" Width="1500"
-        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource BgPage}"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize">
 
@@ -13,23 +13,26 @@
                             CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
 
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="60"/>
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+            <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1"/>
+            <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="UIe_header_drag">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Sync Link Coordinates" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Sync Link Coordinates" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -52,9 +55,9 @@
                         <DockPanel Height="22" Margin="0,0,0,5">
                             <TextBlock Text="1. Select MEP Link (To be copied)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <ComboBox x:Name="UI_combo_mep" Height="30" DisplayMemberPath="Name" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="Transparent"/>
+                        <ComboBox x:Name="UI_combo_mep" Height="30" DisplayMemberPath="Name" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderMedium}"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="&#x2192;" Foreground="{DynamicResource BrandEmerald}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
+                    <TextBlock Grid.Column="1" Text="&#x2192;" Foreground="{DynamicResource BrandAccent}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
                     <StackPanel Grid.Column="2">
                         <DockPanel Height="22" Margin="0,0,0,5">
                             <CheckBox x:Name="UI_chk_nested" DockPanel.Dock="Right" VerticalAlignment="Center"
@@ -64,11 +67,14 @@
                                       Click="UIe_nested_toggled"/>
                             <TextBlock Text="2. Select Arch Link (Coordinate Source)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <ComboBox x:Name="UI_combo_arch" Height="30" DisplayMemberPath="Name" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="Transparent" SelectionChanged="UIe_arch_link_changed"/>
+                        <ComboBox x:Name="UI_combo_arch" Height="30" DisplayMemberPath="Name" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderMedium}" SelectionChanged="UIe_arch_link_changed"/>
                     </StackPanel>
                 </Grid>
-                <GroupBox Grid.Row="2" Header="3. Select Shared Coordinates to Acquire   (right-click the grid to show or hide columns)" Foreground="{DynamicResource BrandEmerald}" BorderBrush="Transparent">
-                    <DataGrid x:Name="UI_instances_grid" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource CyberBlack}" RowBackground="{DynamicResource DeepSlate}" AlternatingRowBackground="{DynamicResource DeepSlate}" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" Margin="5">
+                <DockPanel Grid.Row="2" LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Foreground="{DynamicResource BrandNavy}" FontWeight="SemiBold"
+                               Text="3. Select Shared Coordinates to Acquire   (right-click the grid to show or hide columns)"/>
+                    <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                    <DataGrid x:Name="UI_instances_grid" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource BgCard}" RowBackground="{DynamicResource BgCard}" AlternatingRowBackground="{DynamicResource BgAlt}" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Sync" Width="50">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -87,21 +93,22 @@
                             <DataGridTextColumn Header="X (ft)" Binding="{Binding X}" Width="75" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Y (ft)" Binding="{Binding Y}" Width="75" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Z (ft)" Binding="{Binding Z}" Width="65" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Angle" Binding="{Binding Angle}" Width="60" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Angle" Binding="{Binding Angle}" Width="70" IsReadOnly="True"/>
                             <DataGridTextColumn Header="E/W (ft)" Binding="{Binding East}" Width="90" IsReadOnly="True"/>
                             <DataGridTextColumn Header="N/S (ft)" Binding="{Binding North}" Width="95" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Elev (ft)" Binding="{Binding Elev}" Width="70" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="75" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="95" IsReadOnly="True"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                </GroupBox>
+                    </Border>
+                </DockPanel>
             </Grid>
-            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="700" TextTrimming="CharacterEllipsis"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Sync Coordinates" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_sync"/>
+                        <Button Content="Sync Coordinates" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_sync"/>
                     </StackPanel>
                 </Grid>
             </Border>

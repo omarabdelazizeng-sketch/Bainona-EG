@@ -62,6 +62,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Cancelling the
+  build progress bar now reports "Cancelled after N of M" and the panels not built (they
+  were already kept; only the report said "finished"). How-To: the workset is picked in
+  the first window.
 - [08.10.2026] 1.4.0.0 -- FEATURE (was v2.3, PR #133). Live-verified, all 9 stand-ins match their
                           source DPs. Each stand-in carries the source DP's overall diversity (Total
                           Estimated Demand / Total Connected) as its carriers' power factor, so the
@@ -1773,8 +1777,10 @@ def main():
 
     group = TransactionGroup(doc, 'Panel Load Bridge')
     group.Start()
+    processed = 0
     try:
         for row in iter_with_progress(selected, 'Building stand-in panels'):
+            processed += 1
             t = Transaction(doc, 'Panel Load Bridge -- {0}'.format(
                 row.PanelName))
             _quiet(t)
@@ -1810,6 +1816,10 @@ def main():
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         return
 
+    # The progress bar's Cancel ends the loop early without an error; panels
+    # already built are complete (one transaction each) and are kept.
+    not_built = 0 if aborted else len(selected) - processed
+
     output.print_md('---')
     output.print_md(
         '## Summary -- {0}\n'
@@ -1818,8 +1828,9 @@ def main():
         '| [OK]    Created | {1} |\n'
         '| [OK]    Updated | {2} |\n'
         '| [SKIP]  Not ticked | {3} |\n'
-        '| [ERROR] Failed  | {4} |'.format(
-            smdb_choice.Name, created, updated, skipped, failed))
+        '| [ERROR] Failed  | {4} |\n'
+        '| [STOP]  Cancelled, not built | {5} |'.format(
+            smdb_choice.Name, created, updated, skipped, failed, not_built))
 
     if log:
         output.print_md('### Details')
@@ -1832,6 +1843,16 @@ def main():
     if aborted:
         output.print_md('**[STOPPED]** {0}'.format(aborted))
         TaskDialog.Show(__title__, 'Build stopped.\n\n{0}'.format(aborted))
+    elif not_built:
+        TaskDialog.Show(
+            __title__,
+            'Cancelled after {0} of {1} panel(s).\n\n'
+            'Board: {2}\nCreated: {3}\nUpdated: {4}\nFailed: {5}\n'
+            'Not built: {6}\n\n'
+            'The panels already built are complete and were kept. Re-run to '
+            'build the rest; existing stand-ins are updated, not duplicated.'.format(
+                processed, len(selected), smdb_choice.Name, created, updated,
+                failed, not_built))
     else:
         TaskDialog.Show(
             __title__,

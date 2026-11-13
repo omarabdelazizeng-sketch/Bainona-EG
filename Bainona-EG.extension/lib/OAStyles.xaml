@@ -776,9 +776,35 @@
     <Style TargetType="Label">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
     </Style>
+    <!-- GroupBox: heading above a plain bordered box. The default Aero
+         template draws its own light frame that ignores BorderBrush, which
+         showed as a hard white border in dark mode. -->
     <Style TargetType="GroupBox">
-        <Setter Property="Foreground"  Value="{DynamicResource TextPrimary}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
+        <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource BorderLight}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding"         Value="8"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GroupBox">
+                    <Grid SnapsToDevicePixels="True">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <ContentPresenter ContentSource="Header" Margin="0,0,0,5" RecognizesAccessKey="True"
+                                          TextBlock.FontFamily="{DynamicResource FontHeading}"
+                                          TextBlock.FontWeight="SemiBold"
+                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                        <Border Grid.Row="1" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <Style TargetType="ProgressBar">
         <Setter Property="Foreground"      Value="{DynamicResource BrandNavy}"/>

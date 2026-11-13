@@ -58,4 +58,10 @@
     <SolidColorBrush x:Key="BrandWarning"       Color="#B0303A" />   <!-- legacy name: this is the RED error colour -->
     <SolidColorBrush x:Key="BrandDanger"        Color="#B0303A" />
 
+    <!-- Soft status fills: row / cell / banner backgrounds behind status text.
+         Status text on them stays the full colour (BrandDanger etc.) or TextPrimary. -->
+    <SolidColorBrush x:Key="BrandSuccessSoft"   Color="#DFF0E7" />
+    <SolidColorBrush x:Key="BrandCautionSoft"   Color="#F7E9DE" />
+    <SolidColorBrush x:Key="BrandDangerSoft"    Color="#F8E1E3" />
+
 </ResourceDictionary>

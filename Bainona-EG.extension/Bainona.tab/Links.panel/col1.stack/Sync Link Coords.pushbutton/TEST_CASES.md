@@ -1,5 +1,7 @@
 # TEST_CASES — Sync Link Coords
 
+> Tool version under test: **1.3.1.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+
 ## Automatic site snapshot around Publish Shared Sites (`pending test`)
 
 > `lib/bainona/site_snapshots.py` is new, so verify after a **full Revit restart**, not a
@@ -315,3 +317,16 @@
 - [ ] Non-workshared model — runs without worksharing errors
 - [ ] Revit warnings appear in the output panel prefixed `[REVIT]`, not swallowed
 - [ ] Properties shows `<Not Shared>` — expected, geometry still correct
+
+## Empty selection (1.3.1.0)
+
+- [ ] Window open, no AR row ticked, click Sync Coordinates → dialog "No usable AR placements were selected. Nothing was changed.", no MEP instance created, moved or deleted, no publish prompt
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool with the theme in **Light** (default). Header shows the Bainona logo and the title "Sync Link Coords".
+2. Check the buttons have chamfered corners and readable text; grid headers, rows, hover and selection are readable.
+3. Open the Theme button on the Dev panel, switch to **Dark**, reopen the tool.
+4. Repeat steps 1-2 in Dark: no white boxes, dropdowns or scrollbars.
+5. Open both link dropdowns and the right-click column menu; each opens and selecting an item works.
+6. Run a normal sync (Sync Coordinates, then Cancel the publish prompt). Results and counts are the same as before the theme change.
