@@ -1,0 +1,158 @@
+<#
+.SYNOPSIS
+  Render a Bainona tool window's XAML to a PNG with the shared theme applied,
+  without Revit. Used to check that every window still loads and looks right
+  in the light and dark themes.
+
+.DESCRIPTION
+  Loads the XAML with the real WPF parser (PresentationFramework on this PC),
+  strips the UIe_* event-handler attributes (they need the IronPython window
+  class), merges lib/OAStyles.xaml exactly like OABaseWindow does (plus
+  lib/themes/OAColors.Dark.xaml for -Theme dark), shows the window off-screen,
+  renders it to a bitmap and closes it.
+
+  A parse error here is a parse error in Revit too, so a non-zero exit code
+  means the window would fail to open.
+
+  Optional -SampleRows fills every DataGrid with that many placeholder rows
+  (each column bound to a property gets "Sample N") so row styles are visible.
+
+.EXAMPLE
+  powershell -NoProfile -STA -File dev-scripts/render_xaml.ps1 `
+      -Xaml "Bainona-EG.extension/Bainona.tab/.../LinkManagerUI.xaml" `
+      -Theme dark -Out out.png -SampleRows 6
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Xaml,
+    [ValidateSet('light', 'dark')][string]$Theme = 'light',
+    [Parameter(Mandatory = $true)][string]$Out,
+    [int]$SampleRows = 0,
+    [int]$MaxWidth = 1600,
+    [int]$MaxHeight = 1000
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
+
+$repo = Split-Path -Parent $PSScriptRoot
+$lib = Join-Path $repo 'Bainona-EG.extension\lib'
+$xamlPath = (Resolve-Path $Xaml).Path
+
+# --- load the XAML, minus event handlers -----------------------------------
+$text = [IO.File]::ReadAllText($xamlPath)
+$text = [regex]::Replace($text, '\s+x:Class="[^"]*"', '')
+# Event attributes point at Python methods (UIe_* by convention, plus a few
+# others); the WPF parser would look for them on a code-behind class.
+$events = 'Click|Checked|Unchecked|Loaded|Closing|Closed|SelectionChanged|TextChanged|' +
+          'MouseLeftButtonDown|MouseLeftButtonUp|MouseDoubleClick|PreviewMouseLeftButtonDown|' +
+          'PreviewKeyDown|KeyDown|KeyUp|LostFocus|GotFocus|DropDownClosed|DropDownOpened|' +
+          'CellEditEnding|BeginningEdit|CurrentCellChanged|Sorting|PreviewTextInput|' +
+          'Drop|DragOver|DragEnter|DragLeave|PreviewMouseMove|MouseMove|SizeChanged|' +
+          'ValueChanged|Expanded|Collapsed|ContextMenuOpening|Opened|PreviewMouseRightButtonDown|' +
+          'MouseRightButtonUp|PreviewMouseWheel|ScrollChanged|AutoGeneratingColumn|LoadingRow|' +
+          'SelectedCellsChanged|CellEditEnded|RowEditEnding|MouseEnter|MouseLeave|Unloaded|' +
+          'PreviewMouseDown|MouseDown|MouseUp|DragStarted|DragCompleted|DragDelta|' +
+          'IsVisibleChanged|SelectedItemChanged|PreviewDragOver|PreviewDrop|GiveFeedback'
+$text = [regex]::Replace($text, "\s+($events)=""[^""]*""", '')
+
+try {
+    $win = [Windows.Markup.XamlReader]::Parse($text)
+} catch {
+    Write-Output ("PARSE-ERROR {0}: {1}" -f $xamlPath, $_.Exception.InnerException.Message + ' ' + $_.Exception.Message)
+    exit 2
+}
+
+# --- theme, exactly as OABaseWindow applies it --------------------------------
+# PowerShell treats a ResourceDictionary as a hashtable, so "$d.Source = x"
+# would add a KEY named Source. Set the CLR property through reflection.
+function New-SourcedDictionary([string]$path) {
+    $d = New-Object Windows.ResourceDictionary
+    $prop = [Windows.ResourceDictionary].GetProperty('Source')
+    $prop.SetValue($d, (New-Object Uri($path, [UriKind]::Absolute)), $null)
+    return , $d
+}
+$win.Resources.MergedDictionaries.Add((New-SourcedDictionary (Join-Path $lib 'OAStyles.xaml')))
+if ($Theme -eq 'dark') {
+    $win.Resources.MergedDictionaries.Add((New-SourcedDictionary (Join-Path $lib 'themes\OAColors.Dark.xaml')))
+}
+$win.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'TextPrimary')
+$win.SetResourceReference([Windows.Controls.Control]::FontFamilyProperty, 'FontBody')
+
+# header logo, as OABaseWindow._set_brand_logo does
+$logo = $win.FindName('UI_brand_logo')
+if ($logo) {
+    $name = if ($Theme -eq 'dark') { 'logo-white.png' } else { 'logo-blue.png' }
+    $bmp = New-Object Windows.Media.Imaging.BitmapImage
+    $bmp.BeginInit()
+    $bmp.UriSource = New-Object Uri((Join-Path $lib "assets\$name"), [UriKind]::Absolute)
+    $bmp.CacheOption = [Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+    $bmp.EndInit()
+    $logo.Source = $bmp
+}
+
+# --- optional sample rows -----------------------------------------------------
+function Get-Descendants($node) {
+    $kids = @()
+    if ($node -is [Windows.DependencyObject]) {
+        foreach ($c in [Windows.LogicalTreeHelper]::GetChildren($node)) {
+            if ($c -is [Windows.DependencyObject]) { $kids += $c; $kids += Get-Descendants $c }
+        }
+    }
+    return $kids
+}
+if ($SampleRows -gt 0) {
+    foreach ($grid in (Get-Descendants $win | Where-Object { $_ -is [Windows.Controls.DataGrid] })) {
+        $props = @()
+        foreach ($col in $grid.Columns) {
+            $b = $null
+            if ($col -is [Windows.Controls.DataGridBoundColumn]) { $b = $col.Binding }
+            if ($b -and $b.Path -and $b.Path.Path -and $b.Path.Path -notmatch '[\[\.]') { $props += $b.Path.Path }
+        }
+        if ($props.Count -eq 0) { continue }
+        $table = New-Object Data.DataTable
+        foreach ($p in ($props | Select-Object -Unique)) { [void]$table.Columns.Add($p, [object]) }
+        for ($i = 1; $i -le $SampleRows; $i++) {
+            $row = $table.NewRow()
+            foreach ($p in ($props | Select-Object -Unique)) {
+                $row[$p] = if ($p -match '^(Is|Has)') { ($i % 2 -eq 0) } else { "Sample $i" }
+            }
+            [void]$table.Rows.Add($row)
+        }
+        $grid.ItemsSource = $table.DefaultView
+        if ($grid.Items.Count -gt 1) { $grid.SelectedIndex = 1 }
+    }
+}
+
+# --- show off-screen, render, close --------------------------------------------
+$win.WindowStartupLocation = 'Manual'
+$win.Left = -30000; $win.Top = -30000
+$win.ShowInTaskbar = $false
+$win.ShowActivated = $false
+if ($win.Width -gt $MaxWidth -or [double]::IsNaN($win.Width)) { $win.Width = [Math]::Min($MaxWidth, 1400) }
+if ($win.Height -gt $MaxHeight -or [double]::IsNaN($win.Height)) { $win.Height = [Math]::Min($MaxHeight, 800) }
+$win.Show()
+$frame = New-Object Windows.Threading.DispatcherFrame
+[Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
+    [Windows.Threading.DispatcherPriority]::ApplicationIdle,
+    [Action] { $frame.Continue = $false }) | Out-Null
+[Windows.Threading.Dispatcher]::PushFrame($frame)
+
+$target = $win.Content
+$w = [int][Math]::Ceiling($target.ActualWidth); $h = [int][Math]::Ceiling($target.ActualHeight)
+$bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+$visual = New-Object Windows.Media.DrawingVisual
+$ctx = $visual.RenderOpen()
+$bg = $win.Background
+if (-not $bg) { $bg = [Windows.Media.Brushes]::White }
+$ctx.DrawRectangle($bg, $null, (New-Object Windows.Rect(0, 0, $w, $h)))
+$ctx.DrawRectangle((New-Object Windows.Media.VisualBrush($target)), $null, (New-Object Windows.Rect(0, 0, $w, $h)))
+$ctx.Close()
+$bmp.Render($visual)
+$enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
+$enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+$outDir = Split-Path -Parent ([IO.Path]::GetFullPath($Out))
+if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+$fs = [IO.File]::Create([IO.Path]::GetFullPath($Out))
+$enc.Save($fs); $fs.Close()
+$win.Close()
+Write-Output ("OK {0} -> {1} ({2}x{3})" -f (Split-Path -Leaf $xamlPath), $Out, $w, $h)

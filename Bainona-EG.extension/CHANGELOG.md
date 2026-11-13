@@ -5,6 +5,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.0]
+### Added
+- **New look for every tool window: the "Field Atlas Blue" theme, in light
+  and dark (`pending test`).** Built on the logo blue #28588C, with 45-degree
+  chamfered button corners taken from the wordmark and no gold. Proposal and
+  alternatives: `docs/theme-options/`.
+  - Colours moved out of `lib/OAStyles.xaml` into
+    `lib/themes/OAColors.Light.xaml` and `OAColors.Dark.xaml`. Every existing
+    key name is kept, so no tool XAML breaks; the gold keys now hold the azure
+    accent, so `BrandGoldButton` becomes the accent button.
+  - Bundled fonts in `lib/fonts` (SIL OFL): Oxanium for headings, IBM Plex
+    Sans for body text, JetBrains Mono for numbers. They load from the
+    extension folder; nothing needs installing.
+  - Default styles for text boxes, dropdowns, checkboxes, radio buttons, data
+    grids, tabs, lists, scrollbars and tooltips, so dark mode leaves no white
+    controls behind.
+  - New button styles `BrandAccentButton` and `BrandDangerButton`, and text
+    styles `OAWindowTitle`, `OASectionHeading`, `OAMonoText`.
+  - `OABaseWindow` applies the saved theme, the body font and the main text
+    colour to every window, and puts the logo (blue on light, white on dark)
+    into any header that has an `Image x:Name="UI_brand_logo"`.
+- **Theme button (Dev panel, `pending test`, tool version 1.0.0.0).** Pick
+  Light, Dark or Auto (follow Revit's own theme, Revit 2024+). Saved per user
+  in `%APPDATA%\Bainona\theme.json`; light is the default.
+- `dev-scripts/render_xaml.ps1`: renders any tool window to a PNG in the light
+  or dark theme without Revit, using the real WPF parser, so a broken XAML is
+  caught before it reaches Revit.
+
+### Changed
+- `BrandPrimaryButton` text is now white (`TextOnNavy`). It used the main text
+  colour before (about 1.4:1 on navy), which is why many windows set the text
+  colour on each primary button by hand.
+
 ## [1.37.0]
 ### Added
 - **Water-Proofing (new Structure panel, `pending test`, tool version
