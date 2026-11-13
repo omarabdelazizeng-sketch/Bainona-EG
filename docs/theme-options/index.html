@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bainona Theme Options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F2F5F9; --card: #FFFFFF; --alt: #E9EEF5; --border: #D2DBE6; --text: #0F1B2A; --text2: #42526A;
+  --brand: #28588C; --brand-hov: #1E4670; --on-brand: #FFFFFF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B131D; --card: #121D2A; --alt: #182636; --border: #24364B; --text: #E4ECF5; --text2: #A3B4C8;
+    --brand: #3270B0; --brand-hov: #3B7EC2; --on-brand: #FFFFFF; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 "IBM Plex Sans", "Segoe UI", sans-serif;
+       display: flex; flex-direction: column; }
+.ch { clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); }
+
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 16px;
+         background: linear-gradient(125deg, #173A5E, #28588C); color: #fff; }
+header .logo { width: 120px; height: 32px; background: url("../../docs-site/assets/logo-white.png") left center/contain no-repeat; flex: none; }
+header h1 { font: 600 18px "Oxanium", sans-serif; letter-spacing: .03em; margin: 0; }
+header p { margin: 0; opacity: .8; font-size: 13px; }
+header .grow { flex: 1; }
+.mode { display: inline-flex; background: rgba(0,0,0,.25); padding: 3px; gap: 3px; }
+.mode button { font: 600 12px "Oxanium", sans-serif; letter-spacing: .06em; text-transform: uppercase; border: 0;
+               color: rgba(255,255,255,.8); background: transparent; padding: 6px 12px; cursor: pointer; }
+.mode button[aria-pressed="true"] { background: #fff; color: #173A5E; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #7FB0E6; outline-offset: 2px; }
+
+nav { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--card); }
+nav button { flex: none; display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 7px 12px 7px 8px;
+             background: var(--alt); color: var(--text); font: 500 13px "IBM Plex Sans", sans-serif; }
+nav button .n { font: 700 12px "JetBrains Mono", monospace; width: 22px; height: 22px; display: grid; place-items: center;
+                background: var(--card); color: var(--text2); }
+nav button .sw { width: 10px; height: 10px; border-radius: 2px; }
+nav button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+nav button[aria-pressed="true"] .n { background: rgba(255,255,255,.18); color: #fff; }
+nav .sep { width: 1px; background: var(--border); margin: 0 4px; flex: none; }
+nav .cmp { margin-left: auto; }
+
+.info { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: baseline; padding: 10px 16px; }
+.info h2 { font: 600 20px "Oxanium", sans-serif; margin: 0; }
+.info .mood { color: var(--text2); }
+.info a { color: var(--brand); font-weight: 500; margin-left: auto; }
+
+main { flex: 1; display: grid; gap: 12px; padding: 0 16px 16px; min-height: 0; }
+main.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { main.two { grid-template-columns: 1fr; } }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 520px; }
+.pane .bar { display: none; gap: 8px; align-items: center; padding: 6px 0; }
+main.two .pane .bar { display: flex; }
+.pane select { font: inherit; padding: 4px 8px; background: var(--card); color: var(--text); border: 1px solid var(--border); }
+.frame { flex: 1; background: var(--card); padding: 1px; }
+.frame iframe { width: 100%; height: 100%; min-height: 520px; border: 0; display: block; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" role="img" aria-label="Bainona"></div>
+  <div><h1>Theme options</h1><p>Chosen: Field Atlas Blue. The other six directions are kept in the archive for reference.</p></div>
+  <div class="grow"></div>
+  <div class="mode" role="group" aria-label="This page's theme">
+    <button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button>
+  </div>
+</header>
+
+<nav id="tabs" aria-label="Design options"></nav>
+
+<div class="info" id="info"></div>
+
+<main id="main">
+  <div class="pane"><div class="bar"><label for="selA">Left</label><select id="selA"></select></div><div class="frame ch"><iframe id="fA" title="Design preview"></iframe></div></div>
+</main>
+
+<script>
+var OPTIONS = [
+  { file: 'field-atlas-blue.html',              name: 'Field Atlas Blue ★', mood: 'CHOSEN. Field Atlas in logo blues: blue-grey stone cards, azure accent, blue contour lines.', sw: '#1D63B8', by: 'Codex' },
+  { file: 'archive/0-blueprint.html',           name: 'Blueprint',      mood: 'Archived. Blueprint-grid header, signal cyan, state edge strips.', sw: '#0BA5C7', by: 'Claude' },
+  { file: 'archive/1-ledger-atelier.html',      name: 'Ledger Atelier', mood: 'Archived. Editorial, precise, quietly authoritative. Sidebar + ledger grid, violet accent.', sw: '#6D3CB0', by: 'Codex' },
+  { file: 'archive/2-copper-bench.html',        name: 'Copper Bench',   mood: 'Archived. Grounded, tactile, workshop-like. Grid + inspector, burnt-orange accent.', sw: '#9A3F1A', by: 'Codex' },
+  { file: 'archive/3-pulse-console.html',       name: 'Pulse Console',  mood: 'Archived (not liked). Fast, crisp, keyboard-driven. Command palette first, magenta accent.', sw: '#9D256F', by: 'Codex' },
+  { file: 'archive/4-field-atlas.html',         name: 'Field Atlas',    mood: 'Archived. The original green Field Atlas: card canvas that expands into grids.', sw: '#21643E', by: 'Codex' },
+  { file: 'archive/5-process-spine.html',       name: 'Process Spine',  mood: 'Archived. Measured, procedural, industrial. Vertical step spine + run queue, olive accent.', sw: '#4F620B', by: 'Codex' }
+];
+var state = { a: 0, b: 5, compare: false };
+var main = document.getElementById('main');
+
+function renderTabs() {
+  var nav = document.getElementById('tabs');
+  nav.innerHTML = OPTIONS.map(function (o, i) {
+    return '<button type="button" class="ch" data-i="' + i + '" aria-pressed="' + (!state.compare && state.a === i) + '">' +
+      '<span class="n ch">' + i + '</span><span class="sw" style="background:' + o.sw + '"></span>' + o.name + '</button>';
+  }).join('') + '<span class="sep"></span><button type="button" class="ch cmp" id="cmpBtn" aria-pressed="' + state.compare + '">' +
+    '<span class="n ch">⇆</span>Compare two</button>';
+  nav.querySelectorAll('button[data-i]').forEach(function (b) {
+    b.addEventListener('click', function () { state.compare = false; state.a = +b.dataset.i; render(); });
+  });
+  document.getElementById('cmpBtn').addEventListener('click', function () { state.compare = !state.compare; render(); });
+}
+
+function ensureSecondPane() {
+  if (document.getElementById('fB')) return;
+  var p = document.createElement('div'); p.className = 'pane';
+  p.innerHTML = '<div class="bar"><label for="selB">Right</label><select id="selB"></select></div><div class="frame ch"><iframe id="fB" title="Second design preview"></iframe></div>';
+  main.appendChild(p);
+  fillSelect('selB', 'b');
+}
+function fillSelect(id, key) {
+  var s = document.getElementById(id);
+  s.innerHTML = OPTIONS.map(function (o, i) { return '<option value="' + i + '">' + i + ' · ' + o.name + '</option>'; }).join('');
+  s.value = state[key];
+  s.onchange = function () { state[key] = +s.value; render(); };
+}
+function setSrc(id, i) { var f = document.getElementById(id); if (f.getAttribute('src') !== OPTIONS[i].file) f.setAttribute('src', OPTIONS[i].file); }
+
+function render() {
+  renderTabs();
+  var o = OPTIONS[state.a];
+  document.getElementById('info').innerHTML = state.compare
+    ? '<h2>Compare</h2><span class="mood">Pick any two below. Each page has its own Light / Dark switch.</span>'
+    : '<h2>' + state.a + ' · ' + o.name + '</h2><span class="mood">' + o.mood + ' <em>(' + o.by + ')</em></span><a href="' + o.file + '" target="_blank" rel="noopener">Open full page ↗</a>';
+  main.classList.toggle('two', state.compare);
+  setSrc('fA', state.a);
+  document.getElementById('selA').value = state.a;
+  if (state.compare) { ensureSecondPane(); document.getElementById('selB').value = state.b; setSrc('fB', state.b); main.lastElementChild.style.display = ''; }
+  else if (document.getElementById('fB')) { main.lastElementChild.style.display = 'none'; }
+}
+
+fillSelect('selA', 'a');
+document.querySelectorAll('.mode button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.documentElement.setAttribute('data-theme', b.dataset.t);
+    var dark = b.dataset.t === 'dark';
+    var r = document.documentElement.style;
+    var vals = dark
+      ? { '--bg':'#0B131D','--card':'#121D2A','--alt':'#182636','--border':'#24364B','--text':'#E4ECF5','--text2':'#A3B4C8','--brand':'#3270B0','--brand-hov':'#3B7EC2' }
+      : { '--bg':'#F2F5F9','--card':'#FFFFFF','--alt':'#E9EEF5','--border':'#D2DBE6','--text':'#0F1B2A','--text2':'#42526A','--brand':'#28588C','--brand-hov':'#1E4670' };
+    Object.keys(vals).forEach(function (k) { r.setProperty(k, vals[k]); });
+    r.setProperty('color-scheme', dark ? 'dark' : 'light');
+    document.querySelectorAll('.mode button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  });
+});
+var osDark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+document.querySelectorAll('.mode button').forEach(function (x) { x.setAttribute('aria-pressed', String((x.dataset.t === 'dark') === osDark)); });
+render();
+</script>
+</body>
+</html>

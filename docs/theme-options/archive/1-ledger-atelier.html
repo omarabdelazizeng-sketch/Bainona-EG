@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Ledger Atelier — an editorial, precise, quietly authoritative UI direction for Bainona Revit tools.">
+  <title>Ledger Atelier · Bainona UI Study 01</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <script>
+    (() => {
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      try {
+        const saved = localStorage.getItem('bainona-ledger-theme');
+        if (saved === 'light' || saved === 'dark') theme = saved;
+      } catch (_) { /* Storage may be unavailable in a local WebView. */ }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <style>
+    :root {
+      --page: #F4F3F7;
+      --surface: #FFFFFF;
+      --alt: #E9E6EF;
+      --border: #C1BCCB;
+      --text: #25212C;
+      --text-2: #5F566B;
+      --brand: #28588C;
+      --primary: #28588C;
+      --accent: #6D3CB0;
+      --success: #1F683E;
+      --warning: #8F3B19;
+      --danger: #B32636;
+      --on-fill: #FFFFFF;
+      --shadow: 0 22px 54px -24px #25212C35, 0 3px 8px #25212C09;
+      --heading: 'Oxanium', sans-serif;
+      --body: 'IBM Plex Sans', sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+      --cut: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+      --page: #18161D;
+      --surface: #221F29;
+      --alt: #2D2836;
+      --border: #5F566B;
+      --text: #F5F2F9;
+      --text-2: #BDB4CA;
+      --primary: #8CB8E8;
+      --accent: #C6A2F2;
+      --success: #86CBA0;
+      --warning: #F0AC85;
+      --danger: #FFABB5;
+      --on-fill: #18161D;
+      --shadow: 0 22px 54px -24px #00000090, 0 3px 8px #00000020;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 var(--body); }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button, input, summary { -webkit-tap-highlight-color: transparent; }
+    button:disabled { cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    input:focus-visible { outline-offset: 2px; }
+    button, input, summary, a { touch-action: manipulation; }
+    h1, h2, h3, p { margin: 0; }
+    img { max-width: 100%; }
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--text-2); }
+    .eyebrow { font: 500 11px/1.5 var(--body); letter-spacing: .13em; text-transform: uppercase; }
+    .page { width: min(1488px, 100%); margin: auto; padding: 30px 48px 26px; }
+    .masthead { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+    .brand-lockup { display: flex; align-items: center; gap: 23px; min-width: 0; }
+    .logo { display: block; width: 139px; height: auto; }
+    .logo-white { display: none; }
+    [data-theme="dark"] .logo-blue { display: none; }
+    [data-theme="dark"] .logo-white { display: block; }
+    .masthead-note { border-left: 1px solid var(--border); padding-left: 23px; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+    .mode-toggle { position: relative; isolation: isolate; display: flex; align-items: center; gap: 5px; padding: 4px; background: none; border: 1px solid var(--border); min-height: 38px; }
+    .mode-toggle span { position: relative; display: flex; align-items: center; gap: 7px; padding: 5px 11px; color: var(--text-2); font-size: 12px; }
+    .mode-toggle span::before { content: ''; position: absolute; inset: 0; z-index: -1; background: transparent; clip-path: var(--cut); transition: background 160ms; }
+    [data-theme="light"] .mode-light, [data-theme="dark"] .mode-dark { color: var(--on-fill); }
+    [data-theme="light"] .mode-light::before, [data-theme="dark"] .mode-dark::before { background: var(--primary); }
+    .mode-toggle:hover { border-color: var(--accent); }
+    .hero { padding: 35px 0 33px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 48px; align-items: end; }
+    .hero-kicker { display: flex; align-items: center; gap: 12px; margin-bottom: 11px; color: var(--primary); }
+    .folio { display: inline-flex; align-items: center; justify-content: center; width: 31px; height: 27px; background: var(--primary); color: var(--on-fill); clip-path: var(--cut); font: 600 11px var(--mono); }
+    h1 { font: 500 clamp(38px, 5.1vw, 72px)/1.08 var(--heading); letter-spacing: -.055em; }
+    .hero-right { padding: 0 0 4px 27px; border-left: 1px solid var(--border); max-width: 470px; justify-self: end; }
+    .hero-mood { font-size: 18px; line-height: 1.45; margin-bottom: 9px; }
+    .hero-description { color: var(--text-2); font-size: 13px; max-width: 360px; }
+    .exhibit-label { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; margin-bottom: 11px; color: var(--text-2); }
+    .exhibit-label h2 { font: 500 11px var(--body); letter-spacing: .12em; text-transform: uppercase; }
+    .exhibit-label p { font-size: 11px; }
+    .exhibit-label b { color: var(--accent); font-weight: 500; }
+    .window-wrap { box-shadow: var(--shadow); position: relative; }
+    .tool-window { border: 1px solid var(--border); background: var(--surface); min-width: 0; position: relative; }
+    .tool-window::before { content: ''; position: absolute; top: -1px; left: -1px; width: 13px; height: 13px; z-index: 3; background: linear-gradient(135deg, var(--page) 47%, var(--border) 49%, var(--border) 53%, transparent 55%); pointer-events: none; }
+    .titlebar { display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid var(--border); padding-left: 24px; gap: 15px; }
+    .titlebar-brand { display: flex; align-items: center; gap: 17px; min-width: 0; }
+    .titlebar .logo { width: 99px; }
+    .title-divider { height: 19px; border-left: 1px solid var(--border); }
+    .window-name { font: 600 14px var(--heading); white-space: nowrap; }
+    .version { font: 400 10px var(--mono); color: var(--text-2); }
+    .window-controls { display: flex; align-self: stretch; }
+    .chrome-button { border: 0; border-left: 1px solid transparent; background: none; display: grid; place-items: center; width: 43px; min-height: 43px; color: var(--text-2); transition: background 150ms, color 150ms; }
+    .chrome-button:hover { background: var(--alt); color: var(--text); }
+    .chrome-button.close:hover { background: var(--danger); color: var(--on-fill); }
+    .chrome-button:focus-visible { outline-offset: -5px; }
+    .workbench { display: grid; grid-template-columns: 182px minmax(0, 1fr); }
+    .dataset-sidebar { background: var(--page); border-right: 1px solid var(--border); padding: 27px 12px 21px; display: flex; flex-direction: column; min-width: 0; }
+    .sidebar-label { color: var(--text-2); margin: 0 12px 20px; display: flex; justify-content: space-between; }
+    .dataset-nav { display: flex; flex-direction: column; gap: 8px; }
+    .dataset-tab { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 10px 10px 13px; min-height: 46px; border: 0; background: transparent; text-align: left; font-size: 12px; white-space: nowrap; transition: color 160ms; }
+    .dataset-tab::before { content: ''; position: absolute; inset: 0; z-index: -1; background: transparent; clip-path: var(--cut); transition: background 160ms; }
+    .dataset-tab:hover::before { background: var(--alt); }
+    .dataset-tab[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+    .dataset-tab[aria-pressed="true"]::before { background: var(--alt); }
+    .dataset-tab[aria-pressed="true"]::after { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; background: var(--accent); }
+    .index-count { display: inline-grid; place-items: center; min-width: 29px; height: 27px; background: var(--surface); color: var(--text-2); clip-path: var(--cut); font: 400 11px var(--mono); }
+    .dataset-tab[aria-pressed="true"] .index-count { background: var(--accent); color: var(--on-fill); }
+    .sidebar-foot { margin-top: auto; padding: 45px 12px 0; color: var(--text-2); }
+    .sidebar-count { font: 400 46px/1.3 var(--mono); letter-spacing: -.06em; color: var(--text); margin-top: 7px; transition: transform 160ms; }
+    .sidebar-foot p:last-child { font-size: 11px; }
+    .binding-lines { height: 42px; margin-top: 22px; background: repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 1px, transparent 1px, transparent 9px); clip-path: polygon(0 0, 100% 0, 100% 60%, 84% 100%, 0 100%); }
+    .ledger { min-width: 0; display: flex; flex-direction: column; }
+    .ledger-head { padding: 25px 27px 0; }
+    .chapter { color: var(--accent); font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 9px; }
+    .chapter::before { content: ''; width: 14px; height: 2px; background: currentColor; }
+    .ledger-heading-line { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin: 6px 0 21px; }
+    .ledger-title-group { display: flex; align-items: baseline; gap: 12px; min-width: 0; transition: transform 160ms; }
+    .ledger-title { font: 500 30px/1.2 var(--heading); letter-spacing: -.045em; }
+    .ledger-count { font: 400 14px var(--mono); color: var(--text-2); }
+    .issue-summary { display: flex; gap: 13px; flex-wrap: wrap; font-size: 11px; }
+    .issue-summary span { display: inline-flex; align-items: center; gap: 5px; }
+    .danger-text { color: var(--danger); }
+    .warning-text { color: var(--warning); }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; list-style: none; padding: 0; margin: 0; }
+    .step { border-bottom: 1px solid var(--border); padding: 0 0 11px; display: flex; gap: 7px; align-items: center; color: var(--text-2); font-size: 11px; }
+    .step-number { font: 400 10px var(--mono); }
+    .step.done { color: var(--success); }
+    .step.current { border-color: var(--accent); color: var(--accent); font-weight: 600; border-bottom-width: 3px; padding-bottom: 9px; }
+    .step.current .step-number { font-weight: 600; }
+    .toolbar { display: flex; justify-content: space-between; gap: 12px; padding: 17px 27px; flex-wrap: wrap; align-items: center; }
+    .toolbar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border); background: var(--surface); padding: 7px 10px; font-size: 11px; line-height: 1.3; transition: background 160ms, border-color 160ms, color 160ms; }
+    .button:hover { background: var(--alt); border-color: var(--text-2); }
+    .button:active:not(:disabled) { transform: translateY(1px); }
+    .button.danger { color: var(--danger); border-color: transparent; }
+    .button.danger:hover { border-color: var(--danger); }
+    .button:disabled { color: var(--text-2); background: var(--alt); border-color: var(--border); }
+    .button.primary { border: 0; background: transparent; position: relative; isolation: isolate; color: var(--on-fill); min-height: 40px; padding: 10px 22px; gap: 20px; font-weight: 600; font-size: 12px; }
+    .button.primary::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--primary); clip-path: var(--cut); transition: background 160ms; }
+    .button.primary:hover::before { background: var(--accent); }
+    .button.primary:disabled::before { background: var(--alt); }
+    .button.primary:disabled { color: var(--text-2); }
+    .filter-wrap { display: flex; gap: 8px; align-items: center; min-width: 0; width: 210px; border-bottom: 1px solid var(--border); padding: 6px 0; color: var(--text-2); }
+    .filter-wrap:focus-within { border-color: var(--accent); }
+    .filter-input { border: 0; background: transparent; color: var(--text); width: 100%; min-width: 0; padding: 3px 2px; font-size: 12px; border-radius: 0; }
+    .filter-input::placeholder { color: var(--text-2); opacity: 1; }
+    .filter-key { border: 1px solid var(--border); padding: 0 4px; font: 400 10px/1.5 var(--mono); }
+    .ledger-body { transition: transform 160ms; min-width: 0; }
+    .ledger-body.switching, .ledger-title-group.switching, .sidebar-count.switching { transform: translateY(3px); }
+    .table-scroll { overflow: auto; overscroll-behavior-x: contain; min-width: 0; scrollbar-color: var(--border) var(--page); scrollbar-width: thin; border-top: 1px solid var(--border); }
+    .table-scroll:focus-visible { outline-offset: -3px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 12px; }
+    .sheet-table { min-width: 824px; table-layout: fixed; }
+    caption { text-align: left; }
+    thead { background: var(--page); }
+    th { font-weight: 500; }
+    thead th { font-size: 10px; color: var(--text-2); letter-spacing: .07em; text-transform: uppercase; padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td, tbody th { padding: 12px; border-bottom: 1px solid var(--border); height: 53px; vertical-align: middle; background: var(--surface); transition: background 140ms; }
+    .check-cell { width: 43px; min-width: 43px; padding-left: 20px; padding-right: 7px; }
+    .id-cell { width: 100px; min-width: 100px; }
+    .name-cell { min-width: 214px; }
+    .title-cell { width: 130px; white-space: nowrap; }
+    .revision-cell { text-align: center; width: 80px; font-family: var(--mono); font-size: 11px; }
+    .status-cell { width: 157px; min-width: 157px; border-left: 1px solid var(--border); }
+    .frozen-check { position: sticky; left: 0; z-index: 2; }
+    .frozen-id { position: sticky; left: 43px; z-index: 2; border-right: 1px solid var(--border); }
+    thead .frozen-check, thead .frozen-id { background: var(--page); z-index: 3; }
+    .sheet-row { cursor: pointer; }
+    .sheet-row:hover td, .sheet-row:hover th { background: var(--page); }
+    .sheet-row.selected td, .sheet-row.selected th { background: var(--alt); }
+    .sheet-row.selected .frozen-check { box-shadow: inset 3px 0 var(--accent); }
+    .sheet-id { border: 0; background: none; padding: 5px 3px; margin-left: -3px; font: 400 11px var(--mono); text-align: left; }
+    .sheet-id[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+    .check { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; display: inline-grid; place-content: center; vertical-align: middle; background: var(--surface); border: 1px solid var(--text-2); cursor: pointer; border-radius: 0; }
+    .check:checked, .check:indeterminate { background: var(--accent); border-color: var(--accent); }
+    .check:checked::before { content: ''; width: 7px; height: 4px; border-left: 1.8px solid var(--on-fill); border-bottom: 1.8px solid var(--on-fill); transform: translateY(-1px) rotate(-45deg); }
+    .check:indeterminate::before { content: ''; width: 7px; height: 2px; background: var(--on-fill); }
+    .staged-name { color: var(--text); display: inline; border-bottom: 1px solid var(--accent); padding-bottom: 2px; }
+    .previous-value { display: block; color: var(--text-2); font-size: 10px; margin-top: 5px; }
+    .previous-value del { text-decoration-thickness: 1px; }
+    .previous-value svg { width: 11px; height: 11px; vertical-align: -2px; margin-right: 4px; color: var(--accent); }
+    .missing-value { color: var(--danger); }
+    .state { font-size: 9px; font-weight: 600; letter-spacing: .035em; display: inline-flex; align-items: center; gap: 5px; line-height: 1.3; }
+    .state svg { width: 13px; height: 13px; stroke-width: 1.8; }
+    .state.ok { color: var(--success); }
+    .state.edited { color: var(--accent); }
+    .state.error { color: var(--danger); }
+    .state.warning { color: var(--warning); }
+    .status-detail { display: block; color: var(--text-2); font-size: 10px; margin-top: 3px; white-space: nowrap; }
+    .empty-row td { text-align: center; height: 170px; color: var(--text-2); }
+    .table-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 27px 16px; color: var(--text-2); font-size: 10px; }
+    .staged-key { display: flex; align-items: center; gap: 7px; }
+    .staged-key::before { content: ''; width: 17px; height: 2px; background: var(--accent); }
+    .other-table { min-width: 540px; }
+    .other-table th:first-child, .other-table td:first-child { padding-left: 27px; font-family: var(--mono); font-size: 11px; width: 138px; }
+    .other-table td { height: 53px; }
+    .selection-footer { margin-top: auto; position: sticky; bottom: 0; z-index: 4; padding: 15px 27px 0; background: var(--page); border-top: 1px solid var(--border); }
+    .selection-row { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding-bottom: 13px; }
+    .selection-label { font-size: 10px; color: var(--text-2); margin-bottom: 2px; }
+    .selection-summary { font-size: 11px; }
+    .selection-summary .mono { font-size: 10px; }
+    .apply-cluster { display: flex; align-items: center; gap: 15px; }
+    .apply-hint { font-size: 10px; color: var(--text-2); text-align: right; }
+    .progress-section { border-top: 1px solid var(--border); padding-top: 11px; }
+    .progress-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 10px; }
+    .progress-label { display: flex; gap: 8px; align-items: center; }
+    .activity-dot { width: 5px; height: 5px; background: var(--primary); clip-path: polygon(2px 0, 100% 0, 100% 3px, 3px 100%, 0 100%, 0 2px); }
+    .cancel-button { border: 0; background: none; color: var(--primary); font-size: 10px; padding: 3px 0 3px 12px; text-decoration: underline; text-underline-offset: 3px; }
+    .cancel-button:hover { color: var(--accent); }
+    .cancel-button:disabled { color: var(--text-2); text-decoration: none; }
+    .progress-track { height: 3px; background: var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; width: 37.5%; background: var(--primary); position: relative; transition: width 180ms; }
+    .progress-fill.running::after { content: ''; position: absolute; right: 0; top: 0; height: 100%; width: 20%; background: var(--accent); animation: rule-pulse 1.8s ease-in-out infinite; }
+    @keyframes rule-pulse { 0%, 100% { transform: translateX(50%); } 50% { transform: translateX(-150%); } }
+    .exhibit-caption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 13px; font-size: 11px; color: var(--text-2); }
+    .caption-led { display: inline-flex; gap: 7px; align-items: center; }
+    .caption-led::before { content: ''; width: 5px; height: 5px; background: var(--accent); }
+    .palette-section { margin-top: 43px; border-top: 1px solid var(--border); padding-top: 20px; }
+    .section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .section-title { font: 500 21px/1.3 var(--heading); letter-spacing: -.035em; }
+    .section-title span { color: var(--text-2); font: 400 10px var(--mono); margin-right: 13px; vertical-align: 3px; }
+    .palette-context { font-size: 11px; color: var(--text-2); }
+    .palette-context b { font-weight: 500; color: var(--text); }
+    .palette-strip { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 13px; }
+    .token { min-width: 0; }
+    .token-swatch { height: 34px; width: 100%; clip-path: var(--cut); margin-bottom: 9px; position: relative; }
+    .token-swatch::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--border); clip-path: var(--cut); }
+    .token-name { font-size: 11px; font-weight: 500; }
+    .token-hex { font: 400 9px/1.8 var(--mono); color: var(--text-2); }
+    .token-contrast { font: 400 8px/1.8 var(--mono); color: var(--success); white-space: nowrap; }
+    .token-contrast.low { color: var(--danger); }
+    .token-contrast.rule-only { color: var(--text-2); font-family: var(--body); font-size: 10px; }
+    .contrast-details { margin-top: 18px; font-size: 11px; border-top: 1px solid var(--border); padding: 12px 0 0; }
+    .contrast-details summary { cursor: pointer; color: var(--text-2); width: fit-content; }
+    .contrast-details summary:hover { color: var(--accent); }
+    .audit-success { color: var(--success); font-weight: 500; }
+    .audit-scroll { margin-top: 14px; max-height: 245px; overflow: auto; border: 1px solid var(--border); }
+    .audit-table { min-width: 440px; font-size: 11px; }
+    .audit-table td { height: auto; padding: 7px 12px; }
+    .audit-table .pass { color: var(--success); }
+    .audit-table .low { color: var(--danger); }
+    .notes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 33px; padding-top: 21px; border-top: 1px solid var(--border); }
+    .signature-list { list-style: none; margin: 19px 0 0; padding: 0; }
+    .signature-list li { display: flex; gap: 12px; margin-bottom: 12px; font-size: 12px; color: var(--text-2); }
+    .signature-list .mono { font-size: 9px; color: var(--accent); padding-top: 3px; }
+    .signature-list strong { color: var(--text); font-weight: 500; }
+    .implementation-box { background: var(--alt); padding: 20px 23px; position: relative; }
+    .implementation-box::after { content: ''; position: absolute; bottom: 0; right: 0; border-bottom: 12px solid var(--page); border-left: 12px solid transparent; }
+    .implementation-box h2 { font: 500 19px/1.3 var(--heading); letter-spacing: -.03em; }
+    .implementation-row { display: grid; grid-template-columns: 83px minmax(0, 1fr); gap: 13px; font-size: 11px; margin-top: 16px; }
+    .implementation-row dt { color: var(--primary); font-weight: 600; }
+    .implementation-row dd { color: var(--text-2); margin: 0; }
+    .implementation-row:last-child { padding-top: 14px; border-top: 1px solid var(--border); }
+    .page-footer { border-top: 1px solid var(--border); margin-top: 31px; padding-top: 15px; display: flex; align-items: center; justify-content: space-between; gap: 14px; color: var(--text-2); font-size: 10px; }
+    .footer-brand { display: flex; gap: 9px; align-items: center; }
+    .brand-tile { width: 12px; height: 12px; background: var(--brand); clip-path: polygon(4px 0, 100% 0, 100% 8px, 8px 100%, 0 100%, 0 4px); }
+    .restore-panel { padding: 30px; text-align: center; background: var(--page); }
+    .restore-panel p { color: var(--text-2); font-size: 12px; margin-bottom: 15px; }
+    .tool-window.expanded { position: fixed; inset: 18px; z-index: 30; overflow: auto; box-shadow: var(--shadow); }
+    .tool-window.expanded .workbench { min-height: calc(100% - 52px); }
+    body.window-expanded { overflow: hidden; }
+    dialog { border: 1px solid var(--border); background: var(--surface); color: var(--text); width: min(450px, calc(100vw - 36px)); padding: 26px; box-shadow: var(--shadow); }
+    dialog::backdrop { background: #18161D99; }
+    dialog h2 { font: 500 24px/1.3 var(--heading); letter-spacing: -.035em; margin-bottom: 10px; }
+    dialog p { font-size: 12px; color: var(--text-2); margin: 10px 0; }
+    .dialog-fields { margin: 18px 0; display: grid; gap: 13px; }
+    .dialog-fields label { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+    .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+    .dialog-preview { padding: 14px; border-left: 2px solid var(--accent); background: var(--alt); font-size: 12px; }
+    .dialog-preview strong { display: block; font: 400 11px var(--mono); margin-bottom: 6px; }
+    .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); width: min(470px, calc(100vw - 32px)); display: flex; align-items: center; gap: 18px; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); box-shadow: var(--shadow); padding: 14px 18px; z-index: 50; font-size: 12px; }
+    .toast .button { flex-shrink: 0; }
+    .ledger, .titlebar-brand, .hero > *, .notes-grid > *, .selection-row > *, .palette-section, .exhibit { min-width: 0; }
+    @media (min-width: 1450px) { .sheet-table { font-size: 13px; } td, tbody th { height: 56px; } .toolbar { flex-wrap: nowrap; } }
+    @media (max-width: 1130px) {
+      .page { padding-inline: 30px; }
+      .workbench { grid-template-columns: 166px minmax(0, 1fr); }
+      .ledger-head { padding-inline: 20px; }
+      .toolbar { padding-inline: 20px; }
+      .filter-wrap { flex: 1 1 160px; }
+      .titlebar-brand { gap: 12px; }
+      .issue-summary { gap: 8px; }
+      .palette-strip { gap: 8px; }
+      .token-contrast { font-size: 7px; }
+      .notes-grid { gap: 25px; }
+    }
+    @media (max-width: 900px) {
+      .hero { gap: 24px; grid-template-columns: 1.3fr 1fr; }
+      .hero-mood { font-size: 15px; }
+      .hero-description { font-size: 12px; }
+      .workbench { grid-template-columns: 148px minmax(0, 1fr); }
+      .dataset-sidebar { padding-inline: 7px; }
+      .dataset-tab { padding-left: 10px; font-size: 11px; }
+      .dataset-tab .index-count { min-width: 25px; }
+      .issue-summary { display: none; }
+      .palette-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 15px; }
+      .token-contrast { font-size: 9px; }
+      .apply-hint { display: none; }
+      .selection-footer { padding-inline: 20px; }
+      .notes-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 640px) {
+      .page { padding: 21px 18px; }
+      .masthead { padding-bottom: 19px; gap: 12px; }
+      .masthead .logo { width: 113px; }
+      .masthead-note { display: none; }
+      .mode-toggle { min-height: 36px; padding: 3px; gap: 1px; }
+      .mode-toggle span { padding: 5px 7px; font-size: 10px; gap: 5px; }
+      .mode-toggle svg { width: 13px; height: 13px; }
+      .hero { display: block; padding: 28px 0; }
+      .hero-kicker { margin-bottom: 12px; font-size: 9px; }
+      h1 { font-size: clamp(34px, 9vw, 52px); }
+      .hero-right { border: 0; padding: 19px 0 0; max-width: 100%; }
+      .hero-mood { font-size: 15px; margin-bottom: 6px; }
+      .hero-description { max-width: 360px; }
+      .exhibit-label { align-items: center; gap: 12px; }
+      .exhibit-label h2 { font-size: 9px; }
+      .exhibit-label p { font-size: 9px; text-align: right; max-width: 135px; }
+      .titlebar { padding-left: 14px; min-height: 47px; gap: 5px; }
+      .titlebar-brand { gap: 8px; flex-wrap: wrap; padding-block: 9px; }
+      .titlebar .logo { width: 68px; }
+      .title-divider { height: 13px; }
+      .window-name { font-size: 11px; }
+      .version { font-size: 8px; }
+      .chrome-button { width: 28px; min-height: 40px; }
+      .chrome-button svg { width: 12px; height: 12px; }
+      .workbench { grid-template-columns: minmax(0, 1fr); }
+      .dataset-sidebar { border-right: 0; border-bottom: 1px solid var(--border); padding: 14px 12px; }
+      .sidebar-label { margin: 0 2px 9px; font-size: 9px; }
+      .dataset-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 7px; }
+      .dataset-tab { min-height: 37px; padding-block: 5px; font-size: 11px; }
+      .index-count { height: 24px; }
+      .sidebar-foot { display: none; }
+      .ledger-head { padding: 20px 16px 0; }
+      .chapter { font-size: 10px; }
+      .ledger-title { font-size: 26px; }
+      .ledger-heading-line { margin-bottom: 18px; }
+      .ledger-count { font-size: 12px; }
+      .steps { gap: 7px; }
+      .step { font-size: 9px; gap: 4px; align-items: flex-start; flex-wrap: wrap; }
+      .step-number { font-size: 8px; }
+      .step svg { width: 12px; height: 12px; }
+      .toolbar { padding: 14px 16px; gap: 13px; }
+      .toolbar-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 7px; }
+      .button { min-height: 36px; }
+      .filter-wrap { flex-basis: 100%; }
+      .table-note { padding: 12px 16px; }
+      .selection-footer { padding: 14px 16px 0; }
+      .selection-row { gap: 10px; }
+      .selection-summary { font-size: 10px; max-width: 178px; line-height: 1.7; }
+      .selection-summary .mono { font-size: 9px; }
+      .button.primary { padding: 10px 14px; gap: 12px; }
+      .exhibit-caption { font-size: 10px; gap: 5px; }
+      .palette-section { margin-top: 30px; }
+      .section-heading { gap: 8px; }
+      .section-title { font-size: 20px; }
+      .palette-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 11px; }
+      .token-contrast { font-size: 7px; }
+      .token-hex { font-size: 8px; }
+      .notes-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 25px; }
+      .signature-list { margin-top: 16px; }
+      .implementation-box { padding: 20px; }
+      .page-footer { align-items: flex-start; font-size: 9px; }
+      .page-footer > .mono { text-align: right; max-width: 115px; }
+      .tool-window.expanded { inset: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="sr-only" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.4"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 20 20"><path d="M16.9 12.6A7.3 7.3 0 0 1 7.4 3.1a7.3 7.3 0 1 0 9.5 9.5Z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 20 20"><path d="m4 10 4 4 8-8"/></symbol>
+      <symbol id="i-error" viewBox="0 0 20 20"><path d="m6 2 8 0 4 4v8l-4 4H6l-4-4V6Z"/><path d="m7 7 6 6m0-6-6 6"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 20 20"><path d="m10 2 8 15H2Z"/><path d="M10 7v4m0 3h.01"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 20 20"><path d="m12.8 3 4.2 4.2L7 17H3v-4L12.8 3Zm-2 2 4 4"/></symbol>
+      <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 3H3v11h4m0-8h10v11H7Z"/></symbol>
+      <symbol id="i-columns" viewBox="0 0 20 20"><path d="M2.5 3.5h15v13h-15Zm5 0v13m5-13v13"/></symbol>
+      <symbol id="i-remove" viewBox="0 0 20 20"><path d="M4 5h12M7 5V3h6v2M6 8l.7 9h6.6l.7-9M9 8v6m2-6v6"/></symbol>
+      <symbol id="i-export" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M3 10h13m-5-5 5 5-5 5"/></symbol>
+      <symbol id="i-min" viewBox="0 0 20 20"><path d="M5 14h10"/></symbol>
+      <symbol id="i-max" viewBox="0 0 20 20"><path d="M4 4h12v12H4Z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 20 20"><path d="M6 8V5a4 4 0 0 1 8 0v3M4 8h12v9H4Z"/></symbol>
+    </defs>
+  </svg>
+  <div class="page">
+    <header class="masthead" id="page-header">
+      <div class="brand-lockup">
+        <div>
+          <img class="logo logo-blue" src="../../../docs-site/assets/logo-blue.png" width="1054" height="280" alt="Bainona">
+          <img class="logo logo-white" src="../../../docs-site/assets/logo-white.png" width="1054" height="280" alt="Bainona">
+        </div>
+        <p class="masthead-note">Tools for the built environment.<br><span class="mono">INTERFACE STUDIES / 2026</span></p>
+      </div>
+      <button class="mode-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+        <span class="mode-light"><svg aria-hidden="true"><use href="#i-sun"/></svg>Light</span>
+        <span class="mode-dark"><svg aria-hidden="true"><use href="#i-moon"/></svg>Dark</span>
+      </button>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="direction-name">
+        <div>
+          <div class="hero-kicker eyebrow"><span class="folio">01</span> A design direction for Bainona</div>
+          <h1 id="direction-name">Ledger Atelier.</h1>
+        </div>
+        <div class="hero-right">
+          <p class="hero-mood">Editorial. Precise.<br>Quietly authoritative.</p>
+          <p class="hero-description">The clarity of a drawing register. The composure of a well-set page. A considered workspace for exacting work.</p>
+        </div>
+      </section>
+
+      <section class="exhibit" aria-labelledby="exhibit-heading">
+        <div class="exhibit-label">
+          <h2 id="exhibit-heading">The working specimen / Sheet Manager</h2>
+          <p><b>Try the index tabs</b> · select, tick &amp; filter</p>
+        </div>
+        <div class="window-wrap">
+          <div class="tool-window" id="tool-window" aria-label="Sheet Manager interactive window preview">
+            <header class="titlebar">
+              <div class="titlebar-brand">
+                <div>
+                  <img class="logo logo-blue" src="../../../docs-site/assets/logo-blue.png" width="1054" height="280" alt="Bainona">
+                  <img class="logo logo-white" src="../../../docs-site/assets/logo-white.png" width="1054" height="280" alt="Bainona">
+                </div>
+                <span class="title-divider" aria-hidden="true"></span>
+                <span class="window-name">Sheet Manager</span>
+                <span class="version">1.2.0.0</span>
+              </div>
+              <div class="window-controls" aria-label="Preview window controls">
+                <button class="chrome-button" id="minimise" type="button" title="Minimise preview" aria-label="Minimise preview"><svg aria-hidden="true"><use href="#i-min"/></svg></button>
+                <button class="chrome-button" id="maximise" type="button" title="Maximise preview" aria-label="Maximise preview" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+                <button class="chrome-button close" id="close-window" type="button" title="Close preview" aria-label="Close preview"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+            </header>
+            <div class="restore-panel" id="restore-panel" hidden>
+              <p id="restore-message">The window preview is minimised.</p>
+              <button class="button primary" id="restore-window" type="button">Restore Sheet Manager <svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            </div>
+            <div class="workbench" id="workbench">
+              <aside class="dataset-sidebar" aria-label="Dataset index">
+                <p class="sidebar-label eyebrow"><span>Dataset index</span><span class="mono">/ 04</span></p>
+                <nav class="dataset-nav" aria-label="Select a dataset">
+                  <button class="dataset-tab" type="button" data-dataset="sheets" aria-pressed="true" aria-controls="ledger-body"><span>Sheets</span><span class="index-count" id="sheets-tab-count">08</span></button>
+                  <button class="dataset-tab" type="button" data-dataset="placeholders" aria-pressed="false" aria-controls="ledger-body"><span>Placeholders</span><span class="index-count">03</span></button>
+                  <button class="dataset-tab" type="button" data-dataset="revisions" aria-pressed="false" aria-controls="ledger-body"><span>Revisions</span><span class="index-count">04</span></button>
+                  <button class="dataset-tab" type="button" data-dataset="titleblocks" aria-pressed="false" aria-controls="ledger-body"><span>Title blocks</span><span class="index-count">02</span></button>
+                </nav>
+                <div class="sidebar-foot">
+                  <p class="eyebrow">Working set</p>
+                  <div class="sidebar-count mono" id="sidebar-count">08</div>
+                  <p id="sidebar-unit">sheets in this ledger</p>
+                  <div class="binding-lines" aria-hidden="true"></div>
+                </div>
+              </aside>
+
+              <div class="ledger">
+                <div class="ledger-head">
+                  <p class="chapter">Chapter 2 - Edit values</p>
+                  <div class="ledger-heading-line">
+                    <div class="ledger-title-group"><h2 class="ledger-title" id="ledger-heading">Sheet ledger</h2><span class="ledger-count mono" id="ledger-count">/ 08</span></div>
+                    <div class="issue-summary" id="issue-summary" aria-label="One error and one warning">
+                      <span class="danger-text"><svg aria-hidden="true"><use href="#i-error"/></svg>1 error</span>
+                      <span class="warning-text"><svg aria-hidden="true"><use href="#i-warning"/></svg>1 warning</span>
+                    </div>
+                  </div>
+                  <ol class="steps" aria-label="Sheet editing workflow">
+                    <li class="step done"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Select sheets</span><span class="sr-only"> — done</span></li>
+                    <li class="step current" aria-current="step"><span class="step-number">02</span><span>Edit values</span></li>
+                    <li class="step"><span class="step-number">03</span><span>Review</span></li>
+                    <li class="step"><span class="step-number">04</span><span>Apply</span></li>
+                  </ol>
+                </div>
+
+                <div class="toolbar" role="group" aria-label="Ledger actions">
+                  <div class="toolbar-actions">
+                    <button class="button" id="duplicate" type="button"><svg aria-hidden="true"><use href="#i-copy"/></svg>Duplicate...</button>
+                    <button class="button" id="columns" type="button"><svg aria-hidden="true"><use href="#i-columns"/></svg>Columns...</button>
+                    <button class="button danger" id="remove" type="button"><svg aria-hidden="true"><use href="#i-remove"/></svg>Remove</button>
+                    <button class="button" type="button" disabled title="Export is unavailable in this theme preview"><svg aria-hidden="true"><use href="#i-export"/></svg>Export<svg aria-hidden="true" style="width:11px;height:11px"><use href="#i-lock"/></svg></button>
+                  </div>
+                  <label class="filter-wrap">
+                    <svg aria-hidden="true"><use href="#i-search"/></svg>
+                    <input class="filter-input" id="filter" type="search" placeholder="Filter sheets..." aria-label="Filter sheets" autocomplete="off" spellcheck="false">
+                    <span class="filter-key" aria-hidden="true">/</span>
+                  </label>
+                </div>
+
+                <div class="ledger-body" id="ledger-body">
+                  <div class="table-scroll" tabindex="0" role="region" aria-label="Sheet ledger. Scroll horizontally for all columns.">
+                    <table class="sheet-table" id="sheet-table">
+                      <caption class="sr-only">Eight example sheets. Select a sheet using its number; tick sheets to include them in an action. One staged name change is shown.</caption>
+                      <thead><tr>
+                        <th class="check-cell frozen-check" scope="col"><input class="check" id="check-all" type="checkbox" aria-label="Tick all visible sheets"></th>
+                        <th class="id-cell frozen-id" scope="col">Number</th>
+                        <th class="name-cell" scope="col">Name</th>
+                        <th class="title-cell" scope="col" data-column="title">Title block</th>
+                        <th class="revision-cell" scope="col" data-column="revision">Revision</th>
+                        <th class="status-cell" scope="col">Status</th>
+                      </tr></thead>
+                      <tbody id="sheet-rows">
+                        <tr class="sheet-row" data-id="A-101"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-101"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-101" aria-pressed="false">A-101</button></th><td class="name-cell">Ground Floor Plan</td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R2</td><td class="status-cell"><span class="state ok"><svg aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        <tr class="sheet-row selected" data-id="A-102"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-102" checked></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-102" aria-pressed="true">A-102</button></th><td class="name-cell"><span class="staged-name">First Floor Plan</span><span class="previous-value"><svg aria-hidden="true"><use href="#i-edit"/></svg>was <del>First Floor</del></span></td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R2</td><td class="status-cell"><span class="state edited"><svg aria-hidden="true"><use href="#i-edit"/></svg>EDITED</span><span class="status-detail">Name staged</span></td></tr>
+                        <tr class="sheet-row" data-id="A-103"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-103"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-103" aria-pressed="false">A-103</button></th><td class="name-cell">Roof Plan</td><td class="title-cell missing-value" data-column="title">(none)</td><td class="revision-cell" data-column="revision">R1</td><td class="status-cell"><span class="state error"><svg aria-hidden="true"><use href="#i-error"/></svg>ERROR</span><span class="status-detail">No title block</span></td></tr>
+                        <tr class="sheet-row" data-id="A-104"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-104"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-104" aria-pressed="false">A-104</button></th><td class="name-cell">Typical Floor Plan L3-L9</td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R3</td><td class="status-cell"><span class="state ok"><svg aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        <tr class="sheet-row" data-id="A-201"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-201"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-201" aria-pressed="false">A-201</button></th><td class="name-cell">Sections A-A, B-B</td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R1</td><td class="status-cell"><span class="state ok"><svg aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        <tr class="sheet-row" data-id="A-301"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-301"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-301" aria-pressed="false">A-301</button></th><td class="name-cell">Wall Details</td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R0</td><td class="status-cell"><span class="state warning"><svg aria-hidden="true"><use href="#i-warning"/></svg>WARNING</span><span class="status-detail">Unplaced views</span></td></tr>
+                        <tr class="sheet-row" data-id="A-302"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-302"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-302" aria-pressed="false">A-302</button></th><td class="name-cell">Stair Details</td><td class="title-cell" data-column="title">A1 Bainona</td><td class="revision-cell" data-column="revision">R0</td><td class="status-cell"><span class="state ok"><svg aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        <tr class="sheet-row" data-id="A-901"><td class="check-cell frozen-check"><input class="check row-check" type="checkbox" aria-label="Tick sheet A-901"></td><th class="id-cell frozen-id" scope="row"><button class="sheet-id" type="button" aria-label="Select sheet A-901" aria-pressed="false">A-901</button></th><td class="name-cell">Door Schedule</td><td class="title-cell" data-column="title">A3 Bainona</td><td class="revision-cell" data-column="revision">R1</td><td class="status-cell"><span class="state ok"><svg aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        <tr class="empty-row" id="empty-sheets" hidden><td colspan="6">No sheets match this filter. Try a number, name or status.</td></tr>
+                      </tbody>
+                    </table>
+                    <table class="other-table" id="other-table" hidden><caption class="sr-only" id="other-caption">Dataset preview</caption><thead><tr><th scope="col">ID</th><th scope="col">Description</th><th scope="col">Status</th></tr></thead><tbody id="other-rows"></tbody></table>
+                  </div>
+                  <div class="table-note"><span class="staged-key" id="table-note">Underlined values are staged, ready for review.</span><span class="mono" id="visible-count">08 / 08 shown</span></div>
+                </div>
+
+                <footer class="selection-footer">
+                  <div class="selection-row">
+                    <div><p class="selection-label" id="selection-label">Selection register</p><p class="selection-summary" id="selection-summary" role="status" aria-live="polite">8 sheets · 1 ticked · 1 staged edit</p></div>
+                    <div class="apply-cluster"><p class="apply-hint">Review precedes commitment.<br>One deliberate action.</p><button class="button primary" id="apply" type="button">Apply<svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+                  </div>
+                  <div class="progress-section">
+                    <div class="progress-meta"><p class="progress-label"><span class="activity-dot" aria-hidden="true"></span><span id="progress-label">Applying <span class="mono">3 / 8</span> sheets</span></p><button class="cancel-button" id="cancel" type="button">Cancel</button></div>
+                    <div class="progress-track" id="progress-track" role="progressbar" aria-label="Application preview progress" aria-valuemin="0" aria-valuemax="8" aria-valuenow="3"><div class="progress-fill running" id="progress-fill"></div></div>
+                  </div>
+                </footer>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="exhibit-caption"><p class="caption-led">Interactive theme study · sample data · no Revit connection</p><p>Porcelain surfaces. Ledger rules. Room to think.</p></div>
+      </section>
+
+      <section class="palette-section" id="palette-section" aria-labelledby="palette-heading">
+        <div class="section-heading"><h2 class="section-title" id="palette-heading"><span>02</span>The material palette</h2><p class="palette-context"><b id="palette-mode">Light</b> edition · live WCAG AA contrast</p></div>
+        <div class="palette-strip" id="palette-strip"></div>
+        <details class="contrast-details"><summary id="contrast-summary">Text pair audit · calculated in this browser</summary><p class="muted" style="margin-top:10px">Ratios use WCAG relative luminance. Pass ≥ 4.5:1 for all text sizes. Borders are non-text rules. Full pair inventory includes hover, selection, disabled and filled states.</p><div class="audit-scroll" tabindex="0" role="region" aria-label="Text contrast pair audit"><table class="audit-table"><thead><tr><th scope="col">Text / background</th><th scope="col">Ratio</th><th scope="col">WCAG AA</th></tr></thead><tbody id="contrast-rows"></tbody></table></div></details>
+      </section>
+
+      <section class="notes-grid" id="design-notes" aria-label="Design and implementation notes">
+        <div>
+          <h2 class="section-title"><span>03</span>Signature details</h2>
+          <ul class="signature-list">
+            <li><span class="mono">01 /</span><span><strong>An index, not a dashboard.</strong> Chamfered dataset tabs trade visual noise for a clear, numbered working set.</span></li>
+            <li><span class="mono">02 /</span><span><strong>A ledger you can read.</strong> Frozen IDs, horizontal rules and a dedicated status column keep the drawing register legible.</span></li>
+            <li><span class="mono">03 /</span><span><strong>Edits leave a trace.</strong> The previous name stays beside its replacement. Progress advances along the footer rule.</span></li>
+            <li><span class="mono">04 /</span><span><strong>Quiet by intention.</strong> Matte surfaces, editorial headings and a 160 ms dataset transition. Reduced motion is respected.</span></li>
+          </ul>
+        </div>
+        <div class="implementation-box">
+          <h2>WPF vs WebView2</h2>
+          <dl>
+            <div class="implementation-row"><dt>Plain WPF</dt><dd>Palette resources, embedded fonts, chamfered Path templates, DataGrid frozen columns, selection, chapter steps and a footer progress bar. Custom templates reproduce the layout.</dd></div>
+            <div class="implementation-row"><dt>WebView2</dt><dd>Runs this exact HTML/CSS/JS: CSS clip-paths, sticky cells, responsive reflow, browser-native dialogs, media queries and live contrast calculation. WPF equivalents require separate implementation.</dd></div>
+            <div class="implementation-row"><dt>Host boundary</dt><dd>Keep native window chrome outside the browser surface. Revit actions need an explicit host bridge; the specimen demonstrates appearance and local interactions only.</dd></div>
+          </dl>
+        </div>
+      </section>
+    </main>
+    <footer class="page-footer" id="page-footer"><p class="footer-brand"><span class="brand-tile" aria-hidden="true"></span>Bainona · Ledger Atelier</p><p class="mono">UI STUDY 01 / EDITION 2026</p></footer>
+  </div>
+
+  <dialog id="action-dialog" aria-labelledby="dialog-heading"><h2 id="dialog-heading">Ledger action</h2><div id="dialog-body"></div><div class="dialog-actions" id="dialog-actions"></div></dialog>
+  <div class="toast" id="toast" role="status" hidden><span id="toast-message"></span><button class="button" id="toast-dismiss" type="button">Dismiss</button></div>
+  <p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+
+  <script>
+    (() => {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const root = document.documentElement;
+      const themeQuery = matchMedia('(prefers-color-scheme: dark)');
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let explicitTheme = false;
+      try { explicitTheme = ['light', 'dark'].includes(localStorage.getItem('bainona-ledger-theme')); } catch (_) { /* Keep OS default. */ }
+      const pad = (n) => String(n).padStart(2, '0');
+      const rows = [...document.querySelectorAll('.sheet-row')];
+      let currentDataset = 'sheets';
+      let selectedId = 'A-102';
+      let datasetTimer;
+      let toastTimer;
+      let toastAction = null;
+      let applyTimer;
+      let progress = 3;
+      let applying = true;
+      const datasets = {
+        sheets: { heading: 'Sheet ledger', name: 'sheets', count: 8 },
+        placeholders: { heading: 'Placeholder ledger', name: 'placeholders', count: 3, rows: [
+          ['P-001', 'Coordination cover', 'Not issued'], ['P-002', 'Drawing index', 'Not issued'], ['P-003', 'Issue register', 'Not issued']
+        ] },
+        revisions: { heading: 'Revision ledger', name: 'revisions', count: 4, rows: [
+          ['R0', 'Initial issue', 'Recorded'], ['R1', 'Coordination issue', 'Recorded'], ['R2', 'Design development', 'Recorded'], ['R3', 'Typical floor update', 'Recorded']
+        ] },
+        titleblocks: { heading: 'Title block ledger', name: 'title blocks', count: 2, rows: [
+          ['TB-01', 'A1 Bainona', 'Available'], ['TB-02', 'A3 Bainona', 'Available']
+        ] }
+      };
+
+      function luminance(hex) {
+        const rgb = hex.replace('#', '').match(/.{2}/g).map((part) => parseInt(part, 16) / 255);
+        const linear = rgb.map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+      }
+      function contrast(a, b) {
+        const l1 = luminance(a), l2 = luminance(b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      }
+      function renderPalette() {
+        const styles = getComputedStyle(root);
+        const hex = (name) => styles.getPropertyValue('--' + name).trim().toUpperCase();
+        const tokens = [
+          ['Page', 'page', 'text', 'page'], ['Surface', 'surface', 'text', 'surface'], ['Alternate', 'alt', 'text-2', 'alt'],
+          ['Border', 'border'], ['Text', 'text', 'text', 'surface'], ['Secondary', 'text-2', 'text-2', 'surface'],
+          ['Primary', 'primary', 'on-fill', 'primary'], ['Violet', 'accent', 'on-fill', 'accent'],
+          ['Success', 'success', 'success', 'surface'], ['Warning', 'warning', 'warning', 'surface'], ['Danger', 'danger', 'danger', 'surface']
+        ];
+        $('palette-strip').replaceChildren(...tokens.map(([label, token, fg, bg]) => {
+          const item = document.createElement('div');
+          item.className = 'token';
+          const swatch = document.createElement('div');
+          swatch.className = 'token-swatch';
+          swatch.style.backgroundColor = hex(token);
+          swatch.setAttribute('aria-hidden', 'true');
+          const name = document.createElement('p'); name.className = 'token-name'; name.textContent = label;
+          const code = document.createElement('p'); code.className = 'token-hex'; code.textContent = hex(token);
+          const result = document.createElement('p'); result.className = 'token-contrast';
+          if (fg) {
+            const ratio = contrast(hex(fg), hex(bg));
+            result.textContent = ratio.toFixed(2) + ':1 ' + (ratio >= 4.5 ? 'PASS' : 'LOW');
+            result.classList.toggle('low', ratio < 4.5);
+            result.title = fg + ' text on ' + bg;
+            result.setAttribute('aria-label', result.textContent + ', ' + fg + ' text on ' + bg);
+          } else { result.textContent = 'Non-text rule'; result.classList.add('rule-only'); }
+          item.append(swatch, name, code, result); return item;
+        }));
+        const audit = [];
+        ['page', 'surface', 'alt'].forEach((bg) => {
+          ['text', 'text-2', 'primary', 'accent', 'success', 'warning', 'danger'].forEach((fg) => {
+            audit.push({ label: fg + ' / ' + bg, ratio: contrast(hex(fg), hex(bg)) });
+          });
+        });
+        ['primary', 'accent', 'danger'].forEach((bg) => audit.push({ label: 'on-fill / ' + bg, ratio: contrast(hex('on-fill'), hex(bg)) }));
+        $('contrast-rows').replaceChildren(...audit.map(({label, ratio}) => {
+          const row = document.createElement('tr');
+          const name = document.createElement('td'); name.textContent = label;
+          const value = document.createElement('td'); value.className = 'mono'; value.textContent = ratio.toFixed(2) + ':1';
+          const verdict = document.createElement('td'); verdict.className = ratio >= 4.5 ? 'pass' : 'low'; verdict.textContent = ratio >= 4.5 ? 'PASS' : 'LOW';
+          row.append(name, value, verdict); return row;
+        }));
+        const passCount = audit.filter((pair) => pair.ratio >= 4.5).length;
+        $('contrast-summary').replaceChildren();
+        const score = document.createElement('span'); score.className = passCount === audit.length ? 'audit-success' : 'danger-text';
+        score.textContent = passCount + ' / ' + audit.length + ' text pairs pass';
+        $('contrast-summary').append(score, ' · inspect the contrast ledger');
+        $('palette-mode').textContent = root.dataset.theme === 'dark' ? 'Dark' : 'Light';
+      }
+      function syncTheme() {
+        const dark = root.dataset.theme === 'dark';
+        $('theme-toggle').setAttribute('aria-pressed', String(dark));
+        $('theme-toggle').setAttribute('aria-label', 'Switch to ' + (dark ? 'light' : 'dark') + ' mode');
+        renderPalette();
+      }
+      $('theme-toggle').addEventListener('click', () => {
+        root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        explicitTheme = true;
+        try { localStorage.setItem('bainona-ledger-theme', root.dataset.theme); } catch (_) { /* Theme still works without storage. */ }
+        syncTheme();
+      });
+      themeQuery.addEventListener('change', (event) => {
+        if (!explicitTheme) { root.dataset.theme = event.matches ? 'dark' : 'light'; syncTheme(); }
+      });
+
+      function announce(message) { $('announcer').textContent = message; }
+      function notify(message, action = null) {
+        clearTimeout(toastTimer);
+        toastAction = action;
+        $('toast-dismiss').textContent = action ? 'Restore all' : 'Dismiss';
+        $('toast-message').textContent = message; $('toast').hidden = false;
+        if (!action) toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
+      }
+      $('toast-dismiss').addEventListener('click', () => {
+        clearTimeout(toastTimer);
+        if (toastAction) toastAction();
+        toastAction = null; $('toast').hidden = true;
+      });
+      function activeRows() { return rows.filter((row) => !row.dataset.removed); }
+      function tickedRows() { return activeRows().filter((row) => row.querySelector('.row-check').checked); }
+      function selectRow(id) {
+        selectedId = id;
+        rows.forEach((row) => {
+          const selected = row.dataset.id === id;
+          row.classList.toggle('selected', selected);
+          row.querySelector('.sheet-id').setAttribute('aria-pressed', String(selected));
+        });
+        announce(id + ' selected');
+      }
+      function updateSummary() {
+        const remaining = activeRows();
+        const staged = remaining.some((row) => row.dataset.id === 'A-102') ? 1 : 0;
+        const ticked = tickedRows().length;
+        const sheetMode = currentDataset === 'sheets';
+        $('selection-summary').textContent = sheetMode ? remaining.length + ' sheets · ' + ticked + ' ticked · ' + staged + ' staged edit' : datasets[currentDataset].count + ' ' + datasets[currentDataset].name + ' · read-only preview';
+        $('selection-label').textContent = sheetMode ? 'Selection register' : 'Dataset register';
+        $('apply').disabled = !sheetMode || ticked === 0;
+        $('duplicate').disabled = !sheetMode;
+        $('remove').disabled = !sheetMode || ticked === 0;
+        $('columns').disabled = !sheetMode;
+        const visible = remaining.filter((row) => !row.hidden);
+        const checkedVisible = visible.filter((row) => row.querySelector('.row-check').checked).length;
+        $('check-all').checked = visible.length > 0 && checkedVisible === visible.length;
+        $('check-all').indeterminate = checkedVisible > 0 && checkedVisible < visible.length;
+        $('check-all').disabled = visible.length === 0;
+        datasets.sheets.count = remaining.length;
+        $('sheets-tab-count').textContent = pad(remaining.length);
+        const errors = remaining.filter((row) => row.querySelector('.state.error')).length;
+        const warnings = remaining.filter((row) => row.querySelector('.state.warning')).length;
+        $('issue-summary').setAttribute('aria-label', errors + ' errors and ' + warnings + ' warnings');
+        $('issue-summary').querySelector('.danger-text').lastChild.textContent = errors + (errors === 1 ? ' error' : ' errors');
+        $('issue-summary').querySelector('.warning-text').lastChild.textContent = warnings + (warnings === 1 ? ' warning' : ' warnings');
+      }
+      rows.forEach((row) => {
+        row.addEventListener('click', (event) => { if (!event.target.closest('input')) selectRow(row.dataset.id); });
+        row.querySelector('.row-check').addEventListener('change', updateSummary);
+      });
+      $('check-all').addEventListener('change', (event) => {
+        activeRows().filter((row) => !row.hidden).forEach((row) => { row.querySelector('.row-check').checked = event.target.checked; });
+        updateSummary();
+      });
+      function filterLedger() {
+        const query = $('filter').value.trim().toLowerCase();
+        if (currentDataset === 'sheets') {
+          let visible = 0;
+          rows.forEach((row) => {
+            row.hidden = !!row.dataset.removed || !row.textContent.toLowerCase().includes(query);
+            if (!row.hidden) visible++;
+          });
+          $('empty-sheets').hidden = visible !== 0;
+          $('visible-count').textContent = pad(visible) + ' / ' + pad(activeRows().length) + ' shown';
+        } else {
+          const data = datasets[currentDataset];
+          const filtered = data.rows.filter((row) => row.join(' ').toLowerCase().includes(query));
+          $('other-rows').replaceChildren(...filtered.map((values) => {
+            const row = document.createElement('tr');
+            values.forEach((value) => { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); });
+            return row;
+          }));
+          if (!filtered.length) {
+            const row = document.createElement('tr'), cell = document.createElement('td');
+            cell.colSpan = 3; cell.textContent = 'No entries match this filter.'; row.className = 'empty-row'; row.append(cell); $('other-rows').append(row);
+          }
+          $('visible-count').textContent = pad(filtered.length) + ' / ' + pad(data.count) + ' shown';
+        }
+        updateSummary();
+      }
+      $('filter').addEventListener('input', filterLedger);
+      function refreshHeading() {
+        const data = datasets[currentDataset];
+        $('ledger-heading').textContent = data.heading;
+        $('ledger-count').textContent = '/ ' + pad(data.count);
+        $('sidebar-count').textContent = pad(data.count);
+        $('sidebar-unit').textContent = data.name + ' in this ledger';
+      }
+      function changeDataset(name) {
+        clearTimeout(datasetTimer);
+        currentDataset = name;
+        document.querySelectorAll('[data-dataset]').forEach((tab) => tab.setAttribute('aria-pressed', String(tab.dataset.dataset === name)));
+        $('ledger-body').classList.add('switching');
+        document.querySelector('.ledger-title-group').classList.add('switching');
+        $('sidebar-count').classList.add('switching');
+        datasetTimer = setTimeout(() => {
+          refreshHeading();
+          const sheets = name === 'sheets';
+          $('sheet-table').hidden = !sheets; $('other-table').hidden = sheets;
+          $('issue-summary').hidden = !sheets;
+          $('filter').value = ''; $('filter').placeholder = 'Filter ' + datasets[name].name + '...';
+          $('filter').setAttribute('aria-label', 'Filter ' + datasets[name].name);
+          $('other-caption').textContent = datasets[name].heading + '. Sample data, read-only preview.';
+          $('table-note').textContent = sheets ? 'Underlined values are staged, ready for review.' : 'Reference dataset · select Sheets to return to editing.';
+          filterLedger();
+          $('ledger-body').classList.remove('switching');
+          document.querySelector('.ledger-title-group').classList.remove('switching');
+          $('sidebar-count').classList.remove('switching');
+          announce(datasets[name].heading + ', ' + datasets[name].count + ' entries');
+        }, reducedMotion.matches ? 0 : 140);
+      }
+      document.querySelectorAll('[data-dataset]').forEach((tab) => tab.addEventListener('click', () => changeDataset(tab.dataset.dataset)));
+
+      const dialog = $('action-dialog');
+      function dialogButton(label, action, primary = false) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'button' + (primary ? ' primary' : ''); button.textContent = label; button.addEventListener('click', action); return button;
+      }
+      function openDialog(title, html, buttons) {
+        $('dialog-heading').textContent = title;
+        $('dialog-body').innerHTML = html;
+        $('dialog-actions').replaceChildren(...buttons);
+        dialog.showModal();
+      }
+      $('duplicate').addEventListener('click', () => {
+        const row = activeRows().find((item) => item.dataset.id === selectedId) || activeRows()[0];
+        if (!row) return;
+        const name = row.querySelector('.staged-name')?.textContent || row.querySelector('.name-cell').textContent;
+        openDialog('Duplicate sheet', '<p>A proposed copy of the selected sheet. This specimen keeps the shared eight-sheet register intact.</p><div class="dialog-preview" id="duplicate-preview"></div>', [dialogButton('Close preview', () => dialog.close(), true)]);
+        const code = document.createElement('strong'); code.textContent = row.dataset.id + ' → ' + row.dataset.id + '-COPY';
+        $('duplicate-preview').append(code, name);
+      });
+      $('columns').addEventListener('click', () => {
+        openDialog('Arrange the ledger', '<p>The number, name and status columns anchor the register. Choose the supporting information to display.</p><div class="dialog-fields"><label><input class="check" type="checkbox" id="show-title">Title block</label><label><input class="check" type="checkbox" id="show-revision">Revision</label></div>', [dialogButton('Done', () => dialog.close(), true)]);
+        ['title', 'revision'].forEach((name) => {
+          const check = $('show-' + name);
+          check.checked = !document.querySelector('[data-column="' + name + '"]').hidden;
+          check.addEventListener('change', () => { document.querySelectorAll('[data-column="' + name + '"]').forEach((cell) => { cell.hidden = !check.checked; }); });
+        });
+      });
+      $('remove').addEventListener('click', () => {
+        const ticked = tickedRows();
+        openDialog('Remove from the ledger?', '<p>Remove ' + ticked.length + ' ticked ' + (ticked.length === 1 ? 'sheet' : 'sheets') + ' from this preview. Nothing is deleted in Revit. You can restore the full specimen.</p>', [
+          dialogButton('Keep sheets', () => dialog.close()),
+          dialogButton('Remove from preview', () => {
+            ticked.forEach((row) => { row.dataset.removed = 'true'; row.hidden = true; });
+            dialog.close(); updateSummary(); refreshHeading(); filterLedger();
+            notify(ticked.length + ' removed from the preview.', () => {
+              rows.forEach((row) => { delete row.dataset.removed; });
+              updateSummary(); refreshHeading(); filterLedger();
+            });
+          }, true)
+        ]);
+      });
+
+      function renderProgress(message) {
+        const label = $('progress-label'); label.replaceChildren();
+        const count = document.createElement('span'); count.className = 'mono'; count.textContent = progress + ' / 8';
+        label.append(message || (applying ? 'Applying ' : 'Paused at '), count, ' sheets');
+        $('progress-fill').style.width = (progress / 8 * 100) + '%';
+        $('progress-fill').classList.toggle('running', applying);
+        $('progress-track').setAttribute('aria-valuenow', String(progress));
+        $('cancel').disabled = !applying;
+      }
+      $('cancel').addEventListener('click', () => {
+        clearInterval(applyTimer); applying = false; renderProgress('Cancelled at '); announce('Application preview cancelled at ' + progress + ' of 8 sheets.');
+      });
+      $('apply').addEventListener('click', () => {
+        if (tickedRows().some((row) => row.dataset.id === 'A-103')) {
+          notify('A-103 has no title block. Untick this sheet before applying the preview.'); return;
+        }
+        clearInterval(applyTimer); progress = 0; applying = true; renderProgress();
+        announce('Application preview started. No Revit model is connected.');
+        applyTimer = setInterval(() => {
+          progress++; renderProgress();
+          if (progress === 8) {
+            clearInterval(applyTimer); applying = false; renderProgress('Preview complete · '); announce('Application preview complete. Eight of eight sheets.');
+          }
+        }, 650);
+      });
+
+      const toolWindow = $('tool-window');
+      function setExpanded(expanded) {
+        toolWindow.classList.toggle('expanded', expanded);
+        document.body.classList.toggle('window-expanded', expanded);
+        $('maximise').setAttribute('aria-pressed', String(expanded));
+        $('maximise').setAttribute('aria-label', expanded ? 'Restore preview size' : 'Maximise preview');
+        $('maximise').title = expanded ? 'Restore preview size' : 'Maximise preview';
+        [...document.querySelectorAll('.masthead, .hero, .exhibit-label, .exhibit-caption, .palette-section, .notes-grid, .page-footer')].forEach((element) => { element.inert = expanded; });
+      }
+      function collapseWindow(closed) {
+        setExpanded(false); $('workbench').hidden = true; $('restore-panel').hidden = false;
+        $('restore-message').textContent = closed ? 'The window preview is closed.' : 'The window preview is minimised.';
+        $('restore-window').focus();
+      }
+      $('minimise').addEventListener('click', () => collapseWindow(false));
+      $('close-window').addEventListener('click', () => collapseWindow(true));
+      $('restore-window').addEventListener('click', () => { $('workbench').hidden = false; $('restore-panel').hidden = true; $('minimise').focus(); });
+      $('maximise').addEventListener('click', () => { $('workbench').hidden = false; $('restore-panel').hidden = true; setExpanded(!toolWindow.classList.contains('expanded')); });
+      document.addEventListener('keydown', (event) => {
+        if (dialog.open) return;
+        if (event.key === 'Escape' && toolWindow.classList.contains('expanded')) { setExpanded(false); $('maximise').focus(); }
+        if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest('input, textarea, [contenteditable="true"]')) { event.preventDefault(); if (!$('workbench').hidden) $('filter').focus(); }
+      });
+      syncTheme(); updateSummary();
+    })();
+  </script>
+</body>
+</html>
