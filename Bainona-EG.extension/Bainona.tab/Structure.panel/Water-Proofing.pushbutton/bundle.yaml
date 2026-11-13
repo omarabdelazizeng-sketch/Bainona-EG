@@ -1,0 +1,46 @@
+# Bainona-EG -- Water-Proofing.pushbutton
+# bundle.yaml
+
+title: Water-Proofing
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 13.11.2026
+
+  _____________________________________________________________________
+  Description:
+
+  Calculates the waterproofing area of foundation slabs (Floor elements in
+  Structural Foundations) and writes it to the instance parameter
+  "Water-Proofing" (Area). Rule: top face + all side faces, bottom face
+  excluded -- the same rule as the footing family formula
+  L*W + 2*(L+W)*T. Footing family instances are never touched.
+
+  On the first run the tool creates the "Water-Proofing" project parameter
+  (shared, Area, Instance, Structural Foundations, grouped under
+  Structural) through a temporary shared parameter file; your own shared
+  parameter file setting is restored afterwards.
+
+  _____________________________________________________________________
+  How-To:
+
+  1. Optional: select the foundation slabs to update. With nothing
+     selected, every foundation slab in the active model is processed.
+     Linked models are ignored.
+  2. Click the button.
+  3. Read the report: one row per slab with its Area, Waterproofing and
+     Check value (Area + Perimeter x Thickness). Rows more than 5% off the
+     check value are flagged for a manual look (usually slopes or joins).
+     Skipped slabs are listed with the reason.
+
+  _____________________________________________________________________
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number.
+
+  - [13.11.2026] pending test -- Initial release: geometry-based waterproofing
+                                 area, first-run parameter creation, workshared
+                                 ownership checks, report with 5% check value.
+
+  _____________________________________________________________________
+author: Omar Abdelaziz
