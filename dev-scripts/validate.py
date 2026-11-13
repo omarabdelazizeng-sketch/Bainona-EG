@@ -203,8 +203,8 @@ def check_pushbutton_title(pb_dir):
 # Panel Load Bridge's was the worst: it still documented the hand-built
 # template workflow that v2.0 had removed.
 #
-# Versioning is OPT-IN. 16 of 40 pushbuttons carry no version in either file
-# (the Renamer family, Batch SP Import), and requiring one everywhere would be
+# Versioning is OPT-IN. 15 of 40 pushbuttons carry no version in either file
+# (the Renamer family), and requiring one everywhere would be
 # a policy change, not a check. So:
 #
 #     both present, differ  -> ERROR    (the actual bug)
