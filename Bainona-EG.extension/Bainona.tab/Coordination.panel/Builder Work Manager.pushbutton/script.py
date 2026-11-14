@@ -111,6 +111,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Sized rectangular services by their real width and height
+  mapped to in-plane axes instead of a square; split multiple host crossings into separate
+  openings; deduplicated clashes by host ID, position, and size; projected lintel width
+  along wall direction; nearest level compares against ProjectElevation.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Un-merge in the
@@ -132,6 +136,7 @@ _____________________________________________________________________
 # =============================================================================
 
 from bainona.transactions import commit, safe_rollback, CommitFailed
+import math
 import os
 import traceback
 
@@ -325,23 +330,23 @@ def get_element_solids(element):
 
 def find_curve_solid_intersection(curve, solids):
     """
-    Returns (midpoint, depth_along_curve, entry_pt, exit_pt) of the curve
-    passing through any of the pre-extracted `solids`, or None if no
-    intersection. Solids are passed in (cached once per structural element)
-    rather than re-extracted here -- a wall hit by N runs extracts once, not N.
+    Returns a list of (midpoint, depth_along_curve, entry_pt, exit_pt) tuples,
+    one per contiguous inside interval of the curve passing through any of the
+    pre-extracted `solids`, or an empty list if no intersection. Solids are passed
+    in (cached once per structural element) rather than re-extracted here.
     """
     if not solids:
-        return None
+        return []
 
     opts = SolidCurveIntersectionOptions()
     p0 = curve.GetEndPoint(0)
     p1 = curve.GetEndPoint(1)
     total_len = p0.DistanceTo(p1)
     if total_len < 1e-9:
-        return None
+        return []
     curve_dir = (p1 - p0).Normalize()
 
-    t_values = []
+    intervals = []
     for solid in solids:
         try:
             result = solid.IntersectWithCurve(curve, opts)
@@ -351,23 +356,37 @@ def find_curve_solid_intersection(curve, solids):
                 seg = result.GetCurveSegment(i)
                 a = seg.GetEndPoint(0)
                 b = seg.GetEndPoint(1)
-                t_values.append((a - p0).DotProduct(curve_dir))
-                t_values.append((b - p0).DotProduct(curve_dir))
+                t0 = (a - p0).DotProduct(curve_dir)
+                t1 = (b - p0).DotProduct(curve_dir)
+                t_s = max(0.0, min(t0, t1))
+                t_e = min(total_len, max(t0, t1))
+                if t_e - t_s > 1e-6:
+                    intervals.append((t_s, t_e))
         except Exception:
             continue
 
-    if not t_values:
-        return None
+    if not intervals:
+        return []
 
-    t_min = max(0.0, min(t_values))
-    t_max = min(total_len, max(t_values))
-    if t_max - t_min < 1e-6:
-        return None
+    intervals.sort(key=lambda item: item[0])
+    merged = []
+    cur_s, cur_e = intervals[0]
+    for s, e in intervals[1:]:
+        if s <= cur_e + 1e-4:
+            if e > cur_e:
+                cur_e = e
+        else:
+            merged.append((cur_s, cur_e))
+            cur_s, cur_e = s, e
+    merged.append((cur_s, cur_e))
 
-    entry = p0 + curve_dir * t_min
-    exit_ = p0 + curve_dir * t_max
-    mid   = (entry + exit_) * 0.5
-    return (mid, t_max - t_min, entry, exit_)
+    hits = []
+    for s, e in merged:
+        entry = p0 + curve_dir * s
+        exit_ = p0 + curve_dir * e
+        mid   = (entry + exit_) * 0.5
+        hits.append((mid, e - s, entry, exit_))
+    return hits
 
 
 def bbox_quick_reject(curve_p0, curve_p1, bbox, buffer_ft):
@@ -526,6 +545,37 @@ def get_mep_section(mep_elem, kind):
         return None
     except Exception:
         return None
+
+
+def get_mep_cross_section_axes(mep_elem, link_transform, mep_dir):
+    """
+    Returns (width_vec, height_vec) unit vectors in host model coordinates
+    representing the width and height directions of the MEP element.
+    """
+    try:
+        cm = getattr(mep_elem, 'ConnectorManager', None)
+        if cm is not None:
+            conns = getattr(cm, 'Connectors', None)
+            if conns:
+                for conn in conns:
+                    cs = getattr(conn, 'CoordinateSystem', None)
+                    if cs is not None:
+                        bx = getattr(cs, 'BasisX', None)
+                        by = getattr(cs, 'BasisY', None)
+                        if bx is not None and by is not None:
+                            wx = link_transform.OfVector(bx).Normalize()
+                            wy = link_transform.OfVector(by).Normalize()
+                            return (wx, wy)
+    except Exception:
+        pass
+    # Fallback from mep_dir
+    if abs(mep_dir.Z) < 0.99:
+        w_vec = mep_dir.CrossProduct(XYZ.BasisZ).Normalize()
+        h_vec = XYZ.BasisZ
+    else:
+        w_vec = XYZ.BasisX
+        h_vec = mep_dir.CrossProduct(w_vec).Normalize()
+    return (w_vec, h_vec)
 
 
 def _round_clearance_for(od_mm, bands):
@@ -1068,9 +1118,6 @@ def detect_clashes(link_inst, clearances, levels):
 
             od_mm     = (w_eff / MM_TO_FT) if is_round else 0.0
             clearance = _clearance_for(kind, is_round, od_mm, clearances)
-            # Square cross-section padding (largest section dim) so the upright
-            # box encloses the run whatever its roll. cross_ft is the opening
-            # side that faces the host (cross-section + clearance both sides).
             sec       = max(w_eff, h_eff)
             cross_ft  = sec + 2.0 * clearance
 
@@ -1082,6 +1129,20 @@ def detect_clashes(link_inst, clearances, levels):
             mep_dir = (cp1 - cp0).Normalize()
             buffer_ft = clearance + 1.0
 
+            if is_round:
+                w_half = 0.5 * sec + clearance
+                h_half = 0.5 * sec + clearance
+                half_x = w_half * math.sqrt(max(0.0, 1.0 - mep_dir.X * mep_dir.X))
+                half_y = w_half * math.sqrt(max(0.0, 1.0 - mep_dir.Y * mep_dir.Y))
+                half_z = w_half * math.sqrt(max(0.0, 1.0 - mep_dir.Z * mep_dir.Z))
+            else:
+                w_half = 0.5 * w_eff + clearance
+                h_half = 0.5 * h_eff + clearance
+                w_vec, h_vec = get_mep_cross_section_axes(mep_elem, link_transform, mep_dir)
+                half_x = abs(w_vec.X) * w_half + abs(h_vec.X) * h_half
+                half_y = abs(w_vec.Y) * w_half + abs(h_vec.Y) * h_half
+                half_z = abs(w_vec.Z) * w_half + abs(h_vec.Z) * h_half
+
             for entry in struct_cache:
                 se, bb = entry[0], entry[1]
                 try:
@@ -1089,55 +1150,62 @@ def detect_clashes(link_inst, clearances, levels):
                         continue
                     if entry[2] is None:                 # lazy solid extraction
                         entry[2] = get_element_solids(se)
-                    hit = find_curve_solid_intersection(curve, entry[2])
-                    if hit is None:
+                    hits = find_curve_solid_intersection(curve, entry[2])
+                    if not hits:
                         continue
-                    midpt, depth, _entry, _exit = hit
 
-                    dup = False
-                    for ep in seen:
-                        if midpt.DistanceTo(ep) < SKIP_TOLERANCE_FT:
-                            dup = True
-                            break
-                    if dup:
-                        skipped += 1
-                        continue
-                    seen.append(midpt)
+                    for hit in hits:
+                        midpt, depth, _entry, _exit = hit
+                        seg = _exit - _entry
 
-                    # Axis-aligned opening sized to the GLOBAL bounding box of
-                    # the run's path through this host, padded each side by the
-                    # cross-section radius + clearance + poke-through margin.
-                    # No rotation -> the void's local X/Y/Z stay = global X/Y/Z.
-                    seg  = _exit - _entry
-                    half = 0.5 * sec + clearance + DEPTH_EXTRA_FT
-                    opening_w = abs(seg.X) + 2.0 * half   # local X == global X
-                    opening_d = abs(seg.Y) + 2.0 * half   # local Y == global Y
-                    opening_h = abs(seg.Z) + 2.0 * half   # local Z == global Z
-                    lv = nearest_level(doc, midpt.Z, levels)
+                        opening_w = abs(seg.X) + 2.0 * (half_x + abs(mep_dir.X) * DEPTH_EXTRA_FT)
+                        opening_d = abs(seg.Y) + 2.0 * (half_y + abs(mep_dir.Y) * DEPTH_EXTRA_FT)
+                        opening_h = abs(seg.Z) + 2.0 * (half_z + abs(mep_dir.Z) * DEPTH_EXTRA_FT)
 
-                    cr = ClashResult()
-                    cr.MepKind      = kind
-                    cr.MepId        = mep_elem.Id.IntegerValue
-                    cr.HostCategory = se.Category.Name if se.Category else '?'
-                    cr.HostId       = se.Id.IntegerValue
-                    cr.HostName     = _host_name(se)
-                    cr.LinkedFile   = link_name
-                    cr.MepSizeText  = mep_size_text
-                    cr.Shape        = 'round' if is_round else 'rect'
-                    cr.Width_mm     = opening_w / MM_TO_FT
-                    cr.Height_mm    = opening_h / MM_TO_FT
-                    cr.Diameter_mm  = cross_ft / MM_TO_FT    # round display = cross-section
-                    cr.Depth_mm     = opening_d / MM_TO_FT
-                    cr.Level        = lv.Name if lv else u'—'
-                    cr.level_id     = lv.Id if lv else ElementId.InvalidElementId
-                    cr.midpoint     = midpt
-                    cr.mep_dir      = mep_dir
-                    cr.host_elem    = se
-                    cr.opening_w_ft = opening_w
-                    cr.opening_h_ft = opening_h
-                    cr.depth_ft     = opening_d
-                    cr.set_display()
-                    clashes.append(cr)
+                        host_id = se.Id.IntegerValue
+                        dup = False
+                        for prev_host_id, prev_pt, prev_w, prev_d, prev_h in seen:
+                            if prev_host_id == host_id and midpt.DistanceTo(prev_pt) < SKIP_TOLERANCE_FT:
+                                if (abs(opening_w - prev_w) < 1e-3
+                                        and abs(opening_d - prev_d) < 1e-3
+                                        and abs(opening_h - prev_h) < 1e-3):
+                                    dup = True
+                                    break
+                        if dup:
+                            skipped += 1
+                            continue
+                        seen.append((host_id, midpt, opening_w, opening_d, opening_h))
+
+                        lv = nearest_level(doc, midpt.Z, levels)
+
+                        cr = ClashResult()
+                        cr.MepKind      = kind
+                        cr.MepId        = mep_elem.Id.IntegerValue
+                        cr.HostCategory = se.Category.Name if se.Category else '?'
+                        cr.HostId       = host_id
+                        cr.HostName     = _host_name(se)
+                        cr.LinkedFile   = link_name
+                        cr.MepSizeText  = mep_size_text
+                        cr.Shape        = 'round' if is_round else 'rect'
+                        if is_round:
+                            cr.Width_mm     = opening_w / MM_TO_FT
+                            cr.Height_mm    = opening_h / MM_TO_FT
+                            cr.Diameter_mm  = cross_ft / MM_TO_FT
+                        else:
+                            cr.Width_mm     = (2.0 * w_half) / MM_TO_FT
+                            cr.Height_mm    = (2.0 * h_half) / MM_TO_FT
+                            cr.Diameter_mm  = (2.0 * max(w_half, h_half)) / MM_TO_FT
+                        cr.Depth_mm     = depth / MM_TO_FT
+                        cr.Level        = lv.Name if lv else u'—'
+                        cr.level_id     = lv.Id if lv else ElementId.InvalidElementId
+                        cr.midpoint     = midpt
+                        cr.mep_dir      = mep_dir
+                        cr.host_elem    = se
+                        cr.opening_w_ft = opening_w
+                        cr.opening_h_ft = opening_h
+                        cr.depth_ft     = opening_d
+                        cr.set_display()
+                        clashes.append(cr)
 
                 except Exception as se_err:
                     errors.append('struct {0}: {1}'.format(se.Id, se_err))
@@ -1207,6 +1275,46 @@ def _apply_size(void_inst, params, cr):
         except Exception:
             pass
     return fails
+
+
+def get_opening_width_along_wall(cr):
+    """
+    Returns the opening width in feet projected along the wall direction.
+    If the host element is not a wall or direction cannot be determined,
+    falls back to cr.opening_w_ft.
+    """
+    wall = getattr(cr, 'host_elem', None)
+    if wall is None:
+        return cr.opening_w_ft
+
+    wall_dir = None
+    try:
+        loc = getattr(wall, 'Location', None)
+        if isinstance(loc, LocationCurve) and loc.Curve:
+            c = loc.Curve
+            p0 = c.GetEndPoint(0)
+            p1 = c.GetEndPoint(1)
+            v = XYZ(p1.X - p0.X, p1.Y - p0.Y, 0.0)
+            if v.GetLength() > 1e-6:
+                wall_dir = v.Normalize()
+    except Exception:
+        pass
+
+    if wall_dir is None:
+        try:
+            orient = getattr(wall, 'Orientation', None)
+            if orient:
+                v = XYZ(-orient.Y, orient.X, 0.0)
+                if v.GetLength() > 1e-6:
+                    wall_dir = v.Normalize()
+        except Exception:
+            pass
+
+    if wall_dir is None:
+        return cr.opening_w_ft
+
+    # Projection of the opening's horizontal extents onto the wall direction
+    return abs(wall_dir.X) * cr.opening_w_ft + abs(wall_dir.Y) * cr.depth_ft
 
 
 def place_selected(selected, symbol, params, meta):
@@ -1284,15 +1392,16 @@ def place_selected(selected, symbol, params, meta):
                 _stamp_text(void_inst, PARAM_MEP_SIZE,  cr.MepSizeText, warn)
                 _stamp_text(void_inst, PARAM_LINKED,    cr.LinkedFile,  warn)
 
+                wall_w = get_opening_width_along_wall(cr)
                 has_lintel = (meta['enable_lintel']
                               and cr.HostCategory == WALL_CATEGORY_NAME
-                              and cr.opening_w_ft >= meta['lintel_threshold_ft'])
+                              and wall_w >= meta['lintel_threshold_ft'])
                 ok_l, msg_l = set_param(void_inst, PARAM_HAS_LINTEL,
                                         1 if has_lintel else 0)
                 if not ok_l:
                     warn.append('{0}={1}'.format(PARAM_HAS_LINTEL, msg_l))
                 if has_lintel:
-                    lw = cr.opening_w_ft + LINTEL_BEARING_FT
+                    lw = wall_w + LINTEL_BEARING_FT
                     ok_lw, msg_lw = set_param(void_inst, PARAM_LINTEL_W, lw)
                     ok_lh, msg_lh = set_param(void_inst, PARAM_LINTEL_H,
                                               meta['lintel_height_ft'])
