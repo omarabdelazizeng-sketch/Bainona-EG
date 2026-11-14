@@ -70,6 +70,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Sections: include run BaseElevation in riser elevation; count risers per run independently of success; roll back all changes on progress cancellation; make each annotation atomic in a SubTransaction.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -102,6 +103,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, cat_id_equals
 from bainona.transactions import commit, safe_rollback
 import math
 import traceback
@@ -214,7 +216,7 @@ def _is_stairs(element):
         pass
     try:
         cat = element.Category
-        return cat is not None and cat.Id.IntegerValue == OST_STAIRS_INT
+        return cat is not None and cat_id_equals(cat, OST_STAIRS_INT)
     except Exception:
         return False
 
@@ -390,7 +392,7 @@ def _stair_label(stair):
         return Element.Name.GetValue(stair)
     except Exception:
         try:
-            return 'Stair {0}'.format(stair.Id.IntegerValue)
+            return 'Stair {0}'.format(id_int(stair.Id))
         except Exception:
             return 'Stair'
 

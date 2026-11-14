@@ -23,6 +23,7 @@
 #   convert_placeholder(...)            -- replace a placeholder with a real sheet (subtransaction)
 #   copy_sheet_contents(...)            -- copy views / legends / schedules (no tx)
 
+from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback
 import clr
 
@@ -79,7 +80,7 @@ def _view_name(view):
     try:
         return view.Name
     except Exception:
-        return 'id {0}'.format(view.Id.IntegerValue)
+        return 'id {0}'.format(id_int(view.Id))
 
 
 def _grid_name(grid):
@@ -87,7 +88,7 @@ def _grid_name(grid):
     try:
         return Element.Name.GetValue(grid)
     except Exception:
-        return 'id {0}'.format(grid.Id.IntegerValue)
+        return 'id {0}'.format(id_int(grid.Id))
 
 
 # =============================================================================
@@ -354,7 +355,7 @@ def _grid_curve_map(view, doc):
         if not isinstance(crv, Line):
             skipped.append((gname, 'curved grid (arc/spline) -- not supported in v1'))
             continue
-        curve_map[g.Id.IntegerValue] = crv
+        curve_map[id_int(g.Id)] = crv
     return curve_map, skipped
 
 
@@ -507,7 +508,7 @@ def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=Tr
                 report['crop_mismatch_views'].append(tvname)
 
             for grid_id, ref_line in ref_curves.items():
-                grid = doc.GetElement(ElementId(grid_id))
+                grid = doc.GetElement(make_id(grid_id))
                 gname = _grid_name(grid) if grid is not None else 'id {0}'.format(grid_id)
                 if grid is None:
                     report['grids_skipped'].append((tvname, gname, 'grid no longer exists'))
@@ -538,7 +539,7 @@ def _sheet_label(sheet):
     try:
         return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
     except Exception:
-        return 'id {0}'.format(sheet.Id.IntegerValue)
+        return 'id {0}'.format(id_int(sheet.Id))
 
 
 def _sheet_title_block(doc, sheet):
@@ -813,7 +814,7 @@ def get_sheet_layout(doc, template_sheet):
         except Exception:
             is_legend = False
         if is_legend:
-            legends.append((view.Id.IntegerValue, center))
+            legends.append((id_int(view.Id), center))
         else:
             slots.append(center)
     slots.sort(key=lambda p: (-p.Y, p.X))
@@ -830,7 +831,7 @@ def get_sheet_layout(doc, template_sheet):
             except Exception:
                 pass
             try:
-                schedules.append((inst.ScheduleId.IntegerValue, inst.Point))
+                schedules.append((id_int(inst.ScheduleId), inst.Point))
             except Exception:
                 pass
     except Exception:
@@ -865,7 +866,7 @@ def place_views_on_sheet(doc, sheet, view_ids, slots=None):
     slots = slots or []
     stack_i = 0
     for i, vid in enumerate(view_ids):
-        view_id = ElementId(vid)
+        view_id = make_id(vid)
         try:
             if not Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
                 errors.append(
@@ -894,7 +895,7 @@ def place_template_extras(doc, sheet, layout, keep_legends, keep_schedules):
     errors = []
     if keep_legends:
         for vid, center in layout.get('legends', []):
-            view_id = ElementId(vid)
+            view_id = make_id(vid)
             try:
                 if Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
                     Viewport.Create(doc, sheet.Id, view_id, center)
@@ -906,7 +907,7 @@ def place_template_extras(doc, sheet, layout, keep_legends, keep_schedules):
     if keep_schedules:
         for sid, origin in layout.get('schedules', []):
             try:
-                ScheduleSheetInstance.Create(doc, sheet.Id, ElementId(sid), origin)
+                ScheduleSheetInstance.Create(doc, sheet.Id, make_id(sid), origin)
                 placed += 1
             except Exception as ex:
                 errors.append('schedule id {0} -- {1}'.format(sid, str(ex)))
@@ -997,7 +998,7 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
                         doc.Delete(dup_id)
                     except Exception as cleanup_ex:
                         errors.append(u'view copy id {0} cleanup failed -- {1}'.format(
-                            dup_id.IntegerValue, str(cleanup_ex)))
+                            id_int(dup_id), str(cleanup_ex)))
                 errors.append(u'view "{0}" -- {1}'.format(_view_name(view), str(ex)))
 
     if opts.get('keep_schedules'):
@@ -1016,7 +1017,7 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
                         doc, target_sheet.Id, inst.ScheduleId, inst.Point)
                 except Exception as ex:
                     errors.append('schedule id {0} -- {1}'.format(
-                        inst.ScheduleId.IntegerValue, str(ex)))
+                        id_int(inst.ScheduleId), str(ex)))
         except Exception as ex:
             errors.append('could not copy schedules -- {0}'.format(str(ex)))
     return errors
@@ -1188,7 +1189,7 @@ def convert_placeholder(doc, placeholder, titleblock_id, template_id, opts,
 
         doc.Delete(placeholder.Id)
 
-        tb = ElementId(titleblock_id) if titleblock_id else ElementId.InvalidElementId
+        tb = make_id(titleblock_id) if titleblock_id else ElementId.InvalidElementId
         sheet = ViewSheet.Create(doc, tb)
         _set_sheet_number(sheet, number, taken_numbers, errors)
         try:
@@ -1198,7 +1199,7 @@ def convert_placeholder(doc, placeholder, titleblock_id, template_id, opts,
         _restore_params(sheet, snap, errors)
 
         if template_id:
-            template = doc.GetElement(ElementId(template_id))
+            template = doc.GetElement(make_id(template_id))
             if template is not None:
                 errors.extend(copy_sheet_contents(doc, template, sheet, opts))
             else:

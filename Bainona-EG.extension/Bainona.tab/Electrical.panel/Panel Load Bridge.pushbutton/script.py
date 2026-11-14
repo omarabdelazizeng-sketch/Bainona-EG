@@ -398,7 +398,7 @@ def collect_workset_choices():
     existing = get_user_worksets(doc, output)
     out = []
     for name in sorted(existing.keys()):
-        out.append(WorksetChoice(existing[name].IntegerValue, name))
+        out.append(WorksetChoice(existing[name].IntegerValue, name))  # workset id
 
     if DEFAULT_WORKSET_NAME in existing:
         for index, choice in enumerate(out):

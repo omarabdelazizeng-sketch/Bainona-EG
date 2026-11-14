@@ -13,6 +13,7 @@ from pyrevit import script as pyscript  # must come before 'import wpf' to init 
 
 import wpf
 from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 from Microsoft.Win32 import OpenFileDialog
 from Autodesk.Revit.DB import FilteredElementCollector, Level, FloorType
@@ -124,7 +125,7 @@ class FloorFromLineWindow(OABaseWindow):
             if types:
                 last_id = self.config.get_option('ffl_last_type_id', -1)
                 idx = next((i for i, t in enumerate(types)
-                            if t.Id.IntegerValue == last_id), 0)
+                            if id_int(t.Id) == last_id), 0)
                 self.UI_combo_types.SelectedIndex = idx
         except Exception:
             pass
@@ -189,7 +190,7 @@ class FloorFromLineWindow(OABaseWindow):
             self.config.ffl_top_offset_raw  = self.UI_txt_top_offset.Text
             if self.UI_combo_types.SelectedItem:
                 self.config.ffl_last_type_id = \
-                    self.UI_combo_types.SelectedItem.Id.IntegerValue
+                    id_int(self.UI_combo_types.SelectedItem.Id)
             if self.UI_combo_base_level.SelectedItem:
                 self.config.ffl_base_level = self.UI_combo_base_level.SelectedItem.Name
             if self.UI_combo_top_level.SelectedItem:

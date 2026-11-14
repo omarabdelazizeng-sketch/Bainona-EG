@@ -855,7 +855,7 @@ def _do_change_worksets(workset_changes, workset_dict):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Workset not found: {0}'.format(new_ws_name))
             continue
 
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1

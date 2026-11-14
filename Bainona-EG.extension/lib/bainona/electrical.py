@@ -35,6 +35,7 @@ Verified API behaviour this module depends on
    Convert ONLY for display -- see to_va() / format_apparent().
 """
 
+from bainona.ids import id_int, cat_id_equals
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
@@ -160,8 +161,7 @@ def is_electrical_equipment(element):
         cat = element.Category
         if cat is None:
             return False
-        return cat.Id.IntegerValue == int(
-            BuiltInCategory.OST_ElectricalEquipment)
+        return cat_id_equals(cat.Id, BuiltInCategory.OST_ElectricalEquipment)
     except Exception:
         return False
 
@@ -239,7 +239,7 @@ def distribution_system_info(family_instance):
     if not text:
         try:
             eid = p.AsElementId()
-            if eid is not None and eid.IntegerValue > 0:
+            if eid is not None and id_int(eid) > 0:
                 text = '(set)'
         except Exception:
             pass
@@ -437,9 +437,9 @@ def feeder_circuit(family_instance):
         everything = list(mep.GetElectricalSystems() or [])
     except Exception:
         return None
-    fed = set(c.Id.IntegerValue for c in get_branch_circuits(family_instance))
+    fed = set(id_int(c.Id) for c in get_branch_circuits(family_instance))
     for circuit in everything:
-        if circuit.Id.IntegerValue not in fed:
+        if id_int(circuit.Id) not in fed:
             return circuit
     return None
 
@@ -653,6 +653,6 @@ def _circuit_label(circuit):
     except Exception:
         pass
     try:
-        return str(circuit.Id.IntegerValue)
+        return str(id_int(circuit.Id))
     except Exception:
         return '?'

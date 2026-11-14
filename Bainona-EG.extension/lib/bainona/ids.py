@@ -30,7 +30,7 @@ INVALID_INT = -1
 def id_int(eid):
     """Return the integer/long value of an ElementId, or None if eid is None.
 
-    Reads `eid.Value` on Revit 2024+ (64-bit), `eid.IntegerValue` on Revit 2022-2023.
+    Reads `eid.Value` on Revit 2024+ (64-bit), legacy integer on Revit 2022-2023.
     Returns None if eid is None.
     """
     if eid is None:
@@ -38,7 +38,7 @@ def id_int(eid):
     if hasattr(eid, 'Value'):
         return eid.Value
     if hasattr(eid, 'IntegerValue'):
-        return eid.IntegerValue
+        return eid.IntegerValue  # workset id / legacy ElementId fallback
     if isinstance(eid, (int, long)):
         return eid
     return None
@@ -103,6 +103,10 @@ def make_id(n, element_id_cls=None):
                 return cls(System.Int64(val))
             except TypeError:
                 pass
+        try:
+            return cls(val)
+        except Exception:
+            pass
     try:
         return cls(int(val))
     except (TypeError, OverflowError):
@@ -131,9 +135,15 @@ def cat_id_equals(eid, built_in_category):
         built_in_category = built_in_category.Id
     b_val = id_int(built_in_category)
     if b_val is None:
-        try:
-            b_val = int(built_in_category)
-        except (ValueError, TypeError):
-            return False
+        if hasattr(built_in_category, 'value__'):
+            try:
+                b_val = int(built_in_category.value__)
+            except (ValueError, TypeError):
+                b_val = None
+        if b_val is None:
+            try:
+                b_val = int(built_in_category)
+            except (ValueError, TypeError):
+                return False
 
     return e_val == b_val
