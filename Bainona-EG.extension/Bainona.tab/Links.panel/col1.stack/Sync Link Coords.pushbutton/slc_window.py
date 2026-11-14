@@ -756,6 +756,10 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             MessageBox.Show("Please select both an MEP Link and an Arch Link.", "BEC", MessageBoxButton.OK)
             return
 
+        if arch_source.type_id == mep_type.Id:
+            self.UI_status_label.Text = "The MEP target and Arch source must be different link types."
+            return
+
         selected_instances = [item for item in self._instance_collection if item.IsSelected]
 
         if not selected_instances:

@@ -91,3 +91,19 @@ Restart Revit fully before these shared-library checks.
 - [ ] CSV-b: Import Arabic text saved in the Windows ANSI code page; preview and sheet names retain the text.
 - [ ] SM-d: Import a double parameter that SetValueString rejects; the parse failure is reported without writing it as internal units.
 - [ ] Q-a: Launch Sheet Creator; the output has no Imports -- OK line.
+
+## Safety wave 1 (pending test, 14.11.2026)
+
+### SC-1 - CSV upsert must recognize an existing placeholder
+
+1. Create placeholder A101 named Old name with a writable Drawn By parameter.
+2. Import CSV with headers SheetNumber,SheetName,Drawn By and row A101,Updated name,Tester. Run Create / Update from CSV.
+3. Expect the same placeholder ElementId updated to Updated name / Tester, one updated row, zero new sheets, and no A101* sheet. Previously the existing lookup omitted placeholders and created a duplicate with a suffix.
+4. Re-import the same CSV with Create new rows as placeholder sheets both off and on; each run must update the same placeholder. If Views is supplied, it must still be reported as skipped on a placeholder.
+
+### SC-2 - resolve names before checking placement eligibility
+
+1. Place a floor plan named Already placed on A100. Import a CSV row for A101 with Views=Already placed.
+2. Expect the name to resolve and the existing CanAddViewToSheet check to report that it is already on a sheet or unsupported. Previously it was incorrectly reported as not found or not placeable by the filtered name lookup.
+3. In a scratch fixture provide two non-template non-sheet views with the exact name Duplicate, one already placed and the other unplaced; import Views=Duplicate. Expect an ambiguous-name message and neither view placed. Previously filtering the placed view out selected the remaining one silently.
+4. Include a schedule and an unplaced floor plan in the CSV name fixture: both names resolve; eligibility stays with CanAddViewToSheet. Include a ViewSheet and a template named OnlySheet / OnlyTemplate: neither belongs in the name map. Unique eligible views still place normally.

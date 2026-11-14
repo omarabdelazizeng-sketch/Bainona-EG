@@ -131,3 +131,29 @@ Restart Revit fully before these shared-library checks.
 - [ ] Q-c: Simulate a Columns picker exception; a traceback appears in the output and the column set stays unchanged.
 - [ ] Q-d: Make viewport placement fail after duplicating a view during Duplicate or Convert; the error is reported and that duplicate view is deleted.
 - [ ] Q-d: Make schedule collection or revision-status reading fail during a copy; the report includes the failure.
+
+## Safety wave 1 (pending test, 14.11.2026)
+
+Restart Revit fully for the changed shared sheet engine. Use a disposable model.
+
+### SM-1 - legal temporary numbers and atomic final renumbering
+
+1. Create sheets A101 and A102. In Sheet Manager swap their numbers and stage a name/parameter edit on one row; Apply.
+2. Expect the complete swap and staged edits to commit. The old ~BEC0~ temporary number contains a forbidden character, so parking failed and a swap could fail or partly apply.
+3. In a scratch harness pin the timestamp to 123456; create an existing real sheet and placeholder using BECTMP-123456-0 and BECTMP-123456-0-. Repeat the swap. Expect unused legal temporary numbers (also distinct from staged final numbers), and no BECTMP number left after Apply.
+4. In that harness force one final SheetNumber assignment to throw only after all temporary assignments succeed. Apply the two-row swap plus the name/parameter edit. Expect both original numbers and all original cell values restored, zero committed edit counts, the failing original row identified, and the message No sheet numbers were changed. Previously a successful final row and another row's temporary number could be committed together.
+5. During pass 2 verify that the progress bar offers no cancellation and visits every staged row. Force a temporary assignment failure separately: the entire cell-edit transaction must also roll back.
+
+### SM-2 - a failed conversion must restore its placeholder
+
+1. Create placeholders P101 and P102 with names and writable text parameters; record their ElementIds and values.
+2. In a scratch Revit driver call _do_convert([P101_id], {'titleblock_id': 2147483646}) using an unused, invalid title-block id. This reaches ViewSheet.Create after deleting P101 and then throws. Previously the outer transaction could commit the deletion alone.
+3. Expect P101 still to exist with the same ElementId, number, name and parameters, no replacement real sheet, and a failed conversion count.
+4. In the scratch harness make the first ViewSheet.Create throw after deletion and allow the second to succeed in one _do_convert([P101_id, P102_id], valid_options) call. Expect P101 restored, P102 converted, correct counts, and taken_numbers still reserving P101. Repeat with the first SubTransaction Commit returning RolledBack: it must also restore P101 and allow the next row.
+5. Run a normal successful conversion and undo the outer transaction; the original placeholders must return. Optional per-cell/content warnings retain their existing reporting behavior.
+
+### SM-3 - duplicate numbers must include placeholders
+
+1. Create a real sheet A101 and a placeholder A101*.
+2. Tick A101 in Sheet Manager, choose Duplicate, one copy, and apply.
+3. Expect a real copy numbered A101**. Previously the real-sheet-only taken set chose A101*, the setter collided with the placeholder, and the copy could keep a generated number with an error.

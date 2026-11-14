@@ -20,7 +20,7 @@
 #   place_template_extras(...)          -- re-place legends + schedules (no tx)
 #   duplicate_sheet(...)                -- duplicate a sheet + contents (no tx)
 #   create_placeholder(...)             -- create a placeholder sheet (no tx)
-#   convert_placeholder(...)            -- replace a placeholder with a real sheet (no tx)
+#   convert_placeholder(...)            -- replace a placeholder with a real sheet (subtransaction)
 #   copy_sheet_contents(...)            -- copy views / legends / schedules (no tx)
 
 from bainona.transactions import commit, safe_rollback
@@ -38,6 +38,7 @@ from Autodesk.Revit.DB import (
     ScheduleSheetInstance,
     SetComparisonResult,
     StorageType,
+    SubTransaction,
     Transaction,
     UnitTypeId,
     UnitUtils,
@@ -1087,7 +1088,7 @@ def duplicate_sheet(doc, source_sheet, opts, taken_numbers):
 
 
 # =============================================================================
-# PUBLIC OP -- placeholder sheets (no tx -- caller owns it)
+# PUBLIC OP -- placeholder sheets (caller owns the outer transaction)
 # =============================================================================
 
 def get_placeholder_sheets(doc):
@@ -1173,28 +1174,39 @@ def convert_placeholder(doc, placeholder, titleblock_id, template_id, opts,
     then optionally populate content from a template sheet via
     copy_sheet_contents (opts: duplicate_views / keep_legends / keep_schedules).
 
-    Caller owns the transaction. Returns (new_sheet, errors:[str])."""
-    errors = []
-    number = placeholder.SheetNumber
-    name   = placeholder.Name
-    snap   = _snapshot_writable_params(placeholder)
-    taken_numbers.discard(number)
-
-    doc.Delete(placeholder.Id)
-
-    tb = ElementId(titleblock_id) if titleblock_id else ElementId.InvalidElementId
-    sheet = ViewSheet.Create(doc, tb)
-    _set_sheet_number(sheet, number, taken_numbers, errors)
+    Caller owns the outer transaction; each conversion uses a SubTransaction.
+    Returns (new_sheet, errors:[str])."""
+    sub = SubTransaction(doc)
+    original_numbers = set(taken_numbers)
     try:
-        sheet.Name = name
-    except Exception as ex:
-        errors.append(u'name -- {0}'.format(str(ex)))
-    _restore_params(sheet, snap, errors)
+        sub.Start()
+        errors = []
+        number = placeholder.SheetNumber
+        name   = placeholder.Name
+        snap   = _snapshot_writable_params(placeholder)
+        taken_numbers.discard(number)
 
-    if template_id:
-        template = doc.GetElement(ElementId(template_id))
-        if template is not None:
-            errors.extend(copy_sheet_contents(doc, template, sheet, opts))
-        else:
-            errors.append('template sheet unavailable -- created empty')
-    return sheet, errors
+        doc.Delete(placeholder.Id)
+
+        tb = ElementId(titleblock_id) if titleblock_id else ElementId.InvalidElementId
+        sheet = ViewSheet.Create(doc, tb)
+        _set_sheet_number(sheet, number, taken_numbers, errors)
+        try:
+            sheet.Name = name
+        except Exception as ex:
+            errors.append(u'name -- {0}'.format(str(ex)))
+        _restore_params(sheet, snap, errors)
+
+        if template_id:
+            template = doc.GetElement(ElementId(template_id))
+            if template is not None:
+                errors.extend(copy_sheet_contents(doc, template, sheet, opts))
+            else:
+                errors.append('template sheet unavailable -- created empty')
+        commit(sub)
+        return sheet, errors
+    except Exception:
+        safe_rollback(sub)
+        taken_numbers.clear()
+        taken_numbers.update(original_numbers)
+        raise

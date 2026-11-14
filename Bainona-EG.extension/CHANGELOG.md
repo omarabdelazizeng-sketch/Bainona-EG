@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.4]
+### Fixed (data-safety wave 1, all `pending test`)
+- **Sync Link Coords:** existing MEP instances are matched to AR placements by
+  SITE first, then by nearest position, never by list order, and an instance
+  whose mirroring differs from the target is never reused (S2). The same link
+  can no longer be picked as both target and source (S3).
+- **Sheet Manager:** renumbering parks sheets on legal temporary numbers
+  (`BECTMP-...`, not `~BEC1~`); if any final number fails, the whole edit is
+  rolled back ("No sheet numbers were changed"), and that step cannot be
+  cancelled half-way. A failed placeholder conversion restores the
+  placeholder. Duplicate counts placeholder numbers as taken.
+- **Sheet Creator:** re-importing a CSV updates existing placeholders instead
+  of creating `*` duplicates; CSV view names are matched across all views and
+  an ambiguous name is skipped.
+- **View Manager:** Apply writes only the cells you changed, writes the view
+  template first, and skips a template that does not fit the view type while
+  keeping the row's other edits.
+
 ## [1.38.3]
 ### Fixed (all `pending test`)
 - **Every tool now notices when Revit undoes its work.** Revit can finish a

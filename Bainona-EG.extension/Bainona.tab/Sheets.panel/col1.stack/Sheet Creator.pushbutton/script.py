@@ -78,6 +78,9 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Update existing placeholders on CSV import and resolve view
+  names across all non-template views, reporting ambiguous
+  names.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Check CSV headers and failed reads, preserve
@@ -118,6 +121,7 @@ from pyrevit import script as pyscript
 from oa_utils import (
     get_title_block_types,
     get_all_sheets,
+    get_all_views,
     iter_with_progress,
 )
 from bainona.views import get_placeable_views
@@ -310,10 +314,13 @@ def _row_key(row, key):
 
 
 def _view_name_map():
-    """{view name: view id int} for every placeable view; ambiguous names map
-    to None so they can be reported instead of placing the wrong view."""
+    """All non-template, non-sheet views by name; duplicates map to None.
+    Placement eligibility is checked later by CanAddViewToSheet.
+    """
     result = {}
-    for v in get_placeable_views(doc):
+    for v in get_all_views(doc):
+        if isinstance(v, ViewSheet):
+            continue
         try:
             name = v.Name
         except Exception:
@@ -346,7 +353,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
             _activate_and_regen(tb_id)
         taken = _existing_sheet_numbers()
         existing = {}
-        for s in get_all_sheets(doc):
+        for s in FilteredElementCollector(doc).OfClass(ViewSheet).ToElements():
             try:
                 existing[s.SheetNumber] = s
             except Exception:
@@ -389,7 +396,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
                     for vn in wanted:
                         vid = view_names.get(vn, 'missing')
                         if vid == 'missing':
-                            errors.append(u'{0}: view "{1}" not found or not placeable'.format(tag, vn))
+                            errors.append(u'{0}: view "{1}" not found'.format(tag, vn))
                         elif vid is None:
                             errors.append(u'{0}: view name "{1}" is ambiguous (several views share it)'.format(tag, vn))
                         else:
