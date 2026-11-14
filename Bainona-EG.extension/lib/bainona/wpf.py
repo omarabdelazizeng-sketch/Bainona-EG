@@ -69,6 +69,72 @@ from System.Windows import (
 from System.Windows.Input import MouseButtonState
 from System.Windows.Interop import WindowInteropHelper
 from System.Windows.Forms import Screen
+from System.Windows.Controls import Control
+
+
+# =============================================================================
+# THEME  (Field Atlas Blue, light / dark)
+# =============================================================================
+# The colours live in lib/themes/OAColors.Light.xaml (merged inside OAStyles)
+# and lib/themes/OAColors.Dark.xaml, which defines the SAME keys and is merged
+# AFTER OAStyles when the dark theme is on, so its values win. Every tool XAML
+# uses {DynamicResource ...}, so no tool needs to know which theme is active.
+#
+# The user's choice is stored per user in %APPDATA%\Bainona\theme.json:
+#   {"theme": "light" | "dark" | "auto"}      (default "light")
+# "auto" follows Revit's own UI theme (Revit 2024+ UIThemeManager).
+
+THEME_CHOICES = ('light', 'dark', 'auto')
+_THEME_DEFAULT = 'light'
+
+
+def _theme_file():
+    return os.path.join(os.environ.get('APPDATA', ''), 'Bainona', 'theme.json')
+
+
+def get_theme_setting():
+    """Return the saved choice: 'light', 'dark' or 'auto' (default 'light')."""
+    try:
+        import json
+        with open(_theme_file(), 'r') as f:
+            value = str(json.load(f).get('theme', _THEME_DEFAULT)).lower()
+        if value in THEME_CHOICES:
+            return value
+    except Exception:
+        pass                                    # no file yet / unreadable -> default
+    return _THEME_DEFAULT
+
+
+def set_theme_setting(value):
+    """Save the choice ('light', 'dark' or 'auto'). Raises ValueError otherwise."""
+    import json
+    value = str(value).lower()
+    if value not in THEME_CHOICES:
+        raise ValueError('theme must be one of {0}'.format(', '.join(THEME_CHOICES)))
+    path = _theme_file()
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    with open(path, 'w') as f:
+        json.dump({'theme': value}, f)
+
+
+def _revit_ui_is_dark():
+    """True when Revit's own UI theme is dark (Revit 2024+), else False."""
+    try:
+        # RevitAPIUI is already loaded by pyRevit; no clr.AddReference needed.
+        from Autodesk.Revit.UI import UIThemeManager, UITheme
+        return UIThemeManager.CurrentTheme == UITheme.Dark
+    except Exception:
+        return False                            # older Revit: no UI theme API
+
+
+def resolve_theme(setting=None):
+    """Turn a setting into the theme to draw: 'light' or 'dark'."""
+    setting = setting or get_theme_setting()
+    if setting == 'auto':
+        return 'dark' if _revit_ui_is_dark() else 'light'
+    return 'dark' if setting == 'dark' else 'light'
 
 
 class OABaseWindow(Window):
@@ -139,9 +205,63 @@ class OABaseWindow(Window):
                 res_dict = ResourceDictionary()
                 res_dict.Source = Uri(style_path, UriKind.Absolute)
                 self.Resources.MergedDictionaries.Add(res_dict)
+                self._oa_lib_dir = os.path.dirname(style_path)
+                self.apply_theme()
+
+                # Main text colour and body font for everything that does not
+                # set its own. Bound to the resource (not a fixed value) so it
+                # follows a theme switch. Also overrides Revit's ambient white
+                # Foreground, which otherwise leaks into unstyled TextBlocks.
+                self.SetResourceReference(Control.ForegroundProperty, 'TextPrimary')
+                self.SetResourceReference(Control.FontFamilyProperty, 'FontBody')
 
         except Exception:
             pass                                                # fail silently
+
+    def apply_theme(self, theme=None):
+        """Draw this window in 'light' or 'dark' (default: the saved setting).
+
+        Adds or removes lib/themes/OAColors.Dark.xaml from this window's merged
+        dictionaries. Safe to call again on an open window: every colour is a
+        DynamicResource, so the window repaints in place.
+        """
+        try:
+            lib_dir = getattr(self, '_oa_lib_dir', None)
+            if not lib_dir:
+                return
+            theme = resolve_theme(theme)
+            merged = self.Resources.MergedDictionaries
+            for d in list(merged):
+                src = d.Source.OriginalString if d.Source is not None else ''
+                if src.replace('\\', '/').endswith('themes/OAColors.Dark.xaml'):
+                    merged.Remove(d)
+            if theme == 'dark':
+                dark = ResourceDictionary()
+                dark.Source = Uri(os.path.join(lib_dir, 'themes', 'OAColors.Dark.xaml'), UriKind.Absolute)
+                merged.Add(dark)
+            self.oa_theme = theme
+            self._set_brand_logo(lib_dir, theme)
+        except Exception:
+            pass                                                # keep the light colours
+
+    def _set_brand_logo(self, lib_dir, theme):
+        """Fill the header's <Image x:Name="UI_brand_logo"/> with the logo:
+        blue on the light theme, white on the dark one. Windows without that
+        element are left alone."""
+        try:
+            img = self.FindName('UI_brand_logo')
+            if img is None:
+                return
+            from System.Windows.Media.Imaging import BitmapImage, BitmapCacheOption
+            name = 'logo-white.png' if theme == 'dark' else 'logo-blue.png'
+            bmp = BitmapImage()
+            bmp.BeginInit()
+            bmp.UriSource = Uri(os.path.join(lib_dir, 'assets', name), UriKind.Absolute)
+            bmp.CacheOption = BitmapCacheOption.OnLoad          # don't keep the file locked
+            bmp.EndInit()
+            img.Source = bmp
+        except Exception:
+            pass                                                # header just shows no logo
 
     # =========================================================================
     # WINDOW CHROME  (audit findings 6, 7, 8)

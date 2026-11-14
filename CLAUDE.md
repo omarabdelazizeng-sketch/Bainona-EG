@@ -27,6 +27,7 @@ Bainona-EG.extension/
 │   ├── Dev.panel/
 │   │   └── Column1.stack/
 │   │       ├── About Bainona.pushbutton/  ✅ DONE v1.0.0.0
+│   │       ├── Theme.pushbutton/          🧪 1.0.0.0 pending test  (Light / Dark / Auto for every tool window)
 │   │       └── View Logs.pushbutton/      ✅ DONE v1.0.0.0
 │   ├── Electrical.panel/
 │   │   └── Panel Load Bridge.pushbutton/  ✅ DONE v1.4.0.0  (host stand-in DPs; load carried by geometry-free carrier families; source diversity carried in their power factor)
@@ -80,7 +81,10 @@ Bainona-EG.extension/
 │   └── command-before-exec[ID_FILE_IMPORT].py
 └── lib/
     ├── oa_utils.py       ← shared utility library (read before writing new helpers)
-    └── OAStyles.xaml     ← shared WPF style/color tokens
+    ├── OAStyles.xaml     ← shared WPF styles (Field Atlas Blue theme)
+    ├── themes/           ← OAColors.Light.xaml / OAColors.Dark.xaml (colour tokens)
+    ├── fonts/            ← bundled OFL fonts (Oxanium, IBM Plex Sans, JetBrains Mono)
+    └── assets/           ← header logos (blue / white)
 
 docs/
 ├── plugin-ideas.html     ← interactive backlog (20 ideas, tracks Done/WIP/Todo)
@@ -248,36 +252,60 @@ def _rebuild_collection(self):
 
 ---
 
-## Shared Style System (OAStyles.xaml)
+## Shared Style System — "Field Atlas Blue" theme (light + dark)
 
-All WPF windows inject the shared stylesheet at runtime:
-```python
-style_path = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'lib', 'OAStyles.xaml'))
-res_dict = ResourceDictionary()
-res_dict.Source = Uri(style_path, UriKind.Absolute)
-self.Resources.MergedDictionaries.Add(res_dict)
-```
-Relative URIs fail in PyRevit — always use the absolute path pattern above.
+Since 1.38.0 (`pending test`). Proposal: `docs/theme-options/field-atlas-blue.html`.
 
-Key style tokens (use `{DynamicResource ...}` in XAML):
+- `lib/OAStyles.xaml` — styles only (buttons, text styles, implicit control
+  styles for TextBox / ComboBox / CheckBox / RadioButton / DataGrid / TabItem /
+  ListBox / ScrollBar / ToolTip …). It merges `themes/OAColors.Light.xaml`.
+- `lib/themes/OAColors.Light.xaml` / `OAColors.Dark.xaml` — the colours. Both
+  define the SAME keys; the dark one is merged AFTER OAStyles, so it wins.
+- `lib/fonts/` — bundled OFL fonts, referenced as `./fonts/#Family` from
+  OAStyles (relative to that file, so nothing is installed):
+  `FontHeading` = Oxanium, `FontBody` = IBM Plex Sans, `FontMono` = JetBrains Mono.
+- `lib/assets/logo-blue.png` / `logo-white.png` — header logo.
 
-| Token | Color | Use |
-|---|---|---|
-| `BrandNavy` | #1A3A6B | Primary, headers |
-| `BrandEmerald` | green | Accent (header bar, borders) |
-| `BrandGold` | #C9A227 | Secondary accent |
-| `BrandWarning` | #DC2626 | Errors, destructive |
-| `CyberBlack` | dark | DataGrid background |
-| `DeepSlate` | mid-dark | Header/footer bars |
-| `BgAlt` | light | Toolbar background |
-| `BgCard` | white | Input backgrounds |
-| `TextLight` | near-white | Primary text on dark |
-| `TextMuted` | grey | Labels, hints |
-| `BorderLight` | #D1D9E6 | Grid borders, dividers |
+`OABaseWindow` (`lib/bainona/wpf.py`) does all of it: merges OAStyles, adds the
+dark colours when the saved theme is dark (`apply_theme()`, safe to call on an
+open window), binds the window Foreground to `TextPrimary` and FontFamily to
+`FontBody`, and fills an `<Image x:Name="UI_brand_logo"/>` in the header with the
+logo for the theme. The user's choice (`light` default / `dark` / `auto` = follow
+Revit 2024+) is in `%APPDATA%\Bainona\theme.json`, set by the **Theme** button
+(Dev panel); helpers `get_theme_setting` / `set_theme_setting` / `resolve_theme`.
+Two windows still load OAStyles directly (Sheet Creator `sc_window.py`,
+`lib/bec_rename_ui.py`): they get the light colours only.
 
-Predefined button styles: `BrandPrimaryButton`, `BrandSecondaryButton`, `BrandGoldButton`,
-`HeaderButtonStyle`, `HeaderCloseButtonStyle`.
+**Rules for tool XAML:**
+- Every colour is `{DynamicResource Key}` — never a hex literal, never `White`/`Black`
+  (a literal does not switch with the theme). Exception: none.
+- Text on a filled brand/accent control uses `TextOnNavy` / `TextOnAccent`.
+- Header = `UI_brand_logo` image + divider + title in `OAWindowTitle` style.
+- Check a window without Revit: `powershell -STA -File dev-scripts/render_xaml.ps1
+  -Xaml <file> -Theme light|dark -Out x.png -SampleRows 5`.
+
+Key colour tokens (light / dark). Legacy names are kept so no XAML breaks:
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `BrandNavy` | #28588C | #3D72B0 | Primary fills (white text on it) |
+| `BrandNavyLight` | #1D63B8 | #7FAEE0 | Links, icons, secondary-button text |
+| `BrandAccent` (= `BrandGold`) | #1D63B8 | #A9C8FF | Accent fill — **gold is gone** |
+| `BrandAccentSoft` | #DCE8F8 | #1F3654 | Staged / edited cell |
+| `BgPage` / `BgCard` / `BgAlt` | #EEF2F7 / #FCFDFE / #E2E9F2 | #0E1620 / #16212E / #1E2C3C | Surfaces |
+| `CyberBlack` (legacy) | #FCFDFE | #16212E | Window / grid background |
+| `DeepSlate` (legacy) | #E2E9F2 | #1E2C3C | Header / footer bars |
+| `BgHover` / `BgSelected` | #E8EEF6 / #D3E1F2 | #22324A / #23395A | Rows |
+| `BorderLight` / `BorderMedium` | #C9D5E3 / #A8B8CB | #2E4258 / #3A5068 | Lines |
+| `TextPrimary` (= legacy `TextLight`) | #182433 | #EAF0F7 | Main text |
+| `TextSecondary` / `TextMuted` | #46566B / #55657A | #AEBDCF / #93A4B9 | Labels / hints |
+| `BrandSuccess` / `BrandCaution` | #1F6B4A / #8A421C | #86CFA8 / #F0B07E | Status |
+| `BrandWarning` (= `BrandDanger`) | #B0303A | #FF9FA8 | **Red** errors (legacy name) |
+
+Button styles (chamfered, 6px cut top-left + bottom-right): `BrandPrimaryButton`,
+`BrandSecondaryButton`, `BrandAccentButton` (`BrandGoldButton` = alias),
+`BrandDangerButton`; header: `HeaderButtonStyle`, `HeaderCloseButtonStyle`.
+Text styles: `OAWindowTitle`, `OASectionHeading`, `OAMonoText`.
 
 ---
 
