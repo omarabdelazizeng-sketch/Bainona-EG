@@ -40,7 +40,8 @@ tooltip: >
       Any mismatch cancels that file and falls back to manual, so the wrong
       standards can never be transferred.
     * Workshared central models are opened as a fresh local first, then synced
-      (falls back to a local save if sync fails, e.g. a detached model).
+      (if local copy creation fails, the file is skipped with an error to protect central).
+    * Target files already open in this Revit session are skipped to protect unsaved work.
     * Read-only / family / already-linked files are skipped with a status note.
     * The source file stays open for the whole batch (Transfer needs it).
     * The exact dialog row names per standard live in `standards_catalog.py`
@@ -52,10 +53,13 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
-    - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. A failed sync is now reported as an
-      error (changes only in the local copy) instead of "Done"; "updated" is counted only after the
-      save succeeds; the source file is removed from the targets when you browse to it; sync
-      comment says Standards Manager.
+    - [14.11.2026] pending test -- AUDIT. Closing the window cancels the batch, abandons the current file
+      unsaved, and stops the watcher thread; targets already open in Revit are skipped without saving or closing;
+      source document cannot be a target and Copy-from requires exact name match and read-back verification;
+      Duplicate Types prompt is handled by clicking Overwrite (error if prompt cannot be answered); Stop uses an
+      independent slot and finishes the current file normally before stopping; watcher only drives dialogs owned
+      by this Revit process; failed local copy creation skips with an error row instead of opening central directly;
+      failed sync reported as an error; save verified before counting done; Field Atlas Blue theme.
     - [29.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v2.2). Generalized into a multi-select "Update
                               Standards" checklist (Line Weights, Line Patterns, Line Styles, Fill
                               Patterns, Filled Region Types, Materials, Object Styles, View Templates,

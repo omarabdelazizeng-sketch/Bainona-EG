@@ -33,10 +33,13 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
-- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. A failed sync is now reported as an
-  error (changes only in the local copy) instead of "Done"; "updated" is counted only after the
-  save succeeds; the source file is removed from the targets when you browse to it; sync
-  comment says Standards Manager.
+- [14.11.2026] pending test -- AUDIT. Closing the window cancels the batch, abandons the current file
+  unsaved, and stops the watcher thread; targets already open in Revit are skipped without saving or closing;
+  source document cannot be a target and Copy-from requires exact name match and read-back verification;
+  Duplicate Types prompt is handled by clicking Overwrite (error if prompt cannot be answered); Stop uses an
+  independent slot and finishes the current file normally before stopping; watcher only drives dialogs owned
+  by this Revit process; failed local copy creation skips with an error row instead of opening central directly;
+  failed sync reported as an error; save verified before counting done; Field Atlas Blue theme.
 - [29.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v2.2). Generalized into a multi-select "Update
                           Standards" checklist (Line Weights, Line Patterns, Line Styles, Fill
                           Patterns, Filled Region Types, Materials, Object Styles, View Templates,
