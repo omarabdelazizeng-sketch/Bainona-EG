@@ -62,6 +62,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Zero out old carriers for removed classifications on update; split same-phase carrier loads and verify totals against source connected load; verify every built and updated panel; place carriers for newly added classifications on update; report failed tag stamping as error; report uncircuited carriers and log preprocessor warnings; exclude omitted classifications from pilot phase verification.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Cancelling the
@@ -142,7 +143,10 @@ from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
 from bainona import electrical as elec
-from bainona.links import get_loaded_link_instances_by_type
+from bainona.links import (
+    LoggingFailuresPreprocessor,
+    get_loaded_link_instances_by_type,
+)
 from bainona.params import set_param
 from bainona.worksets import get_user_worksets
 from oa_utils import get_all_levels, iter_with_progress, nearest_level
@@ -214,23 +218,6 @@ LEVEL_TOLERANCE_FT = 0.5
 # FAILURE / COPY HANDLING
 # =============================================================================
 
-class _SwallowWarnings(IFailuresPreprocessor):
-    """Delete warnings so a large batch does not stall on modal dialogs.
-
-    Errors are left alone -- they still surface and roll the transaction back,
-    which is what we want. Only advisory warnings are suppressed.
-    """
-
-    def PreprocessFailures(self, failuresAccessor):
-        try:
-            for failure in failuresAccessor.GetFailureMessages():
-                if failure.GetSeverity() == FailureSeverity.Warning:
-                    failuresAccessor.DeleteWarning(failure)
-        except Exception:
-            pass
-        return FailureProcessingResult.Continue
-
-
 class _UseDestinationTypes(IDuplicateTypeNamesHandler):
     """Answer the duplicate-type prompt without a dialog.
 
@@ -246,10 +233,10 @@ class _UseDestinationTypes(IDuplicateTypeNamesHandler):
 
 
 def _quiet(transaction):
-    """Attach the warning-swallowing preprocessor to a transaction."""
+    """Attach the failure-logging preprocessor to a transaction (PLB-6)."""
     try:
         opts = transaction.GetFailureHandlingOptions()
-        opts.SetFailuresPreprocessor(_SwallowWarnings())
+        opts.SetFailuresPreprocessor(LoggingFailuresPreprocessor(output))
         opts.SetClearAfterRollback(True)
         transaction.SetFailureHandlingOptions(opts)
     except Exception:
@@ -684,68 +671,33 @@ def validate_rows(rows):
 # BUILD
 # =============================================================================
 
-def build_one(row, target_smdb, workset_id):
-    """Create or update one stand-in DP. Assumes an open transaction.
+def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
+    """Ensure carriers exist and are circuited for each source classification.
 
-    Returns (created_bool, message, panel_element). Raises on a failure
-    worth aborting for.
+    For a new panel, places all carriers fresh. For an update, keeps existing
+    carriers and places new ones only for source classifications that lack them
+    (PLB-4).
+
+    Returns (carriers_dict, new_ordered, skipped, voltage_problem).
     """
-    if row.existing_id is not None:
-        existing = doc.GetElement(ElementId(row.existing_id))
-        if existing is not None:
-            problems = _write_loads(existing, row)
-            problems.extend(_write_diversity(existing, row))
-            name_problem = _write_name(existing, row)
-            if name_problem:
-                problems.append(name_problem)
-            return (False, '; '.join(problems) if problems else 'updated',
-                    existing)
-
-    link_inst = doc.GetElement(ElementId(row.link_instance_id))
-    if link_inst is None:
-        raise Exception('link instance no longer in the model')
-    link_doc = link_inst.GetLinkDocument()
-    if link_doc is None:
-        raise Exception('link is no longer loaded')
-    transform = link_inst.GetTotalTransform()
-    opts = _copy_options()
-
-    # --- the DP itself -------------------------------------------------
-    new_dp = _copy_one(link_doc, row.linked_dp_id, transform, opts,
-                       want_equipment=True)
-    if new_dp is None:
-        raise Exception('could not copy the DP out of the link')
-
-    _tag(new_dp, row)
-    name_problem = _write_name(new_dp, row)
-    _set_workset(new_dp, workset_id)
-
-    ds_problem = _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
-    if ds_problem:
-        raise Exception(
-            '{0}. Revit refuses every circuit on a panel with no '
-            'distribution system, so nothing was wired.'.format(ds_problem))
-
-    # A copied DP arrives with no circuits: circuits are separate elements
-    # referencing devices that were not part of the copy. That is exactly
-    # what we want -- we rebuild them from carrier families instead.
-    # Three carriers per classification when the source reports a phase
-    # balance to reproduce, one otherwise. Created in a fixed order so the
-    # slots Revit gives them -- and therefore their phases -- come out the
-    # same on a re-run.
+    carriers = dict(existing_carriers) if existing_carriers else {}
     per_classification = (CARRIERS_PER_CLASSIFICATION
                           if row.phase_totals else 1)
     level = doc.GetElement(ElementId(row.level_id))
     if level is None:
+        level = doc.GetElement(dp_elem.LevelId)
+    if level is None:
         raise Exception('the level this DP sits on could not be resolved')
-    voltage = _dp_ground_voltage_internal(new_dp)
+    voltage = _dp_ground_voltage_internal(dp_elem)
     voltage_problem = None
-    carriers = {}
-    ordered = []
+    new_ordered = []
     skipped = []
-    offset = 0
+    base_offset = sum(len(g) for g in carriers.values())
+    offset = base_offset
     for classification in sorted(row.loads_internal.keys()):
         if row.loads_internal[classification] <= 0:
+            continue
+        if carriers.get(classification):
             continue
         symbol, why = ensure_carrier_family(classification)
         if symbol is None:
@@ -765,16 +717,83 @@ def build_one(row, target_smdb, workset_id):
                         'carrier voltage not set ({0}); circuits keep the '
                         "family's default voltage".format(reason))
             carriers.setdefault(classification, []).append(carrier)
-            ordered.append(carrier)
+            new_ordered.append(carrier)
+
+    if new_ordered:
+        doc.Regenerate()
+        _circuit_carriers(dp_elem, new_ordered)
+        doc.Regenerate()
+
+    return (carriers, new_ordered, skipped, voltage_problem)
+
+
+def build_one(row, target_smdb, workset_id):
+    """Create or update one stand-in DP. Assumes an open transaction.
+
+    Returns (created_bool, message, panel_element). Raises on a failure
+    worth aborting for.
+    """
+    if row.existing_id is not None:
+        existing = doc.GetElement(ElementId(row.existing_id))
+        if existing is not None:
+            tag_err = _tag(existing, row)
+            if tag_err:
+                raise Exception(tag_err)
+            ws_param = existing.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
+            panel_workset_id = (ws_param.AsInteger()
+                                if (ws_param and not ws_param.IsReadOnly)
+                                else workset_id)
+            existing_carriers = _carriers_of(existing)
+            carriers, new_ordered, skipped, voltage_problem = (
+                _ensure_carriers_placed(
+                    existing, row, panel_workset_id,
+                    existing_carriers=existing_carriers))
+            problems = _write_loads(existing, row, carriers)
+            problems.extend(_write_diversity(existing, row, carriers))
+            name_problem = _write_name(existing, row)
+            if name_problem:
+                problems.append(name_problem)
+            if voltage_problem:
+                problems.append(voltage_problem)
+            for item in skipped:
+                problems.append(
+                    'load dropped, no carrier family for {0}'.format(item))
+            return (False, '; '.join(problems) if problems else 'updated',
+                    existing)
+
+    link_inst = doc.GetElement(ElementId(row.link_instance_id))
+    if link_inst is None:
+        raise Exception('link instance no longer in the model')
+    link_doc = link_inst.GetLinkDocument()
+    if link_doc is None:
+        raise Exception('link is no longer loaded')
+    transform = link_inst.GetTotalTransform()
+    opts = _copy_options()
+
+    # --- the DP itself -------------------------------------------------
+    new_dp = _copy_one(link_doc, row.linked_dp_id, transform, opts,
+                       want_equipment=True)
+    if new_dp is None:
+        raise Exception('could not copy the DP out of the link')
+
+    tag_err = _tag(new_dp, row)
+    if tag_err:
+        raise Exception(tag_err)
+    name_problem = _write_name(new_dp, row)
+    _set_workset(new_dp, workset_id)
+
+    ds_problem = _apply_distribution_system(link_doc, row.linked_dp_id, new_dp)
+    if ds_problem:
+        raise Exception(
+            '{0}. Revit refuses every circuit on a panel with no '
+            'distribution system, so nothing was wired.'.format(ds_problem))
+
+    carriers, ordered, skipped, voltage_problem = _ensure_carriers_placed(
+        new_dp, row, workset_id, existing_carriers=None)
 
     if not carriers:
         raise Exception('no carrier families could be placed: {0}'.format(
             '; '.join(skipped) if skipped else 'this DP carries no load'))
-
-    doc.Regenerate()
-
-    _circuit_carriers(new_dp, ordered)
-    doc.Regenerate()
 
     problems = _write_loads(new_dp, row, carriers)
     problems.extend(_write_diversity(new_dp, row, carriers))
@@ -902,31 +921,38 @@ def _circuit_carriers(new_dp, carriers):
     for carrier in carriers:
         mep = elec.get_mep_model(carrier)
         if mep is None:
-            continue
+            raise Exception('carrier has no MEP model and cannot be circuited')
         try:
             connectors = list(mep.ConnectorManager.UnusedConnectors)
-        except Exception:
-            continue
-        # Exactly ONE circuit per carrier. A device with several connectors
-        # would otherwise get a circuit each, all carrying the same
-        # classification, and that classification's load would be counted
-        # once per connector.
+        except Exception as ex:
+            connectors = []
+            last_err = str(ex)
+        else:
+            last_err = 'no unused connectors'
+        circuited = False
         for conn in connectors:
             try:
                 circuit = ElectricalSystem.Create(
                     conn, conn.ElectricalSystemType)
-            except Exception:
+            except Exception as ex:
+                last_err = str(ex)
                 continue
             if circuit is None:
+                last_err = 'ElectricalSystem.Create returned None'
                 continue
             _guard_voltage(circuit)
             try:
                 circuit.SelectPanel(new_dp)
+                circuited = True
+                break
             except Exception as ex:
                 raise Exception(
                     'could not connect a carrier to its DP: {0} [{1}]'.format(
                         ex, _describe(new_dp, carrier, circuit)))
-            break
+        if not circuited:
+            raise Exception(
+                'a carrier could not be circuited to the stand-in DP: {0}'
+                .format(last_err))
 
 
 def _circuit_feeder(new_dp, target_smdb):
@@ -1073,10 +1099,26 @@ def _write_loads(dp_elem, row, carriers=None):
     if carriers is None:
         carriers = _carriers_of(dp_elem)
 
+    # PLB-1 (L1): On a re-run, zero out carriers for any classification no longer
+    # in the source DP (or whose load dropped to <= 0) and report on this panel.
+    for classification in sorted(carriers.keys()):
+        if classification not in row.loads_internal or row.loads_internal[classification] <= 0:
+            for carrier in carriers[classification]:
+                ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM, 0.0)
+                if not ok:
+                    problems.append(
+                        '{0}: could not zero carrier load ({1})'.format(
+                            classification, reason))
+            problems.append(
+                '{0}: classification no longer in source, carriers zeroed'.format(
+                    classification))
+
     # Prove once per family that its load parameter really moves the panel.
     resolved = set()
     for classification, group in carriers.items():
         if not group:
+            continue
+        if classification not in row.loads_internal or row.loads_internal[classification] <= 0:
             continue
         problem = _check_load_param(dp_elem, classification, group[0])
         if problem:
@@ -1096,10 +1138,13 @@ def _write_loads(dp_elem, row, carriers=None):
         problems.append(phase_problem)
 
     for classification, value in row.loads_internal.items():
+        if value <= 0:
+            continue
         group = carriers.get(classification) or []
         if not group or classification not in resolved:
             continue
         shares = targets.get(classification)
+        written_total = 0.0
         for index, carrier in enumerate(group):
             wanted = shares[index] if shares else (value if index == 0
                                                    else 0.0)
@@ -1108,6 +1153,15 @@ def _write_loads(dp_elem, row, carriers=None):
                 problems.append('{0}: load not written ({1})'.format(
                     classification, reason))
                 break
+            written_total += wanted
+        else:
+            # Check carrier total equals source connected load (PLB-2)
+            if abs(written_total - value) > 1e-4:
+                problems.append(
+                    '{0}: carrier total {1} does not match source {2}'.format(
+                        classification,
+                        elec.format_apparent(doc, written_total),
+                        elec.format_apparent(doc, value)))
     return problems
 
 
@@ -1134,6 +1188,9 @@ def _phase_targets(dp_elem, row, carriers, resolved):
     ordered = []
     for classification in sorted(carriers.keys()):
         if classification not in resolved:
+            continue
+        # PLB-1: Do not probe classifications not in source
+        if classification not in row.loads_internal or row.loads_internal[classification] <= 0:
             continue
         for index, carrier in enumerate(carriers[classification]):
             ordered.append((classification, index, carrier))
@@ -1168,17 +1225,40 @@ def _phase_targets(dp_elem, row, carriers, resolved):
                         len(ordered) - len(phase_of), len(ordered)))
 
     targets = {}
+    phase_mismatches = []
     for classification, value in row.loads_internal.items():
-        if classification not in resolved:
+        if classification not in resolved or value <= 0:
             continue
         share = elec.split_across_phases(value, row.phase_totals)
+
+        # Count carriers per phase for this classification (PLB-2)
+        phase_counts = {}
+        for slot, (cls, _index, _carrier) in enumerate(ordered):
+            if cls == classification:
+                p = phase_of.get(slot)
+                if p:
+                    phase_counts[p] = phase_counts.get(p, 0) + 1
+
         row_values = []
         for slot, (cls, _index, _carrier) in enumerate(ordered):
             if cls == classification:
-                row_values.append(share.get(phase_of[slot], 0.0))
+                p = phase_of.get(slot)
+                count = phase_counts.get(p, 0)
+                phase_share = share.get(p, 0.0)
+                val = (phase_share / count) if count > 0 else 0.0
+                row_values.append(val)
+
         if row_values:
             targets[classification] = row_values
-    return (targets, None)
+            carrier_total = sum(row_values)
+            if abs(carrier_total - value) > 1e-4:
+                phase_mismatches.append(
+                    '{0}: carrier phase total {1} does not match source {2}'.format(
+                        classification,
+                        elec.format_apparent(doc, carrier_total),
+                        elec.format_apparent(doc, value)))
+    mismatch_note = '; '.join(phase_mismatches) if phase_mismatches else None
+    return (targets, mismatch_note)
 
 
 def _wanted_power_factor(row):
@@ -1524,14 +1604,23 @@ def _dp_ground_voltage_internal(new_dp):
 
 
 def _tag(new_dp, row):
-    """Stamp the source identity so re-runs update instead of duplicating."""
+    """Stamp the source identity so re-runs update instead of duplicating (PLB-5).
+
+    Returns an error message string if stamping fails, or None on success.
+    """
+    p = new_dp.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+    if p is None:
+        return 'Comments parameter not found'
+    if p.IsReadOnly:
+        return 'Comments parameter is read-only'
     try:
-        p = new_dp.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-        if p is not None and not p.IsReadOnly:
-            p.Set('{0}|{1}|{2}'.format(
-                COMMENTS_TAG, row.link_instance_id, row.linked_dp_id))
-    except Exception:
-        pass
+        tag_val = '{0}|{1}|{2}'.format(
+            COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
+        if not p.Set(tag_val):
+            return 'failed to write Comments parameter'
+    except Exception as ex:
+        return 'could not set identity tag: {0}'.format(ex)
+    return None
 
 
 # =============================================================================
@@ -1561,7 +1650,16 @@ def verify_panel(new_dp, row):
     if row.phase_totals:
         got_phases = elec.phase_loads(new_dp)
         if got_phases is not None:
-            for phase, wanted_phase in sorted(row.phase_totals.items()):
+            # PLB-7 (L3): Only expect phase load for classifications that were
+            # actually carried. Deliberately omitted classifications (no family)
+            # must not cause a phase mismatch that aborts the pilot.
+            for phase, total_phase in sorted(row.phase_totals.items()):
+                wanted_phase = sum(
+                    elec.split_across_phases(
+                        row.loads_internal[c], row.phase_totals).get(phase, 0.0)
+                    for c in carried
+                    if c in row.loads_internal and row.loads_internal[c] > 0
+                )
                 if wanted_phase <= 0:
                     continue
                 got = got_phases.get(phase, 0.0)
@@ -1792,6 +1890,12 @@ def main():
                     updated += 1
                 if msg not in ('created', 'updated'):
                     log.append(u'{0}: {1}'.format(row.PanelName, msg))
+                if panel is not None:
+                    mismatches = verify_panel(panel, row)
+                    if mismatches:
+                        for mm in mismatches:
+                            log.append(u'{0}: mismatch -- {1}'.format(
+                                row.PanelName, mm))
             except Exception as ex:
                 safe_rollback(t)
                 failed += 1
