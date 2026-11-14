@@ -58,13 +58,16 @@ class LineWeightsHandler(IExternalEventHandler):
         self.ext_event  = None       # set by script.py
         self._watcher   = None
 
+        self.source_path = None      # cached so cleanup works even if window is None
         self.current_doc = None      # the target currently open & active
         self.active_row  = None
         self.source_open = False
         self.finished    = False
-        self.stop_requested = False
+        self.stop_requested   = False
+        self.cancel_requested = False
 
-        self.pending_action = None
+        self.watcher_action = None   # set only by watcher thread (SM-6)
+        self.pending_action = None   # set by window UI buttons
         self.last_log       = None   # filled by the watcher thread; flushed here
 
         self.done = 0
@@ -83,13 +86,32 @@ class LineWeightsHandler(IExternalEventHandler):
         if self.finished:
             return
         try:
+            # SM-1: Window closed -> cancel watcher, abandon current file, stop batch
+            if self.cancel_requested:
+                if self._watcher is not None:
+                    self._watcher.cancel()
+                if self.current_doc is not None:
+                    self._discard_current(uiapp)
+                self._finalize('Cancelled -- window closed.')
+                return
+
+            # SM-6: Watcher actions handled via separate slot
+            w_action = self.watcher_action
+            self.watcher_action = None
+            if w_action == 'transfer_done':
+                self._on_transfer_done(uiapp)
+                return
+            elif w_action == 'manual_needed':
+                self._on_manual_needed()
+                return
+            elif w_action == 'transfer_error':
+                self._on_transfer_error(uiapp)
+                return
+
             action = self.pending_action
+            self.pending_action = None
             if action == 'start':
                 self._start(uiapp)
-            elif action == 'transfer_done':
-                self._on_transfer_done(uiapp)
-            elif action == 'manual_needed':
-                self._on_manual_needed()
             elif action == 'repost_tps':
                 self._post_tps(uiapp)
             elif action == 'manual_continue':
@@ -113,10 +135,27 @@ class LineWeightsHandler(IExternalEventHandler):
     def _start(self, uiapp):
         self.done = self.skipped = self.errors = 0
         self.stop_requested = False
-        for row in self.window.targets:
-            row.State = 'pending'
-            row.Status = 'Pending'
-        self._refresh()
+        self.cancel_requested = False
+        self.finished = False
+
+        if self.window is not None:
+            self.source_path = self.window.source_path
+            # SM-3: Source document can never be a target
+            if self.source_path:
+                src = os.path.normcase(os.path.abspath(self.source_path))
+                kept = [r for r in self.window.targets
+                        if os.path.normcase(os.path.abspath(r.Path)) != src]
+                if len(kept) != len(self.window.targets):
+                    self.window.targets = kept
+                    self.window._reindex()
+            for row in self.window.targets:
+                row.State = 'pending'
+                row.Status = 'Pending'
+            self._refresh()
+
+            if not self.window.targets:
+                self._finalize('No target project files to process.')
+                return
 
         if not self._ensure_source_open(uiapp):
             self._finalize('Could not open the source file.')
@@ -143,23 +182,42 @@ class LineWeightsHandler(IExternalEventHandler):
         self._refresh()
         self._mode('manual')
         name = self.active_row.Name if self.active_row else 'this file'
+        src_path = self.source_path or (self.window.source_path if self.window else None)
+        src_name = os.path.basename(src_path) if src_path else 'source standard'
         self._instruct(
             "Auto-fill could not complete for '{0}'. Click 'Open Transfer "
             "Dialog', set Copy from = '{1}', tick ONLY {2}, click OK; "
             "then click 'Continue'. Or 'Skip File'.".format(
-                name, os.path.basename(self.window.source_path),
+                name, src_name,
                 self._labels_text(quote=True)))
         self._status('Manual step needed for {0}.'.format(name))
+
+    def _on_transfer_error(self, uiapp):
+        """SM-5: If Duplicate Types prompt could not be answered, mark row as
+        an error, close target without saving, and proceed."""
+        if self.current_doc is not None:
+            self._activate_source(uiapp)
+            try:
+                self.current_doc.Close(False)
+            except Exception:
+                pass
+            self.current_doc = None
+        if self.active_row is not None:
+            self.active_row.State = 'error'
+            self.active_row.Status = 'Error -- Duplicate Types prompt could not be answered'
+            self.errors += 1
+            self.active_row = None
+        self._refresh()
+        if self.stop_requested:
+            self._finalize('Stopped by user.')
+        else:
+            self._advance(uiapp)
 
     def _on_stop(self, uiapp):
         self.stop_requested = True
         # If a file is open and paused (not mid-transfer), discard it unsaved.
         if self.current_doc is not None:
             self._discard_current(uiapp)
-        for row in self.window.targets:
-            if row.State == 'pending':
-                row.State = 'skipped'
-                row.Status = 'Not processed'
         self._finalize('Stopped by user.')
 
     # =========================================================================
@@ -174,6 +232,9 @@ class LineWeightsHandler(IExternalEventHandler):
             self._finalize('Stopped by user.')
             return
 
+        src_path = self.source_path or (self.window.source_path if self.window else None)
+        src_norm = os.path.normcase(os.path.abspath(src_path)) if src_path else None
+
         while True:
             row = self._next_pending_row()
             if row is None:
@@ -181,12 +242,25 @@ class LineWeightsHandler(IExternalEventHandler):
                 self._finalize('All target files processed.')
                 return
 
-            self._status('Opening: {0} ...'.format(row.Name))
-            doc, skip = self._open_target(uiapp, row.Path)
-            if skip is not None:
+            # SM-3: The source document can never be a target
+            if src_norm and os.path.normcase(os.path.abspath(row.Path)) == src_norm:
                 row.State = 'skipped'
-                row.Status = 'Skipped -- {0}'.format(skip)
+                row.Status = 'Skipped -- source file cannot be a target'
                 self.skipped += 1
+                self._refresh()
+                continue
+
+            self._status('Opening: {0} ...'.format(row.Name))
+            doc, skip, is_error = self._open_target(uiapp, row.Path)
+            if skip is not None:
+                if is_error:
+                    row.State = 'error'
+                    row.Status = 'Skipped -- {0}'.format(skip)
+                    self.errors += 1
+                else:
+                    row.State = 'skipped'
+                    row.Status = 'Skipped -- {0}'.format(skip)
+                    self.skipped += 1
                 self._refresh()
                 continue
 
@@ -208,7 +282,9 @@ class LineWeightsHandler(IExternalEventHandler):
 
     def _ensure_source_open(self, uiapp):
         app  = uiapp.Application
-        path = self.window.source_path
+        path = self.source_path or (self.window.source_path if self.window else None)
+        if not path:
+            return False
         if self._find_open_doc(app, path) is not None:
             self.source_open = True
             return True
@@ -222,6 +298,8 @@ class LineWeightsHandler(IExternalEventHandler):
             return False
 
     def _find_open_doc(self, app, path):
+        if not path:
+            return None
         target = os.path.normcase(os.path.abspath(path))
         for d in app.Documents:
             try:
@@ -233,9 +311,28 @@ class LineWeightsHandler(IExternalEventHandler):
 
     def _open_target(self, uiapp, path):
         if not os.path.exists(path):
-            return None, 'file not found'
+            return None, 'file not found', True
         if not os.access(path, os.W_OK):
-            return None, 'read-only'
+            return None, 'read-only', False
+
+        # SM-2: Target already open in this Revit session must NOT be reused
+        app = uiapp.Application
+        target_norm = os.path.normcase(os.path.abspath(path))
+        for d in app.Documents:
+            try:
+                if d.PathName and os.path.normcase(os.path.abspath(d.PathName)) == target_norm:
+                    return None, 'already open in Revit; close it and run again', False
+                if d.IsWorkshared:
+                    try:
+                        c_mp = d.GetWorksharingCentralModelPath()
+                        if c_mp is not None:
+                            cp = ModelPathUtils.ConvertModelPathToUserVisiblePath(c_mp)
+                            if cp and os.path.normcase(os.path.abspath(cp)) == target_norm:
+                                return None, 'already open in Revit; close it and run again', False
+                    except Exception:
+                        pass
+            except Exception:
+                pass
 
         is_workshared = False
         try:
@@ -248,25 +345,25 @@ class LineWeightsHandler(IExternalEventHandler):
             try:
                 open_path = self._create_local(path)
             except Exception as ex:
-                output.print_md('&nbsp;&nbsp;[local] CreateNewLocal failed, '
-                                'opening directly: {0}'.format(_short(ex)))
-                open_path = path
+                output.print_md('&nbsp;&nbsp;[local] CreateNewLocal failed: {0}'.format(_short(ex)))
+                # SM-8: Skip that file with an error row; NEVER open/sync central directly
+                return None, 'could not create local copy: {0}'.format(_short(ex)), True
 
         try:
             uidoc = uiapp.OpenAndActivateDocument(open_path)
         except Exception as ex:
-            return None, 'open failed: {0}'.format(_short(ex))
+            return None, 'open failed: {0}'.format(_short(ex)), True
 
         doc = uidoc.Document
         if doc.IsLinked:
-            return None, 'loaded as a Revit Link elsewhere'
+            return None, 'loaded as a Revit Link elsewhere', False
         if doc.IsFamilyDocument:
             try:
                 doc.Close(False)
             except Exception:
                 pass
-            return None, 'family document'
-        return doc, None
+            return None, 'family document', False
+        return doc, None, False
 
     def _create_local(self, central_path):
         stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -346,8 +443,11 @@ class LineWeightsHandler(IExternalEventHandler):
         self._refresh()
 
     def _activate_source(self, uiapp):
+        src_path = self.source_path or (self.window.source_path if self.window else None)
+        if not src_path:
+            return
         try:
-            uiapp.OpenAndActivateDocument(self.window.source_path)
+            uiapp.OpenAndActivateDocument(src_path)
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;[source] activate failed: {0}'.format(
                 _short(ex)))
@@ -373,8 +473,11 @@ class LineWeightsHandler(IExternalEventHandler):
     def _start_watcher(self):
         if self._watcher is None:
             self._watcher = TPSWatcher(self, self.ext_event)
-        src_noext = os.path.splitext(os.path.basename(self.window.source_path))[0]
-        self._watcher.start(src_noext, self.window.selected_tps_rows)
+        src_path = self.source_path or (self.window.source_path if self.window else None)
+        src_name = os.path.basename(src_path) if src_path else ''
+        src_noext = os.path.splitext(src_name)[0]
+        selected_rows = self.window.selected_tps_rows if self.window else []
+        self._watcher.start(src_name, src_noext, selected_rows)
 
     def _labels_text(self, quote=False):
         labels = self.window.selected_labels if self.window is not None else []
@@ -387,6 +490,8 @@ class LineWeightsHandler(IExternalEventHandler):
         return ', '.join(labels[:-1]) + ' and ' + labels[-1]
 
     def _next_pending_row(self):
+        if self.window is None:
+            return None
         for row in self.window.targets:
             if row.State == 'pending':
                 return row
@@ -403,6 +508,11 @@ class LineWeightsHandler(IExternalEventHandler):
 
     def _finalize(self, message):
         self.finished = True
+        if self.window is not None:
+            for row in self.window.targets:
+                if row.State == 'pending':
+                    row.State = 'skipped'
+                    row.Status = 'Not processed'
         output.print_md('---')
         output.print_md('### Standards Manager -- summary')
         output.print_md('- Standards: **{0}**'.format(self._labels_text()))
@@ -414,6 +524,7 @@ class LineWeightsHandler(IExternalEventHandler):
         self._instruct(None)
         self._status('Finished: {0} updated / {1} skipped / {2} errors. {3}'.format(
             self.done, self.skipped, self.errors, message))
+        self._refresh()
 
     def _refresh(self):
         self._safe(lambda: self.window.refresh_rows())

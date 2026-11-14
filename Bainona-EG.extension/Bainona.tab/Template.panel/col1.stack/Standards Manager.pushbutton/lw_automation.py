@@ -26,17 +26,21 @@ import clr
 clr.AddReference('UIAutomationClient')
 clr.AddReference('UIAutomationTypes')
 
+from System.Diagnostics import Process
 from System.Windows.Automation import (
     AutomationElement,
     TreeScope,
     TreeWalker,
     PropertyCondition,
+    AndCondition,
     Condition,
     ControlType,
     InvokePattern,
     TogglePattern,
     ToggleState,
     SelectionItemPattern,
+    SelectionPattern,
+    ValuePattern,
     ExpandCollapsePattern,
 )
 from System.Threading import Thread, ThreadStart
@@ -70,7 +74,17 @@ def _name(el):
 
 
 def _invoke(el):
-    el.GetCurrentPattern(InvokePattern.Pattern).Invoke()
+    try:
+        el.GetCurrentPattern(InvokePattern.Pattern).Invoke()
+        return True
+    except Exception:
+        pass
+    try:
+        el.GetCurrentPattern(TogglePattern.Pattern).Toggle()
+        return True
+    except Exception:
+        pass
+    return False
 
 
 def _toggle_state(el):
@@ -190,32 +204,110 @@ def _dump(dialog, log):
         pass
 
 
-def _find_dialog():
+def _pid(el):
+    try:
+        return el.Current.ProcessId
+    except Exception:
+        return None
+
+
+def _find_button_by_prefix(root, prefix):
+    prefix_lower = prefix.lower()
+    try:
+        for ct in (ControlType.Button, ControlType.Custom, ControlType.Text):
+            for el in root.FindAll(TreeScope.Descendants, _ctype(ct)):
+                nm = _name(el).lower()
+                if nm.startswith(prefix_lower) or prefix_lower in nm:
+                    if ct == ControlType.Text:
+                        try:
+                            parent = TreeWalker.ControlViewWalker.GetParent(el)
+                            if parent is not None:
+                                return parent
+                        except Exception:
+                            pass
+                    return el
+    except Exception:
+        pass
+    return None
+
+
+def _find_dialog(my_pid=None):
     """Locate the Transfer dialog via its 'Copy from:' combo + 'Check None'
-    button. Returns (dialog_element, copy_from_combo) or (None, None)."""
+    button. Restricted to THIS Revit process (SM-7). Returns (dialog_element, copy_from_combo)
+    or (None, None)."""
+    if my_pid is None:
+        try:
+            my_pid = Process.GetCurrentProcess().Id
+        except Exception:
+            my_pid = None
+
     root = AutomationElement.RootElement
-    combo = root.FindFirst(
-        TreeScope.Descendants,
-        PropertyCondition(AutomationElement.NameProperty, 'Copy from:'))
-    check_none = root.FindFirst(
-        TreeScope.Descendants,
-        PropertyCondition(AutomationElement.NameProperty, 'Check None'))
+    try:
+        if my_pid is not None:
+            pid_cond = PropertyCondition(AutomationElement.ProcessIdProperty, my_pid)
+            combo_cond = AndCondition(pid_cond, PropertyCondition(AutomationElement.NameProperty, 'Copy from:'))
+            check_none_cond = AndCondition(pid_cond, PropertyCondition(AutomationElement.NameProperty, 'Check None'))
+        else:
+            combo_cond = PropertyCondition(AutomationElement.NameProperty, 'Copy from:')
+            check_none_cond = PropertyCondition(AutomationElement.NameProperty, 'Check None')
+
+        combo = root.FindFirst(TreeScope.Descendants, combo_cond)
+        check_none = root.FindFirst(TreeScope.Descendants, check_none_cond)
+    except Exception:
+        return None, None
+
     if combo is None or check_none is None:
         return None, None
+
     dialog = _lca(combo, check_none)
+    if dialog is None:
+        return None, None
+
+    if my_pid is not None and _pid(dialog) != my_pid:
+        return None, None
+
     return dialog, combo
 
 
-def _find_dialog_by_title(hints):
+def _find_duplicate_dialog(dialog=None, my_pid=None):
+    """Find the Duplicate Types prompt owned by THIS Revit process (SM-5, SM-7).
+    Checks both child windows of the TPS dialog and top-level windows."""
+    if my_pid is None:
+        try:
+            my_pid = Process.GetCurrentProcess().Id
+        except Exception:
+            my_pid = None
+
+    candidates = []
+    if dialog is not None:
+        try:
+            child_wins = dialog.FindAll(TreeScope.Descendants, _ctype(ControlType.Window))
+            for cw in child_wins:
+                candidates.append(cw)
+        except Exception:
+            pass
+
     try:
-        wins = AutomationElement.RootElement.FindAll(
-            TreeScope.Children, _ctype(ControlType.Window))
+        root_wins = AutomationElement.RootElement.FindAll(TreeScope.Children, _ctype(ControlType.Window))
+        for rw in root_wins:
+            candidates.append(rw)
     except Exception:
-        return None
-    for w in wins:
+        pass
+
+    for w in candidates:
+        if my_pid is not None and _pid(w) != my_pid:
+            continue
         nm = _name(w)
-        if any(h in nm for h in hints):
+        if any(h in nm for h in _DUP_TITLE_HINTS):
             return w
+        try:
+            has_overwrite = _find_button_by_prefix(w, 'Overwrite') is not None
+            has_new_only = _find_button_by_prefix(w, 'New Only') is not None
+            if has_overwrite and has_new_only:
+                return w
+        except Exception:
+            pass
+
     return None
 
 
@@ -228,12 +320,29 @@ class TPSWatcher(object):
     def __init__(self, handler, ext_event):
         self.handler   = handler
         self.ext_event = ext_event
+        self._cancelled = False
+        try:
+            self._my_pid = Process.GetCurrentProcess().Id
+        except Exception:
+            self._my_pid = None
 
-    def start(self, source_noext, tps_rows):
-        """tps_rows: exact TPS dialog row names to tick (from
-        standards_catalog.rows_for()). The watcher ticks every one and only
-        clicks OK if the checked set ends up exactly equal to this list."""
-        self._source_noext = (source_noext or '').lower()
+    def cancel(self):
+        """Cancel the watcher thread and dismiss any open dialog (SM-1)."""
+        self._cancelled = True
+        try:
+            d, _ = _find_dialog(self._my_pid)
+            if d is not None:
+                self._cancel(d, [])
+        except Exception:
+            pass
+
+    def start(self, source_name, source_noext, tps_rows):
+        """source_name: file name of source (e.g. Office_Standards.rvt).
+        source_noext: file name without extension.
+        tps_rows: exact TPS dialog row names to tick."""
+        self._cancelled    = False
+        self._source_name  = (source_name or '').strip().lower()
+        self._source_noext = (source_noext or '').strip().lower()
         self._tps_rows     = list(tps_rows or [])
         t = Thread(ThreadStart(self._run))
         t.IsBackground = True
@@ -241,14 +350,27 @@ class TPSWatcher(object):
 
     def _run(self):
         log = ['[watcher] looking for Transfer dialog...']
-        ok = False
+        outcome = 'manual'
         try:
-            ok = self._drive(log)
+            outcome = self._drive(log)
         except Exception as ex:
             log.append('[watcher] exception: {0}'.format(ex))
-            ok = False
+            outcome = 'manual'
+
+        if self._cancelled or outcome == 'cancelled':
+            log.append('[watcher] cancelled.')
+            self.handler.last_log = log
+            return
+
         self.handler.last_log = log
-        self.handler.pending_action = 'transfer_done' if ok else 'manual_needed'
+        # SM-6: Write to dedicated watcher_action slot (not shared with Stop)
+        if outcome == 'done':
+            self.handler.watcher_action = 'transfer_done'
+        elif outcome == 'error':
+            self.handler.watcher_action = 'transfer_error'
+        else:
+            self.handler.watcher_action = 'manual_needed'
+
         try:
             self.ext_event.Raise()
         except Exception:
@@ -257,52 +379,57 @@ class TPSWatcher(object):
     def _drive(self, log):
         if not self._tps_rows:
             log.append('[watcher] no standards requested -> manual.')
-            return False
+            return 'manual'
 
-        # 1) wait for the dialog
+        # 1) wait for the dialog (SM-7: scoped to this Revit process)
         dialog = combo = None
         for _ in range(60):                 # ~18s
-            dialog, combo = _find_dialog()
+            if self._cancelled:
+                return 'cancelled'
+            dialog, combo = _find_dialog(self._my_pid)
             if dialog is not None and combo is not None:
                 break
             time.sleep(0.3)
         if dialog is None or combo is None:
             log.append('[watcher] Transfer dialog not found -> manual.')
-            return False
+            return 'manual'
 
         log.append('[watcher] dialog scoped via Copy-from + Check None.')
         log.append('[watcher] requesting rows: {0}'.format(self._tps_rows))
         _dump(dialog, log)
 
-        # 2) Copy from = source
+        # 2) Copy from = source (SM-3, SM-4: exact match & read-back verify)
         if not self._set_copy_from(combo, log):
             self._cancel(dialog, log)
-            return False
+            return 'manual'
 
         # 3) Check None
         cn = _by_name(dialog, 'Check None')
         if cn is None:
             log.append('[watcher] no "Check None" -> manual.')
             self._cancel(dialog, log)
-            return False
+            return 'manual'
         try:
             _invoke(cn)
         except Exception as ex:
             log.append('[watcher] Check None failed: {0} -> manual.'.format(ex))
             self._cancel(dialog, log)
-            return False
+            return 'manual'
 
         # 4) tick every requested row
         for row_name in self._tps_rows:
+            if self._cancelled:
+                self._cancel(dialog, log)
+                return 'cancelled'
             el = _by_name(dialog, row_name)
             if el is None:
                 log.append('[watcher] row {0!r} not found -> manual.'.format(row_name))
                 self._cancel(dialog, log)
-                return False
+                return 'manual'
             if not _set_toggle_on(el):
                 log.append('[watcher] could not tick {0!r} -> manual.'.format(row_name))
                 self._cancel(dialog, log)
-                return False
+                return 'manual'
 
         # 5) FAIL-SAFE verify: checked set must be EXACTLY the requested rows
         checked  = sorted(n.lower() for n in _checked_names(dialog) if n)
@@ -311,33 +438,78 @@ class TPSWatcher(object):
         if checked != expected:
             log.append('[watcher] checked set != requested set -> CANCEL (fail-safe).')
             self._cancel(dialog, log)
-            return False
+            return 'manual'
 
         # 6) OK
         ok_btn = _by_name(dialog, 'OK')
         if ok_btn is None:
             log.append('[watcher] no OK button -> manual.')
             self._cancel(dialog, log)
-            return False
+            return 'manual'
         try:
             _invoke(ok_btn)
+            log.append('[watcher] clicked OK.')
         except Exception as ex:
             log.append('[watcher] OK failed: {0} -> manual.'.format(ex))
             self._cancel(dialog, log)
-            return False
+            return 'manual'
 
-        # 7) optional Duplicate Types prompt
-        self._accept_duplicate(log)
+        # 7 & 8) Wait for TPS dialog to close AND handle any Duplicate Types prompt (SM-5)
+        for _ in range(60):                 # ~15s
+            if self._cancelled:
+                return 'cancelled'
 
-        # 8) wait for close
-        for _ in range(40):
-            d, _c = _find_dialog()
+            # Check for Duplicate Types prompt
+            dup = _find_duplicate_dialog(dialog, self._my_pid)
+            if dup is not None:
+                log.append('[watcher] Duplicate Types prompt detected.')
+                overwrite_btn = _find_button_by_prefix(dup, 'Overwrite')
+                if overwrite_btn is not None and _invoke(overwrite_btn):
+                    log.append('[watcher] clicked Overwrite on Duplicate Types prompt.')
+                    for _d in range(20):
+                        time.sleep(0.2)
+                        if _find_duplicate_dialog(dialog, self._my_pid) is None:
+                            break
+                else:
+                    log.append('[watcher] could not click Overwrite on Duplicate Types prompt -> error.')
+                    cancel_btn = _find_button_by_prefix(dup, 'Cancel')
+                    if cancel_btn is not None:
+                        _invoke(cancel_btn)
+                    return 'error'
+
+            # Check if TPS dialog is closed
+            d, _c = _find_dialog(self._my_pid)
             if d is None:
+                time.sleep(0.3)
+                dup_after = _find_duplicate_dialog(None, self._my_pid)
+                if dup_after is not None:
+                    overwrite_btn = _find_button_by_prefix(dup_after, 'Overwrite')
+                    if overwrite_btn is not None and _invoke(overwrite_btn):
+                        log.append('[watcher] clicked Overwrite on delayed Duplicate Types prompt.')
+                        time.sleep(0.3)
+                        return 'done'
+                    else:
+                        log.append('[watcher] delayed Duplicate Types prompt could not be answered -> error.')
+                        cancel_btn = _find_button_by_prefix(dup_after, 'Cancel')
+                        if cancel_btn is not None:
+                            _invoke(cancel_btn)
+                        return 'error'
+
                 log.append('[watcher] transfer complete.')
-                return True
+                return 'done'
+
             time.sleep(0.25)
+
+        dup = _find_duplicate_dialog(dialog, self._my_pid)
+        if dup is not None:
+            log.append('[watcher] Duplicate Types prompt could not be answered (timed out) -> error.')
+            cancel_btn = _find_button_by_prefix(dup, 'Cancel')
+            if cancel_btn is not None:
+                _invoke(cancel_btn)
+            return 'error'
+
         log.append('[watcher] dialog did not close after OK -> manual.')
-        return False
+        return 'manual'
 
     def _set_copy_from(self, combo, log):
         try:
@@ -347,46 +519,76 @@ class TPSWatcher(object):
         time.sleep(0.2)
         items = combo.FindAll(TreeScope.Descendants, _ctype(ControlType.ListItem))
         avail = [_name(it) for it in items]
-        match = None
-        # exactly one candidate -> it must be the source
-        if items.Count == 1:
-            match = items[0]
-        else:
-            for it in items:
-                if self._source_noext and self._source_noext in _name(it).lower():
-                    match = it
-                    break
-        if match is None:
-            log.append('[watcher] source {0!r} not in Copy-from list {1} -> manual.'
-                       .format(self._source_noext, avail))
+
+        # SM-3 & SM-4: Copy-from pick must match the source by exact name
+        # (not substring), even when the list has one item.
+        candidates = []
+        for it in items:
+            it_name = _name(it).strip().lower()
+            if it_name == self._source_name or it_name == self._source_noext:
+                candidates.append(it)
+
+        if len(candidates) != 1:
+            log.append('[watcher] exact match for source ({0!r} / {1!r}) not found in '
+                       'Copy-from list {2} (found {3}) -> manual.'.format(
+                           self._source_name, self._source_noext, avail, len(candidates)))
             return False
+
+        match = candidates[0]
         try:
             match.GetCurrentPattern(SelectionItemPattern.Pattern).Select()
-            log.append('[watcher] Copy-from set to {0!r}.'.format(_name(match)))
+            time.sleep(0.1)
         except Exception as ex:
             log.append('[watcher] selecting source failed: {0} -> manual.'.format(ex))
             return False
+
+        # Read the selection back and verify it is the source (SM-4)
+        selected_name = None
+        try:
+            sp = combo.GetCurrentPattern(SelectionPattern.Pattern)
+            sel = sp.Current.GetSelection()
+            if sel and len(sel) > 0:
+                selected_name = _name(sel[0]).strip().lower()
+        except Exception:
+            pass
+
+        if not selected_name:
+            try:
+                vp = combo.GetCurrentPattern(ValuePattern.Pattern)
+                selected_name = (vp.Current.Value or '').strip().lower()
+            except Exception:
+                pass
+
+        if not selected_name:
+            try:
+                sip = match.GetCurrentPattern(SelectionItemPattern.Pattern)
+                if sip.Current.IsSelected:
+                    selected_name = _name(match).strip().lower()
+            except Exception:
+                pass
+
+        if not selected_name or (selected_name != self._source_name and selected_name != self._source_noext):
+            log.append('[watcher] Copy-from selection verification failed (got {0!r}, '
+                       'expected {1!r} or {2!r}) -> manual.'.format(
+                           selected_name, self._source_name, self._source_noext))
+            return False
+
+        try:
+            combo.GetCurrentPattern(ExpandCollapsePattern.Pattern).Collapse()
+        except Exception:
+            pass
+
+        log.append('[watcher] Copy-from set and verified to {0!r}.'.format(_name(match)))
         return True
 
-    def _accept_duplicate(self, log):
-        for _ in range(8):
-            dup = _find_dialog_by_title(_DUP_TITLE_HINTS)
-            if dup is not None:
-                ok = _by_name(dup, 'OK')
-                if ok is not None:
-                    try:
-                        _invoke(ok)
-                        log.append('[watcher] accepted Duplicate Types prompt.')
-                    except Exception:
-                        pass
-                return
-            time.sleep(0.25)
-
     def _cancel(self, dialog, log):
+        if dialog is None:
+            return
         try:
             btn = _by_name(dialog, 'Cancel')
             if btn is not None:
                 _invoke(btn)
-                log.append('[watcher] dialog cancelled (no changes made).')
+                if log is not None:
+                    log.append('[watcher] dialog cancelled (no changes made).')
         except Exception:
             pass
