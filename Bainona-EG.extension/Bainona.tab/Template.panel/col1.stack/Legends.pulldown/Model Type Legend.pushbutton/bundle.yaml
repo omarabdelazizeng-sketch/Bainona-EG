@@ -36,6 +36,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.
     - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Generalises pyChilizer List Walls to Floors /
                               Ceilings / Roofs.
 

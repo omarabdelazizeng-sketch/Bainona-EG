@@ -47,6 +47,7 @@ How-To:
    ends / Every Nth), and a single Offset to nudge the numbers off the
    run line.
 4. Click Place. Review the report.
+5. Before re-running, delete the previous detail group; a re-run ADDS new numbers.
 
 _____________________________________________________________________
 Notes:
@@ -57,7 +58,7 @@ Notes:
   therefore sits on the landing / upper floor the run arrives at.
 - Text size is a paper size (constant on the sheet); the circle radius is
   scaled by the view scale so it stays constant relative to the text.
-- Annotations are placed once; re-run after editing the stair to refresh.
+- A re-run ADDS new numbers. Delete the previous detail group first.
 - Sketch-based (pre-2013) stairs expose no runs and are skipped/reported.
 _____________________________________________________________________
 Last Updates:
@@ -69,6 +70,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Clarify that re-runs add numbers and enable N only for Every Nth.
 - [20.07.2026] 1.3.3.0 -- FIX (was v2.1, PR #100). Numbers are centred on the tread they lead onto
                           instead of sitting on the riser lines, and the stairs path is extrapolated
                           past the run end so the top riser's number lands on the landing.
@@ -213,7 +215,7 @@ def _is_stairs(element):
 
 def _resolve_stairs(element):
     """Return the Stairs assembly for a picked element: the element itself if it
-    is a Stairs, or its parent Stairs if a StairsRun/landing was picked. None if
+    is a Stairs, or its parent Stairs if a StairsRun was picked. None if
     neither."""
     if _is_stairs(element):
         return element

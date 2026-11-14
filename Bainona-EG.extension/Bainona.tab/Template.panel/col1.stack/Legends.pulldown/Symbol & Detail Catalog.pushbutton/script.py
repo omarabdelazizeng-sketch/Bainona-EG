@@ -12,9 +12,9 @@ Places one instance of every chosen annotation symbol, tag and detail
 component, grouped category > family > type, each with a text label.
 Cascades down the view with optional multi-column wrapping.
 
-Best run on a Legend (annotation symbols only display there). Detail
-components also work on Drafting views. If no suitable view is active the
-tool can auto-create a Drafting view.
+Placement depends on symbol category and view type. Detail components
+also work on Drafting views. If no suitable view is active the tool can
+auto-create a Drafting view.
 
 _____________________________________________________________________
 Last Updates:
@@ -26,6 +26,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Validate finite layout numbers, whole columns and positive row offset; clarify placement depends on category and view.
 - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Merges pyChilizer List Project Symbols and
                           List Detail Items.
 

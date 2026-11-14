@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.2]
+### Fixed (extension audit, batch 4 -- model, legends, renamers, dev tools, all `pending test`)
+- **Field Atlas Blue theme** on RampBuilder (3 windows), Tread Numbers, the 3
+  Legends, Level Elevation and the shared Renamer window, light and dark.
+- **RampBuilder:** the compliance report checks the rise actually built (and
+  prints any gap to the target), the NARROWEST width (it took the widest), and
+  an unmeasured width no longer counts as passed. Width label says bare
+  numbers are millimetres; an invalid offset is refused instead of becoming 0.
+- **Tread Numbers:** "N (every Nth)" is enabled only for Every Nth; tooltip
+  says a re-run adds numbers (delete the old group first).
+- **Legends:** Annotation Legend's 3D type picker follows its checkbox and the
+  tooltip says 3D model text is not available in project views; Model Type
+  Legend's "Bold headers" is now "Bold labels"; Symbol & Detail Catalog rejects
+  impossible layout numbers.
+- **Renamer:** Run button follows the ticks; backslashes in a replacement are
+  literal (`` no longer crashes); one unreadable annotation style no longer
+  hides the rest; new read-only Context column (sheet number, family, room
+  number, parent category, style class) to tell same-named rows apart; clearer
+  Shared Parameters and Worksets messages. Level Elevation precision limited
+  to 0-6.
+- **About / Report Bug:** version test reads VERSION.md; Report Bug reads only
+  the end of the log.
+
 ## [1.38.1]
 ### Fixed (extension audit, batch 3 -- sheets and views, all `pending test`)
 - **Every Sheets and Views window** (Sheet Manager and its 3 dialogs, Sheet

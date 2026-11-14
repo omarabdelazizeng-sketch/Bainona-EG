@@ -15,6 +15,7 @@ tooltip: |
   the whole history below was replayed under that rule; "(was vN.N)" is the
   old label.
 
+  - [14.11.2026] pending test -- Correct the source-path comment and check the displayed extension version against VERSION.md.
   - [25.05.2026] 1.0.0.0 -- Initial release (was v1.0). Shows the extension, Revit and pyRevit
                             versions.
 

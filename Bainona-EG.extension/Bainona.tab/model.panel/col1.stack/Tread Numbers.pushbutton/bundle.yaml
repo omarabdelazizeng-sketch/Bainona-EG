@@ -17,7 +17,8 @@ tooltip: >
   (All / Both ends / Every Nth), and a single Offset off the run line.
 
   How-To: open a plan or section view, pick the stair(s), Finish, set
-  the options, then Place.
+  the options, then Place. A re-run ADDS new numbers; delete the previous
+  detail group first.
 
   Last Updates:
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -25,6 +26,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Clarify that re-runs add numbers and enable N only for Every Nth.
     - [20.07.2026] 1.3.3.0 -- FIX (was v2.1, PR #100). Numbers are centred on the tread they lead onto
                               instead of sitting on the riser lines, and the stairs path is extrapolated
                               past the run end so the top riser's number lands on the landing.

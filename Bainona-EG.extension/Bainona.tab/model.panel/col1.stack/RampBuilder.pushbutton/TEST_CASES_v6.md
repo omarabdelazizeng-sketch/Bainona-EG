@@ -103,8 +103,8 @@ that is what the rest of this file is for.
 - [ ] Same ramp against ADA → fails, and names the segment that is too steep
 - [ ] Report scrolls when there are more rows than fit
 - [ ] Narrowest measured width is reported and looks right on a trapezoid
-- [ ] Millimetre model, 1200 mm wide, ADA → **fails** on width
-      *(before v6 this passed — 1200 was compared against 0.9)*
+- [ ] Millimetre model, 800 mm wide, ADA → **fails** on width (minimum 900 mm)
+      *(before v6 this passed — 800 was compared against 0.9)*
 - [ ] Imperial model → limits are shown in feet, not metres
 
 ## Edge cases

@@ -93,10 +93,8 @@ class FloorFromLineWindow(OABaseWindow):
         self.result_top_offset    = 0.0
         self.result_standard      = None
 
-        # Show current doc unit in the width label
-        unit = _get_unit_label(doc)
-        if unit:
-            self.UI_lbl_width.Text = 'Width ({0})'.format(unit)
+        # Bare numbers are always millimetres, regardless of document units.
+        self.UI_lbl_width.Text = 'Width (mm, or add ft)'
 
         self._load_floor_types()
         self._load_levels()
@@ -252,13 +250,14 @@ class FloorFromLineWindow(OABaseWindow):
                     'Ramp Builder', MessageBoxButton.OK, MessageBoxImage.Warning)
                 return
 
-            base_off_ft = _parse_to_internal(self.UI_txt_base_offset.Text)
-            if base_off_ft is None:
-                base_off_ft = 0.0
-
-            top_off_ft = _parse_to_internal(self.UI_txt_top_offset.Text)
-            if top_off_ft is None:
-                top_off_ft = 0.0
+            base_off_ft = _parse_to_internal(self.UI_txt_base_offset.Text.strip() or '0')
+            top_off_ft = _parse_to_internal(self.UI_txt_top_offset.Text.strip() or '0')
+            if base_off_ft is None or top_off_ft is None:
+                MessageBox.Show(
+                    'Invalid base or top offset.\n\nExamples: 100mm   -50mm   0.1m. '
+                    'No unit = mm; blank = 0.',
+                    'Ramp Builder', MessageBoxButton.OK, MessageBoxImage.Warning)
+                return
 
             align = 0
             if self.UI_rad_left.IsChecked:

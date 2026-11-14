@@ -132,7 +132,8 @@ check('check_ramp passes a wide mm ramp',
 
 # Unmeasurable width reports rather than silently passing a real check.
 ok, res = vehicular.check_ramp_profile(good, None, 2.1, 'm')
-check('unmeasured width is reported', named(res, 'Width')[0].passed)
+check('unmeasured width cannot pass compliance',
+      not ok and not named(res, 'Width')[0].passed)
 check('unmeasured width says so',
       'could not be measured' in named(res, 'Width')[0].detail)
 

@@ -4,7 +4,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen">
 
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="2" CornerRadius="0">
+    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="2" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>
@@ -19,10 +19,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Ramp Builder" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Ramp Builder" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                        Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -34,7 +39,7 @@
             <StackPanel Grid.Row="1" Margin="20" Orientation="Vertical">
 
                 <!-- Floor Type -->
-                <TextBlock Text="Floor Type" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Floor Type" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                 <ComboBox x:Name="UI_combo_types" DisplayMemberPath="Name" Margin="0,0,0,0"/>
 
                 <!-- Design Standard -->
@@ -43,7 +48,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Design Standard" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Grid.Column="0" Text="Design Standard" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <CheckBox x:Name="UI_chk_standards" Grid.Column="1"
                               Content="Check" IsChecked="False"
                               Foreground="{DynamicResource TextMuted}" FontSize="11"
@@ -59,25 +64,25 @@
                               DisplayMemberPath="CodeName"
                               ToolTip="Select a design standard to check the ramp after creation"/>
                     <Button Content="Upload" Grid.Column="1"
-                            Style="{DynamicResource BrandPrimaryButton}" Foreground="White"
+                            Style="{DynamicResource BrandPrimaryButton}" Foreground="{DynamicResource TextOnNavy}"
                             Click="UIe_btn_upload_standard"/>
                 </Grid>
                 <TextBlock Text="Toggle the checkbox to enable compliance checking"
                            Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,0,18"/>
 
-                <!-- Width — label updated from Python with current doc unit -->
-                <TextBlock x:Name="UI_lbl_width" Text="Width" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                <!-- Width: label states the input units used by the parser -->
+                <TextBlock FontFamily="{DynamicResource FontHeading}" x:Name="UI_lbl_width" Text="Width" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                 <TextBox x:Name="UI_txt_width" Text="1500" Margin="0,0,0,3"
                          ToolTip="Type with a unit: 2000mm   200cm   2m   6ft   48in&#x0a;Without a unit, mm is assumed."/>
                 <TextBlock Text="e.g.  2000mm   200cm   2m   6ft  — no unit = mm"
                            Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,0,18"/>
 
                 <!-- Line Position -->
-                <TextBlock Text="Line Position" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Line Position" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                    <RadioButton x:Name="UI_rad_left"   Content="Left Edge"  GroupName="Align" Foreground="{DynamicResource TextLight}" Margin="0,0,16,0"/>
-                    <RadioButton x:Name="UI_rad_center" Content="Center"     GroupName="Align" Foreground="{DynamicResource TextLight}" Margin="0,0,16,0" IsChecked="True"/>
-                    <RadioButton x:Name="UI_rad_right"  Content="Right Edge" GroupName="Align" Foreground="{DynamicResource TextLight}"/>
+                    <RadioButton x:Name="UI_rad_left"   Content="Left Edge"  GroupName="Align" Foreground="{DynamicResource TextPrimary}" Margin="0,0,16,0"/>
+                    <RadioButton x:Name="UI_rad_center" Content="Center"     GroupName="Align" Foreground="{DynamicResource TextPrimary}" Margin="0,0,16,0" IsChecked="True"/>
+                    <RadioButton x:Name="UI_rad_right"  Content="Right Edge" GroupName="Align" Foreground="{DynamicResource TextPrimary}"/>
                 </StackPanel>
 
                 <!-- Base / Top Levels -->
@@ -90,7 +95,7 @@
 
                     <!-- Base Level -->
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Base Level" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Base Level" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                         <ComboBox x:Name="UI_combo_base_level" DisplayMemberPath="Name" ToolTip="Level the ramp starts at"/>
                         <TextBlock Text="Offset" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,6,0,3"/>
                         <TextBox x:Name="UI_txt_base_offset" Text="0"
@@ -99,7 +104,8 @@
 
                     <!-- Swap button -->
                     <Button Grid.Column="1" Content="&#x21C4;"
-                            Foreground="{DynamicResource BrandEmerald}"
+                            Padding="0"
+                            Foreground="{DynamicResource BrandNavy}"
                             Style="{DynamicResource BrandSecondaryButton}"
                             Background="Transparent" BorderThickness="0"
                             ToolTip="Swap Levels"
@@ -108,7 +114,7 @@
 
                     <!-- Top Level -->
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Top Level" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Top Level" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
                         <ComboBox x:Name="UI_combo_top_level" DisplayMemberPath="Name" ToolTip="Level the ramp ends at"/>
                         <TextBlock Text="Offset" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,6,0,3"/>
                         <TextBox x:Name="UI_txt_top_offset" Text="0"
@@ -119,10 +125,10 @@
             </StackPanel>
 
             <!-- FOOTER -->
-            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="0,1,0,0" Padding="20,0">
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="0,1,0,0" Padding="20,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="Cancel" Width="90" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                    <Button Content="Create" Width="100" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_create"/>
+                    <Button Content="Create" Width="100" Foreground="{DynamicResource TextOnNavy}" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_create"/>
                 </StackPanel>
             </Border>
 

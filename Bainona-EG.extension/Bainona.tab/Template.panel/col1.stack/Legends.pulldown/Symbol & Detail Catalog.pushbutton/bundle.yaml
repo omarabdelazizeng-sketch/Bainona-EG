@@ -23,7 +23,7 @@ tooltip: >
     3. Pick the top-left point.
 
   Notes:
-    * Annotation symbols generally only display on Legends. Legends
+    * Placement depends on symbol category and view type. Legends
       cannot be created by the API, so "auto-create" makes a Drafting
       view (fine for detail components and many symbols).
 
@@ -33,6 +33,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Validate finite layout numbers, whole columns and positive row offset; clarify placement depends on category and view.
     - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Merges pyChilizer List Project Symbols and
                               List Detail Items.
 

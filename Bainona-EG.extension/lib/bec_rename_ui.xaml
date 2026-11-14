@@ -5,9 +5,9 @@
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
         WindowStyle="None" AllowsTransparency="False"
-        Background="{DynamicResource CyberBlack}"
-        FontFamily="Segoe UI" FontSize="13"
-        Foreground="#1A3A6B">
+        Background="{DynamicResource BgCard}"
+        FontFamily="{DynamicResource FontBody}" FontSize="13"
+        Foreground="{DynamicResource TextPrimary}">
 
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome ResizeBorderThickness="0"
@@ -18,21 +18,12 @@
 
   <Window.Resources>
 
-    <!-- ── Brushes ────────────────────────────────────────────────────────── -->
-    <SolidColorBrush x:Key="BrandNavy"    Color="#1A3A6B"/>
-    <SolidColorBrush x:Key="BrandGold"    Color="#C9A227"/>
-    <SolidColorBrush x:Key="BrandBg"      Color="#F0F4FA"/>
-    <SolidColorBrush x:Key="BrandSurface" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BrandMuted"   Color="#6B7A99"/>
-    <SolidColorBrush x:Key="BrandDanger"  Color="#C0392B"/>
-    <SolidColorBrush x:Key="BrandSuccess" Color="#27AE60"/>
-    <SolidColorBrush x:Key="BrandSubtle"  Color="#E8ECF5"/>
-    <SolidColorBrush x:Key="BrandBorder"  Color="#D1D9E6"/>
+    <!-- Colours come from the shared light/dark dictionaries. -->
 
     <!-- ── Primary button ────────────────────────────────────────────────── -->
     <Style x:Key="PrimaryButton" TargetType="Button">
-      <Setter Property="Background"      Value="{StaticResource BrandNavy}"/>
-      <Setter Property="Foreground"      Value="White"/>
+      <Setter Property="Background"      Value="{DynamicResource BrandNavy}"/>
+      <Setter Property="Foreground"      Value="{DynamicResource TextOnNavy}"/>
       <Setter Property="FontWeight"      Value="Bold"/>
       <Setter Property="FontSize"        Value="13"/>
       <Setter Property="Padding"         Value="18,8"/>
@@ -47,11 +38,11 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="bdr" Property="Background" Value="{StaticResource BrandGold}"/>
-                <Setter Property="Foreground" Value="{StaticResource BrandNavy}"/>
+                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BrandNavyHover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="bdr" Property="Background" Value="#9AA9C2"/>
+                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BorderMedium}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -61,8 +52,8 @@
 
     <!-- ── Secondary button ──────────────────────────────────────────────── -->
     <Style x:Key="SecondaryButton" TargetType="Button">
-      <Setter Property="Background"      Value="{StaticResource BrandSubtle}"/>
-      <Setter Property="Foreground"      Value="{StaticResource BrandNavy}"/>
+      <Setter Property="Background"      Value="{DynamicResource BgAlt}"/>
+      <Setter Property="Foreground"      Value="{DynamicResource BrandNavyLight}"/>
       <Setter Property="FontWeight"      Value="SemiBold"/>
       <Setter Property="FontSize"        Value="13"/>
       <Setter Property="Padding"         Value="14,8"/>
@@ -77,7 +68,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="bdr" Property="Background" Value="#D6DDEB"/>
+                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BgHover}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -88,7 +79,7 @@
     <!-- ── Link-style button (Select All / Deselect All) ────────────────── -->
     <Style x:Key="LinkButton" TargetType="Button">
       <Setter Property="Background"      Value="Transparent"/>
-      <Setter Property="Foreground"      Value="{StaticResource BrandNavy}"/>
+      <Setter Property="Foreground"      Value="{DynamicResource BrandNavyLight}"/>
       <Setter Property="FontSize"        Value="12"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Cursor"          Value="Hand"/>
@@ -103,7 +94,7 @@
                        Cursor="Hand"/>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="tb" Property="Foreground" Value="{StaticResource BrandGold}"/>
+                <Setter TargetName="tb" Property="Foreground" Value="{DynamicResource BrandNavyLight}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -113,16 +104,17 @@
 
     <!-- ── Section label ─────────────────────────────────────────────────── -->
     <Style x:Key="SectionLabel" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{DynamicResource FontHeading}"/>
       <Setter Property="FontWeight"  Value="SemiBold"/>
       <Setter Property="FontSize"    Value="12"/>
-      <Setter Property="Foreground"  Value="{StaticResource BrandMuted}"/>
+      <Setter Property="Foreground"  Value="{DynamicResource TextMuted}"/>
       <Setter Property="Margin"      Value="0,12,0,4"/>
     </Style>
 
     <!-- ── Card border ───────────────────────────────────────────────────── -->
     <Style x:Key="Card" TargetType="Border">
-      <Setter Property="Background"       Value="{StaticResource BrandSurface}"/>
-      <Setter Property="BorderBrush"      Value="{StaticResource BrandBorder}"/>
+      <Setter Property="Background"       Value="{DynamicResource BgCard}"/>
+      <Setter Property="BorderBrush"      Value="{DynamicResource BorderLight}"/>
       <Setter Property="BorderThickness"  Value="1"/>
       <Setter Property="CornerRadius"     Value="4"/>
       <Setter Property="Padding"          Value="14,10"/>
@@ -131,8 +123,8 @@
 
     <!-- ── Danger banner ─────────────────────────────────────────────────── -->
     <Style x:Key="DangerBanner" TargetType="Border">
-      <Setter Property="Background"      Value="#FDECEA"/>
-      <Setter Property="BorderBrush"     Value="#C0392B"/>
+      <Setter Property="Background"      Value="{DynamicResource BrandDangerSoft}"/>
+      <Setter Property="BorderBrush"     Value="{DynamicResource BrandDanger}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius"    Value="4"/>
       <Setter Property="Padding"         Value="10,8"/>
@@ -141,8 +133,8 @@
 
     <!-- ── Warning banner ────────────────────────────────────────────────── -->
     <Style x:Key="WarningBanner" TargetType="Border">
-      <Setter Property="Background"      Value="#FEF3E2"/>
-      <Setter Property="BorderBrush"     Value="#E67E22"/>
+      <Setter Property="Background"      Value="{DynamicResource BrandCautionSoft}"/>
+      <Setter Property="BorderBrush"     Value="{DynamicResource BrandCaution}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius"    Value="4"/>
       <Setter Property="Padding"         Value="10,8"/>
@@ -151,8 +143,8 @@
 
     <!-- ── Info banner ───────────────────────────────────────────────────── -->
     <Style x:Key="InfoBanner" TargetType="Border">
-      <Setter Property="Background"      Value="#FEF9E7"/>
-      <Setter Property="BorderBrush"     Value="#C9A227"/>
+      <Setter Property="Background"      Value="{DynamicResource BrandAccentSoft}"/>
+      <Setter Property="BorderBrush"     Value="{DynamicResource BrandAccent}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius"    Value="4"/>
       <Setter Property="Padding"         Value="10,8"/>
@@ -161,20 +153,20 @@
 
     <!-- ── Input TextBox ─────────────────────────────────────────────────── -->
     <Style x:Key="InputBox" TargetType="TextBox">
-      <Setter Property="Background"      Value="#FFFFFF"/>
-      <Setter Property="BorderBrush"     Value="{StaticResource BrandBorder}"/>
+      <Setter Property="Background"      Value="{DynamicResource BgInput}"/>
+      <Setter Property="BorderBrush"     Value="{DynamicResource BorderLight}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding"         Value="8,6"/>
       <Setter Property="FontSize"        Value="13"/>
-      <Setter Property="Foreground"      Value="#1A3A6B"/>
+      <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
     </Style>
 
   </Window.Resources>
 
   <!-- ═══════════════════════════════════════════════════════════════════════
-       Root grid — all three screens occupy the same cell; only one is Visible
+       Root grid: setup/review share a cell; the results panel is retained unused
        ══════════════════════════════════════════════════════════════════════ -->
-  <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+  <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5" CornerRadius="0">
   <Grid>
 
     <!-- ── SCREEN 1 — Setup ──────────────────────────────────────────────── -->
@@ -187,13 +179,16 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-          <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-        </Border>
-        <TextBlock Grid.Column="1" x:Name="UI_lbl_title"
-                   Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15"
-                   FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
-                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                    VerticalAlignment="Center" Margin="14,0,0,0">
+          <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+          <TextBlock Style="{DynamicResource OAWindowTitle}" x:Name="UI_lbl_title"
+                   VerticalAlignment="Center"/>
+        </StackPanel>
+        <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
           <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
           <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
@@ -201,11 +196,11 @@
       </Grid>
 
       <!-- Footer bar -->
-      <Border DockPanel.Dock="Bottom" Background="#E8ECF5"
-              BorderBrush="#D1D9E6" BorderThickness="0,1,0,0" Padding="20,12">
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource DeepSlate}"
+              BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,12">
         <DockPanel>
           <TextBlock x:Name="UI_lbl_validation"
-                     Foreground="#C0392B" FontSize="12" VerticalAlignment="Center"
+                     Foreground="{DynamicResource BrandDanger}" FontSize="12" VerticalAlignment="Center"
                      Visibility="Collapsed" DockPanel.Dock="Left" TextWrapping="Wrap"/>
           <Button x:Name="UI_btn_scan" Content="SCAN MODEL"
                   Style="{StaticResource PrimaryButton}"
@@ -224,33 +219,33 @@
             <StackPanel>
               <DockPanel Margin="0,0,0,6">
                 <TextBlock Text="Prefix" Width="100" VerticalAlignment="Center"
-                           Foreground="{StaticResource BrandMuted}" FontSize="12"/>
+                           Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                 <TextBox x:Name="UI_txt_prefix" Style="{StaticResource InputBox}"/>
               </DockPanel>
               <DockPanel Margin="0,0,0,6">
                 <TextBlock Text="Find" Width="100" VerticalAlignment="Center"
-                           Foreground="{StaticResource BrandMuted}" FontSize="12"/>
+                           Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                 <TextBox x:Name="UI_txt_find" Style="{StaticResource InputBox}"/>
               </DockPanel>
               <DockPanel Margin="0,0,0,6">
                 <TextBlock Text="Replace with" Width="100" VerticalAlignment="Center"
-                           Foreground="{StaticResource BrandMuted}" FontSize="12"/>
+                           Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                 <TextBox x:Name="UI_txt_replace" Style="{StaticResource InputBox}"/>
               </DockPanel>
               <DockPanel Margin="0,0,0,10">
                 <TextBlock Text="Suffix" Width="100" VerticalAlignment="Center"
-                           Foreground="{StaticResource BrandMuted}" FontSize="12"/>
+                           Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                 <TextBox x:Name="UI_txt_suffix" Style="{StaticResource InputBox}"/>
               </DockPanel>
               <CheckBox x:Name="UI_cb_case_sensitive" Content="Case sensitive (Find field only)"
-                        Foreground="{StaticResource BrandMuted}" FontSize="12" Margin="0,0,0,10"/>
+                        Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,0,0,10"/>
 
               <!-- Live preview -->
-              <Border Background="{StaticResource BrandSubtle}"
-                      BorderBrush="{StaticResource BrandBorder}" BorderThickness="1"
+              <Border Background="{DynamicResource BgAlt}"
+                      BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
                       CornerRadius="4" Padding="10,8">
                 <TextBlock x:Name="UI_lbl_preview"
-                           Foreground="{StaticResource BrandMuted}" FontSize="12"
+                           Foreground="{DynamicResource TextMuted}" FontSize="12"
                            TextWrapping="Wrap"/>
               </Border>
             </StackPanel>
@@ -265,7 +260,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                   <RadioButton x:Name="UI_rb_sp_txt" Content="I have the .txt file"
                                IsChecked="True" GroupName="SpMode"
-                               Foreground="#1A3A6B" FontSize="13"/>
+                               Foreground="{DynamicResource TextPrimary}" FontSize="13"/>
                 </StackPanel>
                 <DockPanel x:Name="UI_panel_sp_browse" Margin="0,0,0,8">
                   <Button x:Name="UI_btn_browse_sp" Content="Browse…"
@@ -273,7 +268,7 @@
                           DockPanel.Dock="Right" Margin="8,0,0,0"/>
                   <TextBlock x:Name="UI_lbl_sp_path"
                              Text="No file selected"
-                             Foreground="{StaticResource BrandMuted}" FontSize="12"
+                             Foreground="{DynamicResource TextMuted}" FontSize="12"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
 
@@ -281,7 +276,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                   <RadioButton x:Name="UI_rb_sp_reconstruct" Content="Reconstruct from model"
                                GroupName="SpMode"
-                               Foreground="#1A3A6B" FontSize="13"/>
+                               Foreground="{DynamicResource TextPrimary}" FontSize="13"/>
                 </StackPanel>
                 <DockPanel x:Name="UI_panel_sp_saveas" Visibility="Collapsed">
                   <Button x:Name="UI_btn_save_as_sp" Content="Save As…"
@@ -289,7 +284,7 @@
                           DockPanel.Dock="Right" Margin="8,0,0,0"/>
                   <TextBlock x:Name="UI_lbl_sp_save_path"
                              Text="No save path selected"
-                             Foreground="{StaticResource BrandMuted}" FontSize="12"
+                             Foreground="{DynamicResource TextMuted}" FontSize="12"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
               </StackPanel>
@@ -311,17 +306,22 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-          <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-        </Border>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock Text="Found " FontSize="15" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" VerticalAlignment="Center"/>
-          <TextBlock x:Name="UI_lbl_found_count"
-                     FontSize="15" FontWeight="Bold" Foreground="{DynamicResource BrandGold}"
-                     FontFamily="Century Gothic, Trebuchet MS, Segoe UI" VerticalAlignment="Center"/>
-          <TextBlock Text=" items to rename"
-                     FontSize="15" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                    VerticalAlignment="Center" Margin="14,0,0,0">
+          <Image x:Name="UI_brand_logo_review" Source="{Binding Source, ElementName=UI_brand_logo}" Height="18" VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Style="{DynamicResource OAWindowTitle}" Text="Found " VerticalAlignment="Center"/>
+          <TextBlock Style="{DynamicResource OAWindowTitle}" x:Name="UI_lbl_found_count"
+                     Foreground="{DynamicResource BrandAccent}"
+                     VerticalAlignment="Center"/>
+          <TextBlock Style="{DynamicResource OAWindowTitle}" Text=" items to rename"
+                     VerticalAlignment="Center"/>
         </StackPanel>
+        </StackPanel>
+        <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
           <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
           <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
@@ -329,8 +329,8 @@
       </Grid>
 
       <!-- Footer bar -->
-      <Border DockPanel.Dock="Bottom" Background="#E8ECF5"
-              BorderBrush="#D1D9E6" BorderThickness="0,1,0,0" Padding="20,12">
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource DeepSlate}"
+              BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,12">
         <DockPanel>
           <Button x:Name="UI_btn_back" Content="← Back"
                   Click="UIe_btn_back"
@@ -346,8 +346,8 @@
 
       <!-- Tab control — tabs built at runtime -->
       <TabControl x:Name="UI_tab_control"
-                  Background="#F0F4FA"
-                  BorderBrush="#D1D9E6"
+                  Background="{DynamicResource BgPage}"
+                  BorderBrush="{DynamicResource BorderLight}"
                   Padding="0"
                   Margin="0"/>
     </DockPanel>
@@ -362,13 +362,16 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-          <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-        </Border>
-        <TextBlock Grid.Column="1" x:Name="UI_lbl_results_header"
-                   FontSize="15" FontWeight="Bold" Foreground="{DynamicResource BrandEmerald}"
-                   FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
-                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                    VerticalAlignment="Center" Margin="14,0,0,0">
+          <Image x:Name="UI_brand_logo_results" Source="{Binding Source, ElementName=UI_brand_logo}" Height="18" VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+          <TextBlock Style="{DynamicResource OAWindowTitle}" x:Name="UI_lbl_results_header"
+                   VerticalAlignment="Center"/>
+        </StackPanel>
+        <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
           <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
           <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
@@ -376,12 +379,12 @@
       </Grid>
 
       <!-- Footer bar -->
-      <Border DockPanel.Dock="Bottom" Background="#E8ECF5"
-              BorderBrush="#D1D9E6" BorderThickness="0,1,0,0" Padding="20,12">
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource DeepSlate}"
+              BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,12">
         <DockPanel>
           <!-- Summary bar -->
           <TextBlock x:Name="UI_lbl_summary"
-                     Foreground="{StaticResource BrandMuted}" FontSize="12"
+                     Foreground="{DynamicResource TextMuted}" FontSize="12"
                      VerticalAlignment="Center" DockPanel.Dock="Left"
                      TextWrapping="Wrap"/>
           <Button x:Name="UI_btn_close" Content="CLOSE"
@@ -394,9 +397,9 @@
       <!-- Log TextBox -->
       <TextBox x:Name="UI_txt_log"
                IsReadOnly="True"
-               Background="#1E2A3A"
-               Foreground="#D4DAF0"
-               FontFamily="Consolas"
+               Background="{DynamicResource BgCard}"
+               Foreground="{DynamicResource TextPrimary}"
+               FontFamily="{DynamicResource FontMono}"
                FontSize="12"
                BorderThickness="0"
                VerticalScrollBarVisibility="Auto"

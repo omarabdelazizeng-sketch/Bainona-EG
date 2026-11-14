@@ -3,6 +3,7 @@
 # Author: Omar Abdelaziz
 
 import os
+import math
 
 import wpf
 from System.Windows import Thickness
@@ -135,6 +136,9 @@ class OA_SymbolCatalogWindow(OABaseWindow):
         except (ValueError, TypeError):
             self._alert('"{0}" must be a number.'.format(label))
             return None
+        if math.isnan(val) or math.isinf(val):
+            self._alert('"{0}" must be a finite number.'.format(label))
+            return None
         if val < minimum:
             self._alert('"{0}" must be at least {1}.'.format(label, minimum))
             return None
@@ -168,6 +172,12 @@ class OA_SymbolCatalogWindow(OABaseWindow):
         gap        = self._read_float(self.UI_txt_gap, 'Label gap')
         col_gap    = self._read_float(self.UI_txt_col_gap, 'Column gap')
         if None in (columns, row_offset, gap, col_gap):
+            return
+        if columns != int(columns):
+            self._alert('Columns must be a whole number (1 or greater).')
+            return
+        if row_offset <= 0:
+            self._alert('Row offset must be greater than zero.')
             return
 
         self.result_params = {
