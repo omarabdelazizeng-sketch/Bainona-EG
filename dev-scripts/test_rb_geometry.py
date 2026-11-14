@@ -319,6 +319,139 @@ for s_in in (0.0, 1.0, 2.0, 8.0, 14.0, 16.0):
 
 
 # =============================================================================
+# RB-4 / RB-5 / RB-7 REGRESSION SUITE
+# =============================================================================
+
+class MockPoint(object):
+    def __init__(self, x, y, z=0.0):
+        self.X = float(x)
+        self.Y = float(y)
+        self.Z = float(z)
+
+    def DistanceTo(self, other):
+        return math.sqrt((self.X - other.X) ** 2 +
+                         (self.Y - other.Y) ** 2 +
+                         (self.Z - other.Z) ** 2)
+
+    def __repr__(self):
+        return 'MockPoint({0}, {1}, {2})'.format(self.X, self.Y, self.Z)
+
+
+class MockCurve(object):
+    def __init__(self, p0, p1):
+        self._p0 = p0
+        self._p1 = p1
+
+    def GetEndPoint(self, i):
+        return self._p1 if i == 1 else self._p0
+
+
+class MockElement(object):
+    def __init__(self, curve):
+        self.GeometryCurve = curve
+
+
+# --- RB-4: sort_chain (open chain endpoint, walking, gaps, branches) ---
+
+segA = MockElement(MockCurve(MockPoint(0, 0), MockPoint(10, 0)))
+segB = MockElement(MockCurve(MockPoint(10, 0), MockPoint(20, 0)))
+segC = MockElement(MockCurve(MockPoint(20, 0), MockPoint(30, 0)))
+
+# Middle picked first: [segB, segC, segA] must start at open endpoint segA
+sorted_open = G.sort_chain([segB, segC, segA])
+check('RB-4: open chain starts at open endpoint',
+      [e for e, f in sorted_open] == [segA, segB, segC],
+      str([e for e, f in sorted_open]))
+check('RB-4: open chain elements not flipped',
+      [f for e, f in sorted_open] == [False, False, False])
+
+# Reversed middle element
+segB_rev = MockElement(MockCurve(MockPoint(20, 0), MockPoint(10, 0)))
+sorted_rev = G.sort_chain([segA, segB_rev, segC])
+check('RB-4: reversed element flipped flag set',
+      sorted_rev[1][1] is True and sorted_rev[0][1] is False and sorted_rev[2][1] is False)
+
+# Disconnected curves (gap): 0-10 and 20-30
+gap_caught = False
+try:
+    G.sort_chain([segA, segC])
+except ValueError as ex:
+    gap_caught = 'gap' in str(ex).lower()
+check('RB-4: disconnected gap rejected', gap_caught)
+
+# Branch (3 curves meeting at (10, 0))
+segBranch = MockElement(MockCurve(MockPoint(10, 0), MockPoint(10, 10)))
+branch_caught = False
+try:
+    G.sort_chain([segA, segB, segBranch])
+except ValueError as ex:
+    branch_caught = 'branch' in str(ex).lower()
+check('RB-4: branch rejected', branch_caught)
+
+# Closed loop sorted correctly
+l1 = MockElement(MockCurve(MockPoint(0, 0), MockPoint(10, 0)))
+l2 = MockElement(MockCurve(MockPoint(10, 0), MockPoint(10, 10)))
+l3 = MockElement(MockCurve(MockPoint(10, 10), MockPoint(0, 10)))
+l4 = MockElement(MockCurve(MockPoint(0, 10), MockPoint(0, 0)))
+sorted_loop = G.sort_chain([l3, l1, l4, l2])
+check('RB-4: closed loop visits all elements', len(sorted_loop) == 4)
+
+
+# --- RB-5: axis_from_chain (endpoint continuity & collinearity) ---
+
+# Valid continuous collinear axis
+ax1 = MockElement(MockCurve(MockPoint(0, 0), MockPoint(10, 0)))
+ax2 = MockElement(MockCurve(MockPoint(10, 0), MockPoint(25, 0)))
+o_ax, d_ax, lens_ax, err_ax = G.axis_from_chain([(ax1, False), (ax2, False)])
+check('RB-5: continuous collinear axis accepted', err_ax is None)
+check('RB-5: continuous axis lengths', lens_ax == [10.0, 15.0])
+
+# Discontinuous axis: gap from 10 to 20 (0-10 and 20-30)
+ax_gap2 = MockElement(MockCurve(MockPoint(20, 0), MockPoint(30, 0)))
+_, _, _, err_gap = G.axis_from_chain([(ax1, False), (ax_gap2, False)])
+check('RB-5: discontinuous axis 0-10 and 20-30 rejected',
+      err_gap is not None and ('gap' in err_gap.lower() or 'not meet' in err_gap.lower()))
+
+# Parallel but displaced axis (lateral shift of 2 units)
+ax_displaced = MockElement(MockCurve(MockPoint(10, 2), MockPoint(20, 2)))
+_, _, _, err_disp = G.axis_from_chain([(ax1, False), (ax_displaced, False)])
+check('RB-5: displaced parallel axis rejected',
+      err_disp is not None and ('displaced' in err_disp.lower() or 'not meet' in err_disp.lower() or 'collinear' in err_disp.lower()))
+
+
+# --- RB-7: find_tight_corner inside/outside convention ---
+
+# Left turn (90 deg CCW: (0,0) -> (2,0) -> (2,2))
+# Legs are length 2. Inside offset is off_r.
+raw_left = [MockPoint(0, 0), MockPoint(2, 0), MockPoint(2, 2)]
+t_in = (1.0, 0.0)
+t_out = (0.0, 1.0)
+tangents_l = [(t_in, t_in), (t_in, t_out), (t_out, t_out)]
+
+# Inside offset off_r = 5.0 (needed = 5.0 * tan(45°) = 5.0 > avail = 2.0)
+tc_left = G.find_tight_corner(raw_left, tangents_l, 0.0, 5.0, sample_spacing=0.5)
+check('RB-7: left turn inside fold detected on off_r', tc_left is not None)
+
+# Outside offset off_l = 5.0, inside off_r = 0.0 (must NOT be rejected)
+tc_left_out = G.find_tight_corner(raw_left, tangents_l, 5.0, 0.0, sample_spacing=0.5)
+check('RB-7: left turn outside offset not rejected', tc_left_out is None)
+
+# Right turn (90 deg CW: (0,0) -> (2,0) -> (2,-2))
+# Inside offset is off_l.
+raw_right = [MockPoint(0, 0), MockPoint(2, 0), MockPoint(2, -2)]
+t_out_r = (0.0, -1.0)
+tangents_r = [(t_in, t_in), (t_in, t_out_r), (t_out_r, t_out_r)]
+
+# Inside offset off_l = 5.0 (needed = 5.0 > avail = 2.0)
+tc_right = G.find_tight_corner(raw_right, tangents_r, 5.0, 0.0, sample_spacing=0.5)
+check('RB-7: right turn inside fold detected on off_l', tc_right is not None)
+
+# Outside offset off_r = 5.0, inside off_l = 0.0 (must NOT be rejected)
+tc_right_out = G.find_tight_corner(raw_right, tangents_r, 0.0, 5.0, sample_spacing=0.5)
+check('RB-7: right turn outside offset not rejected', tc_right_out is None)
+
+
+# =============================================================================
 
 print('')
 if _failures:

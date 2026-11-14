@@ -69,3 +69,46 @@ Prerequisite: full Revit restart needed (lib/ changed).
 - [ ] RB-c: In an imperial model the width label says bare numbers are mm; 6 means 6 mm and 6ft means 6 feet.
 - [ ] RB-d: In both modes, enter invalid text in either offset and click Create: a message appears and the window stays open; blank offsets still mean zero.
 - [ ] RB-e: Run the TEST_CASES_v6.md ADA width case at 800 mm: it fails against the 900 mm minimum.
+
+## Geometry Guards (pending test, 14.11.2026)
+
+### RB-1: Rejected shape point elevation read-back and reporting
+1. Create a ramp path where a shape point fails to stick or returns null from DrawPoint.
+   - Old behavior: `_draw_point()` returned `True` even when `DrawPoint()` returned `None`, counting rejected points as successfully shaped without verifying elevations.
+   - Expected behavior: `_draw_point()` treats `None` as failure, reads back vertex elevations after shaping, and lists all rejected points with coordinates and reasons.
+
+### RB-2: Roll back floor on unavailable editor or rejected points
+1. Attempt to create a ramp with a floor type that does not support `SlabShapeEditor` (or where shape points are rejected).
+   - Old behavior: Committed a flat floor to the document despite missing editor or rejected shape points.
+   - Expected behavior: The transaction is rolled back via `safe_rollback()`, no flat floor is committed, and an explanatory message is displayed in both modes.
+
+### RB-3: Level ProjectElevation used consistently
+1. Open a model with levels where the Elevation Base has an offset (e.g. Survey Point offset from Internal Origin).
+2. Create a ramp in Centreline or Boundary mode.
+   - Old behavior: Used `Level.Elevation`, mixing coordinate systems and vertically shifting geometry Z and rise calculations.
+   - Expected behavior: Uses `Level.ProjectElevation` consistently for base/top level geometry Z and target rise calculations.
+
+### RB-4: Open-chain endpoint start and gap/branch rejection
+1. In Centreline or Slope Axis mode, select curves where the middle segment is picked first (e.g., segments B, C, D, A).
+   - Old behavior: Chaining started at the first selected curve (B), causing invented bridging segments or backtracking (B->C->D->A).
+   - Expected behavior: `sort_chain` identifies the open-chain endpoint (A), walks connected edges sequentially, and rejects gaps or branches with a clear message.
+
+### RB-5: Axis validation endpoint continuity and collinearity
+1. In Boundary mode, select slope axis lines that have a gap between them (e.g. 0-10 and 20-30), or parallel lines with a lateral offset.
+   - Old behavior: Summed segment lengths without verifying endpoint continuity or collinearity, shifting slope stations.
+   - Expected behavior: Rejects discontinuous or non-collinear slope axis segments with a clear error message.
+
+### RB-6: Reject non-arc curves when rebuilding outline
+1. In Boundary mode with "Replace curved boundary edges with straight segments" unticked, select an outline containing an ellipse or spline.
+   - Old behavior: Rebuilt the ellipse/spline as a circular arc through three points, creating an outline that mismatched the shape samples.
+   - Expected behavior: Rejects non-arc curved edges with an informative message prompting the user to redraw as an arc or tick polygonisation.
+
+### RB-7: Corner guard inside/outside side convention
+1. In Centreline + Width mode, model an L-shaped path with an asymmetric offset (e.g., right alignment, off_l=0, off_r=3000 mm) with a short 1000 mm segment on a left turn.
+   - Old behavior: Corner guard checked `off_l` for left turns, missing the inside fold on `off_r` and crashing Revit during Floor.Create; conversely, it falsely rejected outside-only corners.
+   - Expected behavior: Correctly identifies `off_r` as the inside offset for left turns and `off_l` for right turns, rejecting genuine inside folds and accepting outside corners.
+
+### RB-8: Report post-commit errors separately
+1. Build a ramp where floor creation and shaping commit successfully, but an error occurs in the compliance check or report window.
+   - Old behavior: Reported "Floor creation failed" and instructed retry, leading to duplicate floors being created.
+   - Expected behavior: Reports that floor was created successfully along with its element ID, and surfaces the compliance report failure separately.

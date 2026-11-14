@@ -28,6 +28,7 @@ tooltip: |
   marks a release not yet confirmed in Revit. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+  - [14.11.2026] pending test -- Geometry guards: roll back floor if shape points are rejected or editor unavailable; read back vertex elevations; use ProjectElevation for levels and rise; robust chaining with open-chain endpoint start and gap/branch rejection; axis continuity and collinearity checks; non-arc curve rebuild rejection; corrected inside/outside corner guard; separate post-commit report errors.
   - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
     instead of done (shared commit check).
   - [14.11.2026] pending test -- Report achieved rise and narrowest width, mark unmeasured width as unchecked, clarify input units, and reject invalid offsets.
