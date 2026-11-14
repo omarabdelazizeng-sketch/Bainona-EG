@@ -21,7 +21,7 @@ Placeholders tab:
 Sheets tab:
 
   * Sheet Number / Sheet Name -- edit directly in the grid. Changed
-    cells are tinted gold and committed on Apply.
+    cells are tinted and committed on Apply.
   * Parameter columns -- Columns... adds any writable sheet parameter as an
     editable column (Drawn By, Checked By, dates, project params...). The
     chosen column set is remembered between sessions.
@@ -76,6 +76,11 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Validate cleaned sheet numbers and
+                               placeholders, report repeated CSV rows and
+                               cloud revisions, reject unparsed unit
+                               values, and report copy failures. CSV
+                               supports semicolons and ANSI text.
 - [16.07.2026] pending test -- FEATURE (was v4.4). Parameter columns are remembered between
                                sessions.
 - [16.07.2026] pending test -- FEATURE (was v4.3). Placeholders tab: create / edit / delete, and
@@ -138,7 +143,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -278,7 +282,7 @@ def _write_sheet_param(sheet, name, value):
         if not value:
             raise Exception('parameter "{0}": cannot blank a number'.format(name))
         if not param.SetValueString(value):
-            param.Set(float(value))
+            raise Exception("could not parse '{0}' for {1}".format(value, name))
     else:
         raise Exception('parameter "{0}": unsupported type'.format(name))
 
@@ -620,10 +624,18 @@ def _assign_revisions(changes):
                 id_list = List[ElementId]()
                 for r in rev_ids:
                     id_list.Add(ElementId(r))
+                removed = set(r.IntegerValue for r in sheet.GetAdditionalRevisionIds()) - set(rev_ids)
                 sheet.SetAdditionalRevisionIds(id_list)
                 updated += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} -- {1} revision(s)'.format(
-                    tag, len(rev_ids)))
+                remaining = removed.intersection(
+                    r.IntegerValue for r in sheet.GetAllRevisionIds())
+                if remaining:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0} -- removed revision(s) '
+                                    '{1} remain through revision clouds'.format(
+                                        tag, ', '.join(str(r) for r in sorted(remaining))))
+                else:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} -- {1} revision(s)'.format(
+                        tag, len(rev_ids)))
             except Exception as ex:
                 failed += 1
                 errors.append('{0}: {1}'.format(tag, str(ex)))

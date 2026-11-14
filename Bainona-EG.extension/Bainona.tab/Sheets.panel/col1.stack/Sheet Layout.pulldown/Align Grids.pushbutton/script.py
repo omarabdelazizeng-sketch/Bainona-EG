@@ -37,6 +37,9 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Reject unsupported active views and copy
+                               references without annotation crop; remove
+                               startup noise.
 - [05.06.2026] 1.0.0.0 -- Initial release (was v1.0 and v1.1). Reach-the-crop mode, plus a
                           copy-from-reference mode with a crop-mismatch fallback (same-day
                           build-up).
@@ -60,7 +63,9 @@ from Autodesk.Revit.DB import (
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from bec_sheet_engine import align_grids_to_crop, copy_grid_extents
+from bec_sheet_engine import (
+    align_grids_to_crop, copy_grid_extents, _annotation_crop_edges,
+)
 from ag_window import ViewItem, OA_AlignGridsWindow
 
 output = pyscript.get_output()
@@ -68,7 +73,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -230,6 +234,11 @@ def main():
             output.print_md('**[SKIP] Reference view no longer available.**')
             TaskDialog.Show('Align Grids', 'The reference view is no longer available.')
             return
+        if not _annotation_crop_edges(ref):
+            output.print_md('**[SKIP] Reference has no annotation crop -- copy cancelled.**')
+            TaskDialog.Show('Align Grids',
+                            'Reference has no annotation crop. Enable it before copying.')
+            return
         targets = _resolve_views(window.result_view_ids)
         if not targets:
             output.print_md('**[SKIP] Target views no longer available.**')
@@ -264,6 +273,10 @@ def main():
         if active is None:
             output.print_md('**[SKIP] No active view.**')
             TaskDialog.Show('Align Grids', 'There is no active view.')
+            return
+        if active.ViewType not in _TYPE_LABELS:
+            output.print_md('**[SKIP] Active view type not supported.**')
+            TaskDialog.Show('Align Grids', 'Active view type not supported.')
             return
         views = [active]
     else:  # 'reach_selected'

@@ -46,6 +46,9 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Keep rows on invalid presets, warn about
+                               missing templates and plan types, count only
+                               valid tasks, and follow theme colours.
 - [06.07.2026] 1.0.2.0 -- FIX (was v1.2). Audit pass: Remove Row now deletes by row identity instead
                           of a Name + Suffix match, fixing a wrong-row deletion. Dead MessageBox
                           import and load-time log noise dropped.
@@ -79,7 +82,6 @@ output = pyscript.get_output()
 logger = pyscript.get_logger()
 uidoc  = __revit__.ActiveUIDocument   # noqa: F821
 doc    = uidoc.Document
-app    = __revit__.Application        # noqa: F821
 
 
 # =============================================================================

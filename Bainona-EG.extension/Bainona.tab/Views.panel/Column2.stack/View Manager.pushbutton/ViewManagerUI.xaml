@@ -8,7 +8,6 @@
     Background="{DynamicResource CyberBlack}"
     WindowStartupLocation="CenterScreen"
     Width="1200" Height="700"
-    FontFamily="Inter, Noto Sans, Segoe UI"
     FontSize="12"
     ResizeMode="CanResize">
 
@@ -20,23 +19,6 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-
-        <!-- ═══════════════════════════════════════════════════════ -->
-        <!--  COLOR TOKENS                                           -->
-        <!-- ═══════════════════════════════════════════════════════ -->
-        <SolidColorBrush x:Key="accent"     Color="#1A3A6B"/>
-        <SolidColorBrush x:Key="hover"      Color="#152E58"/>
-        <SolidColorBrush x:Key="white"      Color="#F2F2F2"/>
-        <SolidColorBrush x:Key="gray"       Color="#999999"/>
-        <SolidColorBrush x:Key="bg1"        Color="#1C1C1C"/>
-        <SolidColorBrush x:Key="bg2"        Color="#2B2B2B"/>
-        <SolidColorBrush x:Key="bg_header"  Color="#2C2C2C"/>
-
-        <!-- Type-filter pill states (light UI) -->
-        <SolidColorBrush x:Key="filterActiveBg" Color="#1A3A6B"/>
-        <SolidColorBrush x:Key="filterActiveFg" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="filterIdleBg"   Color="#F0F4FA"/>
-        <SolidColorBrush x:Key="filterIdleFg"   Color="#6B7A90"/>
 
         <!-- ═══════════════════════════════════════════════════════ -->
         <!--  STATIC COMBO ARRAYS                                    -->
@@ -51,6 +33,7 @@
             <sys:String>Structural</sys:String>
             <sys:String>Mechanical</sys:String>
             <sys:String>Electrical</sys:String>
+            <sys:String>Plumbing</sys:String>
             <sys:String>Coordination</sys:String>
         </x:Array>
         <x:Array x:Key="VisualStyles" Type="{x:Type sys:String}">
@@ -60,17 +43,18 @@
             <sys:String>Shaded with Edges</sys:String>
             <sys:String>Consistent Colors</sys:String>
             <sys:String>Realistic</sys:String>
+            <sys:String>Realistic with Edges</sys:String>
+            <sys:String>Textures</sys:String>
         </x:Array>
 
         <!-- ═══════════════════════════════════════════════════════ -->
         <!--  BUTTON STYLES                                          -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style x:Key="ToolbarBtn" TargetType="Button">
-            <Setter Property="Background"      Value="#FFFFFF"/>
-            <Setter Property="BorderBrush"     Value="#B0BECF"/>
+            <Setter Property="Background"      Value="{DynamicResource BgInput}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource BorderMedium}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground"      Value="#1A2433"/>
-            <Setter Property="FontFamily"      Value="Poppins"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize"        Value="11"/>
             <Setter Property="Padding"         Value="10,4"/>
             <Setter Property="Cursor"          Value="Hand"/>
@@ -85,12 +69,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background"  Value="#E2EAF6"/>
-                                <Setter Property="BorderBrush" Value="#1A3A6B"/>
-                                <Setter Property="Foreground"  Value="#1A3A6B"/>
+                                <Setter Property="Background"  Value="{DynamicResource BgHover}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
+                                <Setter Property="Foreground"  Value="{DynamicResource BrandNavyLight}"/>
                             </Trigger>
                             <Trigger Property="IsPressed"   Value="True">
-                                <Setter Property="Background"  Value="#EEF4FF"/>
+                                <Setter Property="Background"  Value="{DynamicResource BgSelected}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled"   Value="False">
                                 <Setter Property="Opacity"     Value="0.38"/>
@@ -102,39 +86,38 @@
         </Style>
 
         <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource ToolbarBtn}">
-            <Setter Property="Background"  Value="#1A3A6B"/>
-            <Setter Property="BorderBrush" Value="#1A3A6B"/>
-            <Setter Property="Foreground"  Value="#FFFFFF"/>
+            <Setter Property="Background"  Value="{DynamicResource BrandNavy}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
+            <Setter Property="Foreground"  Value="{DynamicResource TextOnNavy}"/>
             <Setter Property="FontWeight"  Value="Bold"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background"  Value="#152E58"/>
-                    <Setter Property="BorderBrush" Value="#152E58"/>
-                    <Setter Property="Foreground"  Value="#FFFFFF"/>
+                    <Setter Property="Background"  Value="{DynamicResource BrandNavyHover}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrandNavyHover}"/>
+                    <Setter Property="Foreground"  Value="{DynamicResource TextOnNavy}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource ToolbarBtn}">
-            <Setter Property="Background"  Value="#D1D9E6"/>
-            <Setter Property="BorderBrush" Value="#B0BECF"/>
-            <Setter Property="Foreground"  Value="#6B7A90"/>
+            <Setter Property="Background"  Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+            <Setter Property="Foreground"  Value="{DynamicResource TextMuted}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background"  Value="#DC2626"/>
-                    <Setter Property="BorderBrush" Value="#DC2626"/>
-                    <Setter Property="Foreground"  Value="#FFFFFF"/>
+                    <Setter Property="Background"  Value="{DynamicResource BrandDanger}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/>
+                    <Setter Property="Foreground"  Value="{DynamicResource TextOnNavy}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Type-filter pill buttons -->
         <Style x:Key="FilterBtn" TargetType="Button">
-            <Setter Property="Background"      Value="#F0F4FA"/>
-            <Setter Property="BorderBrush"     Value="#D1D9E6"/>
+            <Setter Property="Background"      Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource BorderLight}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground"      Value="#6B7A90"/>
-            <Setter Property="FontFamily"      Value="Poppins"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TextMuted}"/>
             <Setter Property="FontSize"        Value="10"/>
             <Setter Property="Padding"         Value="9,3"/>
             <Setter Property="Cursor"          Value="Hand"/>
@@ -152,7 +135,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="BorderBrush" Value="#1A3A6B"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -164,17 +147,16 @@
         <!--  SEARCH BOX                                             -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style x:Key="SearchBox" TargetType="TextBox">
-            <Setter Property="Background"               Value="#FFFFFF"/>
-            <Setter Property="BorderBrush"              Value="#D1D9E6"/>
+            <Setter Property="Background"               Value="{DynamicResource BgInput}"/>
+            <Setter Property="BorderBrush"              Value="{DynamicResource BorderLight}"/>
             <Setter Property="BorderThickness"          Value="1"/>
-            <Setter Property="Foreground"               Value="#1A2433"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
+            <Setter Property="Foreground"               Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="Padding"                  Value="6,3"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Style.Triggers>
                 <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#1A3A6B"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -188,7 +170,7 @@
                 <Path HorizontalAlignment="Right" VerticalAlignment="Center"
                       Margin="0,0,6,0" Width="10" Height="6"
                       Data="M 0 0 L 5 6 L 10 0 Z"
-                      Fill="#6B7A90"/>
+                      Fill="{DynamicResource TextMuted}"/>
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsChecked" Value="True">
@@ -198,9 +180,8 @@
         </ControlTemplate>
 
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Background"  Value="#F0F4FA"/>
-            <Setter Property="Foreground"  Value="#1A2433"/>
-            <Setter Property="FontFamily"  Value="Poppins"/>
+            <Setter Property="Background"  Value="{DynamicResource BgAlt}"/>
+            <Setter Property="Foreground"  Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize"    Value="11"/>
             <Setter Property="Padding"     Value="8,4"/>
             <Setter Property="Template">
@@ -212,12 +193,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D3E0F5"/>
-                                <Setter Property="Foreground"                  Value="#1A2433"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                                <Setter Property="Foreground"                  Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#B8CCE4"/>
-                                <Setter Property="Foreground"                  Value="#1A2433"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                                <Setter Property="Foreground"                  Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -226,11 +207,10 @@
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="Background"               Value="#F0F4FA"/>
-            <Setter Property="BorderBrush"              Value="#D1D9E6"/>
+            <Setter Property="Background"               Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush"              Value="{DynamicResource BorderLight}"/>
             <Setter Property="BorderThickness"          Value="1"/>
-            <Setter Property="Foreground"               Value="#1A2433"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
+            <Setter Property="Foreground"               Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Padding"                  Value="6,2"/>
@@ -263,7 +243,7 @@
                                   HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Width="8" Height="5"
                                   Data="M 0 0 L 4 5 L 8 0 Z"
-                                  Fill="#6B7A90" IsHitTestVisible="False"/>
+                                  Fill="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
 
                             <!-- Invisible toggle that captures clicks -->
                             <ToggleButton Grid.ColumnSpan="2"
@@ -284,8 +264,8 @@
                                    Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                    PopupAnimation="Slide"
                                    MinWidth="{TemplateBinding ActualWidth}">
-                                <Border Background="#F0F4FA"
-                                        BorderBrush="#1A3A6B44"
+                                <Border Background="{DynamicResource BgAlt}"
+                                        BorderBrush="{DynamicResource BorderMedium}"
                                         BorderThickness="1"
                                         CornerRadius="0,0,4,4"
                                         MaxHeight="{TemplateBinding MaxDropDownHeight}">
@@ -298,10 +278,10 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="BorderBrush" Value="#1A3A6B"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
                             </Trigger>
                             <Trigger Property="IsDropDownOpen" Value="True">
-                                <Setter Property="BorderBrush" Value="#1A3A6B"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity"     Value="0.45"/>
@@ -318,15 +298,15 @@
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
         <Style x:Key="ComboEditing" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Background"  Value="#F0F4FA"/>
-            <Setter Property="BorderBrush" Value="#1A3A6B44"/>
+            <Setter Property="Background"  Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
         </Style>
 
         <!-- ═══════════════════════════════════════════════════════ -->
         <!--  TAB CONTROL                                            -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style TargetType="TabControl">
-            <Setter Property="Background"      Value="#FFFFFF"/>
+            <Setter Property="Background"      Value="{DynamicResource BgInput}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding"         Value="0"/>
             <Setter Property="Template">
@@ -338,7 +318,7 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
-                                    BorderBrush="#EEF1F6" BorderThickness="0,0,0,1">
+                                    BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1">
                                 <TabPanel IsItemsHost="True" Background="Transparent"/>
                             </Border>
                             <Border Grid.Row="1" Background="{DynamicResource CyberBlack}">
@@ -352,8 +332,7 @@
 
         <Style TargetType="TabItem">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#6B7A90"/>
-            <Setter Property="FontFamily" Value="Poppins"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Setter Property="FontSize"   Value="11"/>
             <Setter Property="Padding"    Value="18,8"/>
             <Setter Property="Cursor"     Value="Hand"/>
@@ -373,12 +352,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#1A3A6B"/>
-                                <Setter Property="Foreground" Value="#1A3A6B"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrandNavyLight}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="#CCCCCC"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -390,13 +369,13 @@
         <!--  DATAGRID STYLES                                        -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style TargetType="DataGrid">
-            <Setter Property="Background"               Value="#FFFFFF"/>
-            <Setter Property="Foreground"               Value="#1A2433"/>
-            <Setter Property="RowBackground"            Value="#FFFFFF"/>
-            <Setter Property="AlternatingRowBackground" Value="#FAFBFD"/>
+            <Setter Property="Background"               Value="{DynamicResource BgInput}"/>
+            <Setter Property="Foreground"               Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="RowBackground"            Value="{DynamicResource BgInput}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource BgAlt}"/>
             <Setter Property="GridLinesVisibility"      Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#EEF1F6"/>
-            <Setter Property="VerticalGridLinesBrush"   Value="#EEF1F6"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource BorderLight}"/>
+            <Setter Property="VerticalGridLinesBrush"   Value="{DynamicResource BorderLight}"/>
             <Setter Property="BorderThickness"          Value="0"/>
             <Setter Property="ColumnHeaderHeight"       Value="30"/>
             <Setter Property="RowHeight"                Value="26"/>
@@ -408,19 +387,17 @@
             <Setter Property="AutoGenerateColumns"      Value="False"/>
             <Setter Property="HeadersVisibility"        Value="Column"/>
             <Setter Property="EnableRowVirtualization"  Value="True"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
             <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background"                 Value="#F0F4FA"/>
-            <Setter Property="Foreground"                 Value="#6B7A90"/>
-            <Setter Property="FontFamily"                 Value="Poppins"/>
+            <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
+            <Setter Property="Foreground"                 Value="{DynamicResource TextMuted}"/>
             <Setter Property="FontSize"                   Value="10"/>
             <Setter Property="FontWeight"                 Value="SemiBold"/>
             <Setter Property="Padding"                    Value="8,0"/>
-            <Setter Property="BorderBrush"                Value="#EEF1F6"/>
+            <Setter Property="BorderBrush"                Value="{DynamicResource BorderLight}"/>
             <Setter Property="BorderThickness"            Value="0,0,1,0"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
         </Style>
@@ -430,20 +407,20 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding [_IsDirty]}" Value="True">
-                    <Setter Property="Background" Value="#FBF3D9"/>
+                    <Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#F5F7FA"/>
+                    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#D1D9E6"/>
+                    <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
                 </Trigger>
                 <MultiTrigger>
                     <MultiTrigger.Conditions>
                         <Condition Property="IsSelected"  Value="True"/>
                         <Condition Property="IsMouseOver" Value="True"/>
                     </MultiTrigger.Conditions>
-                    <Setter Property="Background" Value="#C5CFDD"/>
+                    <Setter Property="Background" Value="{DynamicResource BorderLight}"/>
                 </MultiTrigger>
             </Style.Triggers>
         </Style>
@@ -456,10 +433,10 @@
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background"  Value="Transparent"/>
                     <Setter Property="BorderBrush" Value="Transparent"/>
-                    <Setter Property="Foreground"  Value="#1A2433"/>
+                    <Setter Property="Foreground"  Value="{DynamicResource TextPrimary}"/>
                 </Trigger>
                 <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush"    Value="#1A3A6B55"/>
+                    <Setter Property="BorderBrush"    Value="{DynamicResource BorderMedium}"/>
                     <Setter Property="BorderThickness" Value="1"/>
                 </Trigger>
             </Style.Triggers>
@@ -469,21 +446,20 @@
         <!--  CELL TEXT STYLES                                       -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <Style x:Key="ReadOnlyCell" TargetType="TextBlock">
-            <Setter Property="Foreground"        Value="#6B7A90"/>
+            <Setter Property="Foreground"        Value="{DynamicResource TextMuted}"/>
             <Setter Property="Padding"           Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="EditableCell" TargetType="TextBlock">
-            <Setter Property="Foreground"        Value="#1A2433"/>
+            <Setter Property="Foreground"        Value="{DynamicResource TextPrimary}"/>
             <Setter Property="Padding"           Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="EditingCell" TargetType="TextBox">
-            <Setter Property="Background"               Value="#F0F4FA"/>
-            <Setter Property="Foreground"               Value="#1A2433"/>
-            <Setter Property="BorderBrush"              Value="#1A3A6B"/>
+            <Setter Property="Background"               Value="{DynamicResource BgAlt}"/>
+            <Setter Property="Foreground"               Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush"              Value="{DynamicResource BrandNavy}"/>
             <Setter Property="BorderThickness"          Value="1"/>
-            <Setter Property="FontFamily"               Value="Poppins"/>
             <Setter Property="FontSize"                 Value="11"/>
             <Setter Property="Padding"                  Value="6,0"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -497,7 +473,7 @@
     <!-- ════════════════════════════════════════════════════════════ -->
     <Border CornerRadius="0"
             Background="{DynamicResource CyberBlack}"
-            BorderBrush="{DynamicResource BrandEmerald}"
+            BorderBrush="{DynamicResource BorderMedium}"
             BorderThickness="1.5"
             ClipToBounds="True">
         <Grid>
@@ -517,10 +493,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="View Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="View Manager" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
                     <Button Content="&#x2212;" Click="UIe_header_btn_minimize" Style="{DynamicResource HeaderButtonStyle}" Width="44" ToolTip="Minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize" Style="{DynamicResource HeaderButtonStyle}" FontSize="20" Width="44" ToolTip="Maximize"/>
@@ -544,7 +522,7 @@
 
                         <!-- TOOLBAR ROW 1: action buttons -->
                         <Border Grid.Row="0" Background="{DynamicResource DeepSlate}"
-                                BorderBrush="#EEF1F6" BorderThickness="0,0,0,1">
+                                BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1">
                             <Grid Margin="8,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -556,7 +534,7 @@
                                             Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
                                             ToolTip="Reload all views from the model (discards pending changes)"
                                             Click="UIe_btn_reload_click"/>
-                                    <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
+                                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
                                     <Button Content="✓ All"
                                             Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
                                             ToolTip="Select all visible rows"
@@ -565,12 +543,12 @@
                                             Style="{StaticResource ToolbarBtn}" Margin="0,0,4,0"
                                             ToolTip="Deselect all rows"
                                             Click="UIe_btn_deselect_click"/>
-                                    <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
+                                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
                                     <Button Content="✎ Rename…"
                                             Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
                                             ToolTip="Rename selected views (edit name, prefix, suffix)"
                                             Click="UIe_btn_rename_click"/>
-                                    <Rectangle Width="1" Height="18" Fill="#444444" Margin="4,0"/>
+                                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
                                     <Button Content="Export CSV"
                                             Style="{StaticResource ToolbarBtn}" Margin="4,0,4,0"
                                             ToolTip="Export all views to a CSV file"
@@ -596,13 +574,13 @@
                             to update button backgrounds when the active filter changes.
                             Each button Tag matches a ViewTypeName column value ('' = All).
                         -->
-                        <Border Grid.Row="1" Background="#F0F4FA"
-                                BorderBrush="#EEF1F6" BorderThickness="0,0,0,1">
+                        <Border Grid.Row="1" Background="{DynamicResource BgAlt}"
+                                BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1">
                             <StackPanel x:Name="UI_type_filter_bar"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
                                         Margin="8,0">
-                                <Button Content="All"         Tag=""             Style="{StaticResource FilterBtn}" Background="{StaticResource filterActiveBg}" Foreground="{StaticResource filterActiveFg}" Click="UIe_type_filter_click"/>
+                                <Button Content="All"         Tag=""             Style="{StaticResource FilterBtn}" Background="{DynamicResource BrandNavy}" Foreground="{DynamicResource TextOnNavy}" Click="UIe_type_filter_click"/>
                                 <Button Content="3D"          Tag="3D"           Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
                                 <Button Content="Floor Plan"  Tag="Floor Plan"   Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
                                 <Button Content="Ceiling Plan" Tag="Ceiling Plan" Style="{StaticResource FilterBtn}" Click="UIe_type_filter_click"/>
@@ -634,7 +612,7 @@
                                                         CanUserResize="False" CanUserReorder="False">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Ellipse Width="7" Height="7" Fill="#C9A227"
+                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource BrandAccent}"
                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
                                                      ToolTip="Unsaved changes">
                                                 <Ellipse.Style>
@@ -750,27 +728,27 @@
             <!-- ══════════════════════════════════════════════════ -->
             <!--  ROW 2 — STATUS BAR                                -->
             <!-- ══════════════════════════════════════════════════ -->
-            <Border Grid.Row="2" Background="#F5F7FA"
-                    BorderBrush="#D1D9E6" BorderThickness="0,1,0,0">
+            <Border Grid.Row="2" Background="{DynamicResource BgAlt}"
+                    BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0">
                 <Grid Margin="12,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Foreground="#6B7A90" FontSize="10" Margin="0,0,20,0">
+                        <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,20,0">
                             <Run Text="Selected: "/>
-                            <Run x:Name="UI_lbl_sel_count"   Text="0" Foreground="{DynamicResource BrandEmerald}"/>
+                            <Run x:Name="UI_lbl_sel_count"   Text="0" Foreground="{DynamicResource BrandNavyLight}"/>
                             <Run Text=" of "/>
-                            <Run x:Name="UI_lbl_total_count" Text="0" Foreground="{DynamicResource BrandEmerald}"/>
+                            <Run x:Name="UI_lbl_total_count" Text="0" Foreground="{DynamicResource BrandNavyLight}"/>
                         </TextBlock>
-                        <TextBlock Foreground="#6B7A90" FontSize="10" Margin="0,0,20,0">
+                        <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,20,0">
                             <Run Text="Modified: "/>
-                            <Run x:Name="UI_lbl_mod_count" Text="0" Foreground="{DynamicResource BrandEmerald}"/>
+                            <Run x:Name="UI_lbl_mod_count" Text="0" Foreground="{DynamicResource BrandNavyLight}"/>
                         </TextBlock>
-                        <TextBlock Foreground="#6B7A90" FontSize="10">
+                        <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="10">
                             <Run Text="Pending Apply: "/>
-                            <Run x:Name="UI_lbl_pending_count" Text="0" Foreground="{DynamicResource BrandEmerald}"/>
+                            <Run x:Name="UI_lbl_pending_count" Text="0" Foreground="{DynamicResource BrandNavyLight}"/>
                         </TextBlock>
                     </StackPanel>
                 </Grid>
@@ -780,18 +758,18 @@
             <!-- ══════════════════════════════════════════════════ -->
             <!--  ROW 3 — FOOTER                                    -->
             <!-- ══════════════════════════════════════════════════ -->
-            <Border Grid.Row="3" Background="#F0F4FA"
-                    BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="0,1,0,0">
+            <Border Grid.Row="3" Background="{DynamicResource BgAlt}"
+                    BorderBrush="{DynamicResource BorderMedium}" BorderThickness="0,1,0,0">
                 <Grid Margin="14,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="7" Height="7" Fill="#C9A227"
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource BrandAccent}"
                                  VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBlock Text="pending row changes tracked in status bar"
-                                   Foreground="#B0BECF" FontSize="10" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource TextMuted}" FontSize="10" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="Cancel"

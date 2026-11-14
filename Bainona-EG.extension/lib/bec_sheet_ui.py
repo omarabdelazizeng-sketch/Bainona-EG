@@ -164,13 +164,13 @@ class OA_SheetToolWindow(OABaseWindow):
         self._rebuild_collection()
 
     def UIe_btn_select_all(self, sender, e):
-        for item in self._all_sheets:
+        for item in self._collection:
             item.IsSelected = True
         self._rebuild_collection()
         self._refresh_status_label()
 
     def UIe_btn_select_none(self, sender, e):
-        for item in self._all_sheets:
+        for item in self._collection:
             item.IsSelected = False
         self._rebuild_collection()
         self._refresh_status_label()

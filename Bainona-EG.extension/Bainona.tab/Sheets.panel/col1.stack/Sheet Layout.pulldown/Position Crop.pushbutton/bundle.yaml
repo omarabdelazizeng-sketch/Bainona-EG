@@ -30,6 +30,8 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
+                                   title blocks in one pass.
     - [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
                                    sheets that host at least one viewport of the reference viewport's
                                    view type, instead of every sheet in scope.

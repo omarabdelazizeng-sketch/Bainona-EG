@@ -14,15 +14,14 @@
     <Window.Resources>
         <Style x:Key="ToolBtn" TargetType="Button">
             <Setter Property="Background"   Value="{DynamicResource DeepSlate}"/>
-            <Setter Property="Foreground"   Value="{DynamicResource TextLight}"/>
+            <Setter Property="Foreground"   Value="{DynamicResource TextPrimary}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding"      Value="12,6"/>
             <Setter Property="Cursor"       Value="Hand"/>
-            <Setter Property="FontFamily"   Value="Inter, Noto Sans, Segoe UI"/>
             <Setter Property="FontSize"     Value="12"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#E2EAF6"/>
+                    <Setter Property="Background" Value="{DynamicResource BgHover}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.4"/>
@@ -30,51 +29,15 @@
             </Style.Triggers>
         </Style>
 
-        <!-- DataGrid column header style -->
-        <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background"       Value="#F5F7FA"/>
-            <Setter Property="Foreground"       Value="#999999"/>
-            <Setter Property="Padding"          Value="6,4"/>
-            <Setter Property="BorderThickness"  Value="0,0,0,1"/>
-            <Setter Property="BorderBrush"      Value="#D3E0F5"/>
-            <Setter Property="FontSize"         Value="11"/>
-        </Style>
-
-        <!-- DataGrid row style -->
-        <Style TargetType="DataGridRow">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#1A2433"/>
-            <Style.Triggers>
-                <Trigger Property="AlternationIndex" Value="1">
-                    <Setter Property="Background" Value="#FAFBFD"/>
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#D3E0F5"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- DataGrid cell style -->
-        <Style TargetType="DataGridCell">
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground"      Value="#1A2433"/>
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#1A3A6B"/>
-                    <Setter Property="Foreground" Value="#FFFFFF"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <!-- CheckBox style for dark theme -->
         <Style x:Key="DarkCheck" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextLight}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource CyberBlack}" CornerRadius="0"
-            BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1">
+    <Border Background="{DynamicResource BgCard}" CornerRadius="0"
+            BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>   <!-- Header          -->
@@ -86,17 +49,19 @@
             </Grid.RowDefinitions>
 
             <!-- ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ HEADER ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ -->
-            <Border Grid.Row="0" Background="{DynamicResource DeepSlate}" CornerRadius="0" MouseLeftButtonDown="UIe_header_drag">
+            <Border Grid.Row="0" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" CornerRadius="0" MouseLeftButtonDown="UIe_header_drag">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                        <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="Views From Levels" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                        <TextBlock Text="Views From Levels" Style="{DynamicResource OAWindowTitle}"/>
+                    </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
                         <Button Content="&#x2212;" Click="UIe_header_btn_minimize" Style="{DynamicResource HeaderButtonStyle}" Width="44" ToolTip="Minimize"/>
                         <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize" Style="{DynamicResource HeaderButtonStyle}" FontSize="20" Width="44" ToolTip="Maximize"/>
@@ -134,10 +99,10 @@
                         <!-- Panel header -->
                         <Border DockPanel.Dock="Top" Padding="12,10,12,8">
                             <StackPanel>
-                                <TextBlock Text="LEVELS" Foreground="{DynamicResource BrandEmerald}"
+                                <TextBlock Text="LEVELS" Foreground="{DynamicResource BrandNavyLight}"
                                            FontWeight="SemiBold" FontSize="10" Margin="0,0,0,8"/>
                                 <CheckBox x:Name="UI_chk_select_all"
-                                          Foreground="{DynamicResource TextLight}"
+                                          Foreground="{DynamicResource TextPrimary}"
                                           Content="Select All"
                                           
                                           IsChecked="True"
@@ -157,11 +122,11 @@
                 <Border Grid.Column="1" Background="{DynamicResource BorderLight}"/>
 
                 <!-- DISCIPLINES PANEL -->
-                <Border Grid.Column="2" Background="{DynamicResource CyberBlack}">
+                <Border Grid.Column="2" Background="{DynamicResource BgCard}">
                     <DockPanel>
                         <!-- Panel header -->
                         <Border DockPanel.Dock="Top" Background="{DynamicResource DeepSlate}" Padding="12,10">
-                            <TextBlock Text="DISCIPLINES" Foreground="{DynamicResource BrandEmerald}"
+                            <TextBlock Text="DISCIPLINES" Foreground="{DynamicResource BrandNavyLight}"
                                        FontWeight="SemiBold" FontSize="10"/>
                         </Border>
                         <!-- DataGrid -->
@@ -173,7 +138,7 @@
                                   CanUserSortColumns="False"
                                   SelectionMode="Extended"
                                   AlternationCount="2"
-                                  Background="{DynamicResource CyberBlack}"
+                                  Background="{DynamicResource BgCard}"
                                   BorderThickness="0"
                                   GridLinesVisibility="Horizontal"
                                   HorizontalGridLinesBrush="{DynamicResource BorderLight}"
@@ -184,7 +149,7 @@
                             <DataGrid.Columns>
 
                                 <!-- Enabled -->
-                                <DataGridCheckBoxColumn Header="Enabled"    Width="38" CanUserResize="False"
+                                <DataGridCheckBoxColumn Header="Enabled"    Width="62" CanUserResize="False"
                                                         Binding="{Binding [Enabled], Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
                                 <!-- Discipline Name -->
@@ -263,7 +228,7 @@
                                  VerticalAlignment="Center"
                                  Margin="0,0,10,0"
                                  Background="{DynamicResource DeepSlate}"
-                                 Foreground="{DynamicResource BrandEmerald}"
+                                 Foreground="{DynamicResource BrandNavy}"
                                  BorderThickness="0"/>
                     <TextBlock x:Name="UI_progress_label"
                                Grid.Column="1"
@@ -297,7 +262,7 @@
                         <Button x:Name="UI_btn_generate"
                                 Content="&#x26A1;  Generate"
                                 Click="UIe_btn_generate"
-                                Background="{DynamicResource BrandEmerald}"
+                                Background="{DynamicResource BrandNavy}"
                                 Foreground="{DynamicResource TextOnNavy}"
                                 BorderThickness="0"
                                 Padding="18,8"

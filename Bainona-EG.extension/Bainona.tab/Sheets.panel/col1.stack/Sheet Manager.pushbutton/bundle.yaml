@@ -10,7 +10,7 @@ tooltip: >
 
   Sheets tab:
     * Sheet Number / Sheet Name -- edit directly in the grid. Changed cells
-      are tinted gold and only committed on Apply. Renumbering runs in two
+      are tinted and only committed on Apply. Renumbering runs in two
       passes, so swaps like A-101 <-> A-102 cannot collide.
     * Columns... -- add any writable sheet parameter as an editable column
       (Drawn By, Checked By, dates, project params). The column set is
@@ -54,6 +54,11 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- FIX. Validate cleaned sheet numbers and
+                                   placeholders, report repeated CSV rows
+                                   and cloud revisions, reject unparsed
+                                   unit values, and report copy failures.
+                                   CSV supports semicolons and ANSI text.
     - [16.07.2026] pending test -- FEATURE (was v4.4). Parameter columns are remembered between
                                    sessions.
     - [16.07.2026] pending test -- FEATURE (was v4.3). Placeholders tab: create / edit / delete, and

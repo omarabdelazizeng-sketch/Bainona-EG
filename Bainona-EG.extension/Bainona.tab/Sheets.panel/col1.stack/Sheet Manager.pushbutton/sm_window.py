@@ -2,9 +2,9 @@
 # Sheet Manager -- WPF window class (data collection only, no Revit writes).
 # Author: Omar Abdelaziz
 #
-# Manage EXISTING sheets in one editable grid: swap the title block per row
-# (cascades across a highlighted range) and add/remove project revisions on the
-# ticked rows. Creating new sheets lives in the separate Sheet Creator button.
+# Manage sheets: staged numbers / names / parameters, CSV round-trip, title
+# blocks, revisions, duplication, and placeholder create / edit / delete /
+# conversion. New sheets from views or CSV live in Sheet Creator.
 #
 # As with every Bainona WPF tool, NO Revit writes happen here. Apply only
 # stashes the user's choices into self.result_* and closes the window;
@@ -13,6 +13,7 @@
 import os
 import re
 import json
+import traceback
 import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
@@ -29,6 +30,7 @@ from System.Windows.Threading import DispatcherPriority
 from System.Collections.ObjectModel import ObservableCollection
 
 from bainona.wpf import OABaseWindow
+from pyrevit import script as pyscript
 import bec_sheet_csv
 
 PATH_XAML       = os.path.join(os.path.dirname(__file__), 'SheetManagerUI.xaml')
@@ -38,6 +40,9 @@ PATH_CONV_XAML  = os.path.join(os.path.dirname(__file__), 'SheetConvertUI.xaml')
 
 # {token} pattern for Build Number / Build Name (v4.2).
 _TOKEN_RE = re.compile(r'\{([^{}]+)\}')
+
+# Same cleaning as script.py before writing a sheet number.
+_FORBIDDEN = u'\\:{}[]|;<>?`~'
 
 
 def build_pattern_values(rows, pattern, start, step, pad):
@@ -779,6 +784,7 @@ class OA_SheetManagerWindow(OABaseWindow):
                 title='Parameter columns to show (ticked set replaces the current one)',
                 button_name='Apply columns')
         except Exception:
+            pyscript.get_output().print_md('```\n{0}\n```'.format(traceback.format_exc()))
             picked = None
         if picked is None:
             return
@@ -820,8 +826,14 @@ class OA_SheetManagerWindow(OABaseWindow):
                         and h not in self._param_names]
 
         staged, unknown = 0, 0
+        seen = set()
+        duplicates = set()
         for row in rows:
             number = self._row_reserved(row, 'sheetnumber')
+            if number in seen:
+                duplicates.add(number)
+                continue
+            seen.add(number)
             target = by_number.get(number)
             if target is None:
                 unknown += 1
@@ -846,6 +858,9 @@ class OA_SheetManagerWindow(OABaseWindow):
         if unknown:
             msg += ('\n{0} row(s) had unknown sheet numbers -- Sheet Manager '
                     'never creates sheets; use Sheet Creator for those.'.format(unknown))
+        if duplicates:
+            msg += '\nDuplicate sheet numbers ignored (first row kept): {0}'.format(
+                u', '.join(sorted(duplicates)))
         if skipped_cols:
             msg += '\nIgnored column(s): {0}'.format(u', '.join(skipped_cols))
         msg += '\n\nReview the tinted cells, then click Apply Changes.'
@@ -1154,27 +1169,30 @@ class OA_SheetManagerWindow(OABaseWindow):
 
         # Fast-fail duplicate numbers before the window closes. Sheets and
         # placeholders share one number namespace; staged-deleted placeholders
-        # free theirs, staged-new ones claim theirs (blank = Revit default).
+        # free theirs; a truly blank new row keeps Revit's default number.
         final = {}
-        dupes = set()
+        blank = []
         all_rows = list(self._rows) + list(self._ph_rows)
         for r in all_rows:
-            num = (r.SheetNumber or u'').strip()
+            raw = (r.SheetNumber or u'').strip()
+            num = u''.join(c for c in raw if c not in _FORBIDDEN)
+            label = u'{0} - {1} (id {2})'.format(
+                r.OrigNumber or '<new>', r.SheetName or '', r.Id)
             if not num:
+                if raw or not getattr(r, 'IsNew', False):
+                    blank.append(label)
                 continue
-            if num in final:
-                dupes.add(num)
-            final[num] = r
-        blank = [r.OrigNumber for r in self._rows
-                 if not (r.SheetNumber or u'').strip()]
+            final.setdefault(num, []).append(label)
+        dupes = [u'{0}: {1}'.format(num, u'; '.join(labels))
+                 for num, labels in sorted(final.items()) if len(labels) > 1]
         if dupes or blank:
             msg = ''
             if dupes:
-                msg += 'Duplicate sheet numbers staged: {0}\n'.format(
-                    u', '.join(sorted(dupes)))
+                msg += 'Duplicate sheet numbers after cleaning:\n{0}\n'.format(
+                    u'\n'.join(dupes))
             if blank:
-                msg += 'Blank sheet numbers staged (were: {0})\n'.format(
-                    u', '.join(sorted(blank)))
+                msg += 'Blank sheet numbers after cleaning:\n{0}\n'.format(
+                    u'\n'.join(sorted(blank)))
             MessageBox.Show(msg + '\nFix them before applying.',
                             self.Title, MessageBoxButton.OK)
             return

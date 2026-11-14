@@ -19,6 +19,9 @@
 #   place_views_on_sheet(...)           -- place views at slots / stack (no tx)
 #   place_template_extras(...)          -- re-place legends + schedules (no tx)
 #   duplicate_sheet(...)                -- duplicate a sheet + contents (no tx)
+#   create_placeholder(...)             -- create a placeholder sheet (no tx)
+#   convert_placeholder(...)            -- replace a placeholder with a real sheet (no tx)
+#   copy_sheet_contents(...)            -- copy views / legends / schedules (no tx)
 
 import clr
 
@@ -748,7 +751,7 @@ def match_titles_from_reference(doc, reference_sheet, target_sheets):
     if len(ref_vps) != 1:
         report['sheets_skipped'].append(
             (report['reference_sheet'], 'reference must have exactly one viewport'))
-        report['committed'] = True
+        report['committed'] = False
         return report
     vp_ref = ref_vps[0]
     ref_offset = vp_ref.LabelOffset
@@ -777,8 +780,9 @@ def match_titles_from_reference(doc, reference_sheet, target_sheets):
                     vp.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
                     try:
                         vp.LabelLineLength = ref_len
-                    except Exception:
-                        pass   # some viewports reject line-length edits; offset still applies
+                    except Exception as ex:
+                        report['sheets_skipped'].append(
+                            (label, 'title offset applied; label line length failed: {0}'.format(str(ex))))
                     report['titles_matched'] += 1
                 except Exception as ex:
                     report['sheets_skipped'].append((label, str(ex)))
@@ -1001,10 +1005,17 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
         else:
             if not opts.get('duplicate_views'):
                 continue
+            dup_id = None
             try:
                 dup_id = view.Duplicate(ViewDuplicateOption.WithDetailing)
                 Viewport.Create(doc, target_sheet.Id, dup_id, center)
             except Exception as ex:
+                if dup_id is not None:
+                    try:
+                        doc.Delete(dup_id)
+                    except Exception as cleanup_ex:
+                        errors.append(u'view copy id {0} cleanup failed -- {1}'.format(
+                            dup_id.IntegerValue, str(cleanup_ex)))
                 errors.append(u'view "{0}" -- {1}'.format(_view_name(view), str(ex)))
 
     if opts.get('keep_schedules'):
@@ -1016,16 +1027,16 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
                 try:
                     if inst.IsTitleblockRevisionSchedule:
                         continue
-                except Exception:
-                    pass
+                except Exception as ex:
+                    errors.append('could not read schedule revision status -- {0}'.format(str(ex)))
                 try:
                     ScheduleSheetInstance.Create(
                         doc, target_sheet.Id, inst.ScheduleId, inst.Point)
                 except Exception as ex:
                     errors.append('schedule id {0} -- {1}'.format(
                         inst.ScheduleId.IntegerValue, str(ex)))
-        except Exception:
-            pass
+        except Exception as ex:
+            errors.append('could not copy schedules -- {0}'.format(str(ex)))
     return errors
 
 

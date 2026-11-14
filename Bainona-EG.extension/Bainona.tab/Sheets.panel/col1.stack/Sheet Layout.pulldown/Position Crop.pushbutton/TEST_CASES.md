@@ -1,4 +1,5 @@
 # Position Crop — Manual Test Cases
+Tool version under test: 1.0.0.0
 
 Run after deploying to `main` and **pyRevit → Reload**. Moves the **viewport**
 on the sheet, not the view's crop region. Single undo step.
@@ -27,3 +28,23 @@ on the sheet, not the view's crop region. Single undo step.
 - [ ] **Reference-match with a bad reference** (0 or 2+ viewports): behaves as
       before — the engine reports "reference must have exactly one viewport".
 - [ ] Single **Ctrl+Z** undoes the whole run.
+
+## Cancel and empty (added)
+- [ ] Close the window (Cancel / ✕) without Apply → output says "[SKIP] User cancelled.", no viewport moves.
+- [ ] Document with no sheets → dialog "No sheets found in this document.", nothing runs.
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+Needs a FULL Revit restart (shared `lib/bec_sheet_ui.xaml` changed).
+
+- **TC-T1 Light:** header shows the Bainona logo + title; buttons, grid, toolbar and footer are readable.
+- **TC-T2 Dark:** (Theme button = Dark) same as T1, and no white boxes anywhere.
+- **TC-T3 Dropdowns:** the Reference sheet dropdown opens, lists sheets and selects one; radio buttons switch scope/operation.
+- **TC-T4 Apply:** Apply still does exactly what it did before the theme change.
+
+## Safe audit fixes (pending test, 14.11.2026)
+
+Restart Revit fully before these shared-library checks.
+
+- [ ] SL-a: Search for a subset, then Select All / Select None; only visible rows change ticks and hidden rows keep their state.
+- [ ] SL-b: Open a large sheet set including zero, one and multiple title blocks; status counts stay correct with one bulk title-block query.

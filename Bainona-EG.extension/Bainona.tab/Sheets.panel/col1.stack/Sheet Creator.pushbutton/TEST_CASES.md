@@ -1,4 +1,5 @@
 # Sheet Creator — Manual Test Cases
+Tool version under test: 1.0.0.0
 
 Run after deploying to `main`. v2.1 touches `lib/bec_sheet_engine.py`, so a
 **full Revit restart** is required (pyRevit Reload is NOT enough).
@@ -65,3 +66,28 @@ Run after deploying to `main`. v2.1 touches `lib/bec_sheet_engine.py`, so a
 ## General
 - [ ] Whole run is a single Ctrl+Z.
 - [ ] Cancel (✕) creates nothing.
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+- [ ] Open in Light (default): header shows the Bainona logo and title in the header bar; buttons are chamfered (cut top-left and bottom-right corners).
+- [ ] Grid, rows, hover and selection are all readable in Light; no dark-on-dark or white-on-white text.
+- [ ] Staged / edited cells tint light blue (BrandAccentSoft), not gold.
+- [ ] Dev panel → Theme → Dark, then reopen the tool: same layout, logo and title visible; no white boxes, dropdowns or scrollbars.
+- [ ] In Dark, open every ComboBox/dropdown: list opens, the item selects, and the value shows in the control.
+- [ ] In Dark, every button still does what it did in Light (no change of behaviour, only colour).
+
+## Safe audit fixes (pending test, 14.11.2026)
+
+Restart Revit fully before these shared-library checks.
+
+- [ ] SC-a: Preview a CSV with SheetName but no SheetNumber header; Create / Update is blocked with a header and delimiter hint.
+- [ ] SC-b: Load a valid CSV, then select an unreadable file; the path, rows, headers and preview clear, and Create cannot reuse the old rows.
+- [ ] SC-c: Put an empty card between two populated cards and auto-number; only populated cards receive consecutive numbers.
+- [ ] SC-d: Tick views in a different order from the displayed list; One sheet per ticked view creates cards in display order.
+- [ ] SC-e: With schedules, panel schedules and column schedules in the model, none appear in the draggable views list.
+- [ ] SC-f: Export Sheets to CSV; only writable parameters appear in the column picker.
+- [ ] SC-g: Cancel both a From Views run and a CSV run after a few rows; summary and final dialog show processed / total and committed counts.
+- [ ] SC-h: Request a taken number and provoke rejected number/name assignments; suffix choices and failures appear in the report without changing creation order.
+- [ ] CSV-a: Import SheetNumber;SheetName with semicolons; preview columns split correctly and rows create/update by number.
+- [ ] CSV-b: Import Arabic text saved in the Windows ANSI code page; preview and sheet names retain the text.
+- [ ] SM-d: Import a double parameter that SetValueString rejects; the parse failure is reported without writing it as internal units.
+- [ ] Q-a: Launch Sheet Creator; the output has no Imports -- OK line.
