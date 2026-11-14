@@ -112,6 +112,8 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+  - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+    instead of done (shared commit check).
   - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
     no hard-coded colours; Angle / Element ID columns widened for the new font). Docstring of
     publish_shared_sites corrected: PublishCoordinates OVERWRITES the site, it does not bind.

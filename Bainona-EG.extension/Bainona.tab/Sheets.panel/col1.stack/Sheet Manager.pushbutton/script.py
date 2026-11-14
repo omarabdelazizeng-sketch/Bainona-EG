@@ -76,6 +76,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Validate cleaned sheet numbers and
                                placeholders, report repeated CSV rows and
                                cloud revisions, reject unparsed unit
@@ -105,6 +107,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import traceback
 
 from System.Collections.Generic import List
@@ -298,6 +301,7 @@ def _apply_cell_changes(changes):
     errors = []
 
     t = Transaction(doc, 'Sheet Manager -- Edit Numbers / Names / Parameters')
+    success_messages = []
     try:
         t.Start()
 
@@ -350,17 +354,19 @@ def _apply_cell_changes(changes):
             if row_failed:
                 failed += 1
             else:
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Edited: {0}'.format(tag))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Edited: {0}'.format(tag))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return renumbered, renamed, params_set, failed, errors
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Cell edits rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, 0, 0, len(changes), [str(ex)]
 
 
@@ -374,6 +380,7 @@ def _do_apply(changes):
     errors = []
 
     t = Transaction(doc, 'Sheet Manager -- Apply Title Blocks')
+    success_messages = []
     try:
         t.Start()
 
@@ -403,26 +410,28 @@ def _do_apply(changes):
                         inst.ChangeTypeId(ElementId(sym_id))
                     swapped += 1
                     ok += 1
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] Swapped: {0}'.format(tag))
+                    success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Swapped: {0}'.format(tag))
                 else:
                     doc.Create.NewFamilyInstance(XYZ(0, 0, 0), sym, sheet)
                     placed += 1
                     ok += 1
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] Placed: {0}'.format(tag))
+                    success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Placed: {0}'.format(tag))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(tag, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return swapped, placed, fail, errors
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Apply title blocks rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, 0, len(changes), [str(ex)]
 
 
@@ -438,6 +447,7 @@ def _do_duplicate(sheet_ids, opts):
     copies = opts.get('copies', 1)
 
     t = Transaction(doc, 'Sheet Manager -- Duplicate Sheets')
+    success_messages = []
     try:
         t.Start()
         taken = set()
@@ -459,22 +469,24 @@ def _do_duplicate(sheet_ids, opts):
                     new_sheet, errs = duplicate_sheet(doc, sheet, opts, taken)
                     created += 1
                     errors.extend([u'{0}: {1}'.format(tag, m) for m in errs])
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] Duplicated {0} -> {1}'.format(
+                    success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Duplicated {0} -> {1}'.format(
                         tag, _sheet_tag(new_sheet)))
                 except Exception as ex:
                     failed += 1
                     errors.append('{0}: {1}'.format(tag, str(ex)))
                     output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return created, failed, errors
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Duplicate sheets rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(sheet_ids), [str(ex)]
 
 
@@ -512,14 +524,14 @@ def _do_ph_deletes(ph_ids):
             except Exception as ex:
                 failed += 1
                 errors.append('placeholder id {0}: {1}'.format(pid, str(ex)))
-        t.Commit()
+        commit(t)
         return deleted, failed, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Placeholder deletes rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(ph_ids), [str(ex)]
 
 
@@ -528,6 +540,7 @@ def _do_ph_creates(rows):
     created, failed = 0, 0
     errors = []
     t = Transaction(doc, 'Sheet Manager -- Create Placeholders')
+    success_messages = []
     try:
         t.Start()
         taken = _all_sheet_numbers()
@@ -537,20 +550,22 @@ def _do_ph_creates(rows):
                     doc, _clean(r.get('number', '')), _clean(r.get('name', '')), taken)
                 created += 1
                 errors.extend(errs)
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Placeholder created: {0}'.format(
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Placeholder created: {0}'.format(
                     _sheet_tag(ph)))
             except Exception as ex:
                 failed += 1
                 errors.append('placeholder "{0} / {1}": {2}'.format(
                     r.get('number', ''), r.get('name', ''), str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return created, failed, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Placeholder creates rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(rows), [str(ex)]
 
 
@@ -562,6 +577,7 @@ def _do_convert(ph_ids, opts):
     template_id = opts.get('template_id')
 
     t = Transaction(doc, 'Sheet Manager -- Convert Placeholders')
+    success_messages = []
     try:
         t.Start()
         if tb_id:
@@ -582,20 +598,22 @@ def _do_convert(ph_ids, opts):
                     doc, ph, tb_id, template_id, opts, taken)
                 converted += 1
                 errors.extend([u'{0}: {1}'.format(tag, m) for m in errs])
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Converted: {0}'.format(
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Converted: {0}'.format(
                     _sheet_tag(sheet)))
             except Exception as ex:
                 failed += 1
                 errors.append('{0}: {1}'.format(tag, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return converted, failed, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Convert placeholders rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(ph_ids), [str(ex)]
 
 
@@ -610,6 +628,7 @@ def _assign_revisions(changes):
     errors = []
 
     t = Transaction(doc, 'Sheet Manager -- Assign Revisions')
+    success_messages = []
     try:
         t.Start()
         for sheet_id, rev_ids in iter_with_progress(
@@ -634,22 +653,24 @@ def _assign_revisions(changes):
                                     '{1} remain through revision clouds'.format(
                                         tag, ', '.join(str(r) for r in sorted(remaining))))
                 else:
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0} -- {1} revision(s)'.format(
+                    success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0} -- {1} revision(s)'.format(
                         tag, len(rev_ids)))
             except Exception as ex:
                 failed += 1
                 errors.append('{0}: {1}'.format(tag, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} -- {1}'.format(tag, str(ex)))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return updated, failed, errors
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Assign revisions rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(changes), [str(ex)]
 
 

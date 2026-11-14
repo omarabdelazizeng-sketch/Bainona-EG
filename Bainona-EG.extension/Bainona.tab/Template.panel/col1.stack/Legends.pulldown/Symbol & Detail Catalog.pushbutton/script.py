@@ -26,6 +26,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- Validate finite layout numbers, whole columns and positive row offset; clarify placement depends on category and view.
 - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Merges pyChilizer List Project Symbols and
                           List Detail Items.
@@ -37,6 +39,7 @@ _____________________________________________________________________
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import math
 from collections import OrderedDict
 
@@ -192,7 +195,7 @@ def main():
 
         view, created = resolve_view(p)
         if view is None:
-            t.RollBack()
+            safe_rollback(t)
             output.print_md('**[SKIP] Could not resolve a usable view.**')
             return
 
@@ -255,7 +258,7 @@ def main():
                             fam, typ, str(ex)))
                         cur.advance(row_off)
 
-        t.Commit()
+        commit(t)
 
         if created:
             try:
@@ -265,11 +268,7 @@ def main():
             output.print_md('*(Created a new Drafting view for the catalog.)*')
 
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error('Building symbol catalog', ex, output, __title__)
         return
 

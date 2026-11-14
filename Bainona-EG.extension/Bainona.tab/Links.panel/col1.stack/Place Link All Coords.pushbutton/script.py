@@ -57,6 +57,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header, no
   hard-coded colours). Wording only: the Not Shared advice now says "Move instance to"
   and warns never to use "Record current position as" (that publishes into the linked
@@ -93,6 +95,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import math
 import os
 import traceback
@@ -468,7 +471,7 @@ def choose_formula(p_host, ref_site_name, p_ref_site, ref_instance,
 # STEP 4 -- PLACE
 # =============================================================================
 
-def place_at_sites(link_type_id, targets):
+def place_at_sites(link_type_id, targets, success_messages):
     """
     One instance per (site_name, transform) in targets.
 
@@ -513,7 +516,7 @@ def place_at_sites(link_type_id, targets):
 
         inst.Pinned = True
         created.append((inst.Id, site_name))
-        output.print_md(
+        success_messages.append(
             '&nbsp;&nbsp;&nbsp;[OK] Placed at "{0}" -- verified '
             '(X={1:.3f} Y={2:.3f} Z={3:.3f})'.format(
                 site_name, target.Origin.X, target.Origin.Y, target.Origin.Z)
@@ -682,19 +685,21 @@ def main():
     t.SetFailureHandlingOptions(fho)
 
     created = []
+    success_messages = []
     try:
         t.Start()
-        created, completed = place_at_sites(link_type_id, targets)
+        created, completed = place_at_sites(link_type_id, targets, success_messages)
         if not completed:
-            t.RollBack()
+            safe_rollback(t)
             output.print_md('**[SKIP] Cancelled -- nothing was placed.**')
             TaskDialog.Show('Link to All Sites', 'Cancelled. Nothing was placed.')
             return
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         output.print_md('**[8] Committed -- {0} placement(s).**'.format(len(created)))
     except Exception:
-        if t.HasStarted():
-            t.RollBack()
+        safe_rollback(t)
         output.print_md('**[ERROR] Placement failed and was rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show(

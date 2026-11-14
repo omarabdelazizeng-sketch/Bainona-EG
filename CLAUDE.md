@@ -352,6 +352,9 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 
 ## Transaction Rules
 
+- Always finish with `bainona.transactions.commit()` / `assimilate()`, never a
+  bare `.Commit()` / `.Assimilate()`. Roll back with `safe_rollback()`.
+
 - **NO transaction** for `RevitLinkType.Reload()` / `Unload()` / `LoadFrom()` —
   these drive their own internal transaction and throw
   `InvalidOperationException` ("Operation is not permitted when there is any
@@ -362,15 +365,15 @@ Add new helpers to `oa_utils.py` when used by more than one tool.
 - **Single bulk transaction** for Set Workset — parameter writes are cheap.
 - Always wrap in try/except with a rollback path:
   ```python
+  from bainona.transactions import commit, safe_rollback
+
   t = Transaction(doc, 'Description for undo stack')
   try:
       t.Start()
       # work
-      t.Commit()
+      commit(t)
   except Exception as ex:
-      if t.HasStarted():
-          try: t.RollBack()
-          except Exception: pass
+      safe_rollback(t)
       # log and surface
   ```
 - `TransactionGroup` must NEVER wrap WPF `ShowDialog()` — see Critical WPF rule above.

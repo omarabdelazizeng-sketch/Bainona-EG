@@ -62,6 +62,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Cancelling the
   build progress bar now reports "Cancelled after N of M" and the panels not built (they
   were already kept; only the report said "finished"). How-To: the workset is picked in
@@ -101,6 +103,7 @@ _____________________________________________________________________
 __title__ = 'Panel Load Bridge'
 __author__ = 'Omar Abdelaziz'
 
+from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed
 import os
 import traceback
 
@@ -433,15 +436,13 @@ def ensure_workset(choice):
         t.Start()
         ws = Workset.Create(doc, choice.CreateName)
         created['id'] = ws.Id.IntegerValue
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not create workset '
                         '"{0}": {1}'.format(choice.CreateName, ex))
+        if isinstance(ex, CommitFailed):
+            raise
         return None
     return created['id']
 
@@ -1642,14 +1643,10 @@ def _build_in_transaction(row, target_smdb, workset_id):
     try:
         t.Start()
         _created, msg, panel = build_one(row, target_smdb, workset_id)
-        t.Commit()
+        commit(t)
         return (panel, msg, None)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         return (None, None, str(ex))
 
 
@@ -1788,7 +1785,7 @@ def main():
                 t.Start()
                 was_created, msg, panel = build_one(
                     row, target_smdb, workset_id)
-                t.Commit()
+                commit(t)
                 if was_created:
                     created += 1
                 else:
@@ -1796,22 +1793,15 @@ def main():
                 if msg not in ('created', 'updated'):
                     log.append(u'{0}: {1}'.format(row.PanelName, msg))
             except Exception as ex:
-                if t.HasStarted():
-                    try:
-                        t.RollBack()
-                    except Exception:
-                        pass
+                safe_rollback(t)
                 failed += 1
                 log.append(u'FAIL {0}: {1}'.format(row.PanelName, ex))
                 if 'REVIT-180706' in str(ex):
                     aborted = str(ex)
                     break
-        group.Assimilate()
+        assimilate(group)
     except Exception as ex:
-        try:
-            group.RollBack()
-        except Exception:
-            pass
+        safe_rollback(group)
         output.print_md('**[ERROR] Build aborted:** {0}'.format(ex))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         return

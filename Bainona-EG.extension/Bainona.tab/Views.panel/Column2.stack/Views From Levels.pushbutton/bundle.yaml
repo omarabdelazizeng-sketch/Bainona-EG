@@ -43,6 +43,8 @@ tooltip: |
   the whole history below was replayed under that rule; "(was vN.N)" is the
   old label.
 
+  - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+    instead of done (shared commit check).
   - [14.11.2026] pending test -- FIX. Keep rows on invalid presets, warn about
                                  missing templates and plan types, count
                                  only valid tasks, and follow theme

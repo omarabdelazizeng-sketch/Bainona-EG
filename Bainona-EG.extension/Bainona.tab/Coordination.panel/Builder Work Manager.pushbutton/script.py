@@ -111,6 +111,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Un-merge in the
   preview now really changes what is placed (it used to place the merged opening anyway); an
   empty mark prefix continues numbering instead of restarting at 001; a cancelled placement
@@ -129,6 +131,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
 import traceback
 
@@ -686,22 +689,22 @@ def _ensure_bundled_family():
         return _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
 
     t = Transaction(doc, 'Builder Work Manager -- Load opening family')
+    success_messages = []
     try:
         t.Start()
         try:
             doc.LoadFamily(path, _OverwriteLoadOptions())
-            output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated bundled family '
+            success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Loaded/updated bundled family '
                             '`{0}` from families/'.format(BUNDLED_FAMILY_NAME))
         except Exception as ex:
             output.print_md('&nbsp;&nbsp;&nbsp;**[WARN]** Could not load '
                             '`{0}`: {1}'.format(BUNDLED_FAMILY_NAME, ex))
-        t.Commit()
-    except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
+    except Exception as ex:
+        safe_rollback(t)
+        output.print_md('**[WARN] Bundled family transaction failed:** {0}'.format(ex))
 
     return _find_symbol_id_by_family(BUNDLED_FAMILY_NAME)
 
@@ -1365,18 +1368,16 @@ def place_selected(selected, symbol, params, meta):
             log.append('SCHEDULE FAIL: {0}'.format(sch_err))
             schedule = None
 
-        t.Commit()
+        commit(t)
         return (created, failed, log, schedule, skip_report, not_placed)
 
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         log.append('FATAL: {0}'.format(ex))
+        if isinstance(ex, CommitFailed):
+            raise
         return (created, failed + 1, log, None, skip_report,
                 len(selected) - processed)
 

@@ -51,6 +51,8 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
     - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Un-merge in the
       preview now really changes what is placed (it used to place the merged opening anyway); an
       empty mark prefix continues numbering instead of restarting at 001; a cancelled placement

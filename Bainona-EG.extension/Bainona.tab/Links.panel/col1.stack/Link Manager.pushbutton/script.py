@@ -87,6 +87,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows (Remove is red).
   Select All / None / Only Missing act on the visible (filtered) rows only; the Remove confirm
   lists the link names; Repath refuses to apply a stale preview and "Resolves" needs a file;
@@ -117,6 +119,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
 import clr
 import codecs
@@ -473,12 +476,12 @@ def _do_change_levels(level_changes):
                     fail += 1
                     errors.append('id {0}: {1}'.format(raw_id, str(ex)))
 
-        t.Commit()
+        commit(t)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(level_changes), [str(ex)]
 
 
@@ -587,6 +590,7 @@ def _do_remove(link_ids):
         id_name_pairs.append((eid, name, None))
 
     t = Transaction(doc, 'Link Manager -- Remove links')
+    success_messages = []
     try:
         t.Start()
         ok, fail, errors = 0, 0, []
@@ -599,19 +603,21 @@ def _do_remove(link_ids):
             try:
                 doc.Delete(eid)
                 ok += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Removed: {0}'.format(name))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Removed: {0}'.format(name))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Remove failed: {0} -- {1}'.format(name, str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Remove transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(id_name_pairs), [str(ex)]
 
 
@@ -764,13 +770,13 @@ def _write_worksets(inst_specs, tx_name):
                         inst.Pinned = True
                     except Exception:
                         pass
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Workset transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(inst_specs), [str(ex)]
 
     # Post-commit verification -- the only thing that earns an OK
@@ -901,6 +907,7 @@ def _do_set_pinned(link_ids, pin_state):
 
     ok, fail, errors = 0, 0, []
     t = Transaction(doc, 'Link Manager -- {0} Links'.format(verb))
+    success_messages = []
     try:
         t.Start()
         for inst, name in inst_pairs:
@@ -908,19 +915,21 @@ def _do_set_pinned(link_ids, pin_state):
                 if inst.Pinned != pin_state:
                     inst.Pinned = pin_state
                 ok += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} failed: {1} -- {2}'.format(verb, name, str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] {0} transaction rolled back:**'.format(verb))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(inst_pairs), [str(ex)]
 
 

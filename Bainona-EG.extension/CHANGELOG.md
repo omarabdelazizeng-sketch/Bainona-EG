@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.3]
+### Fixed (all `pending test`)
+- **Every tool now notices when Revit undoes its work.** Revit can finish a
+  transaction as "rolled back" without raising an error (for example when you
+  cancel its warning dialog); every tool used to report that as success. A new
+  shared helper, `lib/bainona/transactions.py` (`commit`, `assimilate`,
+  `safe_rollback`), is used for all 45 commit points in 20 tools, and success
+  messages are printed only after Revit confirms the commit.
+  - **Sync Link Coords:** a sync Revit rolled back can no longer lead to
+    Publish (audit finding S1).
+  - **Panel Load Bridge, Builder Work Manager, Link Manager, Sheet Manager,
+    RampBuilder, Tread Numbers, legends, renamers and the rest:** a rolled-back
+    step is reported as failed and its dependent steps stop.
+- CLAUDE.md Transaction Rules: always finish with `commit()` / `assimilate()`.
+
 ## [1.38.2]
 ### Fixed (extension audit, batch 4 -- model, legends, renamers, dev tools, all `pending test`)
 - **Field Atlas Blue theme** on RampBuilder (3 windows), Tread Numbers, the 3
