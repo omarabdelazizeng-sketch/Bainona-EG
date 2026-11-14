@@ -1,4 +1,9 @@
 # -*- coding: utf-8 -*-
+__doc__ = """Shared Parameters Renamer -- rename shared parameter definitions in file and model.
+
+Last Updates:
+- [14.11.2026] pending test -- Detect file encoding (UTF-16 LE/UTF-8) with codecs; rename PARAM lines by exact GUID match without cascading; preserve all definition metadata in reconstruction mode or refuse unreadable definitions; save timestamped backups and restore on transaction rollback.
+"""
 import sys
 import os
 

@@ -47,13 +47,16 @@ def mm_to_internal(value_mm):
 def length_to_display_string(doc, internal_value):
     """Format an internal length using the project's own length units, e.g.
     '250 mm' or '0' 9 3/4\"'. Used for the wall/floor build-up descriptions."""
-    from Autodesk.Revit import DB
-    units = doc.GetUnits()
-    if hasattr(DB, 'SpecTypeId') and hasattr(DB.SpecTypeId, 'Length'):
-        return UnitFormatUtils.Format(units, DB.SpecTypeId.Length,
-                                      internal_value, False)
-    return UnitFormatUtils.Format(units, DB.UnitType.UT_Length,
-                                  internal_value, False, False)
+    try:
+        from Autodesk.Revit import DB
+        units = doc.GetUnits()
+        if hasattr(DB, 'SpecTypeId') and hasattr(DB.SpecTypeId, 'Length'):
+            return UnitFormatUtils.Format(units, DB.SpecTypeId.Length,
+                                          internal_value, False)
+        return UnitFormatUtils.Format(units, DB.UnitType.UT_Length,
+                                      internal_value, False, False)
+    except Exception:
+        return '{0:.3f}'.format(internal_value)
 
 
 # =============================================================================

@@ -31,6 +31,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Disable 3D model text and make code path unreachable; fail row on LineStyle error with per-row SubTransaction rollback; wire Bold headers option to header formatting.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- Enable the 3D type picker only for 3D text and explain the project-view limitation.
