@@ -36,6 +36,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Format lengths with SpecTypeId.Length; use GenLevel for floor plans and stop if unresolved; isolate each row in a SubTransaction with regeneration abort; reject missing bounding boxes.
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).
     - [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.

@@ -70,6 +70,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Sections: include run BaseElevation in riser elevation; count risers per run independently of success; roll back all changes on progress cancellation; make each annotation atomic in a SubTransaction.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- Clarify that re-runs add numbers and enable N only for Every Nth.
@@ -117,6 +118,7 @@ from Autodesk.Revit.DB import (
     GraphicsStyleType,
     Line,
     RevitLinkInstance,
+    SubTransaction,
     TextNote,
     TextNoteType,
     Transaction,
@@ -125,13 +127,14 @@ from Autodesk.Revit.DB import (
     XYZ,
 )
 from Autodesk.Revit.DB.Architecture import Stairs, StairsRun
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from Autodesk.Revit.UI import TaskDialog
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import script as pyscript
 
 from System.Collections.Generic import List
 
-from oa_utils import iter_with_progress
+from oa_utils import iter_with_progress, progress_bar
 from bainona.legend import mm_to_internal
 from tn_window import OA_TreadNumberWindow
 
@@ -545,9 +548,11 @@ def _placement_points(run, p, transform, view):
         if raw_pt is None:
             continue
         # Riser i spans i..(i+1) riser heights above the run base; number it at
-        # its top edge. The path curves sit at base elevation, so lift the raw
-        # point before mapping to host space.
-        raw3d = XYZ(raw_pt.X, raw_pt.Y, raw_pt.Z + (i + 1) * riser_h)
+        # its top edge. The path curves sit at base elevation, so add the run's
+        # BaseElevation (relative to stairs) and lift the raw point before mapping
+        # to host space.
+        run_base = getattr(run, 'BaseElevation', 0.0) or 0.0
+        raw3d = XYZ(raw_pt.X, raw_pt.Y, raw_pt.Z + run_base + (i + 1) * riser_h)
         q = transform.OfPoint(raw3d)
         # Project onto the section plane (drop the depth component).
         q = q.Subtract(normal.Multiply(q.Subtract(origin).DotProduct(normal)))
@@ -712,13 +717,18 @@ def main():
         items_for_stair = []
         for run in runs:
             try:
+                run_risers = max(1, int(run.ActualRisersNumber))
+            except Exception:
+                run_risers = 0
+            try:
                 items, full_count = _placement_points(run, geo, transform, view)
             except Exception as ex:
                 skipped.append((_stair_label(stair), 'run failed ({0})'.format(ex)))
+                counter += run_risers
                 continue
             for place, angle, axis, idx in items:
                 items_for_stair.append((place, angle, axis, counter + idx))
-            counter += full_count
+            counter += (full_count if full_count > 0 else run_risers)
         if items_for_stair:
             stair_tasks.append((_stair_label(stair), items_for_stair))
 
@@ -767,29 +777,54 @@ def main():
         # read round in plan AND in section, not edge-on.
         vright = view.RightDirection
         vup    = view.UpDirection
-        for place, angle, axis, num, bucket in iter_with_progress(flat, 'Placing tread numbers'):
-            try:
-                note = TextNote.Create(doc, view.Id, place,
-                                       str(num).zfill(digits), type_id)
-            except Exception:
-                continue
-            bucket.append(note.Id)
-            recentre.append((note, place, angle, axis))
-            placed_notes += 1
+        failed_annotations = []
+        user_cancelled = False
+        with progress_bar('Placing tread numbers', cancellable=True) as pb:
+            pb.update_progress(0, len(flat))
+            for i, (place, angle, axis, num, bucket) in enumerate(flat):
+                if pb.cancelled:
+                    user_cancelled = True
+                    break
 
-            if show_circle and gs is not None:
+                row_tx = SubTransaction(doc)
                 try:
-                    a1 = Arc.Create(place, circle_r_ft, 0.0, math.pi, vright, vup)
-                    a2 = Arc.Create(place, circle_r_ft, math.pi, 2.0 * math.pi, vright, vup)
-                    dc1 = doc.Create.NewDetailCurve(view, a1)
-                    dc2 = doc.Create.NewDetailCurve(view, a2)
-                    dc1.LineStyle = gs
-                    dc2.LineStyle = gs
-                    bucket.append(dc1.Id)
-                    bucket.append(dc2.Id)
-                    placed_circles += 1
-                except Exception:
-                    pass
+                    row_tx.Start()
+                    note = TextNote.Create(doc, view.Id, place,
+                                           str(num).zfill(digits), type_id)
+                    note_id = note.Id
+                    c_ids = []
+                    if show_circle and gs is not None:
+                        a1 = Arc.Create(place, circle_r_ft, 0.0, math.pi, vright, vup)
+                        a2 = Arc.Create(place, circle_r_ft, math.pi, 2.0 * math.pi, vright, vup)
+                        dc1 = doc.Create.NewDetailCurve(view, a1)
+                        dc2 = doc.Create.NewDetailCurve(view, a2)
+                        dc1.LineStyle = gs
+                        dc2.LineStyle = gs
+                        c_ids.append(dc1.Id)
+                        c_ids.append(dc2.Id)
+
+                    commit(row_tx)
+                    bucket.append(note_id)
+                    for cid in c_ids:
+                        bucket.append(cid)
+                    recentre.append((note, place, angle, axis))
+                    placed_notes += 1
+                    if c_ids:
+                        placed_circles += 1
+                except RegenerationFailedException:
+                    safe_rollback(row_tx)
+                    raise
+                except Exception as ex:
+                    safe_rollback(row_tx)
+                    failed_annotations.append((num, str(ex)))
+
+                pb.update_progress(i + 1, len(flat))
+
+        if user_cancelled:
+            safe_rollback(t)
+            output.print_md('**[CANCELLED] Placement cancelled by user. All changes rolled back.**')
+            TaskDialog.Show(__title__, 'Cancelled.\n\nAll annotations were rolled back.')
+            return
 
         # Centre each note on its target (TextNote's insertion point is a corner,
         # not the centre) then rotate to the run if aligned. Regenerate once so
@@ -840,6 +875,10 @@ def main():
         output.print_md('&nbsp;&nbsp;&nbsp;Circles: {0}'.format(placed_circles))
     if group_stair:
         output.print_md('&nbsp;&nbsp;&nbsp;Groups: {0}'.format(groups_made))
+    if failed_annotations:
+        output.print_md('**Failed annotations ({0}):**'.format(len(failed_annotations)))
+        for f_num, f_err in failed_annotations:
+            output.print_md('- Tread {0}: {1}'.format(f_num, f_err))
     if skipped:
         output.print_md('**Skipped:**')
         for label, reason in skipped:
@@ -851,8 +890,10 @@ def main():
         'Circles              : {1}\n'
         'Groups               : {2}\n'
         'Stairs               : {3}\n'
-        'Skipped              : {4}'.format(
-            placed_notes, placed_circles, groups_made, len(picks), len(skipped)))
+        'Failed annotations   : {4}\n'
+        'Skipped stairs/runs  : {5}'.format(
+            placed_notes, placed_circles, groups_made, len(picks),
+            len(failed_annotations), len(skipped)))
 
 
 if __name__ == '__main__':

@@ -5,6 +5,9 @@ title: Shared Parameters
 tooltip: >
   Rename Shared Parameters using Find & Replace, Add Prefix, or Add Suffix.
 
+  Last Updates:
+    - [14.11.2026] pending test -- Detect file encoding (UTF-16 LE/UTF-8) with codecs; rename PARAM lines by exact GUID match without cascading; preserve all definition metadata in reconstruction mode or refuse unreadable definitions; save timestamped backups and restore on transaction rollback.
+
 author: Omar Abdelaziz
 min_revit_ver: 2021
 max_revit_ver: 2026
