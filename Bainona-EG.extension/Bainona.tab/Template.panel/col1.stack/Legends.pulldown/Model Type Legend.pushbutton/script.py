@@ -26,6 +26,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Format lengths with SpecTypeId.Length; use GenLevel for floor plans and stop if unresolved; isolate each row in a SubTransaction with regeneration abort; reject missing bounding boxes.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.
@@ -48,13 +49,14 @@ from Autodesk.Revit.DB import (
     Element,
     ElementTransformUtils,
     FilteredElementCollector,
-    Level,
     Line,
+    SubTransaction,
     Transaction,
     ViewType,
     Wall,
     XYZ,
 )
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 
 from mt_window import OA_ModelTypeLegendWindow
@@ -182,17 +184,9 @@ def layer_count(et):
 
 def get_level_from_view(view):
     try:
-        lvl_param = view.get_Parameter(BuiltInParameter.PLAN_VIEW_LEVEL)
-        target = lvl_param.AsString() if lvl_param else None
+        return view.GenLevel
     except Exception:
-        target = None
-    for lvl in FilteredElementCollector(doc).OfClass(Level):
-        if target and lvl.Name == target:
-            return lvl
-    # fallback: lowest level
-    levels = sorted(FilteredElementCollector(doc).OfClass(Level),
-                    key=lambda l: l.Elevation)
-    return levels[0] if levels else None
+        return None
 
 
 # =============================================================================
@@ -228,6 +222,10 @@ def main():
                             '(it can be deleted afterwards) and re-run.')
             return
     level = get_level_from_view(view) if is_plan else None
+    if is_plan and level is None:
+        output.print_md('**[SKIP] The active Floor Plan has no associated level. '
+                        'No sample walls were created.**')
+        return
 
     # [3] Collect chosen types
     sections = []   # (label, bic, [types])
@@ -290,7 +288,9 @@ def main():
                 else:
                     drop = v_base
 
+                row_tx = SubTransaction(doc)
                 try:
+                    row_tx.Start()
                     if is_legend:
                         # Copy the seed component in place, re-point it at this
                         # type, then move it by the delta from its actual centre
@@ -313,7 +313,7 @@ def main():
                             centre = (bb.Min + bb.Max) / 2.0
                             delta = target - centre
                         else:
-                            delta = target
+                            raise ValueError('Copied legend component has no bounding box.')
                         if delta.GetLength() > 1e-6:
                             ElementTransformUtils.MoveElement(
                                 doc, comp.Id, delta)
@@ -327,8 +327,13 @@ def main():
 
                     place_label(doc, view.Id, point, name, label_id,
                                 gap=gap, bold=bold)
+                    commit(row_tx)
                     placed['count'] += 1
+                except RegenerationFailedException:
+                    # Revit requires aborting the owning transaction immediately.
+                    raise
                 except Exception as ex:
+                    safe_rollback(row_tx)
                     placed['errors'] += 1
                     output.print_md('  - skipped {0} "{1}": {2}'.format(
                         label, type_name(et), str(ex)))

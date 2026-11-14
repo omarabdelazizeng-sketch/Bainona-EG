@@ -103,8 +103,9 @@
                                       VerticalContentAlignment="Center"/>
                         </StackPanel>
                         <!-- Right: 3D model text -->
-                        <StackPanel Grid.Column="2">
-                            <CheckBox x:Name="UI_chk_3d" Content="3D model text"
+                        <StackPanel Grid.Column="2" ToolTip="3D model text is family-only; this project tool creates 2D text notes."
+                                    ToolTipService.ShowOnDisabled="True">
+                            <CheckBox x:Name="UI_chk_3d" Content="3D text (family-only)" IsEnabled="False"
                                       Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"
                                       IsChecked="False"/>
                             <TextBlock FontFamily="{DynamicResource FontHeading}" Text="3D text type"

@@ -418,7 +418,7 @@ class RenameToolWindow(OABaseWindow):
                 panel.Children.Add(
                     self._make_banner(
                         u"ℹ A new .txt will be generated from model GUIDs. "
-                        u"No .bak backup is created in this mode. "
+                        u"A timestamped .bak backup is created if the file exists. "
                         u"Existing parameter data is preserved.",
                         "warning"
                     )
@@ -427,7 +427,7 @@ class RenameToolWindow(OABaseWindow):
                 panel.Children.Add(
                     self._make_banner(
                         u"⚠ The .txt file will be modified first. "
-                        u"A .bak backup will be saved alongside it.",
+                        u"A timestamped .bak backup will be saved alongside it.",
                         "danger"
                     )
                 )
