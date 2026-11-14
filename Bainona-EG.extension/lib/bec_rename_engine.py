@@ -33,6 +33,11 @@ import shutil
 import codecs
 import datetime
 
+try:
+    _unicode = unicode
+except NameError:
+    _unicode = str
+
 from pyrevit import script as _pyscript
 
 # Module logger -- diagnostics surface only when pyRevit debug mode is on,
@@ -634,21 +639,21 @@ def _update_txt_file_inplace(txt_path, items):
     new_lines = []
     renamed_count = 0
     for line in lines:
-        if line.startswith("PARAM\t") or line.startswith(u"PARAM\t"):
-            ends_crlf = line.endswith("\r\n")
-            ends_lf = line.endswith("\n") and not ends_crlf
-            content = line.rstrip("\r\n")
-            parts = content.split("\t")
+        if line.startswith(u"PARAM\t"):
+            ends_crlf = line.endswith(u"\r\n")
+            ends_lf = line.endswith(u"\n") and not ends_crlf
+            content = line.rstrip(u"\r\n")
+            parts = content.split(u"\t")
             if len(parts) > 2:
                 param_guid = parts[1].strip().lower()
                 if param_guid in guid_map:
-                    parts[2] = guid_map[param_guid]
-                    content = "\t".join(parts)
+                    parts[2] = _unicode(guid_map[param_guid])
+                    content = u"\t".join(parts)
                     renamed_count += 1
             if ends_crlf:
-                line = content + "\r\n"
+                line = content + u"\r\n"
             elif ends_lf:
-                line = content + "\n"
+                line = content + u"\n"
             else:
                 line = content
         new_lines.append(line)
@@ -717,6 +722,17 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
 
     from Autodesk.Revit import DB
 
+    ext_defs = {}
+    try:
+        sp_file = doc.Application.OpenSharedParameterFile()
+        if sp_file:
+            for grp in sp_file.Groups:
+                for ed in grp.Definitions:
+                    if hasattr(ed, "GUID"):
+                        ext_defs[str(ed.GUID).lower()] = ed
+    except Exception:
+        pass
+
     groups = {}  # label -> id
     valid_defs = []
     refused_defs = []
@@ -729,22 +745,36 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
                 continue
             name = defn.Name
             guid = str(elem.GuidValue)
+            ext_def = ext_defs.get(guid.lower())
 
             # Datatype
             dtype = _read_definition_datatype(defn)
+            if not dtype and ext_def:
+                dtype = _read_definition_datatype(ext_def)
             if not dtype:
                 refused_defs.append((name, "Cannot read datatype"))
                 continue
 
             # Data category
             datacat = ""
+            cat_obj = None
             if hasattr(defn, "FamilyTypeCategory"):
                 try:
-                    cat = defn.FamilyTypeCategory
-                    if cat is not None:
-                        datacat = str(cat.Id.IntegerValue)
+                    cat_obj = defn.FamilyTypeCategory
                 except Exception:
                     refused_defs.append((name, "Cannot read FamilyTypeCategory"))
+                    continue
+            elif ext_def and hasattr(ext_def, "FamilyTypeCategory"):
+                try:
+                    cat_obj = ext_def.FamilyTypeCategory
+                except Exception:
+                    refused_defs.append((name, "Cannot read FamilyTypeCategory"))
+                    continue
+            if cat_obj is not None:
+                try:
+                    datacat = str(cat_obj.Id.IntegerValue)
+                except Exception:
+                    refused_defs.append((name, "Cannot read FamilyTypeCategory Id"))
                     continue
 
             # Group
@@ -767,6 +797,11 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
                     group_label = str(defn.ParameterGroup)
                 except Exception:
                     group_label = None
+            if not group_label and ext_def and hasattr(ext_def, "OwnerGroup"):
+                try:
+                    group_label = ext_def.OwnerGroup.Name
+                except Exception:
+                    group_label = None
             if not group_label:
                 refused_defs.append((name, "Cannot read group"))
                 continue
@@ -776,36 +811,58 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
             gid = groups[group_label]
 
             # Visibility
+            vis = None
             if hasattr(defn, "Visible"):
                 try:
                     vis = 1 if defn.Visible else 0
                 except Exception:
-                    refused_defs.append((name, "Cannot read Visible flag"))
-                    continue
-            else:
-                refused_defs.append((name, "Missing Visible attribute"))
+                    pass
+            if vis is None and ext_def and hasattr(ext_def, "Visible"):
+                try:
+                    vis = 1 if ext_def.Visible else 0
+                except Exception:
+                    pass
+            if vis is None:
+                refused_defs.append((name, "Cannot read Visible flag"))
                 continue
 
             # Description
+            desc = None
             if hasattr(defn, "Description"):
                 try:
                     desc_val = defn.Description
-                    desc = "" if desc_val is None else str(desc_val).replace("\t", " ").replace("\r", "").replace("\n", " ")
+                    if desc_val is not None:
+                        desc = _unicode(desc_val).replace(u"\t", u" ").replace(u"\r", u"").replace(u"\n", u" ")
+                    else:
+                        desc = u""
                 except Exception:
-                    refused_defs.append((name, "Cannot read Description"))
-                    continue
-            else:
-                desc = ""
+                    pass
+            if desc is None and ext_def and hasattr(ext_def, "Description"):
+                try:
+                    desc_val = ext_def.Description
+                    if desc_val is not None:
+                        desc = _unicode(desc_val).replace(u"\t", u" ").replace(u"\r", u"").replace(u"\n", u" ")
+                    else:
+                        desc = u""
+                except Exception:
+                    pass
+            if desc is None:
+                desc = u""
 
             # User-modifiable
+            umod = None
             if hasattr(defn, "UserModifiable"):
                 try:
                     umod = 1 if defn.UserModifiable else 0
                 except Exception:
-                    refused_defs.append((name, "Cannot read UserModifiable flag"))
-                    continue
-            else:
-                refused_defs.append((name, "Missing UserModifiable attribute"))
+                    pass
+            if umod is None and ext_def and hasattr(ext_def, "UserModifiable"):
+                try:
+                    umod = 1 if ext_def.UserModifiable else 0
+                except Exception:
+                    pass
+            if umod is None:
+                refused_defs.append((name, "Cannot read UserModifiable flag"))
                 continue
 
             final_name = rename_map.get(name, name)
@@ -822,21 +879,24 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
         except Exception as ex:
             refused_defs.append((str(elem.Id), str(ex)))
 
+    if not valid_defs:
+        return 0, refused_defs
+
     lines = [
-        "# This is a Revit shared parameter file.",
-        "# Do not edit manually.",
-        "*META\tVERSION\tMINVERSION",
-        "META\t2\t1",
-        "*GROUP\tID\tNAME",
+        u"# This is a Revit shared parameter file.",
+        u"# Do not edit manually.",
+        u"*META\tVERSION\tMINVERSION",
+        u"META\t2\t1",
+        u"*GROUP\tID\tNAME",
     ]
     for label, gid in sorted(groups.items(), key=lambda x: x[1]):
-        lines.append("GROUP\t{0}\t{1}".format(gid, label))
+        lines.append(u"GROUP\t{0}\t{1}".format(gid, label))
 
-    lines.append("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE")
+    lines.append(u"*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE")
 
     for vd in valid_defs:
         lines.append(
-            "PARAM\t{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}".format(
+            u"PARAM\t{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}".format(
                 vd["guid"], vd["name"], vd["datatype"], vd["datacategory"],
                 vd["group_id"], vd["visible"], vd["description"], vd["usermodifiable"]
             )
@@ -846,7 +906,7 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
     if os.path.exists(save_path):
         enc = _detect_file_encoding(save_path)
 
-    content = "\r\n".join(lines) + "\r\n"
+    content = u"\r\n".join(lines) + u"\r\n"
     with codecs.open(save_path, "w", encoding=enc) as f:
         f.write(content)
 
@@ -918,6 +978,14 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                 for ref_name, ref_reason in refused_defs:
                     log_callback(u"ERR: Refused shared parameter '{0}': {1}".format(ref_name, ref_reason))
                     errors += 1
+                if valid_count == 0:
+                    log_callback(u"ERR: No shared parameters could be reconstructed.")
+                    errors += 1
+                    return errors
+                refused_names = set(r[0] for r in refused_defs)
+                for item in sp_items:
+                    if item.get("current") in refused_names:
+                        item["selected"] = False
                 log_callback(
                     u"✓ Shared parameter .txt reconstructed and saved ({0} parameter(s)): {1}".format(
                         valid_count, save_path
