@@ -20,6 +20,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Limit decimal precision to whole numbers from 0 to 6 with a validation message.
 - [16.06.2026] 1.0.0.0 -- Initial release (was v1.0). Adds or removes the elevation value on level
                           names.
 

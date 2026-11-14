@@ -9,3 +9,7 @@
 - [ ] CommandLink 2 "Open Log Folder" → Explorer opens at %APPDATA%\Bainona-EG\
 - [ ] Log folder doesn't exist yet → CommandLink 2 creates folder, then opens Explorer
 - [ ] Close button → dialog closes, nothing opened
+
+## Approved audit fixes (pending test, 14.11.2026)
+
+- [ ] DH-c: With a large log, the dialog still shows only the final 25 lines in order; empty and missing logs keep their existing messages.

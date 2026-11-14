@@ -21,15 +21,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandNavy}"
-                        CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold"
-                               FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Annotation Legend"
-                           Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="15"
-                           FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Annotation Legend" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                        Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal"
                             VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32"
@@ -46,8 +46,8 @@
                 <StackPanel Margin="28,18,28,12">
 
                     <!-- INCLUDE -->
-                    <TextBlock Text="INCLUDE" Margin="0,0,0,6"
-                               Foreground="{DynamicResource BrandNavy}"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="INCLUDE" Margin="0,0,0,6"
+                               Foreground="{DynamicResource BrandNavyLight}"
                                FontSize="11" FontWeight="Bold"/>
                     <Border BorderBrush="{DynamicResource BorderLight}"
                             BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -76,8 +76,8 @@
                     </Grid>
 
                     <!-- LABEL -->
-                    <TextBlock Text="LABEL" Margin="0,18,0,6"
-                               Foreground="{DynamicResource BrandNavy}"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="LABEL" Margin="0,18,0,6"
+                               Foreground="{DynamicResource BrandNavyLight}"
                                FontSize="11" FontWeight="Bold"/>
                     <Border BorderBrush="{DynamicResource BorderLight}"
                             BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -93,7 +93,7 @@
                             <CheckBox x:Name="UI_chk_2d" Content="2D text notes"
                                       Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"
                                       IsChecked="True"/>
-                            <TextBlock Text="Text style (font)"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Text style (font)"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <ComboBox x:Name="UI_cmb_textstyle" Height="28"
@@ -107,10 +107,11 @@
                             <CheckBox x:Name="UI_chk_3d" Content="3D model text"
                                       Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6"
                                       IsChecked="False"/>
-                            <TextBlock Text="3D text type"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="3D text type"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <ComboBox x:Name="UI_cmb_3d_type" Height="28"
+                                      IsEnabled="{Binding IsChecked, ElementName=UI_chk_3d}"
                                       Background="{DynamicResource BgCard}"
                                       Foreground="{DynamicResource TextPrimary}"
                                       BorderBrush="{DynamicResource BorderLight}"
@@ -123,8 +124,8 @@
                               IsChecked="True"/>
 
                     <!-- SPACING (mm) -->
-                    <TextBlock Text="SPACING (mm)" Margin="0,18,0,6"
-                               Foreground="{DynamicResource BrandNavy}"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="SPACING (mm)" Margin="0,18,0,6"
+                               Foreground="{DynamicResource BrandNavyLight}"
                                FontSize="11" FontWeight="Bold"/>
                     <Border BorderBrush="{DynamicResource BorderLight}"
                             BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -141,7 +142,7 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
-                            <TextBlock Text="Swatch width"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Swatch width"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_swatch_w" Text="2000" Height="28"
@@ -151,7 +152,7 @@
                                      VerticalContentAlignment="Center" Padding="6,0"/>
                         </StackPanel>
                         <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,8">
-                            <TextBlock Text="Swatch height"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Swatch height"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_box_h" Text="800" Height="28"
@@ -162,7 +163,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,8">
-                            <TextBlock Text="Row offset"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Row offset"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_row_offset" Text="1500" Height="28"
@@ -172,7 +173,7 @@
                                      VerticalContentAlignment="Center" Padding="6,0"/>
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,8">
-                            <TextBlock Text="Label gap (graphic to text)"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Label gap (graphic to text)"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_gap" Text="500" Height="28"
@@ -184,8 +185,8 @@
                     </Grid>
 
                     <!-- LAYOUT -->
-                    <TextBlock Text="LAYOUT" Margin="0,18,0,6"
-                               Foreground="{DynamicResource BrandNavy}"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="LAYOUT" Margin="0,18,0,6"
+                               Foreground="{DynamicResource BrandNavyLight}"
                                FontSize="11" FontWeight="Bold"/>
                     <Border BorderBrush="{DynamicResource BorderLight}"
                             BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
@@ -197,7 +198,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Columns"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Columns"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_columns" Text="1" Height="28"
@@ -207,7 +208,7 @@
                                      VerticalContentAlignment="Center" Padding="6,0"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Column gap (mm)"
+                            <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Column gap (mm)"
                                        Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                        Margin="0,0,0,3"/>
                             <TextBox x:Name="UI_txt_col_gap" Text="6000" Height="28"
@@ -238,7 +239,7 @@
                                 Click="UIe_btn_cancel"/>
                         <Button Content="Generate" Width="110" Height="30"
                                 Style="{DynamicResource BrandPrimaryButton}"
-                                Foreground="White" Click="UIe_btn_ok"/>
+                                Foreground="{DynamicResource TextOnNavy}" Click="UIe_btn_ok"/>
                     </StackPanel>
                 </Grid>
             </Border>

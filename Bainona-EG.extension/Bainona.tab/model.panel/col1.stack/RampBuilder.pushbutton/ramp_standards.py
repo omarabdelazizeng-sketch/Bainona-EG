@@ -176,10 +176,11 @@ class RampStandard(object):
 
         # --- narrowest width ---
         if min_width is None:
+            overall = False
             results.append(CheckResult(
-                'Width', True,
-                'Width could not be measured -- the slope axis does not cross '
-                'the outline.'))
+                'Width', False,
+                'Width was not checked because it could not be measured -- '
+                'the slope axis does not cross the outline.'))
         else:
             min_w = self._in_display(self.min_width, unit_label)
             ok = min_width >= min_w - 1e-6

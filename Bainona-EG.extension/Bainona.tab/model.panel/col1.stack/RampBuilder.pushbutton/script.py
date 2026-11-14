@@ -31,6 +31,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Report achieved rise and narrowest width, mark unmeasured width as unchecked, clarify input units, and reject invalid offsets.
 - [26.08.2026] pending test -- FEATURE (was v6.0, PR #103). Boundary + Slope Path mode: build a ramp
                                from its closed outline (the width can vary) with more than one slope
                                segment and a solve-for-top-level segment. Open question: DrawPoint
@@ -55,7 +56,7 @@ import clr
 clr.AddReference('RevitAPI')
 clr.AddReference('RevitAPIUI')
 
-from pyrevit import forms
+from pyrevit import forms, script as pyscript
 
 from System.Collections.Generic import List as NetList
 from Autodesk.Revit.DB import CurveElement, CurveLoop, Floor, Line, Transaction, UnitUtils, XYZ
@@ -653,8 +654,16 @@ def _run_boundary_mode():
                 width_d = (_from_internal(min_width)
                            if min_width is not None else None)
                 passed, results = std.check_ramp_profile(
-                    segs, width_d, _from_internal(abs(top_elev - base_elev)),
+                    segs, width_d, _from_internal(abs(prof.total_rise)),
                     unit)
+                target_rise = top_elev - base_elev
+                if abs(prof.total_rise - target_rise) > geo.EPS:
+                    pyscript.get_output().print_md(
+                        'Target mismatch: achieved rise {0:.2f} {1}; target '
+                        'rise {2:.2f} {1}; difference {3:.2f} {1}.'.format(
+                            _from_internal(prof.total_rise), unit,
+                            _from_internal(target_rise),
+                            _from_internal(prof.total_rise - target_rise)))
                 RampReportWindow(std.CodeName, passed, results).ShowDialog()
 
         except Exception:

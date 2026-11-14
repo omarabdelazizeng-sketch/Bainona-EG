@@ -102,7 +102,7 @@ def apply_transform(name, config):
         if config.get("case_sensitive", False):
             result = result.replace(find, replace)
         else:
-            result = re.sub(re.escape(find), replace, result, flags=re.IGNORECASE)
+            result = re.sub(re.escape(find), lambda m: replace, result, flags=re.IGNORECASE)
     return config.get("prefix", "") + result + config.get("suffix", "")
 
 
@@ -261,7 +261,10 @@ def _scan_anno_styles(doc, config):
     for cls in anno_classes:
         try:
             for elem in FilteredElementCollector(doc).OfClass(cls):
-                name = elem.Name
+                try:
+                    name = Element.Name.GetValue(elem)
+                except Exception:
+                    continue
                 new_name = apply_transform(name, config)
                 if new_name != name:
                     results.append({
@@ -682,6 +685,7 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
     sp_items = scan_results.get(CAT_SHARED_PARAMS, [])
     sp_mode = sp_config.get("mode") if sp_config else None
     txt_was_modified = False
+    errors = 0
 
     if sp_items and sp_mode == "txt_file":
         txt_path = sp_config.get("txt_path", "")
@@ -693,6 +697,7 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                 txt_was_modified = True
             except Exception as ex:
                 log_callback(u"ERR: Could not update .txt file | " + str(ex))
+                errors += 1
 
     elif sp_items and sp_mode == "reconstruct":
         save_path = sp_config.get("save_path", "")
@@ -709,10 +714,10 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                 )
             except Exception as ex:
                 log_callback(u"ERR: Could not reconstruct .txt file | " + str(ex))
+                errors += 1
 
     # --- Revit transaction ---
     t = Transaction(doc, "Project Rebrand — BEC Tools")
-    errors = 0
     try:
         t.Start()
         for cat_key, items in scan_results.items():

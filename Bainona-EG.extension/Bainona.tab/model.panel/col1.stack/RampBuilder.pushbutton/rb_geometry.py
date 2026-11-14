@@ -546,9 +546,9 @@ def collect_interior_points(poly, origin, direction, break_stations,
         if not spans:
             continue
 
-        widest = max(b - a for a, b in spans)
-        if min_width is None or widest < min_width:
-            min_width = widest
+        narrowest = min(b - a for a, b in spans)
+        if min_width is None or narrowest < min_width:
+            min_width = narrowest
 
         bx = origin[0] + direction[0] * s
         by = origin[1] + direction[1] * s

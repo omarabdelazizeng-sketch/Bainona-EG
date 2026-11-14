@@ -26,9 +26,10 @@ clr.AddReference('WindowsBase')
 from bainona.wpf import OABaseWindow
 
 from bec_rename_engine import (
-    ALL_CATEGORIES, CATEGORY_LABELS,
+    CATEGORY_LABELS,
     CAT_SHARED_PARAMS, CAT_FAMILIES, CAT_FAMILY_TYPES,
-    scan_model, execute_rename,
+    CAT_SHEETS, CAT_ROOM_NAMES, CAT_OBJECT_STYLES, CAT_ANNO_STYLES, CAT_WORKSETS,
+    scan_model,
     apply_transform,
 )
 
@@ -46,7 +47,7 @@ _DOTNET_READY = False
 def _lazy_init_dotnet_imports():
     """
     Import every .NET symbol the window needs and stash each into this
-    module's globals so methods written against `Visibility`, `_NAVY`, etc.
+    module's globals so methods written against `Visibility`, etc.
     keep working unchanged.
 
     Safe to call repeatedly — subsequent calls are no-ops.
@@ -69,7 +70,7 @@ def _lazy_init_dotnet_imports():
         DataGridTextColumn, Orientation, StackPanel,
         TabItem, TextBlock,
     )
-    from System.Windows.Data import Binding, BindingMode
+    from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
     from System.Windows.Input import Cursors
     from System.Windows.Media import Color, SolidColorBrush
     from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
@@ -95,25 +96,12 @@ def _lazy_init_dotnet_imports():
     g['TextBlock']                 = TextBlock
     g['Binding']                   = Binding
     g['BindingMode']               = BindingMode
+    g['UpdateSourceTrigger']       = UpdateSourceTrigger
     g['Cursors']                   = Cursors
     g['Color']                     = Color
     g['SolidColorBrush']           = SolidColorBrush
     g['OpenFileDialog']            = OpenFileDialog
     g['SaveFileDialog']            = SaveFileDialog
-
-    # Brush singletons — frozen for WPF performance
-    _NAVY  = SolidColorBrush(Color.FromRgb(0x1A, 0x3A, 0x6B))
-    _GOLD  = SolidColorBrush(Color.FromRgb(0xC9, 0xA2, 0x27))
-    _MUTED = SolidColorBrush(Color.FromRgb(0x6B, 0x7A, 0x99))
-    _GREEN = SolidColorBrush(Color.FromRgb(0x27, 0xAE, 0x60))
-    _AMBER = SolidColorBrush(Color.FromRgb(0xE6, 0x7E, 0x22))
-    for _b in (_NAVY, _GOLD, _MUTED, _GREEN, _AMBER):
-        _b.Freeze()
-    g['_NAVY']  = _NAVY
-    g['_GOLD']  = _GOLD
-    g['_MUTED'] = _MUTED
-    g['_GREEN'] = _GREEN
-    g['_AMBER'] = _AMBER
 
     _DOTNET_READY = True
 
@@ -124,12 +112,40 @@ def _lazy_init_dotnet_imports():
 
 class _RenameRow(object):
     """One row in the Review DataGrid. IsSelected is TwoWay-bound to the checkbox."""
-    def __init__(self, item_dict):
-        self.IsSelected = item_dict.get("selected", True)
+    def __init__(self, item_dict, cat_key=None, on_selection_changed=None):
+        self._is_selected = item_dict.get("selected", True)
+        self._on_selection_changed = on_selection_changed
         self.Current    = item_dict["current"]
         self.New        = item_dict["new"]
         self.Arrow      = u"→"
         self._item      = item_dict
+        self.Context    = ""
+        extra = item_dict.get("extra", {})
+        if cat_key in (CAT_SHEETS, CAT_ROOM_NAMES):
+            self.Context = extra.get("number", "")
+        elif cat_key == CAT_FAMILY_TYPES:
+            self.Context = extra.get("family", "")
+        elif cat_key == CAT_OBJECT_STYLES:
+            try:
+                parent = extra["category"].Parent
+                self.Context = parent.Name if parent is not None else ""
+            except Exception:
+                pass
+        elif cat_key == CAT_ANNO_STYLES:
+            try:
+                self.Context = item_dict["element"].GetType().Name
+            except Exception:
+                pass
+
+    @property
+    def IsSelected(self):
+        return self._is_selected
+
+    @IsSelected.setter
+    def IsSelected(self, value):
+        self._is_selected = bool(value)
+        if self._on_selection_changed is not None:
+            self._on_selection_changed()
 
 
 # =============================================================================
@@ -138,7 +154,8 @@ class _RenameRow(object):
 
 class RenameToolWindow(OABaseWindow):
     """
-    Three-screen rename window shared by all BEC renaming buttons.
+    Setup and review window shared by all BEC renaming buttons.
+    Button scripts report results after this window closes.
 
     doc:          Revit Document
     categories:   list of CAT_* constants this button handles
@@ -255,7 +272,11 @@ class RenameToolWindow(OABaseWindow):
             self.UI_lbl_preview.Text = (
                 u"Preview: enter a prefix, suffix, or Find value below.")
             return
-        result = apply_transform(self._PREVIEW_SAMPLE, config)
+        try:
+            result = apply_transform(self._PREVIEW_SAMPLE, config)
+        except Exception as ex:
+            self.UI_lbl_preview.Text = u"Preview unavailable: {0}".format(ex)
+            return
         self.UI_lbl_preview.Text = u"Preview: {0} → {1}".format(
             self._PREVIEW_SAMPLE, result)
 
@@ -313,6 +334,9 @@ class RenameToolWindow(OABaseWindow):
         """Return (valid, error_message)."""
         config = self._build_config()
 
+        if CAT_WORKSETS in self._categories and not self._doc.IsWorkshared:
+            return False, "Worksets need a workshared project"
+
         if not (config["prefix"].strip() or config["find"].strip() or config["suffix"].strip()):
             return False, "Please enter a prefix, suffix, or a Find value."
 
@@ -367,7 +391,7 @@ class RenameToolWindow(OABaseWindow):
             if not items:
                 continue
 
-            rows = [_RenameRow(it) for it in items]
+            rows = [_RenameRow(it, cat_key, self._update_run_button) for it in items]
             col  = ObservableCollection[_RenameRow]()
             for r in rows:
                 col.Add(r)
@@ -390,19 +414,21 @@ class RenameToolWindow(OABaseWindow):
 
         # ── Banners ────────────────────────────────────────────────────────
         if cat_key == CAT_SHARED_PARAMS:
-            panel.Children.Add(
-                self._make_banner(
-                    u"⚠ The .txt file will be modified first. "
-                    u"A .bak backup will be saved alongside it.",
-                    "danger"
-                )
-            )
             if self._sp_config and self._sp_config.get("mode") == "reconstruct":
                 panel.Children.Add(
                     self._make_banner(
                         u"ℹ A new .txt will be generated from model GUIDs. "
+                        u"No .bak backup is created in this mode. "
                         u"Existing parameter data is preserved.",
                         "warning"
+                    )
+                )
+            else:
+                panel.Children.Add(
+                    self._make_banner(
+                        u"⚠ The .txt file will be modified first. "
+                        u"A .bak backup will be saved alongside it.",
+                        "danger"
                     )
                 )
 
@@ -433,9 +459,9 @@ class RenameToolWindow(OABaseWindow):
         grid.IsReadOnly               = False
         grid.HeadersVisibility        = DataGridHeadersVisibility.Column
         grid.SelectionMode            = DataGridSelectionMode.Single
-        grid.RowBackground            = SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF))
-        grid.AlternatingRowBackground = SolidColorBrush(Color.FromRgb(0xF7, 0xF9, 0xFD))
-        grid.BorderBrush              = SolidColorBrush(Color.FromRgb(0xD1, 0xD9, 0xE6))
+        grid.RowBackground            = self.TryFindResource('BgCard')
+        grid.AlternatingRowBackground = self.TryFindResource('BgAlt')
+        grid.BorderBrush              = self.TryFindResource('BorderLight')
         grid.BorderThickness          = Thickness(1)
         grid.MaxHeight                = 480
         grid.Margin                   = Thickness(0, 0, 0, 6)
@@ -446,6 +472,7 @@ class RenameToolWindow(OABaseWindow):
         chk_col.Width               = DataGridLength(36)
         chk_binding                 = Binding("IsSelected")
         chk_binding.Mode            = BindingMode.TwoWay
+        chk_binding.UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
         chk_col.Binding             = chk_binding
         grid.Columns.Add(chk_col)
 
@@ -457,6 +484,14 @@ class RenameToolWindow(OABaseWindow):
         cur_col.Binding = cur_binding
         cur_col.IsReadOnly = True
         grid.Columns.Add(cur_col)
+
+        # Context is display-only metadata from the scan.
+        context_col = DataGridTextColumn()
+        context_col.Header = "Context"
+        context_col.Width = DataGridLength(1, DataGridLengthUnitType.Star)
+        context_col.Binding = Binding("Context")
+        context_col.IsReadOnly = True
+        grid.Columns.Add(context_col)
 
         # Arrow column
         arr_col        = DataGridTextColumn()
@@ -485,7 +520,7 @@ class RenameToolWindow(OABaseWindow):
         btn_none = self._make_link_button(u"Deselect All", lambda s, e: self._select_all(cat_key, False))
         sep = TextBlock()
         sep.Text     = "  |  "
-        sep.Foreground = _MUTED
+        sep.Foreground = self.TryFindResource('TextMuted')
 
         toolbar.Children.Add(btn_all)
         toolbar.Children.Add(sep)
@@ -501,34 +536,34 @@ class RenameToolWindow(OABaseWindow):
     def _make_banner(self, text, style):
         """Return a styled Border with a TextBlock inside."""
         border = None
-        fg     = _NAVY
+        fg     = self.TryFindResource('BrandNavyLight')
         if style == "danger":
             border = Border()
-            border.Background      = SolidColorBrush(Color.FromRgb(0xFD, 0xEC, 0xEA))
-            border.BorderBrush     = SolidColorBrush(Color.FromRgb(0xC0, 0x39, 0x2B))
+            border.Background      = self.TryFindResource('BrandDangerSoft')
+            border.BorderBrush     = self.TryFindResource('BrandDanger')
             border.BorderThickness = Thickness(1)
             border.CornerRadius    = CornerRadius(4)
             border.Padding         = Thickness(10, 8, 10, 8)
             border.Margin          = Thickness(0, 0, 0, 8)
-            fg = SolidColorBrush(Color.FromRgb(0xC0, 0x39, 0x2B))
+            fg = self.TryFindResource('BrandDanger')
         elif style == "warning":
             border = Border()
-            border.Background      = SolidColorBrush(Color.FromRgb(0xFE, 0xF3, 0xE2))
-            border.BorderBrush     = SolidColorBrush(Color.FromRgb(0xE6, 0x7E, 0x22))
+            border.Background      = self.TryFindResource('BrandCautionSoft')
+            border.BorderBrush     = self.TryFindResource('BrandCaution')
             border.BorderThickness = Thickness(1)
             border.CornerRadius    = CornerRadius(4)
             border.Padding         = Thickness(10, 8, 10, 8)
             border.Margin          = Thickness(0, 0, 0, 8)
-            fg = SolidColorBrush(Color.FromRgb(0x92, 0x55, 0x0A))
+            fg = self.TryFindResource('BrandCaution')
         else:  # info
             border = Border()
-            border.Background      = SolidColorBrush(Color.FromRgb(0xFE, 0xF9, 0xE7))
-            border.BorderBrush     = SolidColorBrush(Color.FromRgb(0xC9, 0xA2, 0x27))
+            border.Background      = self.TryFindResource('BrandAccentSoft')
+            border.BorderBrush     = self.TryFindResource('BrandAccent')
             border.BorderThickness = Thickness(1)
             border.CornerRadius    = CornerRadius(4)
             border.Padding         = Thickness(10, 8, 10, 8)
             border.Margin          = Thickness(0, 0, 0, 8)
-            fg = SolidColorBrush(Color.FromRgb(0x7D, 0x60, 0x08))
+            fg = self.TryFindResource('TextPrimary')
 
         tb = TextBlock()
         tb.Text        = text
@@ -542,7 +577,7 @@ class RenameToolWindow(OABaseWindow):
         btn = Button()
         btn.Content         = label
         btn.FontSize        = 12
-        btn.Foreground      = _NAVY
+        btn.Foreground      = self.TryFindResource('BrandNavyLight')
         btn.Background      = SolidColorBrush(Color.FromArgb(0, 0, 0, 0))
         btn.BorderThickness = Thickness(0)
         btn.Cursor          = Cursors.Hand
@@ -581,6 +616,9 @@ class RenameToolWindow(OABaseWindow):
         # runs in script.py AFTER ShowDialog returns — Revit transactions
         # silently fail inside a WPF event handler (CLAUDE.md → Critical WPF rule).
         try:
+            self._update_run_button()
+            if not self.UI_btn_run.IsEnabled:
+                return
             selected = {}
             for cat_key, rows in self._tab_rows.items():
                 kept = []

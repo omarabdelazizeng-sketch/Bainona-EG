@@ -52,3 +52,20 @@
 - [ ] Very long ramp (50 m) → created without timeout or crash
 - [ ] Disconnected lines selected → tool sorts them end-to-end
 - [ ] Transaction failure → rollback, error TaskDialog
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+Prerequisite: full Revit restart needed (lib/ changed).
+
+- [ ] Light: open the centreline, boundary and compliance-report windows; confirm blue logo, left-aligned titles, readable text and unchanged window/control sizes.
+- [ ] Dark: open all three windows; confirm themed inputs, dropdowns, profile-grid rows and status panels remain readable with no light patches.
+- [ ] Main controls: check floor type, width/alignment, base/top levels and offsets, swap, editable slope rows, auto-solve, standards checkbox/upload and Cancel/Create.
+- [ ] Report/chrome: exercise passing and failing reports plus boundary success/warning/error messages; verify status text/icons, scrolling, drag, minimize, maximize and close.
+
+## Approved audit fixes (pending test, 14.11.2026)
+
+- [ ] RB-a: Boundary mode with no Auto segment and a target-rise mismatch reports the achieved profile rise for compliance and prints the target mismatch separately.
+- [ ] RB-b: A concave outline with narrow and wide spans on the same rib reports the narrow span; an unmeasured width says not checked and never shows ALL CHECKS PASSED.
+- [ ] RB-c: In an imperial model the width label says bare numbers are mm; 6 means 6 mm and 6ft means 6 feet.
+- [ ] RB-d: In both modes, enter invalid text in either offset and click Create: a message appears and the window stays open; blank offsets still mean zero.
+- [ ] RB-e: Run the TEST_CASES_v6.md ADA width case at 800 mm: it fails against the 900 mm minimum.

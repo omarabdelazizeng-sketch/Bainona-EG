@@ -16,5 +16,6 @@ tooltip: |
   the whole history below was replayed under that rule; "(was vN.N)" is the
   old label.
 
+  - [14.11.2026] pending test -- Keep only the requested tail lines in memory when reading the error log.
   - [25.05.2026] 1.0.0.0 -- Initial release (was v1.0). Shows the last log entries and links to the
                             GitHub Issues page.

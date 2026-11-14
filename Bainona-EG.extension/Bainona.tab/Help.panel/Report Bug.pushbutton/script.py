@@ -20,6 +20,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Keep only the requested tail lines in memory when reading the error log.
 - [25.05.2026] 1.0.0.0 -- Initial release (was v1.0). Shows the last log entries and links to the
                           GitHub Issues page.
 
@@ -28,6 +29,7 @@ _____________________________________________________________________
 
 import os
 import subprocess
+from collections import deque
 
 from Autodesk.Revit.UI import (
     TaskDialog,
@@ -55,8 +57,8 @@ def _read_last_lines(n=25):
         if not os.path.isfile(_LOG_FILE):
             return '(no log file yet -- no errors have been recorded)'
         with open(_LOG_FILE, 'r') as f:
-            lines = f.readlines()
-        tail = ''.join(lines[-n:]).strip()
+            lines = deque(f, maxlen=n)
+        tail = ''.join(lines).strip()
         return tail if tail else '(log file is empty)'
     except Exception:
         return '(could not read log)'

@@ -26,6 +26,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.
 - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Generalises pyChilizer List Walls to Floors /
                           Ceilings / Roofs.
 

@@ -19,6 +19,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Correct the source-path comment and check the displayed extension version against VERSION.md.
 - [25.05.2026] 1.0.0.0 -- Initial release (was v1.0). Shows the extension, Revit and pyRevit
                           versions.
 
@@ -31,7 +32,7 @@ from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons
 
 _REPO_URL = 'https://github.com/omarabdelazizeng-sketch/Bainona-EG'
 
-# __file__ = .../Help.panel/col1.stack/About.pushbutton/script.py
+# __file__ = .../Dev.panel/Column1.stack/About Bainona.pushbutton/script.py
 # 4 levels up  →  Bainona-EG.extension/
 _VERSION_FILE = os.path.abspath(
     os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'VERSION.md')

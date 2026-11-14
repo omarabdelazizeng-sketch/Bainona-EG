@@ -28,6 +28,7 @@ tooltip: |
   marks a release not yet confirmed in Revit. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+  - [14.11.2026] pending test -- Report achieved rise and narrowest width, mark unmeasured width as unchecked, clarify input units, and reject invalid offsets.
   - [26.08.2026] pending test -- FEATURE (was v6.0, PR #103). Boundary + Slope Path mode: build a ramp
                                  from its closed outline (the width can vary) with more than one slope
                                  segment and a solve-for-top-level segment. Open question: DrawPoint

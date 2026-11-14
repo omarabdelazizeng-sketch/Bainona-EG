@@ -55,6 +55,11 @@ class OA_TreadNumberWindow(OABaseWindow):
         self._populate_fonts(default_font)
         self._populate_line_styles(list(line_style_names))
         self._update_swatch()
+        self.UI_display_rule.SelectionChanged += self.UIe_display_rule_changed
+        self.UIe_display_rule_changed(None, None)
+
+    def UIe_display_rule_changed(self, sender, e):
+        self.UI_nth.IsEnabled = self._combo_text(self.UI_display_rule) == 'Every Nth'
 
     # -------------------------------------------------------------------------
     def _populate_fonts(self, default_font):
