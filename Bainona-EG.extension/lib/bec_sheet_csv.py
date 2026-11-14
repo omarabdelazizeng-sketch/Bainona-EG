@@ -20,6 +20,7 @@
 
 import csv
 
+from bainona.ids import id_int
 from Autodesk.Revit.DB import StorageType
 
 # Reserved headers, compared via _norm_header().
@@ -139,7 +140,7 @@ def param_value_string(param):
             return u'{0}'.format(param.AsDouble())
         if st == StorageType.ElementId:
             eid = param.AsElementId()
-            return u'{0}'.format(eid.IntegerValue) if eid is not None else u''
+            return u'{0}'.format(id_int(eid)) if eid is not None else u''
     except Exception:
         pass
     return u''
@@ -199,7 +200,7 @@ def collect_writable_param_data(doc, sheets):
         except Exception:
             pass
         try:
-            values[s.Id.IntegerValue] = row
+            values[id_int(s.Id)] = row
         except Exception:
             pass
     return sorted(names), values

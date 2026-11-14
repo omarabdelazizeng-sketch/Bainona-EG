@@ -47,6 +47,7 @@ tooltip: >
   Versions are x.c.v.b -- x main, c feature proven in Revit, v fix confirmed,
   b failed attempt. A tool's version only moves on an outcome in Revit.
 
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
     - [14.11.2026] pending test -- Initial release. Reassign 1-pole circuits across phases A/B/C to balance panel loads without altering circuit contents.
 author: Omar Abdelaziz
 min_revit_ver: 2021

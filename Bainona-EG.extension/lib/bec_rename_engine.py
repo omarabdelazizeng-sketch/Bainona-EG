@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed
 from Autodesk.Revit.DB import (
     Transaction,
@@ -772,7 +773,7 @@ def _reconstruct_txt_file(doc, save_path, rename_map):
                     continue
             if cat_obj is not None:
                 try:
-                    datacat = str(cat_obj.Id.IntegerValue)
+                    datacat = str(id_int(cat_obj.Id))
                 except Exception:
                     refused_defs.append((name, "Cannot read FamilyTypeCategory Id"))
                     continue

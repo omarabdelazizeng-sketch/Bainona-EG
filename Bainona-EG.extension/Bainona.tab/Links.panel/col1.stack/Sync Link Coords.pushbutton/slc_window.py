@@ -10,6 +10,7 @@ from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Windows.Controls import ContextMenu, MenuItem, Separator
 from System.Windows.Input import Cursors, Mouse
 from System.Collections.ObjectModel import ObservableCollection
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 from bainona.links import (collect_nested_placements, transform_angle_degrees,
                            is_reflected, site_transforms, link_doc_for_type,
@@ -233,7 +234,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self.UI_combo_mep.ItemsSource = valid_types
 
         self._top_sources = [
-            ArchSource(Element.Name.GetValue(lt) or '', ('top', lt.Id.IntegerValue),
+            ArchSource(Element.Name.GetValue(lt) or '', ('top', id_int(lt.Id)),
                        type_id=lt.Id)
             for lt in valid_types
         ]
@@ -642,7 +643,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             if site != NOT_SHARED:
                 on_site += 1
             self._instance_collection.Add(LinkInstanceData(
-                inst.Id.IntegerValue, name, site, x=x, y=y, z=z, angle=angle,
+                id_int(inst.Id), name, site, x=x, y=y, z=z, angle=angle,
                 east=east, north=north, elev=elev))
 
         self.UI_status_label.Text = "Found {} instance(s), {} on a saved site.".format(

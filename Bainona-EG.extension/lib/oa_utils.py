@@ -7,6 +7,7 @@ import clr
 clr.AddReference('System.Windows.Forms')
 from System.Windows.Forms import OpenFileDialog, DialogResult
 
+from bainona.ids import id_int
 from pyrevit import forms
 
 from Autodesk.Revit.DB import (
@@ -41,7 +42,7 @@ from Autodesk.Revit.DB import (
 
 def get_link_type_name_map(doc, output):
     """
-    Returns a dict { ElementId.IntegerValue --> type name string }
+    Returns a dict { ElementId int id --> type name string }
     for every RevitLinkType in the document.
 
     Falls back through three parameter reads before giving up on a type.
@@ -62,7 +63,7 @@ def get_link_type_name_map(doc, output):
         return name_map
 
     for lt in link_types:
-        key  = lt.Id.IntegerValue
+        key  = id_int(lt.Id)
         name = None
 
         # Try 1: .Name property directly on RevitLinkType
@@ -106,7 +107,7 @@ def get_link_type_name(name_map, link_instance, output):
     """
     try:
         type_id = link_instance.GetTypeId()
-        return name_map.get(type_id.IntegerValue, None)
+        return name_map.get(id_int(type_id), None)
     except Exception as ex:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[ERROR] get_link_type_name: {0}'.format(str(ex))
@@ -592,7 +593,7 @@ def get_title_blocks_by_sheet(doc):
                  .ToElements())
     for tb in instances:
         try:
-            owner = tb.OwnerViewId.IntegerValue
+            owner = id_int(tb.OwnerViewId)
         except Exception:
             continue
         result.setdefault(owner, []).append(tb)

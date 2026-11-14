@@ -16,6 +16,7 @@ from System import Action
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage
 from System.Windows.Threading import DispatcherPriority
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 from Microsoft.Win32 import OpenFileDialog
 from Autodesk.Revit.DB import FilteredElementCollector, FloorType, Level
@@ -124,7 +125,7 @@ class BoundaryRampWindow(OABaseWindow):
             if types:
                 last_id = self.config.get_option('brb_last_type_id', -1)
                 idx = next((i for i, t in enumerate(types)
-                            if t.Id.IntegerValue == last_id), 0)
+                            if id_int(t.Id) == last_id), 0)
                 self.UI_combo_types.SelectedIndex = idx
         except Exception:
             pass
@@ -269,7 +270,7 @@ class BoundaryRampWindow(OABaseWindow):
             self.config.brb_clamp      = bool(self.UI_chk_clamp.IsChecked)
             self.config.brb_polygonise = bool(self.UI_chk_polygonise.IsChecked)
             if self.UI_combo_types.SelectedItem:
-                self.config.brb_last_type_id = self.UI_combo_types.SelectedItem.Id.IntegerValue
+                self.config.brb_last_type_id = id_int(self.UI_combo_types.SelectedItem.Id)
             if self.UI_combo_base_level.SelectedItem:
                 self.config.brb_base_level = self.UI_combo_base_level.SelectedItem.Name
             if self.UI_combo_top_level.SelectedItem:

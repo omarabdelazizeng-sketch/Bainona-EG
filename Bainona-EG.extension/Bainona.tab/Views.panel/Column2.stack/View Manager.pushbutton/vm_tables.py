@@ -8,6 +8,7 @@ clr.AddReference('System.Data')
 from pyrevit import script as pyscript
 from System.Data import DataTable, DataColumn
 
+from bainona.ids import id_int
 from vm_readers import (
     read_view_type_label,
     read_detail_level,
@@ -83,7 +84,7 @@ def build_views_datatable(views):
     for view in views:
         try:
             row = dt.NewRow()
-            row['ElementId']         = view.Id.IntegerValue
+            row['ElementId']         = id_int(view.Id)
             row['ViewName']          = view.Name
             row['ViewTypeName']      = read_view_type_label(view)
             row['DetailLevelStr']    = read_detail_level(view)

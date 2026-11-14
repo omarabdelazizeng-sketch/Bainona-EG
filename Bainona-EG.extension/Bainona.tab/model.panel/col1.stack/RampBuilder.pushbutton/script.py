@@ -31,6 +31,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Geometry guards: roll back floor if shape points are rejected or editor unavailable; read back vertex elevations; use ProjectElevation for levels and rise; robust chaining with open-chain endpoint start and gap/branch rejection; axis continuity and collinearity checks; non-arc curve rebuild rejection; corrected inside/outside corner guard; separate post-commit report errors.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -52,6 +53,7 @@ PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
 _____________________________________________________________________
 """
+from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback
 import math
 import traceback
@@ -494,7 +496,7 @@ def _run_path_mode():
                 TaskDialog.Show('Ramp Builder',
                     'Floor {0} was created successfully, but the compliance '
                     'report failed:\n\n{1}'.format(
-                        created_floor_id.IntegerValue, traceback.format_exc()))
+                        id_int(created_floor_id), traceback.format_exc()))
 
     except Exception:
         TaskDialog.Show('Ramp Builder',
@@ -753,7 +755,7 @@ def _run_boundary_mode():
                 TaskDialog.Show('Ramp Builder',
                     'Floor {0} was created successfully, but the compliance '
                     'report failed:\n\n{1}'.format(
-                        created_floor_id.IntegerValue, traceback.format_exc()))
+                        id_int(created_floor_id), traceback.format_exc()))
 
     except Exception:
         TaskDialog.Show('Ramp Builder',

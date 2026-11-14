@@ -33,7 +33,7 @@ _TITLES = {
 
 class SheetItem(object):
     def __init__(self, sheet_id, number, name, viewport_count, titleblock_status):
-        self.Id               = sheet_id   # ViewSheet ElementId.IntegerValue
+        self.Id               = sheet_id   # ViewSheet id int
         self.SheetNumber      = number
         self.SheetName        = name
         self.Viewports        = viewport_count

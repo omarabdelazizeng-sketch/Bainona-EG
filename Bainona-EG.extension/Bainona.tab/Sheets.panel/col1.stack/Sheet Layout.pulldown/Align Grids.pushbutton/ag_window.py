@@ -27,7 +27,7 @@ ALL_TYPES = u'— all view types —'
 
 class ViewItem(object):
     def __init__(self, view_id, name, view_type):
-        self.Id         = view_id      # View ElementId.IntegerValue
+        self.Id         = view_id      # View id int
         self.ViewName   = name
         self.ViewType   = view_type    # friendly label, e.g. 'Plan' / 'Section'
         self.IsSelected = False

@@ -87,6 +87,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows (Remove is red).
@@ -119,6 +120,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
 import clr
@@ -409,7 +411,7 @@ def _build_link_data_list(workset_names):
         if lt.IsNestedLink:
             continue
 
-        id_val   = lt.Id.IntegerValue
+        id_val   = id_int(lt.Id)
         name     = name_map.get(id_val, '<unknown id {0}>'.format(id_val))
         status   = _status_label(lt)
         path, path_status = _resolve_path(lt)
@@ -454,7 +456,7 @@ def _do_change_levels(level_changes):
     try:
         t.Start()
         for raw_id, new_lv_name in level_changes.items():
-            eid = ElementId(raw_id)
+            eid = make_id(raw_id)
             target_lv_id = level_map.get(new_lv_name)
 
             if target_lv_id is None:
@@ -499,7 +501,7 @@ def _do_reload(link_ids):
     ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -552,7 +554,7 @@ def _do_unload(link_ids):
     ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -581,7 +583,7 @@ def _do_remove(link_ids):
     """
     id_name_pairs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             id_name_pairs.append((eid, None, 'not found in document'))
@@ -597,8 +599,8 @@ def _do_remove(link_ids):
         for eid, name, pre_error in id_name_pairs:
             if pre_error is not None:
                 fail += 1
-                errors.append('{0}: {1}'.format(eid.IntegerValue, pre_error))
-                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: {1}'.format(eid.IntegerValue, pre_error))
+                errors.append('{0}: {1}'.format(id_int(eid), pre_error))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: {1}'.format(id_int(eid), pre_error))
                 continue
             try:
                 doc.Delete(eid)
@@ -747,7 +749,7 @@ def _write_worksets(inst_specs, tx_name):
                         '&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
                     continue
 
-                wrote = param.Set(ws_id.IntegerValue)
+                wrote = param.Set(ws_id.IntegerValue)  # workset id
 
                 if not wrote:
                     fail += 1
@@ -758,7 +760,7 @@ def _write_worksets(inst_specs, tx_name):
                             name, _workset_block_reason(inst, was_pinned)))
                     continue
 
-                verify.append((inst.Id, name, ws_id.IntegerValue))
+                verify.append((inst.Id, name, ws_id.IntegerValue))  # workset id
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
@@ -816,7 +818,7 @@ def _do_change_workset(link_ids, target_workset_id):
     # Collect (instance, link_name, workset_id) triples up-front for logging
     inst_specs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -853,7 +855,7 @@ def _do_change_worksets(workset_changes, workset_dict):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Workset not found: {0}'.format(new_ws_name))
             continue
 
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -892,7 +894,7 @@ def _do_set_pinned(link_ids, pin_state):
     # Collect (instance, link_name) pairs up-front for logging
     inst_pairs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail_line = 'id {0}: not found in document'.format(raw_id)
@@ -964,7 +966,7 @@ def _do_repath(changes):
     ok, fail, errors = 0, 0, []
 
     for raw_id, new_path in changes:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1

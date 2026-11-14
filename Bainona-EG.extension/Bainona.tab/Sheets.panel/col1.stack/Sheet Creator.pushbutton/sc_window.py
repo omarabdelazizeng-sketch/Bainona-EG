@@ -33,6 +33,7 @@ from System.Windows.Forms import OpenFileDialog, SaveFileDialog, DialogResult
 from System.Data import DataTable
 
 from Autodesk.Revit.DB import ViewType
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 import bec_sheet_csv
 
@@ -194,7 +195,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
             try:
                 return u'[{0}] {1}'.format(v.ViewType, v.Name)
             except Exception:
-                return u'[View] {0}'.format(v.Id.IntegerValue)
+                return u'[View] {0}'.format(id_int(v.Id))
 
         for v in sorted(placeable_views, key=label_of):
             if v.ViewType in (ViewType.Schedule, ViewType.PanelSchedule,
@@ -216,8 +217,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
             dock.Children.Add(txt)
             item.Content = dock
             self.UI_views_list.Items.Add(item)
-            self._list_item_by_vid[v.Id.IntegerValue] = item
-            self._view_label[v.Id.IntegerValue]       = label
+            self._list_item_by_vid[id_int(v.Id)] = item
+            self._view_label[id_int(v.Id)]       = label
 
     def UIe_view_filter_changed(self, sender, e):
         self._apply_view_filter()
@@ -359,12 +360,12 @@ class OA_SheetCreatorWindow(OABaseWindow):
 
     # ---- chips --------------------------------------------------------------
     def _add_chip(self, dz, view):
-        vid = view.Id.IntegerValue
+        vid = id_int(view.Id)
         # no duplicate of the same view in one card
         for c in dz.Children:
             if isinstance(c, TextBlock) and c.Tag is not None:
                 try:
-                    if c.Tag.Id.IntegerValue == vid:
+                    if id_int(c.Tag.Id) == vid:
                         return
                 except Exception:
                     pass
@@ -401,7 +402,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
 
     def _restore_list_item(self, view):
         try:
-            vid = view.Id.IntegerValue
+            vid = id_int(view.Id)
         except Exception:
             return
         self._used_view_ids.discard(vid)
@@ -421,14 +422,14 @@ class OA_SheetCreatorWindow(OABaseWindow):
                 # prevent a duplicate landing in the target zone
                 vid = None
                 try:
-                    vid = chip.Tag.Id.IntegerValue
+                    vid = id_int(chip.Tag.Id)
                 except Exception:
                     pass
                 dup = False
                 for c in dz.Children:
                     if isinstance(c, TextBlock) and c.Tag is not None:
                         try:
-                            if c.Tag.Id.IntegerValue == vid:
+                            if id_int(c.Tag.Id) == vid:
                                 dup = True
                                 break
                         except Exception:
@@ -527,7 +528,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         for c in dz.Children:
             if isinstance(c, TextBlock) and c.Tag is not None:
                 try:
-                    view_ids.append(c.Tag.Id.IntegerValue)
+                    view_ids.append(id_int(c.Tag.Id))
                 except Exception:
                     pass
         return number, name, view_ids

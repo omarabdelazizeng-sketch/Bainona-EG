@@ -5,6 +5,7 @@
 import math
 import os
 
+from bainona.ids import id_int
 from Autodesk.Revit.DB import (
     Element,
     ElementId,
@@ -60,7 +61,7 @@ def get_loaded_link_instances_by_type(doc):
             unloaded.append(inst)
             continue
         try:
-            key = inst.GetTypeId().IntegerValue
+            key = id_int(inst.GetTypeId())
         except Exception:
             continue
         grouped.setdefault(key, []).append(inst)
@@ -220,7 +221,7 @@ def link_doc_for_type(doc, link_type_id):
     taken from the wrong document is meaningless in the right one.
     """
     grouped, _unloaded = get_loaded_link_instances_by_type(doc)
-    for inst in grouped.get(link_type_id.IntegerValue, []):
+    for inst in grouped.get(id_int(link_type_id), []):
         try:
             link_doc = inst.GetLinkDocument()
         except Exception:
@@ -556,9 +557,9 @@ class _HostLink(object):
     """One RevitLinkInstance of the host, read once."""
 
     def __init__(self, inst, link_type):
-        self.id = inst.Id.IntegerValue
+        self.id = id_int(inst.Id)
         self.label = _instance_label(inst)
-        self.type_id = inst.GetTypeId().IntegerValue
+        self.type_id = id_int(inst.GetTypeId())
         self.type_name = _type_name(link_type) or self.label
         self.overlay = _is_overlay(link_type)
         self.nested = False
@@ -570,7 +571,7 @@ class _HostLink(object):
                 self.nested = False
             if self.nested:
                 try:
-                    self.parent_type_id = link_type.GetParentId().IntegerValue
+                    self.parent_type_id = id_int(link_type.GetParentId())
                 except Exception:
                     self.parent_type_id = 0
         try:
@@ -617,7 +618,7 @@ class _NestedReader(object):
         tops = 0
         for inst in instances:
             type_id = inst.GetTypeId()
-            key = type_id.IntegerValue
+            key = id_int(type_id)
             if key not in types:
                 try:
                     types[key] = self.host_doc.GetElement(type_id)

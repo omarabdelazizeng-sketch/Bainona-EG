@@ -29,6 +29,7 @@ On 26.10.2026 the whole history below was REPLAYED under that rule; this tool
 had no version before. "(was vN.N)" is the old label, which the commits, PRs,
 CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. Your shared-parameter file setting
@@ -52,6 +53,7 @@ _____________________________________________________________________
 __title__  = 'Batch SP\nImport'
 __author__ = 'Omar Abdelaziz'
 
+from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback
 import os
 import clr
@@ -205,19 +207,19 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
 
                 # Union CategorySet: keep every existing category, add any
                 # newly-requested one that isn't already there. Compare by
-                # Id.IntegerValue -- CategorySet.Contains() is flaky in
+                # id_int(Id) -- CategorySet.Contains() is flaky in
                 # IronPython interop.
                 new_cat_set  = app.Create.NewCategorySet()
                 existing_ids = set()
                 for c in old_binding.Categories:
                     new_cat_set.Insert(c)
-                    existing_ids.add(c.Id.IntegerValue)
+                    existing_ids.add(id_int(c.Id))
                 n_new = 0
                 for c in source_cats:
                     target_cat = DB.Category.GetCategory(target_doc, c.Id)
-                    if target_cat and target_cat.Id.IntegerValue not in existing_ids:
+                    if target_cat and id_int(target_cat.Id) not in existing_ids:
                         new_cat_set.Insert(target_cat)
-                        existing_ids.add(target_cat.Id.IntegerValue)
+                        existing_ids.add(id_int(target_cat.Id))
                         n_new += 1
 
                 if n_new == 0:

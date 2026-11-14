@@ -71,7 +71,7 @@ class OA_LinkManagerWindow(OABaseWindow):
         #                 'reload_all' / 'apply_levels' / 'apply_worksets' /
         #                 'pin' / 'unpin' / 'repath' / 'export' / 'site_audit' /
         #                 None (cancelled)
-        # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
+        # result_ids    : list of int id of RevitLinkType
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
         # result_workset_changes : {link_type_id: new_workset_name}

@@ -27,6 +27,7 @@ from bainona.wpf import OABaseWindow
 from Autodesk.Revit.DB import ElementId, ViewFamily
 from pyrevit import script as pyscript
 
+from bainona.ids import id_int, make_id
 from oa_utils import get_all_levels
 
 output    = pyscript.get_output()
@@ -80,7 +81,7 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
         for level in levels:
             cb            = CheckBox()
             cb.Content    = level.Name
-            cb.Tag        = level.Id.IntegerValue
+            cb.Tag        = id_int(level.Id)
             cb.IsChecked  = True
             cb.SetResourceReference(Control.ForegroundProperty, 'TextPrimary')
             cb.Margin     = Thickness(0, 3, 0, 3)
@@ -161,7 +162,7 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
         result = []
         for cb in self.UI_levels_panel.Children:
             if cb.IsChecked:
-                level = doc.GetElement(ElementId(int(cb.Tag)))
+                level = doc.GetElement(make_id(int(cb.Tag)))
                 if level:
                     result.append(level)
         return result

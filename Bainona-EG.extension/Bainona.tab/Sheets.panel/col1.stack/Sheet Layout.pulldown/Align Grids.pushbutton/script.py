@@ -37,6 +37,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Reject unsupported active views and copy
@@ -54,6 +55,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 import traceback
 
 from Autodesk.Revit.DB import (
@@ -101,7 +103,7 @@ def _resolve_views(view_ids):
     """Map a list of int view-ids back to live View elements (drop missing)."""
     views = []
     for vid in view_ids:
-        v = doc.GetElement(ElementId(vid))
+        v = doc.GetElement(make_id(vid))
         if v is not None:
             views.append(v)
     return views
@@ -116,7 +118,7 @@ def _collect_views():
                 continue
             if v.ViewType not in _TYPE_LABELS:
                 continue
-            items.append(ViewItem(v.Id.IntegerValue, v.Name, _vt_label(v.ViewType)))
+            items.append(ViewItem(id_int(v.Id), v.Name, _vt_label(v.ViewType)))
         except Exception:
             continue
     items.sort(key=lambda it: (it.ViewType, it.ViewName))
@@ -231,7 +233,7 @@ def main():
     mode = window.result_mode
 
     if mode == 'copy':
-        ref = doc.GetElement(ElementId(window.result_reference_id))
+        ref = doc.GetElement(make_id(window.result_reference_id))
         if ref is None:
             output.print_md('**[SKIP] Reference view no longer available.**')
             TaskDialog.Show('Align Grids', 'The reference view is no longer available.')
