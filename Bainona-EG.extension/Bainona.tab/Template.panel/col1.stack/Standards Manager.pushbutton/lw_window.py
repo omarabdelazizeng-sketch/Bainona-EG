@@ -126,6 +126,14 @@ class OA_LineWeightsWindow(OABaseWindow):
         if picked:
             self.source_path = picked[0]
             self.UI_source_path.Text = picked[0]
+            src = os.path.normcase(os.path.normpath(picked[0]))
+            kept = [r for r in self.targets
+                    if os.path.normcase(os.path.normpath(r.Path)) != src]
+            if len(kept) != len(self.targets):
+                self.targets = kept
+                self._reindex()
+                self.refresh_rows()
+                self.set_status('Source set; removed the source from the targets.')
 
     def UIe_btn_add_files(self, sender, e):
         if self.mode != 'idle':

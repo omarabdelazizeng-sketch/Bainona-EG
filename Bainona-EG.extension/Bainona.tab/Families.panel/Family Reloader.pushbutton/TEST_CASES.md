@@ -1,5 +1,7 @@
 # TEST_CASES — Family Reloader
 
+Tool version under test: 1.0.1.0
+
 ## v1.3 baseline
 
 ### Window and selection
@@ -52,3 +54,14 @@
 ### Edge cases
 - [ ] Mixed selection: some families/projects reload OK, some fail -> summary table shows both counts
 - [ ] Multiple families reloaded into the same project in one run -> report lists a line per family
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool in Light (default). Header shows the Bainona logo and the title. Buttons are chamfered.
+   Expected: grid rows, hover and selection are readable.
+2. Dev panel → Theme → Dark, then reopen the tool.
+   Expected: same layout as Light. No white boxes, dropdowns or scrollbars.
+3. In both themes, open every dropdown and pick a value.
+   Expected: the list opens readable and the selected value sticks.
+4. In both themes, run the main action: Reload the selected families into one test project.
+   Expected: it does exactly what it did before the theme change. The theme must not change behaviour.

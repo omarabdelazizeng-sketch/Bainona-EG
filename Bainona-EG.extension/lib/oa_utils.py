@@ -198,17 +198,20 @@ def do_save(doc):
     doc.Save(opts)
 
 
-def do_sync(doc, output):
+def do_sync(doc, output, comment='Reload families -- Bainona-EG'):
     """
     Syncs the local copy back to central. Use when get_save_method() returns 'sync'.
     RelinquishOwnership is intentionally skipped -- SynchronizeWithCentral
     handles relinquishing internally and calling it explicitly throws a
     managed exception when no elements are explicitly borrowed.
+
+    comment -- the text recorded in the central's sync history. The default is
+    Family Reloader's; other tools pass their own name.
     """
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-1] Building sync options...')
     transact_opts     = TransactWithCentralOptions()
     sync_opts         = SynchronizeWithCentralOptions()
-    sync_opts.Comment = 'Reload families -- Bainona-EG'
+    sync_opts.Comment = comment
     sync_opts.Compact = False
 
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-2] Calling SynchronizeWithCentral...')

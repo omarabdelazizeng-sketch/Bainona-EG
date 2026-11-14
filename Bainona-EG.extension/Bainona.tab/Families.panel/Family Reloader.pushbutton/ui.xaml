@@ -7,7 +7,7 @@
     <Window.Resources>
     </Window.Resources>
 
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="2" CornerRadius="0">
+    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>
@@ -22,10 +22,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Family Reloader" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Family Reloader" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
                     <Button Content="&#x2212;" Width="44" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="44" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -49,14 +50,14 @@
                     </Grid.RowDefinitions>
                     
                     <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock Text="1. Family Files (.rfa)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="1. Family Files (.rfa)" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" FontFamily="{DynamicResource FontHeading}" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_rfa"/>
-                            <Button Content="Add Families" Width="100" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rfa"/>
+                            <Button Content="Add Families" Width="100" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rfa"/>
                         </StackPanel>
                     </Grid>
                     
-                    <ListBox x:Name="UI_list_rfa" Grid.Row="1" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name">
+                    <ListBox x:Name="UI_list_rfa" Grid.Row="1" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name">
                         <!-- Items bound dynamically in python (list of file names) -->
                     </ListBox>
                 </Grid>
@@ -69,19 +70,19 @@
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock Text="2. Projects (.rvt)" Foreground="{DynamicResource BrandEmerald}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="2. Projects (.rvt)" Foreground="{DynamicResource BrandNavyLight}" FontSize="14" FontWeight="SemiBold" FontFamily="{DynamicResource FontHeading}" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="Clear" Width="60" Margin="0,0,5,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_prj"/>
-                            <Button Content="Add Open" Width="90" Margin="0,0,5,0" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_open_docs"/>
-                            <Button Content="Add Files" Width="90" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
+                            <Button Content="Add Open" Width="90" Margin="0,0,5,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_open_docs"/>
+                            <Button Content="Add Files" Width="90" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_rvt"/>
                         </StackPanel>
                     </Grid>
 
-                    <ListBox x:Name="UI_list_prj" Grid.Row="1" Background="{DynamicResource DeepSlate}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name"/>
+                    <ListBox x:Name="UI_list_prj" Grid.Row="1" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" SelectionMode="Extended" DisplayMemberPath="Name"/>
                 </Grid>
             </Grid>
 
-            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="0,1,0,0" Padding="20,0">
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
@@ -92,11 +93,11 @@
                         <TextBlock x:Name="UI_status_label" Text="Waiting for files..." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" FontFamily="{DynamicResource FontMono}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Content="Cancel" Width="100" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                            <Button Content="Reload Families" Width="150" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
+                            <Button Content="Reload Families" Width="150" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_reload"/>
                         </StackPanel>
                     </Grid>
                     
-                    <ProgressBar x:Name="UI_progress_bar" Grid.Row="1" Height="2" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Bottom" Background="Transparent" Foreground="{DynamicResource BrandEmerald}" BorderThickness="0" Margin="0,0,0,5"/>
+                    <ProgressBar x:Name="UI_progress_bar" Grid.Row="1" Height="2" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Bottom" Background="Transparent" Foreground="{DynamicResource BrandAccent}" BorderThickness="0" Margin="0,0,0,5"/>
                 </Grid>
             </Border>
         </Grid>

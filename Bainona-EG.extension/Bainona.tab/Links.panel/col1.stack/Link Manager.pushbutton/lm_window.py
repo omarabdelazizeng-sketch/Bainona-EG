@@ -147,19 +147,19 @@ class OA_LinkManagerWindow(OABaseWindow):
     # TOOLBAR HANDLERS
     # =========================================================================
     def UIe_btn_select_all(self, sender, e):
-        for item in self._all_links:
+        for item in list(self._collection):
             item.IsSelected = True
         self._rebuild_collection()
         self._refresh_status_label()
 
     def UIe_btn_select_none(self, sender, e):
-        for item in self._all_links:
+        for item in list(self._collection):
             item.IsSelected = False
         self._rebuild_collection()
         self._refresh_status_label()
 
     def UIe_btn_select_missing(self, sender, e):
-        for item in self._all_links:
+        for item in list(self._collection):
             item.IsSelected = (item.PathStatus == 'Missing')
         self._rebuild_collection()
         self._refresh_status_label()

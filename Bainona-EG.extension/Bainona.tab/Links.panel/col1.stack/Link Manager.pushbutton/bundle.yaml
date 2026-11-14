@@ -48,8 +48,8 @@ tooltip: >
       shared sites (%APPDATA%\Bainona\site_snapshots). It used to be its
       own ribbon button.
     * Handles RVT links only (CAD / IFC / PDF / Image on backlog).
-    * Reload and Unload run one transaction per link so a single
-      failure does not abort the rest.
+    * Reload and Unload run without an API transaction (Revit does its
+      own), one link at a time so a single failure does not abort the rest.
     * Remove, Set Workset, Apply Worksets, Apply Levels, and Pin/Unpin
       each run one transaction across all affected instances.
     * Workset changes are written to the link instances (what the grid
@@ -64,6 +64,10 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows (Remove is red).
+      Select All / None / Only Missing act on the visible (filtered) rows only; the Remove confirm
+      lists the link names; Repath refuses to apply a stale preview and "Resolves" needs a file;
+      tooltip no longer claims Reload/Unload use a transaction.
     - [16.10.2026] pending test -- FEATURE. Site Audit moved here from its own ribbon button, as a
                               toolbar button next to Export, and gained a Compare mode: load a saved
                               CSV (or one of Sync Link Coords' automatic snapshots) and see only the

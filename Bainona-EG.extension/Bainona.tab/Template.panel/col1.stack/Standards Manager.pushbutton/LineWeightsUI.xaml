@@ -4,15 +4,15 @@
     Title="Standards Manager" Height="700" Width="900"
     WindowStyle="None" AllowsTransparency="False"
     ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
-    Background="{DynamicResource CyberBlack}">
+    Background="{DynamicResource BgCard}">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" GlassFrameThickness="0"
                       ResizeBorderThickness="6" CornerRadius="0"/>
     </WindowChrome.WindowChrome>
 
-    <Border Background="{DynamicResource CyberBlack}"
-            BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+    <Border Background="{DynamicResource BgCard}"
+            BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>     <!-- header          -->
@@ -33,19 +33,11 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}"
-                        CornerRadius="4" Margin="10,0,0,0" Padding="10,4"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold"
-                               FontSize="14"
-                               FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-
-                <TextBlock Grid.Column="1" Text="Standards Manager"
-                           Foreground="{DynamicResource BrandEmerald}"
-                           FontWeight="Bold" FontSize="15"
-                           FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Standards Manager" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal"
                             VerticalAlignment="Center" Margin="0,0,4,0">
@@ -76,7 +68,7 @@
                     <TextBox Grid.Column="1" x:Name="UI_source_path" Height="28"
                              IsReadOnly="True" VerticalContentAlignment="Center"
                              Background="{DynamicResource BgCard}"
-                             Foreground="{DynamicResource TextLight}"
+                             Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                     <Button Grid.Column="2" Content="Browse..." Width="90" Height="28"
                             Margin="8,0,0,0"
@@ -102,7 +94,7 @@
                             <DataTemplate>
                                 <CheckBox Content="{Binding Label}"
                                           IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                          Foreground="{DynamicResource TextLight}"
+                                          Foreground="{DynamicResource TextPrimary}"
                                           MinWidth="170" Margin="0,0,16,8"/>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -128,7 +120,7 @@
                                 Style="{DynamicResource BrandSecondaryButton}"
                                 Click="UIe_btn_add_folder"/>
                         <Button Content="Remove" Width="84" Height="28" Margin="0,0,6,0"
-                                Style="{DynamicResource BrandSecondaryButton}"
+                                Style="{DynamicResource BrandDangerButton}"
                                 Click="UIe_btn_remove"/>
                         <Button Content="Clear" Width="72" Height="28"
                                 Style="{DynamicResource BrandSecondaryButton}"
@@ -153,16 +145,16 @@
                 <DataGrid x:Name="UI_grid"
                           AutoGenerateColumns="False" CanUserAddRows="False"
                           CanUserSortColumns="False" SelectionMode="Extended"
-                          Background="{DynamicResource CyberBlack}"
-                          RowBackground="{DynamicResource CyberBlack}"
-                          AlternatingRowBackground="{DynamicResource DeepSlate}"
+                          Background="{DynamicResource BgCard}"
+                          RowBackground="{DynamicResource BgCard}"
+                          AlternatingRowBackground="{DynamicResource BgAlt}"
                           HeadersVisibility="Column" GridLinesVisibility="None"
                           BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
-                          Foreground="{DynamicResource TextLight}">
+                          Foreground="{DynamicResource TextPrimary}">
                     <DataGrid.Resources>
                         <Style TargetType="DataGridColumnHeader">
                             <Setter Property="Background"                 Value="{DynamicResource BgAlt}"/>
-                            <Setter Property="Foreground"                 Value="{DynamicResource TextLight}"/>
+                            <Setter Property="Foreground"                 Value="{DynamicResource TextPrimary}"/>
                             <Setter Property="FontWeight"                 Value="SemiBold"/>
                             <Setter Property="Padding"                    Value="8,6"/>
                             <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -189,8 +181,8 @@
                                     <Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding State}" Value="error">
-                                    <Setter Property="Background" Value="#FDECEC"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                                    <Setter Property="Background" Value="{DynamicResource BrandDangerSoft}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding State}" Value="active">
                                     <Setter Property="Background" Value="{DynamicResource BgSelected}"/>
@@ -250,7 +242,7 @@
                                 Style="{DynamicResource BrandSecondaryButton}"
                                 Click="UIe_btn_close"/>
                         <Button x:Name="UI_btn_run" Content="Run" Width="120" Height="30"
-                                Style="{DynamicResource BrandPrimaryButton}" Foreground="White"
+                                Style="{DynamicResource BrandPrimaryButton}"
                                 Click="UIe_btn_run"/>
                     </StackPanel>
 
@@ -267,7 +259,7 @@
                                 Style="{DynamicResource BrandSecondaryButton}"
                                 Click="UIe_btn_skip_manual"/>
                         <Button x:Name="UI_btn_continue" Content="Continue" Width="120" Height="30"
-                                Style="{DynamicResource BrandPrimaryButton}" Foreground="White"
+                                Style="{DynamicResource BrandPrimaryButton}"
                                 Click="UIe_btn_continue"/>
                     </StackPanel>
                 </Grid>

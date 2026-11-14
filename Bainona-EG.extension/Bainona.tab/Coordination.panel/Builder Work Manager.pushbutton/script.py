@@ -111,6 +111,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Un-merge in the
+  preview now really changes what is placed (it used to place the merged opening anyway); an
+  empty mark prefix continues numbering instead of restarting at 001; a cancelled placement
+  reports how many openings were not placed; unused imports removed.
 - [01.06.2026] 1.2.0.0 -- FEATURE (was v2.1). Single Bainona_Opening_Void family; tiered OD
                           clearance; insulation handling; mark numbering + metadata; lintel flag;
                           richer filtered/sorted schedule; persisted settings.
@@ -125,7 +129,6 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
-import math
 import os
 import traceback
 
@@ -136,14 +139,12 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     Element,
     ElementId,
-    ElementTransformUtils,
     FilteredElementCollector,
     FamilySource,
     FamilySymbol,
     GeometryInstance,
     IFamilyLoadOptions,
     InstanceVoidCutUtils,
-    Line,
     LocationCurve,
     Options,
     RevitLinkInstance,
@@ -768,19 +769,19 @@ def _collect_existing_void_data(prefix):
         if pt is not None:
             locations.append(pt)
 
-        if prefix:
+        try:
+            mp   = v.LookupParameter(PARAM_MARK)
+            mval = mp.AsString() if mp is not None else None
+        except Exception:
+            mval = None
+        if mval and (not prefix or mval.startswith(prefix)):
+            # Empty prefix: the whole mark must be a plain number.
             try:
-                mp   = v.LookupParameter(PARAM_MARK)
-                mval = mp.AsString() if mp is not None else None
+                num = int(mval[len(prefix):])
+                if num > max_num:
+                    max_num = num
             except Exception:
-                mval = None
-            if mval and mval.startswith(prefix):
-                try:
-                    num = int(mval[len(prefix):])
-                    if num > max_num:
-                        max_num = num
-                except Exception:
-                    pass
+                pass
 
     return (locations, max_num)
 
@@ -1213,12 +1214,15 @@ def place_selected(selected, symbol, params, meta):
     meta keys: mark_prefix, start_number, enable_lintel,
                lintel_threshold_ft, lintel_height_ft.
 
-    Returns (created, failed, log, schedule, skip_report).
+    Returns (created, failed, log, schedule, skip_report, not_placed).
+    not_placed = selected openings never reached because the user cancelled
+    the progress bar.
     skip_report is a list of (mep_id, host_id, host_cat, reason) for clashes the
     tool could NOT cut -- the "could not place/cut" bucket of the skip report.
     """
     created = 0
     failed  = 0
+    processed = 0
     log     = []
     skip_report = []
     schedule = None
@@ -1233,6 +1237,7 @@ def place_selected(selected, symbol, params, meta):
             doc.Regenerate()
 
         for cr in iter_with_progress(selected, 'Placing clash openings'):
+            processed += 1
             try:
                 void_inst = place_void(cr.midpoint, symbol)
                 doc.Regenerate()
@@ -1335,6 +1340,13 @@ def place_selected(selected, symbol, params, meta):
                 skip_report.append((cr.MepId, cr.HostId, cr.HostCategory,
                                     'placement error: {0}'.format(place_err)))
 
+        not_placed = len(selected) - processed
+        if not_placed > 0:
+            cancel_msg = ('[CANCELLED] {0} selected opening(s) were not placed.'
+                          .format(not_placed))
+            output.print_md('**{0}**'.format(cancel_msg))
+            log.append(cancel_msg)
+
         # ---- Report schedule (idempotent, filtered + sorted) ----
         try:
             field_names = [
@@ -1354,7 +1366,7 @@ def place_selected(selected, symbol, params, meta):
             schedule = None
 
         t.Commit()
-        return (created, failed, log, schedule, skip_report)
+        return (created, failed, log, schedule, skip_report, not_placed)
 
     except Exception as ex:
         if t.HasStarted():
@@ -1365,7 +1377,8 @@ def place_selected(selected, symbol, params, meta):
         output.print_md('**[ERROR] Transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         log.append('FATAL: {0}'.format(ex))
-        return (created, failed + 1, log, None, skip_report)
+        return (created, failed + 1, log, None, skip_report,
+                len(selected) - processed)
 
 
 # =============================================================================
@@ -1603,7 +1616,9 @@ def main():
         output.print_md('**[SKIP] User cancelled at preview.**')
         return
 
-    selected = [c for c in clashes if c.IsSelected]
+    items = (results_win.result_items
+             if results_win.result_items is not None else clashes)
+    selected = [c for c in items if c.IsSelected]
     if not selected:
         output.print_md('**[SKIP] No clashes selected.**')
         TaskDialog.Show('Builder Work Manager', 'No openings were selected to place.')
@@ -1612,10 +1627,10 @@ def main():
     # ---- Placement ---------------------------------------------------------
     output.print_md('**[6] Placing {0} void(s) -- axis-aligned, no rotation...**'
                     .format(len(selected)))
-    created, failed, log, schedule, skip_report = place_selected(
+    created, failed, log, schedule, skip_report, not_placed = place_selected(
         selected, symbol, params, meta)
 
-    deselected = len(clashes) - len(selected)
+    deselected = len(items) - len(selected)
 
     # ---- Summary -----------------------------------------------------------
     output.print_md('---')
@@ -1629,6 +1644,9 @@ def main():
         '| [ERROR] Failed  | {3} |'.format(
             created, exist_skipped, deselected, failed)
     )
+    if not_placed > 0:
+        output.print_md('**[CANCELLED] {0} selected opening(s) were not placed.**'
+                        .format(not_placed))
 
     # ---- Skip report: two buckets ------------------------------------------
     output.print_md('### Skip report')

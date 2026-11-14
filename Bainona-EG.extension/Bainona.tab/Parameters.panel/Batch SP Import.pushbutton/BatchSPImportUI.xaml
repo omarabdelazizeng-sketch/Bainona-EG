@@ -3,7 +3,7 @@
         Title="Batch SP Import" Height="720" Width="1280"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="0">
 
         <!-- =========================================================== -->
         <!--  REUSABLE STYLES (scoped to this window)                    -->
@@ -13,7 +13,7 @@
             <!-- DataGrid column header style -->
             <Style x:Key="DGColHeader" TargetType="DataGridColumnHeader">
                 <Setter Property="Background"                Value="{DynamicResource BgAlt}"/>
-                <Setter Property="Foreground"                Value="{DynamicResource TextLight}"/>
+                <Setter Property="Foreground"                Value="{DynamicResource TextPrimary}"/>
                 <Setter Property="FontWeight"                Value="SemiBold"/>
                 <Setter Property="FontFamily"                Value="{DynamicResource FontBody}"/>
                 <Setter Property="Padding"                   Value="8,6"/>
@@ -47,7 +47,7 @@
 
             <!-- Section label -->
             <Style x:Key="SectionLabel" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{DynamicResource BrandEmerald}"/>
+                <Setter Property="Foreground" Value="{DynamicResource BrandNavy}"/>
                 <Setter Property="FontSize"   Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="FontFamily" Value="{DynamicResource FontBody}"/>
@@ -81,10 +81,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Batch SP Import" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Batch SP Import" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -97,10 +99,10 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
 
                     <!-- Step 1 chip -->
-                    <Border x:Name="UI_step1_chip" Background="{DynamicResource BrandEmerald}" CornerRadius="14" Padding="14,4" VerticalAlignment="Center">
+                    <Border x:Name="UI_step1_chip" Background="{DynamicResource BrandNavy}" CornerRadius="14" Padding="14,4" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="1" Foreground="White" FontWeight="Bold" FontSize="12" Margin="0,0,8,0" FontFamily="{DynamicResource FontBody}"/>
-                            <TextBlock x:Name="UI_step1_text" Text="Projects" Foreground="White" FontWeight="SemiBold" FontSize="12" FontFamily="{DynamicResource FontBody}"/>
+                            <TextBlock Text="1" Foreground="{DynamicResource TextOnNavy}" FontWeight="Bold" FontSize="12" Margin="0,0,8,0" FontFamily="{DynamicResource FontBody}"/>
+                            <TextBlock x:Name="UI_step1_text" Text="Projects" Foreground="{DynamicResource TextOnNavy}" FontWeight="SemiBold" FontSize="12" FontFamily="{DynamicResource FontBody}"/>
                         </StackPanel>
                     </Border>
 
@@ -154,11 +156,11 @@
 
                     <!-- Toolbar -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="Add Files"    Height="28" Padding="14,0" Margin="0,0,6,0" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_files"/>
+                        <Button Content="Add Files"    Height="28" Padding="14,0" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_files"/>
                         <Button Content="Add Folder..." Height="28" Padding="14,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_folder"/>
                         <Button Content="Remove Selected" Height="28" Padding="14,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove_files"/>
                         <Button Content="Clear All"    Height="28" Padding="14,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_files"/>
-                        <CheckBox x:Name="UI_chk_include_active" Content="Include active document" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12" Click="UIe_include_active_changed"/>
+                        <CheckBox x:Name="UI_chk_include_active" Content="Include active document" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource FontBody}" FontSize="12" Click="UIe_include_active_changed"/>
                     </StackPanel>
 
                     <!-- Projects DataGrid -->
@@ -166,14 +168,14 @@
                               AutoGenerateColumns="False"
                               CanUserAddRows="False"
                               CanUserSortColumns="False"
-                              Background="{DynamicResource CyberBlack}"
-                              RowBackground="{DynamicResource CyberBlack}"
+                              Background="{DynamicResource BgCard}"
+                              RowBackground="{DynamicResource BgCard}"
                               AlternatingRowBackground="{DynamicResource DeepSlate}"
                               HeadersVisibility="Column"
                               GridLinesVisibility="None"
                               BorderBrush="{DynamicResource BorderLight}"
                               BorderThickness="1"
-                              Foreground="{DynamicResource TextLight}"
+                              Foreground="{DynamicResource TextPrimary}"
                               FontFamily="{DynamicResource FontBody}">
                         <DataGrid.Resources>
                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource DGColHeader}"/>
@@ -182,8 +184,8 @@
                             <Style TargetType="DataGridRow">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsReady}" Value="False">
-                                        <Setter Property="Background" Value="#FDECEC"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                                        <Setter Property="Background" Value="{DynamicResource BrandDangerSoft}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -245,7 +247,7 @@
                         <Button Grid.Column="2" Content="Browse..." Height="28" Width="100" Margin="8,0,0,0"
                                 Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_sp"/>
                         <ComboBox x:Name="UI_combo_recent_sp" Grid.Column="3" Width="140" Height="28" Margin="8,0,0,0"
-                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                  Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                   BorderBrush="{DynamicResource BorderLight}"
                                   FontFamily="{DynamicResource FontBody}" FontSize="11"
                                   VerticalContentAlignment="Center"
@@ -268,7 +270,7 @@
                                     Click="UIe_btn_params_apply_defaults"/>
                             <TextBlock Text="Assign group:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}"/>
                             <ComboBox x:Name="UI_combo_assign_group" Width="100" Height="26" Margin="0,0,6,0"
-                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                       BorderBrush="{DynamicResource BorderLight}"
                                       FontFamily="{DynamicResource FontBody}"
                                       VerticalContentAlignment="Center" FontSize="11"/>
@@ -280,7 +282,7 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}"/>
                             <TextBox x:Name="UI_txt_param_search" Width="200" Height="26" VerticalContentAlignment="Center"
-                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                      BorderBrush="{DynamicResource BorderLight}" FontFamily="{DynamicResource FontBody}"
                                      TextChanged="UIe_txt_param_search_changed"/>
                         </StackPanel>
@@ -291,14 +293,14 @@
                               AutoGenerateColumns="False"
                               CanUserAddRows="False"
                               CanUserSortColumns="False"
-                              Background="{DynamicResource CyberBlack}"
-                              RowBackground="{DynamicResource CyberBlack}"
+                              Background="{DynamicResource BgCard}"
+                              RowBackground="{DynamicResource BgCard}"
                               AlternatingRowBackground="{DynamicResource DeepSlate}"
                               HeadersVisibility="Column"
                               GridLinesVisibility="None"
                               BorderBrush="{DynamicResource BorderLight}"
                               BorderThickness="1"
-                              Foreground="{DynamicResource TextLight}"
+                              Foreground="{DynamicResource TextPrimary}"
                               FontFamily="{DynamicResource FontBody}">
                         <DataGrid.Resources>
                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource DGColHeader}"/>
@@ -322,7 +324,7 @@
                                         <ComboBox ItemsSource="{Binding AvailableUIGroups}"
                                                   SelectedItem="{Binding UIGroupLabel, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                                   Background="Transparent" BorderThickness="0"
-                                                  Foreground="{DynamicResource TextLight}"
+                                                  Foreground="{DynamicResource TextPrimary}"
                                                   FontFamily="{DynamicResource FontBody}"
                                                   VerticalContentAlignment="Center" HorizontalContentAlignment="Left"/>
                                     </DataTemplate>
@@ -334,7 +336,7 @@
                                         <ComboBox ItemsSource="{Binding AvailableBindings}"
                                                   SelectedItem="{Binding BindingType, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                                   Background="Transparent" BorderThickness="0"
-                                                  Foreground="{DynamicResource TextLight}"
+                                                  Foreground="{DynamicResource TextPrimary}"
                                                   FontFamily="{DynamicResource FontBody}"
                                                   VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
                                     </DataTemplate>
@@ -355,7 +357,7 @@
                                         <ComboBox ItemsSource="{Binding AvailableMappingGroups}"
                                                   SelectedItem="{Binding MappingGroup, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
                                                   Background="Transparent" BorderThickness="0"
-                                                  Foreground="{DynamicResource TextLight}"
+                                                  Foreground="{DynamicResource TextPrimary}"
                                                   FontFamily="{DynamicResource FontBody}"
                                                   VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
                                     </DataTemplate>
@@ -378,16 +380,16 @@
                             <TextBlock Text="DEFAULT BINDING" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
                                 <RadioButton x:Name="UI_radio_instance" Content="Instance" IsChecked="True"
-                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12" Margin="0,0,20,0"
+                                             Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource FontBody}" FontSize="12" Margin="0,0,20,0"
                                              GroupName="BindingType" Checked="UIe_default_binding_changed"/>
                                 <RadioButton x:Name="UI_radio_type" Content="Type"
-                                             Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12"
+                                             Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource FontBody}" FontSize="12"
                                              GroupName="BindingType" Checked="UIe_default_binding_changed"/>
                             </StackPanel>
 
                             <TextBlock Text="DEFAULT UI GROUP" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
                             <ComboBox x:Name="UI_combo_group" Height="28"
-                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                       BorderBrush="{DynamicResource BorderLight}"
                                       FontFamily="{DynamicResource FontBody}"
                                       VerticalContentAlignment="Center" FontSize="11"
@@ -415,8 +417,8 @@
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="Mapping Groups" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
                         <ListBox x:Name="UI_groups_list" Grid.Row="1"
-                                 Background="{DynamicResource CyberBlack}"
-                                 Foreground="{DynamicResource TextLight}"
+                                 Background="{DynamicResource BgCard}"
+                                 Foreground="{DynamicResource TextPrimary}"
                                  BorderBrush="{DynamicResource BorderLight}"
                                  BorderThickness="1"
                                  FontFamily="{DynamicResource FontBody}"
@@ -453,7 +455,7 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}"/>
                                 <TextBox x:Name="UI_txt_cat_search" Width="160" Height="26" VerticalContentAlignment="Center"
-                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                          BorderBrush="{DynamicResource BorderLight}" FontFamily="{DynamicResource FontBody}"
                                          TextChanged="UIe_txt_cat_search_changed"/>
                             </StackPanel>
@@ -463,14 +465,14 @@
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
                                   CanUserSortColumns="False"
-                                  Background="{DynamicResource CyberBlack}"
-                                  RowBackground="{DynamicResource CyberBlack}"
+                                  Background="{DynamicResource BgCard}"
+                                  RowBackground="{DynamicResource BgCard}"
                                   AlternatingRowBackground="{DynamicResource DeepSlate}"
                                   HeadersVisibility="Column"
                                   GridLinesVisibility="None"
                                   BorderBrush="{DynamicResource BorderLight}"
                                   BorderThickness="1"
-                                  Foreground="{DynamicResource TextLight}"
+                                  Foreground="{DynamicResource TextPrimary}"
                                   FontFamily="{DynamicResource FontBody}">
                             <DataGrid.Resources>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource DGColHeader}"/>
@@ -508,7 +510,7 @@
 
                     <StackPanel x:Name="UI_review_options" Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
                         <CheckBox x:Name="UI_chk_update_existing" Content="Update existing parameters (union categories via ReInsert)"
-                                  Foreground="{DynamicResource TextLight}" FontFamily="{DynamicResource FontBody}" FontSize="12"
+                                  Foreground="{DynamicResource TextPrimary}" FontFamily="{DynamicResource FontBody}" FontSize="12"
                                   VerticalAlignment="Center" Click="UIe_update_existing_changed"/>
                     </StackPanel>
 
@@ -517,9 +519,9 @@
                             <TextBox x:Name="UI_txt_review"
                                      IsReadOnly="True"
                                      Background="Transparent"
-                                     Foreground="{DynamicResource TextLight}"
+                                     Foreground="{DynamicResource TextPrimary}"
                                      BorderThickness="0"
-                                     FontFamily="Consolas" FontSize="11"
+                                     FontFamily="{DynamicResource FontMono}" FontSize="11"
                                      AcceptsReturn="True"
                                      TextWrapping="NoWrap"/>
                         </ScrollViewer>
@@ -539,8 +541,8 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="UI_btn_cancel" Content="Cancel" Width="90"  Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button x:Name="UI_btn_back"   Content="&#x2190; Back" Width="100" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_back" Visibility="Collapsed"/>
-                        <Button x:Name="UI_btn_next"   Content="Next &#x2192;"  Width="110" Height="32" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_next"/>
-                        <Button x:Name="UI_btn_run"    Content="Run Import" Width="130" Height="32" Foreground="White" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_run" Visibility="Collapsed"/>
+                        <Button x:Name="UI_btn_next"   Content="Next &#x2192;"  Width="110" Height="32" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_next"/>
+                        <Button x:Name="UI_btn_run"    Content="Run Import" Width="130" Height="32" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_run" Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
             </Border>

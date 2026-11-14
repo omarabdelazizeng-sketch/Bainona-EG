@@ -3,6 +3,7 @@
 # Author: Omar Abdelaziz
 
 import os
+import re
 import time
 import clr
 clr.AddReference('PresentationFramework')
@@ -17,7 +18,6 @@ from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
-from System.Collections.Generic import List as NetList
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
@@ -424,7 +424,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
     def _refresh_step_chips(self):
         # Active chip is solid emerald with white text; inactive chips are outlined.
-        active_bg   = self.FindResource('BrandEmerald')
+        active_bg   = self.FindResource('BrandNavy')
         muted_brush = self.FindResource('TextMuted')
         white_brush = self.FindResource('TextOnNavy')
         border_med  = self.FindResource('BorderMedium')
@@ -583,6 +583,8 @@ class OA_BatchSPImportWindow(OABaseWindow):
         found = []
         for root, _, files in os.walk(dlg.SelectedPath):
             for f in files:
+                if re.search(r'\.\d{4}\.(rvt|rte)$', f, re.I):
+                    continue    # Revit backup, e.g. Model.0001.rvt
                 if f.lower().endswith(('.rvt', '.rte')):
                     found.append(os.path.join(root, f))
         if not found:
@@ -670,12 +672,12 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._save_settings()
 
     def UIe_btn_params_all(self, sender, e):
-        for item in self._all_params:
+        for item in list(self._param_collection):
             item.IsSelected = True
         self._rebuild_params_collection()
 
     def UIe_btn_params_none(self, sender, e):
-        for item in self._all_params:
+        for item in list(self._param_collection):
             item.IsSelected = False
         self._rebuild_params_collection()
 
@@ -712,13 +714,13 @@ class OA_BatchSPImportWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_btn_cats_all(self, sender, e):
-        for item in self._all_cats:
+        for item in list(self._cat_collection):
             item.IsSelected = True
         self._save_cats_to_active_group()
         self._rebuild_cats_collection()
 
     def UIe_btn_cats_none(self, sender, e):
-        for item in self._all_cats:
+        for item in list(self._cat_collection):
             item.IsSelected = False
         self._save_cats_to_active_group()
         self._rebuild_cats_collection()

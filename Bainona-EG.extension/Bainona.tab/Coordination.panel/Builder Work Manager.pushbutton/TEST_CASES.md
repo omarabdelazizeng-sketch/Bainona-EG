@@ -1,5 +1,7 @@
 # TEST_CASES — Builder Work Manager
 
+Tool version under test: 1.2.0.0
+
 ## v2.0 (preview grid + categories + round void + schedule)
 
 ### Input screen
@@ -63,3 +65,14 @@
 ### Performance
 - [ ] On a large model, each structural element's solids are extracted once
       (cache), not once per MEP run — detection completes in reasonable time
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool in Light (default). Header shows the Bainona logo and the title. Buttons are chamfered.
+   Expected: grid rows, hover and selection are readable.
+2. Dev panel → Theme → Dark, then reopen the tool.
+   Expected: same layout as Light. No white boxes, dropdowns or scrollbars.
+3. In both themes, open every dropdown and pick a value.
+   Expected: the list opens readable and the selected value sticks.
+4. In both themes, run the main action: Run Detection, then Place from the preview grid.
+   Expected: it does exactly what it did before the theme change. The theme must not change behaviour.

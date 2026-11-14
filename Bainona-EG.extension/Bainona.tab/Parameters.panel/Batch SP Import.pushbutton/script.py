@@ -29,6 +29,11 @@ On 26.10.2026 the whole history below was REPLAYED under that rule; this tool
 had no version before. "(was vN.N)" is the old label, which the commits, PRs,
 CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. Your shared-parameter file setting
+  is restored on every exit (it was read after the wizard had already changed it); one file that
+  fails to open no longer stops the batch; family documents are refused; an Untitled active
+  document is not saved; Select All/None act on the filtered rows only; Add Folder skips
+  .0001.rvt backups; sync comment says Batch SP Import.
 - [17.07.2026] pending test -- FEATURE (was v2.0). Named unlimited mapping groups, a Review & Run
                                step, .rte templates and the active document as targets, per-row
                                Vary, opt-in update-existing mode, JSON config save/load, recent
@@ -80,9 +85,12 @@ def _open_target(file_path):
     if not os.access(file_path, os.W_OK):
         return None, 'File is read-only -- cannot save after import.'
 
-    model_path   = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(file_path)
-    open_options = DB.OpenOptions()
-    target_doc   = app.OpenDocumentFile(model_path, open_options)
+    try:
+        model_path   = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(file_path)
+        open_options = DB.OpenOptions()
+        target_doc   = app.OpenDocumentFile(model_path, open_options)
+    except Exception as ex:
+        return None, 'Open failed: {0}'.format(ex)
 
     # Revit returns the in-memory linked-doc object when the file is already
     # loaded as a Revit Link. Transactions are illegal on linked docs.
@@ -318,7 +326,7 @@ def _process_file(file_path, param_specs, output, pb, state, total_steps,
         if added_count or updated_count:
             save_method = get_save_method(target_doc)
             if save_method == 'sync':
-                do_sync(target_doc, output)
+                do_sync(target_doc, output, 'Batch SP Import -- Bainona-EG')
             else:
                 do_save(target_doc)
                 output.print_md('[OK] Saved local model.')
@@ -352,10 +360,13 @@ def _process_active_doc(doc, param_specs, output, pb, state, total_steps,
         doc, param_specs, output, pb, state, total_steps,
         'Active document', update_existing=update_existing)
 
-    if added_count or updated_count:
+    if (added_count or updated_count) and not doc.PathName:
+        output.print_md('[NOTE] Parameters added to the active document, '
+                        'which has never been saved -- save it yourself.')
+    elif added_count or updated_count:
         save_method = get_save_method(doc)
         if save_method == 'sync':
-            do_sync(doc, output)
+            do_sync(doc, output, 'Batch SP Import -- Bainona-EG')
         else:
             do_save(doc)
         output.print_md('[OK] Saved active document.')
@@ -371,6 +382,9 @@ def main():
         return
 
     doc = uidoc.Document
+    if doc.IsFamilyDocument:
+        forms.alert('Open a project (not a family) first.', exitscript=True)
+        return
 
     # Categories from the active doc drive the category picker
     all_categories = sorted(
@@ -379,11 +393,18 @@ def main():
 
     group_options = _collect_group_options()
 
+    # The user's own shared-parameter file setting. Read BEFORE the wizard:
+    # the wizard itself switches app.SharedParametersFilename while browsing
+    # (bsi_window._load_sp_file, bsi_config.write_embedded_sp_file), so reading
+    # it afterwards would "restore" the wizard's value instead of the user's.
+    user_sp_file = app.SharedParametersFilename
+
     # ----- show wizard ----------------------------------------------------
     window = OA_BatchSPImportWindow(app, all_categories, group_options)
     window.ShowDialog()
 
     if window.result_action != 'run':
+        _restore_sp_file(user_sp_file)
         return
 
     rvt_files       = window.result_rvt_files
@@ -441,9 +462,8 @@ def main():
     total_steps = (len(rvt_files) + (1 if include_active else 0)) * n_params
     cancelled   = False
 
-    # app.SharedParametersFilename was set inside the wizard's _load_sp_file.
-    # Save and restore so other tools are not affected.
-    original_sp_file = app.SharedParametersFilename
+    # Point Revit at the chosen SP file for the run; the finally below puts the
+    # user's own setting (read before the wizard) back.
     try:
         app.SharedParametersFilename = sp_file_path
 
@@ -479,10 +499,15 @@ def main():
             output.print_md('### Batch Process Complete!')
 
     finally:
-        try:
-            app.SharedParametersFilename = original_sp_file or ''
-        except Exception:
-            pass
+        _restore_sp_file(user_sp_file)
+
+
+def _restore_sp_file(path):
+    """Put the user's shared-parameter file setting back (best effort)."""
+    try:
+        app.SharedParametersFilename = path or ''
+    except Exception:
+        pass
 
 
 if __name__ == '__main__':
