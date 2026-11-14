@@ -5,6 +5,66 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.0]
+### Added (`pending test`)
+- **Panel Phase Balancer** (Electrical panel, new tool, 1.0.0.0). Proposes
+  moving unlocked 1-pole circuits between phases A/B/C of a 3-phase panel so
+  each phase stays within the target unbalance (default 10%). The window shows
+  every move and the before/after per-phase load before anything is changed.
+  Apply makes one transaction per panel and only moves circuits through an
+  empty slot (`CanMoveSlotTo`). It never changes the panel's slot count. It
+  reads the loads back and rolls the panel back if the result differs from the
+  preview. The balancing is pure Python (`pb_balance.py`), with tests in
+  `dev-scripts/test_phase_balancer.py`.
+
+### Fixed (audit follow-ups, all `pending test`, no tool version changed)
+- **Revit 2026 element ids.** Revit 2026 removed `ElementId.IntegerValue`.
+  Every id is now read through the new `lib/bainona/ids.py` (`id_int`,
+  `make_id`), which uses `.Value` on Revit 2024 and later. Workset ids keep
+  `IntegerValue`. The new `dev-scripts/test_element_ids.py` blocks any return
+  of the old reads.
+- **Standards Manager:** closing the window stops the batch. A target that is
+  already open in Revit is skipped, never saved or closed. The source can never
+  be a target. The Duplicate Types prompt is answered with Overwrite. The
+  dialog watcher only drives this Revit session.
+- **Panel Load Bridge:**
+  - On re-runs, a classification no longer in the source has its carriers set
+    to 0 VA, and a classification new in the source gets carriers.
+  - Carriers that share a phase split that phase's load.
+  - Every built or updated panel is verified, not only the first.
+  - A failed tag stamp, or a carrier that can't be circuited, is reported.
+- **Shared Parameters renamer** works again on IronPython 2.7. It renames by
+  exact GUID (`OA_A` no longer touches `OA_AX`), keeps the file's encoding, and
+  restores a `.bak` copy if the model step fails.
+- **Legends:**
+  - Model Type Legend prints lengths in project units and uses the view's own
+    level.
+  - The 3D model text option is removed from Annotation Legend; it could never
+    work in a project.
+  - Annotation Legend's "Bold headers" option works.
+  - In all three legends, each row is atomic.
+- **Tread Numbers:** in sections, upper runs now sit at the right height. A
+  failed run no longer shifts the numbering. Cancel rolls everything back.
+- **Builder Work Manager:**
+  - Trays and ducts get openings sized to their real width x height.
+  - A run that crosses the same host twice gets two openings.
+  - Duplicate clashes are matched by host + position + size.
+  - Lintel width is measured along the wall.
+  - `nearest_level` compares with `Level.ProjectElevation`.
+- **RampBuilder:**
+  - A rejected slope point rolls the floor back; no flat floor is left behind.
+  - The slope is read back after shaping.
+  - Elevations use `ProjectElevation`.
+  - Sketch chains with gaps or branches, and broken or non-collinear axes, are
+    rejected.
+  - Only true arcs are rebuilt as arcs.
+  - The corner check's left/right convention is fixed.
+
+### Known open item
+- Panel Load Bridge's `_host_level` still compares geometry Z with
+  `Level.Elevation`. It was left unchanged because the tool was verified live.
+  It matters only when the project base point elevation is not 0.
+
 ## [1.38.4]
 ### Fixed (data-safety wave 1, all `pending test`)
 - **Sync Link Coords:** existing MEP instances are matched to AR placements by
