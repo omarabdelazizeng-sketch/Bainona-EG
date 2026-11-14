@@ -33,6 +33,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   or dark theme without Revit, using the real WPF parser, so a broken XAML is
   caught before it reaches Revit.
 
+### Fixed (extension audit, batches 1-2, all `pending test`)
+- **Link to All Sites:** the advice to "assign the site by hand in Properties"
+  now says "Move instance to <site>" and warns never to use "Record current
+  position as", which publishes the computed position into the linked file.
+- **Batch SP Import:** your shared-parameter file setting is restored on every
+  exit (it was read after the wizard had already changed it, so it stayed
+  switched); one file that fails to open no longer stops the batch; family
+  documents are refused; an Untitled active document is not saved; Select All
+  acts on the filtered rows only; Add Folder skips `.0001.rvt` backups.
+- **Builder Work Manager:** Un-merge in the preview now changes what is placed
+  (the merged opening was placed anyway); an empty mark prefix continues
+  numbering; a cancelled placement says how many openings were not placed.
+- **Standards Manager:** a failed sync is reported as an error (changes only in
+  the temporary local copy) instead of "Done"; the source file is dropped from
+  the targets.
+- **Link Manager:** Select All / Only Missing no longer tick rows hidden by the
+  search filter (Remove then deleted them); the Remove confirm lists the links;
+  Repath refuses a stale preview.
+- **Panel Load Bridge:** a cancelled build reports "Cancelled after N of M".
+- Sync history comments now name the tool (`oa_utils.do_sync(comment=...)`);
+  every window above uses the Field Atlas Blue theme with the logo header.
+- Findings that change what is written to the model are listed in the audit
+  PRs for the owner's decision and are NOT in this release.
+
 ### Changed
 - `BrandPrimaryButton` text is now white (`TextOnNavy`). It used the main text
   colour before (about 1.4:1 on navy), which is why many windows set the text

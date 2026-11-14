@@ -53,6 +53,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window; unused import removed.
 - [06.07.2026] 1.0.1.0 -- FIX (was v1.3). Audit pass: the OverwriteFamily out-parameters are now
                           assigned through .Value so an overwrite actually takes effect on families
                           already in use. Dead imports and log scaffolding dropped, docs refreshed.
@@ -71,7 +72,6 @@ _____________________________________________________________________
 # =============================================================================
 
 import os
-import traceback
 
 from Autodesk.Revit.DB import (
     Transaction,

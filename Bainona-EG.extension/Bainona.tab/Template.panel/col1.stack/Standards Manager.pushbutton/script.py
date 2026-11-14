@@ -33,6 +33,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. A failed sync is now reported as an
+  error (changes only in the local copy) instead of "Done"; "updated" is counted only after the
+  save succeeds; the source file is removed from the targets when you browse to it; sync
+  comment says Standards Manager.
 - [29.06.2026] 1.2.0.0 -- FEATURE (was v2.1 and v2.2). Generalized into a multi-select "Update
                           Standards" checklist (Line Weights, Line Patterns, Line Styles, Fill
                           Patterns, Filled Region Types, Materials, Object Styles, View Templates,

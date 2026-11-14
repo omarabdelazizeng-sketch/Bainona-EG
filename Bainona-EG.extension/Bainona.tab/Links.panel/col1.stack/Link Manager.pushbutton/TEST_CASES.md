@@ -1,11 +1,13 @@
 # TEST_CASES — Link Manager
 
+Tool version under test: 1.3.0.0
+
 ## v1.4 baseline
 
 ### Window launch
 - [ ] Window opens, grid populated with all loaded Revit links
-- [ ] Status column reflects each link's actual state (Loaded / Not Loaded / etc.)
-- [ ] Path Status column correct (Local / Server / Relative)
+- [ ] Status column reflects each link's actual state (Loaded / Unloaded / etc.)
+- [ ] Path Status column correct (OK / Missing / Unknown)
 - [ ] Instance count matches number of instances in model
 - [ ] Level column shows host level or nearest level by Z
 - [ ] Workset column visible and correct (workshared model)
@@ -25,7 +27,7 @@
 - [ ] Link with broken path — shows error in output panel, does not crash
 
 ### Unload
-- [ ] Unload selected — link unloads, status changes to Not Loaded
+- [ ] Unload selected — link unloads, status changes to Unloaded
 - [ ] Attempting to unload an already-unloaded link — graceful skip
 
 ### Remove
@@ -162,7 +164,18 @@ Compare mode. Needs a FULL Revit restart first (`lib/bainona/site_snapshots.py`)
 - [ ] Unloaded link → does not appear in the picker
 
 ### Edge cases
-- [ ] Model with 0 links — window opens, grid empty, no crash
+- [ ] Model with 0 RVT links — tool stops before the window with a "No RVT links" message, no crash
 - [ ] Non-workshared model — Set Workset button hidden or disabled
 - [ ] Link file on disconnected server — error logged, other links unaffected
 - [ ] CAD / PDF links — currently out of scope (gracefully omitted from grid)
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool in Light (default). Header shows the Bainona logo and the title. Buttons are chamfered.
+   Expected: grid rows, hover and selection are readable.
+2. Dev panel → Theme → Dark, then reopen the tool.
+   Expected: same layout as Light. No white boxes, dropdowns or scrollbars.
+3. In both themes, open every dropdown and pick a value.
+   Expected: the list opens readable and the selected value sticks.
+4. In both themes, run the main action: Reload the ticked links and check the output panel.
+   Expected: it does exactly what it did before the theme change. The theme must not change behaviour.

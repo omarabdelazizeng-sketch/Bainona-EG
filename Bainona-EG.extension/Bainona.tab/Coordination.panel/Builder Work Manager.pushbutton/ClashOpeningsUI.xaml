@@ -18,10 +18,13 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandNavy}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Builder Work Manager" Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Builder Work Manager" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource BorderLight}"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
@@ -281,7 +284,7 @@
                     </Grid>
 
                     <!-- Inline error -->
-                    <TextBlock x:Name="UI_error_label" Foreground="{DynamicResource BrandWarning}"
+                    <TextBlock x:Name="UI_error_label" Foreground="{DynamicResource BrandDanger}"
                                TextWrapping="Wrap" Margin="0,14,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </ScrollViewer>
@@ -295,7 +298,7 @@
                         <Button Content="Cancel" Width="90" Height="30" Margin="0,0,8,0"
                                 Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button Content="Detect" Width="110" Height="30"
-                                Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_detect"/>
+                                Style="{DynamicResource BrandPrimaryButton}" Foreground="{DynamicResource TextOnNavy}" Click="UIe_btn_detect"/>
                     </StackPanel>
                 </Grid>
             </Border>

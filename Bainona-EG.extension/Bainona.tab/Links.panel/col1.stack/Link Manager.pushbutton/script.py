@@ -87,6 +87,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows (Remove is red).
+  Select All / None / Only Missing act on the visible (filtered) rows only; the Remove confirm
+  lists the link names; Repath refuses to apply a stale preview and "Resolves" needs a file;
+  tooltip no longer claims Reload/Unload use a transaction.
 - [16.10.2026] pending test -- FEATURE. Site Audit moved here from its own ribbon button, as a
                           toolbar button next to Export, and gained a Compare mode: load a saved
                           CSV (or one of Sync Link Coords' automatic snapshots) and see only the
@@ -920,11 +924,21 @@ def _do_set_pinned(link_ids, pin_state):
         return 0, len(inst_pairs), [str(ex)]
 
 
+def _remove_name_list(ids, link_data):
+    """First 10 selected link names, one per line, plus '+N more'."""
+    by_id = dict((it.Id, it.Name) for it in link_data)
+    names = [str(by_id.get(i, i)) for i in ids]
+    text = '\n'.join(names[:10])
+    if len(names) > 10:
+        text += '\n+{0} more'.format(len(names) - 10)
+    return text
+
+
 def _do_repath(changes):
     """
     Repoints selected link types at a new resolved path via
-    RevitLinkType.LoadFrom. One transaction per link so a single bad path
-    does not abort the batch.
+    RevitLinkType.LoadFrom. Run with no API transaction (Revit does its own),
+    one link at a time so a single bad path does not abort the batch.
 
     changes : list of (link_type_id_int, new_user_visible_path). Every entry
               was preview-verified to resolve on disk in the Repath dialog.
@@ -1179,8 +1193,10 @@ def main():
         confirm = TaskDialog.Show(
             'Link Manager -- Confirm Remove',
             'Remove {0} link(s) from the document?\n\n'
+            '{1}\n\n'
             'This deletes the link types and all their placed instances.\n'
-            'Use Unload instead if you might want them back later.'.format(len(ids)),
+            'Use Unload instead if you might want them back later.'.format(
+                len(ids), _remove_name_list(ids, link_data)),
             TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
         )
         if confirm != TaskDialogResult.Yes:

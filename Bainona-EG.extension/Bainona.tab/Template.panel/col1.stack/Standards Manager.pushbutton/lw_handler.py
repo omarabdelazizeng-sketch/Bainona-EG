@@ -124,13 +124,14 @@ class LineWeightsHandler(IExternalEventHandler):
         self._advance(uiapp)
 
     def _on_transfer_done(self, uiapp):
-        if self.active_row is not None:
-            self.active_row.State = 'done'
-            self.active_row.Status = 'Done -- {0} updated'.format(
-                self._labels_text())
+        row = self.active_row
+        # Counted as done only once the save / sync has actually succeeded;
+        # _save_and_close_current marks the row as an error otherwise.
+        if self._save_and_close_current(uiapp) and row is not None:
+            row.State = 'done'
+            row.Status = 'Done -- {0} updated'.format(self._labels_text())
             self.done += 1
             self._refresh()
-        self._save_and_close_current(uiapp)
         if self.stop_requested:
             self._finalize('Stopped by user.')
         else:
@@ -281,23 +282,39 @@ class LineWeightsHandler(IExternalEventHandler):
         return local_path
 
     def _save_and_close_current(self, uiapp):
+        """Save or sync the current target, then close it. Returns True only
+        when the changes reached their real destination (the file itself, or
+        central for a workshared model)."""
         if self.current_doc is None:
-            return
+            return False
         doc, row = self.current_doc, self.active_row
         self._activate_source(uiapp)        # so the target is no longer active
+        ok = False
         try:
             if get_save_method(doc) == 'sync':
                 try:
-                    do_sync(doc, output)
+                    do_sync(doc, output, 'Standards Manager -- Bainona-EG')
+                    ok = True
                 except Exception as ex_sync:
-                    # Central unreachable (e.g. a detached model): fall back to a
-                    # plain local save so the batch doesn't hard-error.
-                    output.print_md('&nbsp;&nbsp;[save] sync failed ({0}); '
-                                    'saving locally instead.'.format(_short(ex_sync)))
+                    # Central unreachable / busy: keep the work in the local copy
+                    # so nothing is lost, but this is NOT a success -- central did
+                    # not get the standards, and the local is a temp file.
                     do_save(doc)
+                    local_path = doc.PathName
+                    if row is not None:
+                        row.State = 'error'
+                        row.Status = ('NOT synced -- central did not get the standards; '
+                                      'changes only in the local copy {0} ({1})'.format(
+                                          local_path, _short(ex_sync)))
+                    self.errors += 1
+                    output.print_md('**[ERROR sync {0}]** {1} -- changes saved only in '
+                                    'the local copy `{2}`.'.format(
+                                        row.Name if row else '?', _short(ex_sync), local_path))
             else:
                 do_save(doc)
+                ok = True
         except Exception as ex:
+            ok = False
             if row is not None:
                 row.State = 'error'
                 row.Status = 'Error saving -- {0}'.format(_short(ex))
@@ -311,6 +328,7 @@ class LineWeightsHandler(IExternalEventHandler):
                 pass
             self.current_doc, self.active_row = None, None
             self._refresh()
+        return ok
 
     def _discard_current(self, uiapp):
         if self.current_doc is None:

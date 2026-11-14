@@ -441,6 +441,9 @@ class OA_ClashResultsWindow(OABaseWindow):
 
         # result_action : 'place' or None (cancelled)
         self.result_action = None
+        # result_items : the rows as the user left them (Un-merge replaces
+        # merged rows here only); script.py places from this, not the input.
+        self.result_items = None
 
         self._all_items  = list(clashes)
         self._collection = ObservableCollection[ClashResult]()
@@ -538,6 +541,7 @@ class OA_ClashResultsWindow(OABaseWindow):
     # =========================================================================
     def UIe_btn_place(self, sender, e):
         self.result_action = 'place'
+        self.result_items = list(self._all_items)
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):

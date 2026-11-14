@@ -94,6 +94,7 @@ class OA_RepathWindow(OABaseWindow):
         self._rows = [RepathRow(lid, name, path, pstat)
                       for (lid, name, path, pstat) in row_specs]
         self._previewed = False
+        self._preview_texts = None     # (find, replace) used by the last Preview
 
         self._collection = ObservableCollection[RepathRow]()
         self._rebuild_collection()
@@ -133,7 +134,7 @@ class OA_RepathWindow(OABaseWindow):
                 changed += 1
                 exists = False
                 try:
-                    exists = os.path.exists(new)
+                    exists = os.path.isfile(new)
                 except Exception:
                     exists = False
                 if exists:
@@ -149,6 +150,7 @@ class OA_RepathWindow(OABaseWindow):
                 row.WillApply = False
 
         self._previewed = True
+        self._preview_texts = (find, replace)
         self._rebuild_collection()
         self.UI_status_label.Text = (
             '{0} match(es), {1} resolve on disk (will apply), {2} skipped (cloud).'
@@ -169,6 +171,13 @@ class OA_RepathWindow(OABaseWindow):
         if not self._previewed:
             MessageBox.Show(
                 'Click Preview first and review the proposed paths.',
+                'Bulk Repath', MessageBoxButton.OK)
+            return
+        now = ((self.UI_find.Text or '').strip(),
+               (self.UI_replace.Text or '').strip())
+        if now != self._preview_texts:
+            MessageBox.Show(
+                'Find/Replace changed since the last Preview -- click Preview again.',
                 'Bulk Repath', MessageBoxButton.OK)
             return
         changes = [(row.LinkId, row.NewPath) for row in self._rows if row.WillApply]
