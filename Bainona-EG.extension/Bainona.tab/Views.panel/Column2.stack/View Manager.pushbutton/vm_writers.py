@@ -72,11 +72,16 @@ def write_view_template(view, template_name, template_dict):
     """
     if not template_name:
         return
-    if template_name == NO_TEMPLATE_LABEL:
-        view.ViewTemplateId = ElementId.InvalidElementId
-        return
-    if template_name in template_dict:
-        view.ViewTemplateId = template_dict[template_name]
+    try:
+        if template_name == NO_TEMPLATE_LABEL:
+            view.ViewTemplateId = ElementId.InvalidElementId
+        elif template_name in template_dict:
+            template_id = template_dict[template_name]
+            if not view.IsValidViewTemplate(template_id):
+                return 'View Template: template "{0}" does not fit this view type'.format(template_name)
+            view.ViewTemplateId = template_id
+    except Exception as ex:
+        return 'View Template: {0}'.format(str(ex))
 
 
 def write_visual_style(view, style_str):
@@ -175,23 +180,35 @@ def write_far_clipping(view, yn_str):
         return 'Far Clipping: {0}'.format(str(ex))
 
 
-def apply_row_to_view(view, data_row, template_dict, scope_box_dict):
+def apply_row_to_view(view, data_row, template_dict, scope_box_dict, original):
     """
-    Master writer -- applies every editable DataTable column value to the view.
+    Write only cells changed from the load snapshot, with the template first.
     Must be called inside an open Transaction.
     Returns warning reasons from the individual writers.
     """
     reasons = []
-    reasons.append(write_detail_level(view,    str(data_row['DetailLevelStr'])))
-    reasons.append(write_discipline(view,      str(data_row['DisciplineStr'])))
-    reasons.append(write_scale(view,           str(data_row['ScaleStr'])))
-    reasons.append(write_view_template(view,   str(data_row['ViewTemplateName']), template_dict))
-    reasons.append(write_visual_style(view,    str(data_row['VisualStyleStr'])))
-    reasons.append(write_title_on_sheet(view,  str(data_row['TitleOnSheet'])))
-    reasons.append(write_annotation_crop(view, str(data_row['AnnotationCrop'])))
-    reasons.append(write_crop_view(view,       str(data_row['CropView'])))
-    reasons.append(write_crop_visible(view,    str(data_row['CropVisible'])))
-    reasons.append(write_section_box(view,     str(data_row['SectionBox'])))
-    reasons.append(write_scope_box(view,       str(data_row['ScopeBoxName']), scope_box_dict))
-    reasons.append(write_far_clipping(view,    str(data_row['FarClipping'])))
+    if str(data_row['ViewTemplateName']) != original['ViewTemplateName']:
+        reasons.append(write_view_template(view, str(data_row['ViewTemplateName']), template_dict))
+    if str(data_row['DetailLevelStr']) != original['DetailLevelStr']:
+        reasons.append(write_detail_level(view, str(data_row['DetailLevelStr'])))
+    if str(data_row['DisciplineStr']) != original['DisciplineStr']:
+        reasons.append(write_discipline(view, str(data_row['DisciplineStr'])))
+    if str(data_row['ScaleStr']) != original['ScaleStr']:
+        reasons.append(write_scale(view, str(data_row['ScaleStr'])))
+    if str(data_row['VisualStyleStr']) != original['VisualStyleStr']:
+        reasons.append(write_visual_style(view, str(data_row['VisualStyleStr'])))
+    if str(data_row['TitleOnSheet']) != original['TitleOnSheet']:
+        reasons.append(write_title_on_sheet(view, str(data_row['TitleOnSheet'])))
+    if str(data_row['AnnotationCrop']) != original['AnnotationCrop']:
+        reasons.append(write_annotation_crop(view, str(data_row['AnnotationCrop'])))
+    if str(data_row['CropView']) != original['CropView']:
+        reasons.append(write_crop_view(view, str(data_row['CropView'])))
+    if str(data_row['CropVisible']) != original['CropVisible']:
+        reasons.append(write_crop_visible(view, str(data_row['CropVisible'])))
+    if str(data_row['SectionBox']) != original['SectionBox']:
+        reasons.append(write_section_box(view, str(data_row['SectionBox'])))
+    if str(data_row['ScopeBoxName']) != original['ScopeBoxName']:
+        reasons.append(write_scope_box(view, str(data_row['ScopeBoxName']), scope_box_dict))
+    if str(data_row['FarClipping']) != original['FarClipping']:
+        reasons.append(write_far_clipping(view, str(data_row['FarClipping'])))
     return [reason for reason in reasons if reason]

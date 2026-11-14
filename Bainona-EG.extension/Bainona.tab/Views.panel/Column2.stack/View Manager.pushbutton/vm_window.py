@@ -94,6 +94,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         self._scope_box_dict     = {}      # { name: ElementId }  -- loaded once
         self._all_views          = []      # cached view list
         self._dt_views           = None    # DataTable for Views grid
+        self._original_values    = {}      # ElementId -> editable cells as loaded
         self._active_type_filter = ''      # '' = All; otherwise a ViewTypeName string
         self._search_text        = ''      # current search box text
 
@@ -161,6 +162,10 @@ class OA_ViewManagerWindow(OABaseWindow):
         try:
             self._all_views = get_all_views(doc)
             self._dt_views  = build_views_datatable(self._all_views)
+            self._original_values = dict(
+                (int(row['ElementId']), dict((col, str(row[col]))
+                                            for col in _IMPORT_EDITABLE))
+                for row in self._dt_views.Rows)
             self.UI_views_grid.ItemsSource = self._dt_views.DefaultView
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded {0} views'.format(len(self._all_views)))
         finally:
@@ -596,7 +601,8 @@ class OA_ViewManagerWindow(OABaseWindow):
                     reasons = apply_row_to_view(
                         view_elem, dr,
                         self._template_dict,
-                        self._scope_box_dict
+                        self._scope_box_dict,
+                        self._original_values[eid]
                     )
                     if reasons:
                         output.print_md('**[WARN] {0} -- {1}**'.format(

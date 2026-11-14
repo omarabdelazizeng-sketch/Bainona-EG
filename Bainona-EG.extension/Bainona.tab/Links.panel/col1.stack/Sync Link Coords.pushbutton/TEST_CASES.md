@@ -330,3 +330,30 @@
 4. Repeat steps 1-2 in Dark: no white boxes, dropdowns or scrollbars.
 5. Open both link dropdowns and the right-click column menu; each opens and selecting an item works.
 6. Run a normal sync (Sync Coordinates, then Cancel the publish prompt). Results and counts are the same as before the theme change.
+
+## Safety wave 1 (pending test, 14.11.2026)
+
+Use disposable host and linked files. These cases are not Revit verification.
+
+### SLC-1 - rollback must stop publishing (already guarded by the shared commit check)
+
+1. Select a top-level AR source and a different MEP target with matching saved site names; tick at least one non-mirrored AR placement.
+2. In a scratch test harness, wrap the placement Transaction so Commit rolls back the underlying transaction and returns TransactionStatus.RolledBack without throwing; run main through Sync.
+3. Expect a failed-sync report, unchanged host placements, no Publish Shared Sites prompt, and zero calls to PublishCoordinates. The old unchecked Commit path continued into publishing despite the rollback; the current shared commit helper must prevent this.
+4. Repeat with a successful placement commit and that wrapper on the publish transaction only. Confirm publishing for the disposable target file. Expect a failed-publish report, no Published/Done success summary, and the before/after site comparison still attempted. Host rollback cannot undo a linked-file publish.
+
+### SLC-2 - preserve site identity, nearest remaining origins, and handedness
+
+1. Place AR instances at Site A then Site B. Create the MEP instances in the opposite order: Site B first, Site A second. Record each MEP ElementId and its current site.
+2. Sync both sites and decline publishing. Expect each existing MEP ElementId to remain paired with its own site; the report names its ElementId, target site and matching reason. The old index pairing swapped their site identities.
+3. Repeat with an unlabelled target first and Site B second, with the Site B MEP instance closest to the first target. Expect Site B to be reserved before any nearest-origin assignment can consume it.
+4. Remove site associations from two MEP instances and place them near opposite targets from their creation order. Sync again; expect remaining instances to match by nearest origin, without reuse. Equal distances choose the lowest ElementId.
+5. On an unassociated MEP instance set Comments to OA_LINK_SITE|Site A; place it nearer Site B. Sync A and B: the tagged instance is reserved for A. With an actual Site B suffix and a conflicting Site A tag, the actual suffix wins.
+6. Keep only an unmirrored MEP instance and select a mirrored AR target. Sync and decline publishing: a new mirrored instance is created; the old opposite-hand instance is surplus and deleted only when the existing deletion gates permit. Repeat with allow_delete=False in the scratch harness: the old instance remains. The old index pairing reused and mirrored the existing instance instead.
+7. Cancel mid-sync: all placements roll back and no publish prompt appears; surplus-deletion rules stay unchanged.
+
+### SLC-3 - reject the same source and target link type
+
+1. Pick the same top-level link in both the MEP and Arch dropdowns, tick a row, and click Sync Coordinates.
+2. Expect a message in the window saying the link types must differ; the window stays open, result_params stays unset, and no transaction starts. Previously the tool closed the window and could move/delete its own source instances.
+3. Choose a different Arch link and confirm that Sync can proceed normally.

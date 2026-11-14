@@ -78,3 +78,27 @@ Add new rows when a user reports a bug (before fixing it).
 - [ ] VM-e: Search for names containing [, * and %; each symbol is matched literally with no filter error.
 - [ ] Q-b: The tooltip and How-To describe a marker dot without gold wording.
 - [ ] Q-i/VM-f: Force a supported property setter to throw; the row logs WARN with the property and reason, counts as a warning, and later supported fields still apply.
+
+## Safety wave 1 (pending test, 14.11.2026)
+
+### VM-1 - write only cells changed from their loaded values
+
+1. Open View Manager on a floor plan with editable scale, detail level and crop settings. Record the loaded values.
+2. Change only Title on Sheet and Apply. In a scratch writer harness record setter calls: only Title on Sheet may be written. Previously every column in the dirty row was written, even those never edited.
+3. Export CSV, change only TitleOnSheet for that ElementId, import it and Apply. Expect the same single-cell write; unchanged CSV columns must not be written.
+4. Edit Scale and then restore its original displayed value before Apply. Expect no Scale setter call, even though the row was marked dirty. Clear a nonblank Title on Sheet and Apply: the deliberate blank must still be written.
+5. Apply, Reload, then edit again: comparisons must use the newly loaded snapshot. In a harness mutate an untouched live property after loading: applying another cell must not restore that live property to its old grid value.
+
+### VM-2 - assign the template before other edited properties
+
+1. Prepare a floor-plan template that leaves Scale uncontrolled and carries a default scale different from the view's loaded scale.
+2. In the same row change View Template and Scale to a third value, then Apply; repeat through CSV staging.
+3. Expect the template to be assigned before the Scale setter and the edited scale to remain. Check setter order in the scratch harness. Previously Scale was written first and template assignment could replace it.
+4. Change only View Template and Apply: untouched grid fields must not be written back after the template is applied.
+
+### VM-3 - invalid templates must not discard other cell edits
+
+1. Create a floor-plan template named Plan Only and find a section view for which IsValidViewTemplate(PlanOnly_id) is False.
+2. On that section row select Plan Only and change Title on Sheet; Apply. Repeat with a CSV staging both values.
+3. Expect a warning that template Plan Only does not fit this view type, the original template preserved, and Title on Sheet updated. Previously the template setter could throw outside the per-property handling and abandon the row's later edits.
+4. In the writer harness make IsValidViewTemplate throw, then make ViewTemplateId assignment throw; each must return a View Template reason while subsequent changed cells still apply. Removing a template through <None> and assigning a valid template must continue to work.

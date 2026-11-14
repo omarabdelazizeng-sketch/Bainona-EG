@@ -137,6 +137,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Match existing instances by site, then distance, keeping
+  their hand; block syncing a link type to itself.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
@@ -283,6 +285,7 @@ import os
 import traceback
 
 from Autodesk.Revit.DB import (
+    BuiltInParameter,
     Element,
     ElementId,
     FilteredElementCollector,
@@ -705,6 +708,45 @@ def _place(inst, target_transform, site_name):
         )
 
 
+def _mep_site_label(inst):
+    """Actual site suffix first, then an existing Link to All Sites Comments tag.
+    These labels select reusable instances only; they do not authorize publishing.
+    """
+    name = Element.Name.GetValue(inst) or ''
+    site = _extract_site_name(name) if ' : location ' in name else ''
+    if site and site != '<Not Shared>':
+        return site
+    param = inst.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+    comment = (param.AsString() or '') if param is not None else ''
+    marker = 'OA_LINK_SITE|'
+    return comment[len(marker):].strip() if comment.startswith(marker) else ''
+
+
+def _match_mep_instances(ar_transforms, ar_site_names, existing_mep):
+    """Reserve all same-site matches before matching remaining origins by distance.
+    A reusable instance must already have the target's handedness.
+    """
+    available = [(inst, inst.GetTotalTransform(), _mep_site_label(inst))
+                 for inst in existing_mep]
+    matches = {}
+    for by_site in (True, False):
+        for i, target in enumerate(ar_transforms):
+            if i in matches:
+                continue
+            site = ar_site_names[i] if i < len(ar_site_names) else ''
+            candidates = [entry for entry in available
+                          if is_reflected(entry[1]) == is_reflected(target)
+                          and (not by_site or (site and site != '<Not Shared>'
+                                               and entry[2] == site))]
+            if not candidates:
+                continue
+            entry = min(candidates, key=lambda item: (
+                item[1].Origin.DistanceTo(target.Origin), item[0].Id.IntegerValue))
+            matches[i] = (entry[0], 'site label' if by_site else 'nearest origin')
+            available.remove(entry)
+    return matches
+
+
 def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                    success_messages, allow_delete=True):
     """
@@ -737,6 +779,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
     deleted  = 0
     synced   = []
     targets   = list(enumerate(ar_transforms))
+    matches   = _match_mep_instances(ar_transforms, ar_site_names, existing_mep)
     processed = 0
 
     for i, target_transform in iter_with_progress(
@@ -744,9 +787,9 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
         processed += 1
         site_name = ar_site_names[i] if i < len(ar_site_names) else '(site {0})'.format(i + 1)
 
-        if i < len(existing_mep):
-            # [3-A] Move existing instance
-            inst = existing_mep[i]
+        if i in matches:
+            # [3-A] Move an existing instance of the same hand, matched before any moves.
+            inst, match_reason = matches[i]
             try:
                 if inst.Pinned:
                     inst.Pinned = False
@@ -756,7 +799,8 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 synced.append((inst.Id, site_name, is_reflected(target_transform)))
                 moved += 1
                 success_messages.append(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to position {0} ({1}) -- verified'.format(i + 1, site_name)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-A] Instance {0} matched to site "{1}" by {2}, position {3} -- verified'.format(
+                        inst.Id.IntegerValue, site_name, match_reason, i + 1)
                 )
             except Exception as ex:
                 output.print_md(
@@ -773,7 +817,8 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 synced.append((new_inst.Id, site_name, is_reflected(target_transform)))
                 created += 1
                 success_messages.append(
-                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at position {0} ({1}) -- verified'.format(i + 1, site_name)
+                    '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created instance {0} for site "{1}", position {2} -- verified'.format(
+                        new_inst.Id.IntegerValue, site_name, i + 1)
                 )
             except Exception as ex:
                 output.print_md(

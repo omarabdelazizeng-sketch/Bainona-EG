@@ -76,6 +76,9 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Roll back failed renumbering, preserve placeholders after
+  failed conversion, and reserve placeholder numbers when
+  duplicating.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Validate cleaned sheet numbers and
@@ -109,6 +112,7 @@ _____________________________________________________________________
 
 from bainona.transactions import commit, safe_rollback, CommitFailed
 import traceback
+from datetime import datetime
 
 from System.Collections.Generic import List
 
@@ -309,26 +313,42 @@ def _apply_cell_changes(changes):
         for sheet_id in changes:
             sheets[sheet_id] = doc.GetElement(ElementId(sheet_id))
 
-        # Pass 1 -- park every changed number on a temp value.
+        tags = dict((sid, _sheet_tag(sheet)) for sid, sheet in sheets.items()
+                    if sheet is not None)
+        taken = _all_sheet_numbers()
+        taken.update(_clean(c['number']) for c in changes.values() if 'number' in c)
+        stamp = datetime.now().strftime('%H%M%S')
+
+        # Pass 1 -- park every changed number on a legal, unused temp value.
         renumber = [(sid, c['number']) for sid, c in changes.items() if 'number' in c]
         for i, (sid, _final) in enumerate(renumber):
             sheet = sheets.get(sid)
             if sheet is None:
+                errors.append('sheet id {0}: not found for renumber'.format(sid))
                 continue
+            temp = u'BECTMP-{0}-{1}'.format(stamp, i)
+            while temp in taken:
+                temp += '-'
+            taken.add(temp)
             try:
-                sheet.SheetNumber = u'~BEC{0}~'.format(i)
+                sheet.SheetNumber = temp
             except Exception as ex:
-                errors.append('sheet id {0}: temp renumber -- {1}'.format(sid, str(ex)))
+                errors.append('{0}: temp renumber -- {1}'.format(tags[sid], str(ex)))
+        if errors:
+            raise Exception('Temporary sheet renumbering failed.')
 
-        # Pass 2 -- final numbers, then names and parameters.
+        # Pass 2 cannot be cancelled while any sheet holds a temporary number.
+        renumber_failed = False
         for sheet_id, cells in iter_with_progress(
-                list(changes.items()), 'Applying cell edits'):
+                list(changes.items()), 'Applying cell edits', cancellable=False):
             sheet = sheets.get(sheet_id)
             if sheet is None:
                 failed += 1
                 errors.append('sheet id {0}: not found'.format(sheet_id))
+                if 'number' in cells:
+                    renumber_failed = True
                 continue
-            tag = _sheet_tag(sheet)
+            tag = tags[sheet_id]
             row_failed = False
             if 'number' in cells:
                 try:
@@ -336,6 +356,7 @@ def _apply_cell_changes(changes):
                     renumbered += 1
                 except Exception as ex:
                     row_failed = True
+                    renumber_failed = True
                     errors.append('{0}: renumber -- {1}'.format(tag, str(ex)))
             if 'name' in cells:
                 try:
@@ -356,6 +377,8 @@ def _apply_cell_changes(changes):
             else:
                 success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Edited: {0}'.format(tag))
 
+        if renumber_failed:
+            raise Exception('Final sheet renumbering failed.')
         commit(t)
         for message in success_messages:
             output.print_md(message)
@@ -363,11 +386,11 @@ def _apply_cell_changes(changes):
 
     except Exception as ex:
         safe_rollback(t)
-        output.print_md('**[ERROR] Cell edits rolled back:**')
+        output.print_md('**[ERROR] Cell edits rolled back. No sheet numbers were changed:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         if isinstance(ex, CommitFailed):
             raise
-        return 0, 0, 0, len(changes), [str(ex)]
+        return 0, 0, 0, len(changes), errors + [str(ex)]
 
 
 # =============================================================================
@@ -450,12 +473,7 @@ def _do_duplicate(sheet_ids, opts):
     success_messages = []
     try:
         t.Start()
-        taken = set()
-        for s in get_all_sheets(doc):
-            try:
-                taken.add(s.SheetNumber)
-            except Exception:
-                pass
+        taken = _all_sheet_numbers()
 
         for sheet_id in iter_with_progress(list(sheet_ids), 'Duplicating sheets'):
             sheet = doc.GetElement(ElementId(sheet_id))
@@ -594,6 +612,8 @@ def _do_convert(ph_ids, opts):
                 continue
             tag = _sheet_tag(ph)
             try:
+                # The engine owns one SubTransaction per conversion, restoring
+                # the placeholder and taken numbers if creation fails.
                 sheet, errs = convert_placeholder(
                     doc, ph, tb_id, template_id, opts, taken)
                 converted += 1
