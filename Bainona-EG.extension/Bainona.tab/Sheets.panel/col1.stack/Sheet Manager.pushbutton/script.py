@@ -76,6 +76,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Roll back failed renumbering, preserve placeholders after
   failed conversion, and reserve placeholder numbers when
   duplicating.
@@ -123,6 +124,8 @@ from Autodesk.Revit.DB import (
     XYZ,
 )
 from Autodesk.Revit.UI import TaskDialog
+
+from bainona.ids import id_int, make_id
 from pyrevit import script as pyscript
 
 from oa_utils import (
@@ -160,7 +163,7 @@ def _sheet_tag(sheet):
     try:
         return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
     except Exception:
-        return 'id {0}'.format(sheet.Id.IntegerValue)
+        return 'id {0}'.format(id_int(sheet.Id))
 
 
 def _current_tb_label(instances, id_to_name):
@@ -169,7 +172,7 @@ def _current_tb_label(instances, id_to_name):
     type_ids = set()
     for inst in instances:
         try:
-            type_ids.add(inst.GetTypeId().IntegerValue)
+            type_ids.add(id_int(inst.GetTypeId()))
         except Exception:
             pass
     if len(type_ids) == 1:
@@ -182,8 +185,8 @@ def _build_sheet_infos():
     """Returns (sheet_infos, name_to_intid).
     sheet_infos: [ (id_int, number, name, current_tb, available_tbs) ]."""
     tb_types      = get_title_block_types(doc)                  # {label: ElementId}
-    name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
-    id_to_name    = dict((v.IntegerValue, k) for k, v in tb_types.items())
+    name_to_intid = dict((k, id_int(v)) for k, v in tb_types.items())
+    id_to_name    = dict((id_int(v), k) for k, v in tb_types.items())
 
     real_labels = sorted(name_to_intid.keys())
     available   = [NONE_LABEL, MULTI_LABEL] + real_labels
@@ -192,9 +195,9 @@ def _build_sheet_infos():
 
     infos = []
     for s in get_all_sheets(doc):
-        instances = tb_by_sheet.get(s.Id.IntegerValue, [])
+        instances = tb_by_sheet.get(id_int(s.Id), [])
         current   = _current_tb_label(instances, id_to_name)
-        infos.append((s.Id.IntegerValue, s.SheetNumber, s.Name, current, available))
+        infos.append((id_int(s.Id), s.SheetNumber, s.Name, current, available))
     return infos, name_to_intid
 
 
@@ -233,7 +236,7 @@ def _collect_revisions():
             rev = doc.GetElement(rid)
             if rev is None:
                 continue
-            revisions.append({'id': rid.IntegerValue, 'label': _revision_label(rev)})
+            revisions.append({'id': id_int(rid), 'label': _revision_label(rev)})
     except Exception:
         output.print_md('&nbsp;&nbsp;&nbsp;[WARN] Could not read revisions:')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -241,10 +244,10 @@ def _collect_revisions():
     sheet_rev_map = {}
     for s in get_all_sheets(doc):
         try:
-            sheet_rev_map[s.Id.IntegerValue] = [
-                eid.IntegerValue for eid in s.GetAdditionalRevisionIds()]
+            sheet_rev_map[id_int(s.Id)] = [
+                id_int(eid) for eid in s.GetAdditionalRevisionIds()]
         except Exception:
-            sheet_rev_map[s.Id.IntegerValue] = []
+            sheet_rev_map[id_int(s.Id)] = []
     return revisions, sheet_rev_map
 
 
@@ -311,7 +314,7 @@ def _apply_cell_changes(changes):
 
         sheets = {}
         for sheet_id in changes:
-            sheets[sheet_id] = doc.GetElement(ElementId(sheet_id))
+            sheets[sheet_id] = doc.GetElement(make_id(sheet_id))
 
         tags = dict((sid, _sheet_tag(sheet)) for sid, sheet in sheets.items()
                     if sheet is not None)
@@ -409,7 +412,7 @@ def _do_apply(changes):
 
         sym_cache = {}
         for sym_id in set(changes.values()):
-            sym = doc.GetElement(ElementId(sym_id))
+            sym = doc.GetElement(make_id(sym_id))
             sym_cache[sym_id] = sym
             if sym is not None:
                 activate_symbol(sym)
@@ -419,7 +422,7 @@ def _do_apply(changes):
 
         for sheet_id, sym_id in iter_with_progress(
                 list(changes.items()), 'Applying title blocks'):
-            sheet = doc.GetElement(ElementId(sheet_id))
+            sheet = doc.GetElement(make_id(sheet_id))
             sym   = sym_cache.get(sym_id)
             if sheet is None or sym is None:
                 fail += 1
@@ -430,7 +433,7 @@ def _do_apply(changes):
                 instances = tb_by_sheet.get(sheet_id, [])
                 if instances:
                     for inst in instances:
-                        inst.ChangeTypeId(ElementId(sym_id))
+                        inst.ChangeTypeId(make_id(sym_id))
                     swapped += 1
                     ok += 1
                     success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Swapped: {0}'.format(tag))
@@ -476,7 +479,7 @@ def _do_duplicate(sheet_ids, opts):
         taken = _all_sheet_numbers()
 
         for sheet_id in iter_with_progress(list(sheet_ids), 'Duplicating sheets'):
-            sheet = doc.GetElement(ElementId(sheet_id))
+            sheet = doc.GetElement(make_id(sheet_id))
             if sheet is None:
                 failed += 1
                 errors.append('sheet id {0}: not found'.format(sheet_id))
@@ -532,7 +535,7 @@ def _do_ph_deletes(ph_ids):
         t.Start()
         for pid in ph_ids:
             try:
-                el = doc.GetElement(ElementId(pid))
+                el = doc.GetElement(make_id(pid))
                 if el is None:
                     failed += 1
                     errors.append('placeholder id {0}: not found'.format(pid))
@@ -599,13 +602,13 @@ def _do_convert(ph_ids, opts):
     try:
         t.Start()
         if tb_id:
-            sym = doc.GetElement(ElementId(tb_id))
+            sym = doc.GetElement(make_id(tb_id))
             if sym is not None:
                 activate_symbol(sym)
             doc.Regenerate()
         taken = _all_sheet_numbers()
         for pid in iter_with_progress(list(ph_ids), 'Converting placeholders'):
-            ph = doc.GetElement(ElementId(pid))
+            ph = doc.GetElement(make_id(pid))
             if ph is None:
                 failed += 1
                 errors.append('placeholder id {0}: not found'.format(pid))
@@ -653,7 +656,7 @@ def _assign_revisions(changes):
         t.Start()
         for sheet_id, rev_ids in iter_with_progress(
                 list(changes.items()), 'Assigning revisions'):
-            sheet = doc.GetElement(ElementId(sheet_id))
+            sheet = doc.GetElement(make_id(sheet_id))
             if sheet is None:
                 failed += 1
                 errors.append('sheet id {0}: not found'.format(sheet_id))
@@ -662,12 +665,12 @@ def _assign_revisions(changes):
             try:
                 id_list = List[ElementId]()
                 for r in rev_ids:
-                    id_list.Add(ElementId(r))
-                removed = set(r.IntegerValue for r in sheet.GetAdditionalRevisionIds()) - set(rev_ids)
+                    id_list.Add(make_id(r))
+                removed = set(id_int(r) for r in sheet.GetAdditionalRevisionIds()) - set(rev_ids)
                 sheet.SetAdditionalRevisionIds(id_list)
                 updated += 1
                 remaining = removed.intersection(
-                    r.IntegerValue for r in sheet.GetAllRevisionIds())
+                    id_int(r) for r in sheet.GetAllRevisionIds())
                 if remaining:
                     output.print_md('&nbsp;&nbsp;&nbsp;[WARN] {0} -- removed revision(s) '
                                     '{1} remain through revision clouds'.format(
@@ -716,14 +719,14 @@ def main():
         pnames, pvalues = bec_sheet_csv.collect_writable_param_data(
             doc, get_all_sheets(doc))
         param_data = {'names': pnames, 'values': pvalues}
-        ph_infos = [(p.Id.IntegerValue, p.SheetNumber, p.Name)
+        ph_infos = [(id_int(p.Id), p.SheetNumber, p.Name)
                     for p in get_placeholder_sheets(doc)]
         template_map = {}
         for s in get_all_sheets(doc):
             try:
                 if s.GetAllViewports().Count > 0:
                     template_map['{0} - {1}'.format(s.SheetNumber, s.Name)] = \
-                        s.Id.IntegerValue
+                        id_int(s.Id)
             except Exception:
                 pass
     except Exception as ex:

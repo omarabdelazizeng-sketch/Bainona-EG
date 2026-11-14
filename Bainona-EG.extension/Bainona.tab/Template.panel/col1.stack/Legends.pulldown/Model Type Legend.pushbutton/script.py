@@ -26,6 +26,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Format lengths with SpecTypeId.Length; use GenLevel for floor plans and stop if unresolved; isolate each row in a SubTransaction with regeneration abort; reject missing bounding boxes.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -60,6 +61,7 @@ from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 
 from mt_window import OA_ModelTypeLegendWindow
+from bainona.ids import id_int
 from bainona.legend import (
     length_to_display_string,
     mm_to_internal,
@@ -116,7 +118,7 @@ def used_type_ids(bic):
                 .WhereElementIsNotElementType())
         for inst in coll:
             try:
-                ids.add(inst.GetTypeId().IntegerValue)
+                ids.add(id_int(inst.GetTypeId()))
             except Exception:
                 pass
     except Exception:
@@ -235,7 +237,7 @@ def main():
         types = collect_types(bic, walls_only_basic=(bic == BIC.OST_Walls))
         if p['used_only']:
             used = used_type_ids(bic)
-            types = [et for et in types if et.Id.IntegerValue in used]
+            types = [et for et in types if id_int(et.Id) in used]
         if is_plan and bic != BIC.OST_Walls and types:
             output.print_md('  - {0}: skipped {1} type(s) -- run on a Legend '
                             'to draw non-wall categories.'.format(

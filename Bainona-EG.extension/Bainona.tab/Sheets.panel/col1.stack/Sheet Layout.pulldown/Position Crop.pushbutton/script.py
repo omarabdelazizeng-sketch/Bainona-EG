@@ -46,6 +46,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
@@ -60,10 +61,10 @@ _____________________________________________________________________
 
 import traceback
 
-from Autodesk.Revit.DB import ElementId
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
+from bainona.ids import id_int, make_id
 from oa_utils import get_all_sheets, get_title_blocks_by_sheet
 from bec_sheet_engine import center_in_titleblock, copy_crop_from_reference
 from bec_sheet_ui import SheetItem, OA_SheetToolWindow, TOOL_POSITION_CROP
@@ -82,9 +83,9 @@ def _collect_sheets():
     title_blocks = get_title_blocks_by_sheet(doc)
     for s in get_all_sheets(doc):
         vpc = s.GetAllViewports().Count
-        n = len(title_blocks.get(s.Id.IntegerValue, []))
+        n = len(title_blocks.get(id_int(s.Id), []))
         tb_status = 'None' if n == 0 else ('Multiple' if n > 1 else '1')
-        items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
+        items.append(SheetItem(id_int(s.Id), s.SheetNumber, s.Name, vpc, tb_status))
     items.sort(key=lambda it: (it.SheetNumber or ''))
     return items
 
@@ -127,11 +128,11 @@ def _resolve_targets(window, all_ids):
         ids = [i for i in ids if i != window.result_reference_id]
     targets = []
     for i in ids:
-        el = doc.GetElement(ElementId(i))
+        el = doc.GetElement(make_id(i))
         if el is not None:
             targets.append(el)
     if window.result_scope == 'refmatch' and window.result_reference_id is not None:
-        ref = doc.GetElement(ElementId(window.result_reference_id))
+        ref = doc.GetElement(make_id(window.result_reference_id))
         ref_type = _reference_view_type(ref) if ref is not None else None
         if ref_type is not None:
             targets = [s for s in targets if _sheet_has_view_type(s, ref_type)]
@@ -215,7 +216,7 @@ def main():
                             'Viewports moved : {0}\nSheets skipped  : {1}'.format(
                                 report['moved'], len(report['skipped'])))
         else:  # copy
-            ref = doc.GetElement(ElementId(window.result_reference_id)) \
+            ref = doc.GetElement(make_id(window.result_reference_id)) \
                 if window.result_reference_id is not None else None
             if ref is None:
                 output.print_md('**[SKIP] Reference sheet unavailable.**')

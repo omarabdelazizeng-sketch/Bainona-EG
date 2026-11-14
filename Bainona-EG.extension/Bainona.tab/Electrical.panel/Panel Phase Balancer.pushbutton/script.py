@@ -11,6 +11,7 @@ Date    = 14.11.2026
 Rebalance 1-pole circuits across phases A/B/C to achieve Egyptian Code (ECP 203) / IEC unbalance threshold (<10%) without altering circuit contents.
 
 Last Updates:
+  - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
   - [14.11.2026] pending test -- Initial release. Reassign 1-pole circuits across phases A/B/C to balance panel loads without altering circuit contents.
 """
 
@@ -39,6 +40,7 @@ from Autodesk.Revit.DB.Electrical import (
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
+from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed
 from bainona.electrical import (
     collect_electrical_equipment,
@@ -213,7 +215,7 @@ def collect_panel_candidates(document):
 
             for c in branch_circuits:
                 try:
-                    c_id = c.Id.IntegerValue
+                    c_id = id_int(c.Id)
                     c_num = c.CircuitNumber
                     c_name = c.LoadName
                     c_load = to_va(c.ApparentLoad)

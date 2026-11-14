@@ -25,6 +25,8 @@ from Autodesk.Revit.DB import ElementId, Transaction
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
+from bainona.ids import make_id
+
 from oa_utils import (
     get_all_views,
     get_view_templates,
@@ -343,7 +345,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         source_views = []
         for dr in selected_rows:
             eid = int(dr['ElementId'])
-            v   = doc.GetElement(ElementId(eid))
+            v   = doc.GetElement(make_id(eid))
             if v:
                 source_views.append(v)
 
@@ -592,7 +594,7 @@ class OA_ViewManagerWindow(OABaseWindow):
             output.print_md('**[6-K] Transaction started -- OK**')
 
             for eid, dr in rows_to_apply:
-                view_elem = doc.GetElement(ElementId(eid))
+                view_elem = doc.GetElement(make_id(eid))
                 if view_elem is None:
                     output.print_md('**[WARN] View ID {0} not found -- skipped.**'.format(eid))
                     error_count += 1

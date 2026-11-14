@@ -78,6 +78,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Update existing placeholders on CSV import and resolve view
   names across all non-template views, reporting ambiguous
   names.
@@ -106,6 +107,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback, CommitFailed
 import traceback
 
@@ -152,7 +154,7 @@ def _sheet_tag(sheet):
     try:
         return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
     except Exception:
-        return 'id {0}'.format(sheet.Id.IntegerValue)
+        return 'id {0}'.format(id_int(sheet.Id))
 
 
 def _clean(text):
@@ -185,7 +187,7 @@ def _unique_number(taken, desired):
 
 
 def _activate_and_regen(sym_id):
-    sym = doc.GetElement(ElementId(sym_id))
+    sym = doc.GetElement(make_id(sym_id))
     if sym is not None:
         activate_symbol(sym)
     doc.Regenerate()
@@ -199,7 +201,7 @@ def _new_sheet(tb_id, number, name, taken, placeholder=False):
     if placeholder:
         sheet = ViewSheet.CreatePlaceholder(doc)
     else:
-        sheet = ViewSheet.Create(doc, ElementId(tb_id))
+        sheet = ViewSheet.Create(doc, make_id(tb_id))
     name = _clean(name)
     if name:
         try:
@@ -244,7 +246,7 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
         # once; every card reuses them. Falls back to the stack on trouble.
         layout = None
         if layout_mode == 'template' and template_id is not None:
-            template_sheet = doc.GetElement(ElementId(template_id))
+            template_sheet = doc.GetElement(make_id(template_id))
             if template_sheet is not None:
                 layout = get_sheet_layout(doc, template_sheet)
                 success_messages.append(
@@ -328,7 +330,7 @@ def _view_name_map():
         if name in result:
             result[name] = None       # duplicate name -> ambiguous
         else:
-            result[name] = v.Id.IntegerValue
+            result[name] = id_int(v.Id)
     return result
 
 
@@ -446,7 +448,7 @@ def main():
     output.print_md('**[1] Collecting title blocks and views...**')
     try:
         tb_types      = get_title_block_types(doc)               # {label: ElementId}
-        name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
+        name_to_intid = dict((k, id_int(v)) for k, v in tb_types.items())
         placeable     = get_placeable_views(doc)
         template_map  = {}                                       # {label: sheet id int}
         all_sheets    = get_all_sheets(doc)
@@ -454,7 +456,7 @@ def main():
             try:
                 if s.GetAllViewports().Count > 0:
                     template_map['{0} - {1}'.format(s.SheetNumber, s.Name)] = \
-                        s.Id.IntegerValue
+                        id_int(s.Id)
             except Exception:
                 pass
         # Read-only snapshot powering "Export Sheets to CSV..." so the window

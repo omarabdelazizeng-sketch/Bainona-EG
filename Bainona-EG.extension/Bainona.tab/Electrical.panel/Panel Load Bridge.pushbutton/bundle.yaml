@@ -81,6 +81,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
     - [14.11.2026] pending test -- Zero out old carriers for removed classifications on update; split
       same-phase carrier loads and verify totals against source connected load; verify every built and
       updated panel; place carriers for newly added classifications on update; report failed tag stamping

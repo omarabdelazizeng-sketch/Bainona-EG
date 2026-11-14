@@ -17,6 +17,7 @@ from pyrevit import script as pyscript
 from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
@@ -112,7 +113,7 @@ class MappingGroupItem(object):
     """A bucket of categories. Each selected parameter in Step 2 names one of
     these; Step 3 lets the user pick categories per bucket.
 
-    SelectedCategoryIds is a set of Revit Category.Id.IntegerValue so the
+    SelectedCategoryIds is a set of Revit Category id int so the
     membership test is cheap regardless of how categories get re-collected.
     """
     def __init__(self, name):
@@ -413,14 +414,14 @@ class OA_BatchSPImportWindow(OABaseWindow):
             return
         ids = self._active_group.SelectedCategoryIds
         for c in self._all_cats:
-            c.IsSelected = c.Category.Id.IntegerValue in ids
+            c.IsSelected = id_int(c.Category.Id) in ids
 
     def _save_cats_to_active_group(self):
         """Snapshot current _all_cats.IsSelected into _active_group's set."""
         if self._active_group is None:
             return
         self._active_group.SelectedCategoryIds = set(
-            c.Category.Id.IntegerValue for c in self._all_cats if c.IsSelected)
+            id_int(c.Category.Id) for c in self._all_cats if c.IsSelected)
 
     def _refresh_step_chips(self):
         # Active chip is solid emerald with white text; inactive chips are outlined.
@@ -859,7 +860,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         lines.append(u'  Update existing parameters: {0}'.format(
             'Yes' if update_existing else 'No'))
 
-        cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+        cat_names = {id_int(c.Category.Id): c.Name for c in self._all_cats}
         for g in self._mapping_groups:
             lines.append(u'')
             lines.append(u'GROUP: {0}'.format(g.Name))
@@ -886,7 +887,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # reading _mapping_groups, so a save mid-Step-3-edit isn't stale.
         self._save_cats_to_active_group()
 
-        cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+        cat_names = {id_int(c.Category.Id): c.Name for c in self._all_cats}
         by_name   = {g.Name: g for g in self._mapping_groups}
 
         mapping_groups = []
@@ -1041,7 +1042,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # [4] Mapping-group categories -- pre-seed self._mapping_groups so
         # SelectedCategoryIds survives even before the user visits Step 3;
         # _rebuild_mapping_groups() reuses these by name once they do.
-        by_id       = {c.Category.Id.IntegerValue: c for c in self._all_cats}
+        by_id       = {id_int(c.Category.Id): c for c in self._all_cats}
         by_name     = {c.Name: c for c in self._all_cats}
         existing_mg = {g.Name: g for g in self._mapping_groups}
         new_mapping_groups = []
@@ -1057,7 +1058,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 if cid in by_id:
                     ids.add(cid)
                 elif cname in by_name:
-                    ids.add(by_name[cname].Category.Id.IntegerValue)
+                    ids.add(id_int(by_name[cname].Category.Id))
                 else:
                     unresolved_cat_count += 1
             item.SelectedCategoryIds = ids
@@ -1194,7 +1195,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # Build a per-group {name -> [Category]} lookup so each spec can carry
         # its own category list. Source data lives in MappingGroupItem and
         # CategoryItem -- no Revit calls here, this is still WPF-safe.
-        cat_by_id = {c.Category.Id.IntegerValue: c.Category for c in self._all_cats}
+        cat_by_id = {id_int(c.Category.Id): c.Category for c in self._all_cats}
         cats_per_group = {}
         for g in self._mapping_groups:
             cats_per_group[g.Name] = [cat_by_id[i] for i in g.SelectedCategoryIds

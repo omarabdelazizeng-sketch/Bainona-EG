@@ -31,6 +31,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Disable 3D model text and make code path unreachable; fail row on LineStyle error with per-row SubTransaction rollback; wire Bold headers option to header formatting.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -72,6 +73,7 @@ from pyrevit import script as pyscript
 from pyrevit.framework import List
 
 from al_window import OA_AnnotationLegendWindow
+from bainona.ids import id_int
 from bainona.legend import (
     mm_to_internal,
     pick_point,
@@ -137,13 +139,13 @@ def collect_dim_types():
 
 
 def used_type_ids(cls):
-    """IntegerValue set of type ids actually placed in the model for cls."""
+    """Set of type id ints actually placed in the model for cls."""
     ids = set()
     try:
         coll = FilteredElementCollector(doc).OfClass(cls).WhereElementIsNotElementType()
         for inst in coll:
             try:
-                ids.add(inst.GetTypeId().IntegerValue)
+                ids.add(id_int(inst.GetTypeId()))
             except Exception:
                 pass
     except Exception:
@@ -152,7 +154,7 @@ def used_type_ids(cls):
 
 
 def used_line_style_ids():
-    """IntegerValue set of line subcategory ids used by curves in the model.
+    """Set of line subcategory id ints used by curves in the model.
 
     collect_line_styles() yields line *subcategories* (Category objects), so we
     must compare against subcategory ids -- NOT the GraphicsStyle id that
@@ -166,7 +168,7 @@ def used_line_style_ids():
             try:
                 gs = ce.LineStyle  # GraphicsStyle
                 cat = gs.GraphicsStyleCategory  # the line subcategory
-                ids.add(cat.Id.IntegerValue)
+                ids.add(id_int(cat.Id))
             except Exception:
                 pass
     except Exception:
@@ -205,16 +207,16 @@ def main():
     if p['used_only']:
         if text_items:
             used = used_type_ids(TextNote)
-            text_items = [it for it in text_items if it[1].Id.IntegerValue in used]
+            text_items = [it for it in text_items if id_int(it[1].Id) in used]
         if fill_items:
             used = used_type_ids(FilledRegion)
-            fill_items = [it for it in fill_items if it[1].Id.IntegerValue in used]
+            fill_items = [it for it in fill_items if id_int(it[1].Id) in used]
         if dim_items:
             used = used_type_ids(Dimension)
-            dim_items = [it for it in dim_items if it[1].Id.IntegerValue in used]
+            dim_items = [it for it in dim_items if id_int(it[1].Id) in used]
         if line_items:
             used = used_line_style_ids()
-            line_items = [it for it in line_items if it[1].Id.IntegerValue in used]
+            line_items = [it for it in line_items if id_int(it[1].Id) in used]
 
     total = len(text_items) + len(line_items) + len(fill_items) + len(dim_items)
     if total == 0:

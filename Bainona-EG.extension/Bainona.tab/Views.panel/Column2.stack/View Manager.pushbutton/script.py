@@ -41,6 +41,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Write only edited cells, apply the view template first, and
   report incompatible templates while continuing other edits.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed

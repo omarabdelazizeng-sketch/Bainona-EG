@@ -57,6 +57,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header, no
@@ -95,6 +96,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback
 import math
 import os
@@ -324,7 +326,7 @@ def describe_shared_site(inst, label):
         raw = '?'
         try:
             if storage == StorageType.ElementId:
-                raw = 'ElementId {0}'.format(param.AsElementId().IntegerValue)
+                raw = 'ElementId {0}'.format(id_int(param.AsElementId()))
             elif storage == StorageType.Integer:
                 raw = 'Integer {0}'.format(param.AsInteger())
             elif storage == StorageType.String:
@@ -363,7 +365,7 @@ def describe_project_locations(target_doc, label):
         rows = []
         for proj_loc in target_doc.ProjectLocations:
             rows.append('"{0}" = id {1}'.format(
-                proj_loc.Name or '(unnamed)', proj_loc.Id.IntegerValue))
+                proj_loc.Name or '(unnamed)', id_int(proj_loc.Id)))
     except Exception as ex:
         rows = ['unreadable: {0}'.format(str(ex))]
     output.print_md('&nbsp;&nbsp;&nbsp;{0}: {1}'.format(label, ', '.join(rows)))

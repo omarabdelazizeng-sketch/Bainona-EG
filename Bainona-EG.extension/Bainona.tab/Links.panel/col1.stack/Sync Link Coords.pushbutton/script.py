@@ -137,6 +137,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Match existing instances by site, then distance, keeping
   their hand; block syncing a link type to itself.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
@@ -280,6 +281,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback
 import os
 import traceback
@@ -741,7 +743,7 @@ def _match_mep_instances(ar_transforms, ar_site_names, existing_mep):
             if not candidates:
                 continue
             entry = min(candidates, key=lambda item: (
-                item[1].Origin.DistanceTo(target.Origin), item[0].Id.IntegerValue))
+                item[1].Origin.DistanceTo(target.Origin), id_int(item[0].Id)))
             matches[i] = (entry[0], 'site label' if by_site else 'nearest origin')
             available.remove(entry)
     return matches
@@ -800,7 +802,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 moved += 1
                 success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [3-A] Instance {0} matched to site "{1}" by {2}, position {3} -- verified'.format(
-                        inst.Id.IntegerValue, site_name, match_reason, i + 1)
+                        id_int(inst.Id), site_name, match_reason, i + 1)
                 )
             except Exception as ex:
                 output.print_md(
@@ -818,7 +820,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 created += 1
                 success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created instance {0} for site "{1}", position {2} -- verified'.format(
-                        new_inst.Id.IntegerValue, site_name, i + 1)
+                        id_int(new_inst.Id), site_name, i + 1)
                 )
             except Exception as ex:
                 output.print_md(
@@ -877,7 +879,7 @@ def _read_host_sources(arch_instance_ids):
     sources    = []
     unreadable = []
     for val in arch_instance_ids:
-        inst_id = ElementId(val)
+        inst_id = make_id(val)
         inst    = doc.GetElement(inst_id)
         if not inst:
             # Cannot read it, so cannot sync it -- and the target list is

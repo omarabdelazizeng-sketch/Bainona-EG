@@ -37,7 +37,7 @@ PATH_RESULTS_XAML = os.path.join(os.path.dirname(__file__), 'ClashResultsUI.xaml
 class LinkChoice(object):
     def __init__(self, name, link_instance_id):
         self.Name = name
-        self.Id   = link_instance_id   # int IntegerValue of RevitLinkInstance
+        self.Id   = link_instance_id   # int id of RevitLinkInstance
 
     def ToString(self):
         return self.Name
@@ -46,7 +46,7 @@ class LinkChoice(object):
 class FamilyChoice(object):
     def __init__(self, name, symbol_id):
         self.Name = name
-        self.Id   = symbol_id          # int IntegerValue of FamilySymbol
+        self.Id   = symbol_id          # int id of FamilySymbol
 
     def ToString(self):
         return self.Name

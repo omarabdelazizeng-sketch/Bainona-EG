@@ -98,7 +98,7 @@ class SheetRow(object):
 
     def __init__(self, sheet_id, number, name, current_tb, available_tbs,
                  rev_ids, label_by_id, param_values=None):
-        self.Id                   = sheet_id      # ViewSheet ElementId.IntegerValue
+        self.Id                   = sheet_id      # ViewSheet ElementId int
         self.SheetNumber          = number        # editable (staged)
         self.SheetName            = name          # editable (staged)
         self.OrigNumber           = number

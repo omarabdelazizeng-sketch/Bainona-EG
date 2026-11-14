@@ -62,6 +62,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Zero out old carriers for removed classifications on update; split same-phase carrier loads and verify totals against source connected load; verify every built and updated panel; place carriers for newly added classifications on update; report failed tag stamping as error; report uncircuited carriers and log preprocessor warnings; exclude omitted classifications from pilot phase verification.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -104,6 +105,7 @@ _____________________________________________________________________
 __title__ = 'Panel Load Bridge'
 __author__ = 'Omar Abdelaziz'
 
+from bainona.ids import id_int, make_id, INVALID_INT
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed
 import os
 import traceback
@@ -339,11 +341,11 @@ def _level_of(elem, levels):
     """(level id int, level name) for a host element, by nearest elevation."""
     pt = _location_point(elem)
     if pt is None:
-        return (ElementId.InvalidElementId.IntegerValue, '')
+        return (INVALID_INT, '')
     lvl = _host_level(pt.Z, levels)
     if lvl is None:
-        return (ElementId.InvalidElementId.IntegerValue, '')
-    return (lvl.Id.IntegerValue, _elem_name(lvl))
+        return (INVALID_INT, '')
+    return (id_int(lvl.Id), _elem_name(lvl))
 
 
 # =============================================================================
@@ -372,7 +374,7 @@ def collect_smdb_choices(levels):
             ds_name = '(not reported by this family)'
 
         choices.append(SmdbChoice(
-            equip.Id.IntegerValue,
+            id_int(equip.Id),
             elec.get_panel_name(equip) or _elem_name(equip),
             level_id,
             level_name,
@@ -422,7 +424,7 @@ def ensure_workset(choice):
     try:
         t.Start()
         ws = Workset.Create(doc, choice.CreateName)
-        created['id'] = ws.Id.IntegerValue
+        created['id'] = ws.Id.IntegerValue  # workset id
         commit(t)
     except Exception as ex:
         safe_rollback(t)
@@ -580,28 +582,28 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
     host_pt = transform.OfPoint(pt)
 
     lvl = _host_level(host_pt.Z, levels)
-    level_id = lvl.Id.IntegerValue if lvl is not None \
-        else ElementId.InvalidElementId.IntegerValue
+    level_id = id_int(lvl.Id) if lvl is not None \
+        else INVALID_INT
     level_name = _elem_name(lvl) if lvl is not None else ''
 
     display = {}
     for name, value in loads.items():
         display[name] = elec.format_apparent(doc, value)
 
-    key = (link_inst.Id.IntegerValue, linked_dp.Id.IntegerValue)
+    key = (id_int(link_inst.Id), id_int(linked_dp.Id))
     existing_elem = existing.get(key)
 
     row = BridgeRow(
         link_name=link_name,
-        link_instance_id=link_inst.Id.IntegerValue,
-        linked_dp_id=linked_dp.Id.IntegerValue,
+        link_instance_id=id_int(link_inst.Id),
+        linked_dp_id=id_int(linked_dp.Id),
         dp_name=elec.get_panel_name(linked_dp) or _elem_name(linked_dp),
         level_id=level_id,
         level_name=level_name,
         loads_internal=loads,
         load_display=display,
         notes=panel_notes,
-        existing_id=(existing_elem.Id.IntegerValue
+        existing_id=(id_int(existing_elem.Id)
                      if existing_elem is not None else None),
         phase_totals=phase_totals,
         diversity=diversity,
@@ -683,7 +685,7 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
     carriers = dict(existing_carriers) if existing_carriers else {}
     per_classification = (CARRIERS_PER_CLASSIFICATION
                           if row.phase_totals else 1)
-    level = doc.GetElement(ElementId(row.level_id))
+    level = doc.GetElement(make_id(row.level_id))
     if level is None:
         level = doc.GetElement(dp_elem.LevelId)
     if level is None:
@@ -734,7 +736,7 @@ def build_one(row, target_smdb, workset_id):
     worth aborting for.
     """
     if row.existing_id is not None:
-        existing = doc.GetElement(ElementId(row.existing_id))
+        existing = doc.GetElement(make_id(row.existing_id))
         if existing is not None:
             tag_err = _tag(existing, row)
             if tag_err:
@@ -761,7 +763,7 @@ def build_one(row, target_smdb, workset_id):
             return (False, '; '.join(problems) if problems else 'updated',
                     existing)
 
-    link_inst = doc.GetElement(ElementId(row.link_instance_id))
+    link_inst = doc.GetElement(make_id(row.link_instance_id))
     if link_inst is None:
         raise Exception('link instance no longer in the model')
     link_doc = link_inst.GetLinkDocument()
@@ -817,7 +819,7 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     so the result is filtered by category rather than assumed to be one id.
     """
     ids = List[ElementId]()
-    ids.Add(ElementId(source_id_int))
+    ids.Add(make_id(source_id_int))
     try:
         copied = ElementTransformUtils.CopyElements(
             link_doc, ids, doc, transform, opts)
@@ -882,7 +884,7 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     opaque "the panel and circuit do not match".
     """
     try:
-        src = link_doc.GetElement(ElementId(linked_dp_id))
+        src = link_doc.GetElement(make_id(linked_dp_id))
     except Exception:
         src = None
     if src is None:
@@ -1522,7 +1524,7 @@ def ensure_carrier_family(classification):
     symbol = None
     cached = _SYMBOL_IDS.get(classification)
     if cached is not None:
-        found = doc.GetElement(ElementId(cached))
+        found = doc.GetElement(make_id(cached))
         if isinstance(found, FamilySymbol):
             symbol = found
 
@@ -1552,7 +1554,7 @@ def ensure_carrier_family(classification):
         return (None, 'could not activate {0}: {1}'.format(
             family_name(classification), ex))
 
-    _SYMBOL_IDS[classification] = symbol.Id.IntegerValue
+    _SYMBOL_IDS[classification] = id_int(symbol.Id)
     return (symbol, '')
 
 
@@ -1830,7 +1832,7 @@ def main():
         output.print_md('**[SKIP] Cancelled at the grid.**')
         return
 
-    target_smdb = doc.GetElement(ElementId(smdb_choice.Id))
+    target_smdb = doc.GetElement(make_id(smdb_choice.Id))
     if target_smdb is None:
         output.print_md('**[ERROR] Target board no longer exists.**')
         return

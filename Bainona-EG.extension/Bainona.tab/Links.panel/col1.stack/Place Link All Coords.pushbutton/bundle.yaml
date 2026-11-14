@@ -41,6 +41,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).
     - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window. Wording only: the Not Shared advice now says "Move instance to" and warns never to use "Record current position as"; window info text corrected; unreadable sites counted in the messages.

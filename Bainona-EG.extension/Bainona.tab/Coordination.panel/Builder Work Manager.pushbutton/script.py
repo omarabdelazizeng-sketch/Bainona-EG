@@ -111,6 +111,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Sized rectangular services by their real width and height
   mapped to in-plane axes instead of a square; split multiple host crossings into separate
   openings; deduplicated clashes by host ID, position, and size; projected lintel width
@@ -135,6 +136,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback, CommitFailed
 import math
 import os
@@ -664,8 +666,8 @@ def _list_mep_link_instances():
         try:
             name = inst.Name
         except Exception:
-            name = 'Link id {0}'.format(inst.Id.IntegerValue)
-        out.append(LinkChoice(name, inst.Id.IntegerValue))
+            name = 'Link id {0}'.format(id_int(inst.Id))
+        out.append(LinkChoice(name, id_int(inst.Id)))
 
     out.sort(key=lambda c: c.Name.lower())
     return out
@@ -701,7 +703,7 @@ def _find_symbol_id_by_family(family_name):
     for s in syms:
         try:
             if s.Family and s.Family.Name == family_name:
-                return s.Id.IntegerValue
+                return id_int(s.Id)
         except Exception:
             continue
     return None
@@ -779,7 +781,7 @@ def _list_void_family_symbols():
             fam_name = '<unknown family>'
         type_name = _symbol_type_name(sym)
         label = '{0} : {1}'.format(fam_name, type_name)
-        out.append(FamilyChoice(label, sym.Id.IntegerValue))
+        out.append(FamilyChoice(label, id_int(sym.Id)))
 
     out.sort(key=lambda c: c.Name.lower())
     return out
@@ -860,7 +862,7 @@ def _build_insulation_map(link_doc):
                 thk = float(ins.Thickness)
                 if thk <= 1e-9:
                     continue
-                key = hid.IntegerValue
+                key = id_int(hid)
                 if thk > out.get(key, 0.0):
                     out[key] = thk
             except Exception:
@@ -1112,7 +1114,7 @@ def detect_clashes(link_inst, clearances, levels):
             mep_size_text = _mep_size_text(w_bare, h_bare, is_round)
 
             # Insulation grows the outer dimension (2x thickness).
-            thk = insulation_map.get(mep_elem.Id.IntegerValue, 0.0)
+            thk = insulation_map.get(id_int(mep_elem.Id), 0.0)
             w_eff = w_bare + 2.0 * thk
             h_eff = h_bare + 2.0 * thk
 
@@ -1162,7 +1164,7 @@ def detect_clashes(link_inst, clearances, levels):
                         opening_d = abs(seg.Y) + 2.0 * (half_y + abs(mep_dir.Y) * DEPTH_EXTRA_FT)
                         opening_h = abs(seg.Z) + 2.0 * (half_z + abs(mep_dir.Z) * DEPTH_EXTRA_FT)
 
-                        host_id = se.Id.IntegerValue
+                        host_id = id_int(se.Id)
                         dup = False
                         for prev_host_id, prev_pt, prev_w, prev_d, prev_h in seen:
                             if prev_host_id == host_id and midpt.DistanceTo(prev_pt) < SKIP_TOLERANCE_FT:
@@ -1180,7 +1182,7 @@ def detect_clashes(link_inst, clearances, levels):
 
                         cr = ClashResult()
                         cr.MepKind      = kind
-                        cr.MepId        = mep_elem.Id.IntegerValue
+                        cr.MepId        = id_int(mep_elem.Id)
                         cr.HostCategory = se.Category.Name if se.Category else '?'
                         cr.HostId       = host_id
                         cr.HostName     = _host_name(se)
@@ -1510,7 +1512,7 @@ def main():
 
     if preferred_id is not None:
         try:
-            _fam = doc.GetElement(ElementId(preferred_id)).Family
+            _fam = doc.GetElement(make_id(preferred_id)).Family
             output.print_md('&nbsp;&nbsp;&nbsp;Void family placement type: **{0}** '
                             '(voids are placed axis-aligned; the family is never '
                             'rotated or tilted)'.format(_fam.FamilyPlacementType))
@@ -1584,8 +1586,8 @@ def main():
         return
 
     # ---- Resolve inputs ----------------------------------------------------
-    link_inst = doc.GetElement(ElementId(input_win.result_link_id))
-    symbol    = doc.GetElement(ElementId(input_win.result_symbol_id))
+    link_inst = doc.GetElement(make_id(input_win.result_link_id))
+    symbol    = doc.GetElement(make_id(input_win.result_symbol_id))
 
     if link_inst is None or symbol is None:
         output.print_md('**[ERROR] Selected link or family no longer exists.**')
