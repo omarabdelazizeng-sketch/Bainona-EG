@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from bainona.transactions import commit, safe_rollback, CommitFailed
 from Autodesk.Revit.DB import (
     Transaction,
     FilteredElementCollector,
@@ -718,6 +719,7 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
 
     # --- Revit transaction ---
     t = Transaction(doc, "Project Rebrand — BEC Tools")
+    success_messages = []
     try:
         t.Start()
         for cat_key, items in scan_results.items():
@@ -734,7 +736,7 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                             BuiltInParameter.ROOM_NAME).Set(item["new"])
                     elif item["element"] is not None:
                         item["element"].Name = item["new"]
-                    log_callback(
+                    success_messages.append(
                         u"✓ {0} → {1}".format(item["current"], item["new"])
                     )
                 except Exception as ex:
@@ -744,13 +746,11 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                         )
                     )
                     errors += 1
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            log_callback(message)
     except Exception as commit_ex:
-        try:
-            if t.HasStarted():
-                t.RollBack()
-        except Exception:
-            pass
+        safe_rollback(t)
         log_callback(
             u"⚠ Transaction failed and was rolled back. "
             u"No Revit elements were renamed."
@@ -761,6 +761,8 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                 u"⚠ .txt file was updated before the failure. "
                 u"Restore from .bak if needed."
             )
+        if isinstance(commit_ex, CommitFailed):
+            raise
         errors += 1
 
     return errors

@@ -2,6 +2,7 @@
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
+from bainona.transactions import commit, safe_rollback
 import codecs
 import os
 import re
@@ -344,14 +345,17 @@ class OA_ViewManagerWindow(OABaseWindow):
         output.print_md('**[6-G] Renaming {0} view(s)...**'.format(len(source_views)))
 
         t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
+        success_messages = []
         try:
             t.Start()
-            renamed, errors = rename_views(doc, source_views, prefix, suffix, new_name)
-            t.Commit()
+            renamed, errors = rename_views(doc, source_views, prefix, suffix, success_messages, new_name)
+            commit(t)
+            for message in success_messages:
+                output.print_md(message)
             output.print_md('**[6-G] Transaction committed -- OK**')
         except Exception as ex:
             try:
-                t.RollBack()
+                safe_rollback(t)
                 output.print_md('**[6-G] Transaction rolled back.**')
             except Exception as rb_ex:
                 output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
@@ -577,6 +581,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         error_count   = 0
 
         t = Transaction(doc, 'OA-Tools: View Manager -- Batch Apply')
+        success_messages = []
         try:
             t.Start()
             output.print_md('**[6-K] Transaction started -- OK**')
@@ -598,19 +603,21 @@ class OA_ViewManagerWindow(OABaseWindow):
                             str(dr['ViewName']), '; '.join(reasons)))
                         warning_count += 1
                     else:
-                        output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
+                        success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
                         success_count += 1
                 except Exception as row_ex:
                     output.print_md('**[WARN] {0} -- {1}**'.format(
                         str(dr['ViewName']), str(row_ex)))
                     error_count += 1
 
-            t.Commit()
+            commit(t)
+            for message in success_messages:
+                output.print_md(message)
             output.print_md('**[6-K] Transaction committed -- OK**')
 
         except Exception as ex:
             try:
-                t.RollBack()
+                safe_rollback(t)
                 output.print_md('**[6-K] Transaction rolled back.**')
             except Exception as rb_ex:
                 output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))

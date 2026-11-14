@@ -31,6 +31,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- Report achieved rise and narrowest width, mark unmeasured width as unchecked, clarify input units, and reject invalid offsets.
 - [26.08.2026] pending test -- FEATURE (was v6.0, PR #103). Boundary + Slope Path mode: build a ramp
                                from its closed outline (the width can vary) with more than one slope
@@ -49,6 +51,7 @@ PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
 _____________________________________________________________________
 """
+from bainona.transactions import commit, safe_rollback
 import math
 import traceback
 
@@ -412,7 +415,7 @@ def _run_path_mode():
                 slab = getattr(floor, 'SlabShapeEditor', None)
 
             if slab is None:
-                t.Commit()
+                commit(t)
                 TaskDialog.Show('Ramp Builder',
                     'Floor created flat — SlabShapeEditor is not available '
                     'for the selected floor type.')
@@ -432,7 +435,7 @@ def _run_path_mode():
                     else:
                         rejected += 1
 
-            t.Commit()
+            commit(t)
 
             if rejected:
                 TaskDialog.Show('Ramp Builder',
@@ -448,11 +451,7 @@ def _run_path_mode():
                 RampReportWindow(std.CodeName, passed, results).ShowDialog()
 
         except Exception as ex:
-            if t.HasStarted():
-                try:
-                    t.RollBack()
-                except Exception:
-                    pass
+            safe_rollback(t)
             TaskDialog.Show('Ramp Builder',
                 'Floor creation failed:\n\n{0}'.format(traceback.format_exc()))
 
@@ -619,7 +618,7 @@ def _run_boundary_mode():
                 slab = getattr(floor, 'SlabShapeEditor', None)
 
             if slab is None:
-                t.Commit()
+                commit(t)
                 TaskDialog.Show('Ramp Builder',
                     'Floor created flat - SlabShapeEditor is not available '
                     'for the selected floor type.')
@@ -641,7 +640,7 @@ def _run_boundary_mode():
                 else:
                     rejected += 1
 
-            t.Commit()
+            commit(t)
 
             if rejected:
                 TaskDialog.Show('Ramp Builder',
@@ -667,11 +666,7 @@ def _run_boundary_mode():
                 RampReportWindow(std.CodeName, passed, results).ShowDialog()
 
         except Exception:
-            if t.HasStarted():
-                try:
-                    t.RollBack()
-                except Exception:
-                    pass
+            safe_rollback(t)
             TaskDialog.Show('Ramp Builder', _floor_failure_message())
 
     except Exception:

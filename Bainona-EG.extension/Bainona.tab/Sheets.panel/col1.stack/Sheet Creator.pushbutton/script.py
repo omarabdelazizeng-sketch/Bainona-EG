@@ -78,6 +78,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Check CSV headers and failed reads, preserve
                                card order and numbering, export writable
                                columns, and report cancellation and naming
@@ -101,6 +103,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import traceback
 
 from Autodesk.Revit.DB import (
@@ -227,6 +230,7 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
     errors = []
 
     t = Transaction(doc, 'Sheet Creator -- Create from Views')
+    success_messages = []
     try:
         t.Start()
         _activate_and_regen(tb_id)
@@ -239,7 +243,7 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
             template_sheet = doc.GetElement(ElementId(template_id))
             if template_sheet is not None:
                 layout = get_sheet_layout(doc, template_sheet)
-                output.print_md(
+                success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] Template layout: {0} slot(s), '
                     '{1} legend(s), {2} schedule(s)'.format(
                         len(layout['slots']), len(layout['legends']),
@@ -269,24 +273,26 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
                     placed += n2
                     errors.extend(['{0}: {1}'.format(tag, m) for m in errs2])
 
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Created: {0}'.format(tag))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Created: {0}'.format(tag))
             except Exception as ex:
                 failed += 1
                 errors.append('card "{0} / {1}": {2}'.format(
                     card.get('number', ''), card.get('name', ''), str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(str(ex)))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         cancel_note = ('Cancelled after {0} of {1}; {2} committed'.format(
             processed, total, created) if processed < total else '')
         return created, placed, failed, errors, cancel_note
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Create-from-Views rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, 0, len(cards), [str(ex)], ''
 
 
@@ -333,6 +339,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
     errors = []
 
     t = Transaction(doc, 'Sheet Creator -- Create/Update from CSV')
+    success_messages = []
     try:
         t.Start()
         if tb_id is not None:
@@ -391,24 +398,26 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
                     views_placed += n2
                     errors.extend([u'{0}: {1}'.format(tag, m) for m in verrs])
 
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}: {1}'.format(
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0}: {1}'.format(
                     'Updated' if is_update else 'Created', tag))
             except Exception as ex:
                 failed += 1
                 errors.append('row "{0} / {1}": {2}'.format(number, name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(str(ex)))
 
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         cancel_note = ('Cancelled after {0} of {1}; {2} committed'.format(
             processed, total, created + updated) if processed < total else '')
         return created, updated, params_set, views_placed, failed, errors, cancel_note
 
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Create-from-CSV rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, 0, 0, 0, len(rows), [str(ex)], ''
 
 

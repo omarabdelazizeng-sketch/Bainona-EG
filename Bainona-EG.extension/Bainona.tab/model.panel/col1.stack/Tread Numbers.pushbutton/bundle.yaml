@@ -26,6 +26,8 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
     - [14.11.2026] pending test -- Clarify that re-runs add numbers and enable N only for Every Nth.
     - [20.07.2026] 1.3.3.0 -- FIX (was v2.1, PR #100). Numbers are centred on the tread they lead onto
                               instead of sitting on the riser lines, and the stairs path is extrapolated

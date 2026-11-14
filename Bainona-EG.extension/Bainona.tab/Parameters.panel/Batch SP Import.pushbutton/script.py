@@ -29,6 +29,8 @@ On 26.10.2026 the whole history below was REPLAYED under that rule; this tool
 had no version before. "(was vN.N)" is the old label, which the commits, PRs,
 CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme. Your shared-parameter file setting
   is restored on every exit (it was read after the wizard had already changed it); one file that
   fails to open no longer stops the batch; family documents are refused; an Untitled active
@@ -50,6 +52,7 @@ _____________________________________________________________________
 __title__  = 'Batch SP\nImport'
 __author__ = 'Omar Abdelaziz'
 
+from bainona.transactions import commit, safe_rollback
 import os
 import clr
 
@@ -165,6 +168,7 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
         return cs
 
     t = Transaction(target_doc, 'Batch Import Shared Parameters')
+    success_messages = []
     try:
         t.Start()
         for spec in param_specs:
@@ -236,7 +240,7 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                     success = target_doc.ParameterBindings.ReInsert(
                         entry['definition'], new_binding, spec['ui_group_id'])
                     if success:
-                        output.print_md('[UPDATED cats +{0}] `{1}`'.format(n_new, sp_def.Name))
+                        success_messages.append('[UPDATED cats +{0}] `{1}`'.format(n_new, sp_def.Name))
                         updated_count += 1
                     else:
                         output.print_md('[ERROR] ReInsert returned False for `{0}`'.format(sp_def.Name))
@@ -268,7 +272,7 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                 success = target_doc.ParameterBindings.Insert(
                     sp_def, binding, spec['ui_group_id'])
                 if success:
-                    output.print_md(
+                    success_messages.append(
                         '[OK] Added `{0}` (Group: {1}, Binding: {2}, Mapping: {3})'.format(
                             sp_def.Name, spec.get('ui_group_name', '?'),
                             spec['binding_type'], group_name))
@@ -291,11 +295,11 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
                     output.print_md('[ERROR] Failed to add: `{0}`'.format(sp_def.Name))
             except Exception as ex:
                 output.print_md('[ERROR] `{0}`: {1}'.format(sp_def.Name, ex))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
     except Exception as t_ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         raise t_ex
 
     return added_count, updated_count

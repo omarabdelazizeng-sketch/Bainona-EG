@@ -14,6 +14,7 @@ Date    = <DATE>
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import traceback
 
 from Autodesk.Revit.DB import Transaction
@@ -46,11 +47,9 @@ def main():
     try:
         t.Start()
         # --- Revit writes here ---
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR]** {0}'.format(str(ex)))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show('<TOOL_NAME>', str(ex))

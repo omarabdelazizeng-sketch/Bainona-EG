@@ -70,6 +70,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- Clarify that re-runs add numbers and enable N only for Every Nth.
 - [20.07.2026] 1.3.3.0 -- FIX (was v2.1, PR #100). Numbers are centred on the tread they lead onto
                           instead of sitting on the riser lines, and the stairs path is extrapolated
@@ -99,6 +101,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import math
 import traceback
 
@@ -748,7 +751,7 @@ def main():
 
         type_id = _get_or_create_text_type(font, text_size_ft, color_int, type_name)
         if type_id is None:
-            t.RollBack()
+            safe_rollback(t)
             output.print_md('**[SKIP] Could not resolve a text type.**')
             TaskDialog.Show(__title__, 'No text type is available to place notes.')
             return
@@ -821,13 +824,9 @@ def main():
                     except Exception:
                         pass
 
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Placement rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show(__title__, 'Failed:\n' + str(ex))

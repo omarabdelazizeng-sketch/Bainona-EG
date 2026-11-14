@@ -31,6 +31,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- Enable the 3D type picker only for 3D text and explain the project-view limitation.
 - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from pyChilizer List Text Styles / Line
                           Styles / Filled Regions, plus Dimension Styles.
@@ -42,6 +44,7 @@ _____________________________________________________________________
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import datetime
 
 from Autodesk.Revit.DB import (
@@ -371,13 +374,9 @@ def main():
                 output.print_md('  - skipped {0} "{1}": {2}'.format(
                     kind, data[0], str(ex)))
 
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error('Drawing annotation legend', ex, output, __title__)
         return
 

@@ -46,6 +46,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Keep rows on invalid presets, warn about
                                missing templates and plan types, count only
                                valid tasks, and follow theme colours.
@@ -64,6 +66,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import traceback
 
 from Autodesk.Revit.DB import Transaction, ViewFamily, ViewPlan
@@ -116,16 +119,13 @@ def _run_generation(tasks, plan_types, template_dict):
             if tmpl_name and tmpl_name != NO_TEMPLATE_LABEL and tmpl_name in template_dict:
                 new_view.ViewTemplateId = template_dict[tmpl_name]
 
-            t.Commit()
+            commit(t)
             created += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  ({1})  {2}'.format(
                 new_view.Name, label, output.linkify(new_view.Id)))
 
         except Exception as ex:
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+            safe_rollback(t)
             errors += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} ({1}): {2}'.format(
                 desired_name, label, str(ex)))

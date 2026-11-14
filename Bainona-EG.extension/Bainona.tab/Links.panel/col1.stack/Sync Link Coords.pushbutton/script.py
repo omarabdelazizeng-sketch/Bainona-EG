@@ -137,6 +137,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
   no hard-coded colours; Angle / Element ID columns widened for the new font). Docstring of
   publish_shared_sites corrected: PublishCoordinates OVERWRITES the site, it does not bind.
@@ -276,6 +278,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import os
 import traceback
 
@@ -633,10 +636,12 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
     output.print_md('**[7] Publishing {0} shared site(s)...**'.format(len(targets)))
     published = 0
     published_names = []
+    publish_error = None
     t = Transaction(doc, 'Publish Shared Sites: {0}'.format(mep_type_name))
     fho = t.GetFailureHandlingOptions()
     fho.SetFailuresPreprocessor(LoggingFailuresPreprocessor(output))
     t.SetFailureHandlingOptions(fho)
+    success_messages = []
     try:
         t.Start()
         for inst_id, site_name in iter_with_progress(
@@ -645,7 +650,7 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
                 doc.PublishCoordinates(LinkElementId(inst_id, sites[site_name].Id))
                 published += 1
                 published_names.append(site_name)
-                output.print_md(
+                success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [7] Published "{0}"'.format(site_name)
                 )
             except Exception as ex:
@@ -653,20 +658,27 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
                     '&nbsp;&nbsp;&nbsp;[WARN] [7] Publish failed for "{0}": {1}'.format(
                         site_name, str(ex))
                 )
-        t.Commit()
-    except Exception:
-        if t.HasStarted():
-            t.RollBack()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
+    except Exception as ex:
+        safe_rollback(t)
+        publish_error = ex
+        published = 0
         output.print_md('**[WARN] [7] Publishing failed. Placements are still correct:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
 
-    output.print_md('**[7] Published {0} of {1}.**'.format(published, len(targets)))
+    if publish_error is None:
+        output.print_md('**[7] Published {0} of {1}.**'.format(published, len(targets)))
 
     # [7-E] Re-read the file whatever happened above: an exception after some
     # PublishCoordinates calls may still have changed the linked file, and
     # nothing about a host rollback reverts it.
     _verify_publish(mep_type_id, label, mep_type_name, before_rows,
                     report['before_path'], published_names, report)
+
+    if publish_error is not None:
+        raise publish_error
 
     return published, len(mirrored_skips), len(no_site), False, report
 
@@ -694,7 +706,7 @@ def _place(inst, target_transform, site_name):
 
 
 def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
-                   allow_delete=True):
+                   success_messages, allow_delete=True):
     """
     Syncs MEP link instances to match AR transforms.
     - Moves existing instances into position.
@@ -743,7 +755,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 used_ids.add(inst.Id)
                 synced.append((inst.Id, site_name, is_reflected(target_transform)))
                 moved += 1
-                output.print_md(
+                success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [3-A] Moved existing instance to position {0} ({1}) -- verified'.format(i + 1, site_name)
                 )
             except Exception as ex:
@@ -760,7 +772,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                 new_inst.Pinned = True
                 synced.append((new_inst.Id, site_name, is_reflected(target_transform)))
                 created += 1
-                output.print_md(
+                success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [3-B] Created new instance at position {0} ({1}) -- verified'.format(i + 1, site_name)
                 )
             except Exception as ex:
@@ -795,7 +807,7 @@ def sync_instances(mep_type_id, ar_transforms, ar_site_names, existing_mep,
                     inst.Pinned = False
                 doc.Delete(inst.Id)
                 deleted += 1
-                output.print_md(
+                success_messages.append(
                     '&nbsp;&nbsp;&nbsp;[OK] [3-C] Deleted surplus instance {0}'.format(str(inst.Id))
                 )
             except Exception as ex:
@@ -1004,23 +1016,25 @@ def main():
     t.SetFailureHandlingOptions(fho)
     completed = False
     synced    = []
+    success_messages = []
     try:
         t.Start()
         created, moved, deleted, synced, completed = sync_instances(
             mep_type_id, ar_transforms, ar_site_names, existing_mep,
-            allow_delete=(not unreadable and not nested_unreadable)
+            success_messages, allow_delete=(not unreadable and not nested_unreadable)
         )
         if not completed:
             # User cancelled mid-run: discard everything, commit nothing.
-            t.RollBack()
+            safe_rollback(t)
             output.print_md('**[SKIP] Cancelled by user -- no changes were made.**')
             TaskDialog.Show('Sync Link Coords', 'Cancelled. No changes were made.')
             return
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         output.print_md('**[6] Placement transaction committed -- OK**')
     except Exception:
-        if t.HasStarted():
-            t.RollBack()
+        safe_rollback(t)
         output.print_md('**[ERROR] Sync failed and was rolled back. No changes were made:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show(

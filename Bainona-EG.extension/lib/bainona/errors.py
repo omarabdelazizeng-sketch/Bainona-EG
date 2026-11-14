@@ -25,6 +25,7 @@
 #
 # Log file:  %APPDATA%\Bainona-EG\errors.log
 
+from bainona.transactions import commit, safe_rollback
 import os
 import traceback
 import datetime
@@ -154,14 +155,10 @@ def safe_transaction(doc, tx_name, work_func, output, tool_name=None):
     try:
         t.Start()
         work_func()
-        t.Commit()
+        commit(t)
         return True
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error(tx_name, ex, output, tool_name)
         return False
 

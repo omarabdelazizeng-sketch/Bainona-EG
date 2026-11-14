@@ -46,6 +46,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
                                title blocks in one pass.
 - [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only

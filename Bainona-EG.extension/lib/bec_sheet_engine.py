@@ -23,6 +23,7 @@
 #   convert_placeholder(...)            -- replace a placeholder with a real sheet (no tx)
 #   copy_sheet_contents(...)            -- copy views / legends / schedules (no tx)
 
+from bainona.transactions import commit, safe_rollback
 import clr
 
 from Autodesk.Revit.DB import (
@@ -312,14 +313,10 @@ def align_grids_to_crop(doc, views):
                 except Exception as ex:
                     report['grids_skipped'].append((vname, gname, str(ex)))
 
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
 
     return report
@@ -523,14 +520,10 @@ def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=Tr
                 except Exception as ex:
                     report['grids_skipped'].append((tvname, gname, str(ex)))
 
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
 
     return report
@@ -644,14 +637,10 @@ def center_in_titleblock(doc, sheets, offset_x_mm, offset_y_mm):
                 report['moved'] += 1
             except Exception as ex:
                 report['skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 
@@ -716,14 +705,10 @@ def copy_crop_from_reference(doc, reference_sheet, target_sheets):
                 report['moved'] += 1
             except Exception as ex:
                 report['skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 
@@ -786,14 +771,10 @@ def match_titles_from_reference(doc, reference_sheet, target_sheets):
                     report['titles_matched'] += 1
                 except Exception as ex:
                     report['sheets_skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 

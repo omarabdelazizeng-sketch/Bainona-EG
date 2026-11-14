@@ -53,6 +53,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
                                loads are reported as skipped.
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window; unused import removed.
@@ -73,6 +75,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import os
 
 from Autodesk.Revit.DB import (
@@ -157,7 +160,7 @@ def reload_families(doc, rfa_paths):
             loaded = doc.LoadFamily(rfa, LOAD_OPTS)
             if isinstance(loaded, tuple):
                 loaded = loaded[0]
-            t.Commit()
+            commit(t)
             if loaded:
                 if already_in_doc:
                     output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Reloaded (updated)')
@@ -169,10 +172,7 @@ def reload_families(doc, rfa_paths):
                 output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] Already up-to-date (no changes detected)')
                 results.append({'name': name, 'status': 'skip', 'detail': 'already up-to-date'})
         except Exception as ex:
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+            safe_rollback(t)
             msg = str(ex).split('\n')[0]
             output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(msg))
             results.append({'name': name, 'status': 'error', 'detail': msg})
