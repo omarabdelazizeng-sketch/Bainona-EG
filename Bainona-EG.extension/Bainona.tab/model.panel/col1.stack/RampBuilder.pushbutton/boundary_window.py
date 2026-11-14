@@ -133,7 +133,7 @@ class BoundaryRampWindow(OABaseWindow):
         try:
             levels = sorted(
                 FilteredElementCollector(self.doc).OfClass(Level).ToElements(),
-                key=lambda lv: lv.Elevation)
+                key=lambda lv: getattr(lv, 'ProjectElevation', getattr(lv, 'Elevation', 0.0)))
             self._levels = list(levels)
             self.UI_combo_base_level.ItemsSource = self._levels
             self.UI_combo_top_level.ItemsSource  = self._levels
@@ -297,7 +297,9 @@ class BoundaryRampWindow(OABaseWindow):
             base_off = 0.0
         if top_off is None:
             top_off = 0.0
-        return (top_lv.Elevation + top_off) - (base_lv.Elevation + base_off)
+        base_elev = getattr(base_lv, 'ProjectElevation', getattr(base_lv, 'Elevation', 0.0))
+        top_elev  = getattr(top_lv, 'ProjectElevation', getattr(top_lv, 'Elevation', 0.0))
+        return (top_elev + top_off) - (base_elev + base_off)
 
     def _auto_index(self):
         """Row index the user asked us to solve, or -1 for none."""

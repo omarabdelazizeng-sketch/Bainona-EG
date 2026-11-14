@@ -423,7 +423,9 @@ def nearest_level(doc, z, levels=None):
     if not levels:
         return None
     try:
-        return min(levels, key=lambda lv: abs(lv.Elevation - z))
+        def _get_elev(lv):
+            return getattr(lv, 'ProjectElevation', getattr(lv, 'Elevation', 0.0))
+        return min(levels, key=lambda lv: abs(_get_elev(lv) - z))
     except Exception:
         return None
 

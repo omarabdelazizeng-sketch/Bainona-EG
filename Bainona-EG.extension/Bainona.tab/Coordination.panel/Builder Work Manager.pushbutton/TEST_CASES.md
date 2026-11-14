@@ -76,3 +76,36 @@ Tool version under test: 1.2.0.0
    Expected: the list opens readable and the selected value sticks.
 4. In both themes, run the main action: Run Detection, then Place from the preview grid.
    Expected: it does exactly what it did before the theme change. The theme must not change behaviour.
+
+## Geometry Guards (pending test, 14.11.2026)
+
+### BWM-1 (B2) — Rectangular service real width and height
+1. Model a horizontal 600x100 mm cable tray (or duct) penetrating perpendicularly through a 200 mm concrete wall, with default 50 mm clearance.
+2. Run Builder Work Manager and run detection.
+   - Old behavior: Clash opening was sized ~751 x 751 mm square (`max(w, h)` used across both axes).
+   - Expected behavior: Opening is sized ~700 x 200 mm (`(600 + 2c) x (100 + 2c)`), properly oriented to the tray.
+
+### BWM-2 (B4) — Split multiple host crossings
+1. Model an MEP run that passes through two wings or flanges of the same structural element with open space between them (or a U-shaped host crossed twice).
+2. Run detection.
+   - Old behavior: Generated a single long bridged opening spanning from the first entry to the second exit across the empty space.
+   - Expected behavior: Two distinct openings are created, one for each contiguous inside interval; the gap between them remains uncut.
+
+### BWM-3 — Host-aware clash deduplication
+1. Create a junction where a structural wall and a structural column or beam intersect at the same position, and route an MEP pipe through the junction.
+2. Run detection.
+   - Old behavior: Dedup compared midpoint position alone; the second coincident clash was dropped and only one host was cut.
+   - Expected behavior: Deduplication checks host ID + position + size; both the wall and beam retain their cut opening.
+
+### BWM-4 (B3) — Lintel width along wall direction
+1. Model a North-South wall (running along Y; thickness along global X).
+2. Route a 1200 mm wide duct through the wall, with lintel enabled and threshold = 900 mm.
+3. Run detection and placement.
+   - Old behavior: Checked global X extent (`opening_w_ft` ~ 200 mm wall thickness) against the 900 mm threshold and failed to flag a lintel.
+   - Expected behavior: Projects opening width along the wall direction (~1300 mm along Y), flags Has Lintel = 1, and sets Lintel Width = span + 300 mm bearing.
+
+### BWM-5 (B9) — Nearest level uses ProjectElevation
+1. Open a model with levels where the Elevation base has an offset (e.g. Survey Point offset from Internal Origin).
+2. Run Builder Work Manager and place openings.
+   - Old behavior: `nearest_level` compared geometry Z against `Level.Elevation`, assigning openings to the wrong level when an elevation base offset existed.
+   - Expected behavior: `nearest_level` compares geometry Z with `Level.ProjectElevation`, correctly matching internal coordinates.

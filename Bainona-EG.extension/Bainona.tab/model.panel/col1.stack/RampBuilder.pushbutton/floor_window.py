@@ -133,7 +133,7 @@ class FloorFromLineWindow(OABaseWindow):
         try:
             levels = sorted(
                 FilteredElementCollector(self.doc).OfClass(Level).ToElements(),
-                key=lambda lv: lv.Elevation
+                key=lambda lv: getattr(lv, 'ProjectElevation', getattr(lv, 'Elevation', 0.0))
             )
             self._levels = list(levels)
             self.UI_combo_base_level.ItemsSource = self._levels
