@@ -42,8 +42,10 @@ Notes:
 - The linked file is only ever READ.
 - Placed instances read "<Not Shared>" in Properties. Revit's API cannot
   set that association -- see the note in STEP 2. The geometry is correct;
-  only the label is missing. Assign it by hand in Properties if the site
-  name matters downstream.
+  only the label is missing. If the label matters, use Shared Site in
+  Properties -> "Move instance to <site>". NEVER pick "Record current
+  position as": that publishes this computed position INTO the linked
+  file (see CLAUDE.md, Shared Coordinates).
 
 _____________________________________________________________________
 Last Updates:
@@ -55,6 +57,11 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header, no
+  hard-coded colours). Wording only: the Not Shared advice now says "Move instance to"
+  and warns never to use "Record current position as" (that publishes into the linked
+  file); the window info text no longer claims Revit places the link; "nothing to
+  place" and the summary now count sites that could not be read.
 - [15.09.2026] 1.1.0.0 -- FEATURE (was v3.3). Prints the tool version, the extension version and the
                           FILE Revit loaded the script from at the start of every run (the ribbon
                           tooltip is a cached string).
@@ -359,16 +366,6 @@ def describe_project_locations(target_doc, label):
     output.print_md('&nbsp;&nbsp;&nbsp;{0}: {1}'.format(label, ', '.join(rows)))
 
 
-def find_location_by_name(linked_doc, site_name):
-    for proj_loc in linked_doc.ProjectLocations:
-        try:
-            if (proj_loc.Name or '') == site_name:
-                return proj_loc
-        except Exception:
-            continue
-    return None
-
-
 # =============================================================================
 # STEP 3 -- CANDIDATE PLACEMENT FORMULAS
 # =============================================================================
@@ -637,7 +634,7 @@ def main():
         return
 
     # [7] Build the targets, skipping sites that already carry a placement.
-    targets, skipped = [], []
+    targets, skipped, unreadable_sites = [], [], []
     for name in site_names:
         if name in already_placed:
             skipped.append(name)
@@ -646,6 +643,7 @@ def main():
             )
             continue
         if name not in site_positions:
+            unreadable_sites.append(name)
             output.print_md(
                 '&nbsp;&nbsp;&nbsp;[WARN] "{0}" could not be read -- skipped.'.format(name)
             )
@@ -653,7 +651,15 @@ def main():
         targets.append((name, formula(p_host, site_positions[name])))
 
     if not targets:
-        msg = 'Nothing to place -- every selected site already has a placement.'
+        if unreadable_sites and not skipped:
+            msg = 'Nothing to place -- none of the selected sites could be read: {0}.'.format(
+                ', '.join(unreadable_sites))
+        elif unreadable_sites:
+            msg = ('Nothing to place -- {0} selected site(s) already have a placement and '
+                   '{1} could not be read: {2}.'.format(
+                       len(skipped), len(unreadable_sites), ', '.join(unreadable_sites)))
+        else:
+            msg = 'Nothing to place -- every selected site already has a placement.'
         output.print_md('**[SKIP] [7]** ' + msg)
         TaskDialog.Show('Link to All Sites', msg)
         return
@@ -715,7 +721,8 @@ def main():
         '| Action | Count |\n'
         '|---|---|\n'
         '| [OK] Placed and verified | {0} |\n'
-        '| [SKIP] Already placed | {1} |'.format(len(created), len(skipped))
+        '| [SKIP] Already placed | {1} |\n'
+        '| [WARN] Could not be read | {2} |'.format(len(created), len(skipped), len(unreadable_sites))
     )
     TaskDialog.Show(
         'Link to All Sites -- Done',
@@ -726,7 +733,9 @@ def main():
         'Checked against the link already placed at "{4}".\n\n'
         'Shared Site reads "<Not Shared>" on the new instances. The Revit API '
         'cannot set it -- only the geometry can be placed, and it was placed '
-        'and verified. Assign it by hand in Properties if you need the label.'.format(
+        'and verified.\n\nIf you need the label: Shared Site in Properties -> '
+        '"Move instance to <site>". Do NOT use "Record current position as" -- '
+        'that writes this position into the linked file.'.format(
             link_name, len(created), len(skipped), formula_label, reference[0])
     )
 

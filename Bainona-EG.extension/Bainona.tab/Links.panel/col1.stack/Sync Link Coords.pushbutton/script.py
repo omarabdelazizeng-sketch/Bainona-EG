@@ -137,6 +137,9 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
+  no hard-coded colours; Angle / Element ID columns widened for the new font). Docstring of
+  publish_shared_sites corrected: PublishCoordinates OVERWRITES the site, it does not bind.
 - [16.10.2026] pending test -- FEATURE. Automatic site snapshot around Publish
                           Shared Sites. After the confirm and before the first write, every shared
                           site in the MEP file is saved to a read-only CSV; if that cannot be saved
@@ -492,8 +495,10 @@ def _verify_publish(mep_type_id, label, mep_type_name, before_rows,
 
 def publish_shared_sites(synced, mep_type_id, mep_type_name):
     """
-    Binds each synced instance to its named shared site in the MEP file, so
-    Properties reads the site name instead of "<Not Shared>".
+    OVERWRITES each named shared site inside the MEP file with the position of
+    the synced instance (PublishCoordinates is not a "bind"), after which
+    Properties reads the site name instead of "<Not Shared>". The change lives
+    in the MEP file, so every project linking it inherits it.
 
     Runs only AFTER the placement transaction has committed, so nothing is
     published that was not first read back and verified.

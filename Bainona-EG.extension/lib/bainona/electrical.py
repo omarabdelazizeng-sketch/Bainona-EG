@@ -166,41 +166,6 @@ def is_electrical_equipment(element):
         return False
 
 
-def representative_devices(panel_fi):
-    """{load classification name: one terminal device} off a panel's circuits.
-
-    These are the objects Panel Load Bridge borrows out of a linked model to
-    act as load carriers in the host. They matter because a device's family
-    already has the correct load classification baked into its connector --
-    and load classification is the one thing that cannot be set from a
-    project document, only at family-authoring time. Borrowing a real device
-    sidesteps authoring a family entirely.
-
-    Sub-panels are skipped: a panel is not a terminal device, and copying one
-    would nest another board rather than carry a load. Mixed-classification
-    circuits are skipped too, because there is no single classification to
-    file the device under.
-    """
-    found = {}
-    for circuit in get_branch_circuits(panel_fi):
-        names = circuit_classifications(circuit)
-        if len(names) != 1:
-            continue
-        name = names[0]
-        if name in found:
-            continue
-        try:
-            elements = list(circuit.Elements)
-        except Exception:
-            continue
-        for elem in elements:
-            if is_electrical_equipment(elem):
-                continue
-            found[name] = elem
-            break
-    return found
-
-
 def is_panel(family_instance):
     """True if this instance behaves like a distribution panel.
 

@@ -32,11 +32,11 @@ tooltip: >
     workset or Comments.
 
   How-To:
-    1. Click the button and pick the SMDB you want to fill.
+    1. Click the button, pick the SMDB you want to fill and the workset
+       the new panels land on.
     2. The tool finds every linked DP on that board's level and shows the
        mapping grid. Set the naming pattern ({Panel} / {Link} / {Level} /
-       {#}) -- the grid previews the result live -- and pick the workset
-       the new panels land on.
+       {#}) -- the grid previews the result live.
     3. Review the Status column, then Build.
 
   Re-run safety:
@@ -81,6 +81,10 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Cancelling the
+      build progress bar now reports "Cancelled after N of M" and the panels not built (they
+      were already kept; only the report said "finished"). How-To: the workset is picked in
+      the first window.
     - [08.10.2026] 1.4.0.0 -- FEATURE (was v2.3, PR #133). Live-verified, all 9 stand-ins match their
                               source DPs. Each stand-in carries the source DP's overall diversity (Total
                               Estimated Demand / Total Connected) as its carriers' power factor, so the

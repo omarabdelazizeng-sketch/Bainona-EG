@@ -32,6 +32,8 @@ tooltip: >
   - The linked file is only ever READ.
   - Placed instances read "<Not Shared>" in Properties. The API cannot set
     that association; the geometry is correct, only the label is missing.
+    For the label use Shared Site -> "Move instance to <site>". NEVER
+    "Record current position as": it writes into the linked file.
 
   Last Updates:
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -39,6 +41,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window. Wording only: the Not Shared advice now says "Move instance to" and warns never to use "Record current position as"; window info text corrected; unreadable sites counted in the messages.
     - [15.09.2026] 1.1.0.0 -- FEATURE (was v3.3). Prints the tool version, the extension version and the
                               FILE Revit loaded the script from at the start of every run (the ribbon
                               tooltip is a cached string).

@@ -144,8 +144,9 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
 
         self._rebuild_collection()
 
-        msg = ('Found {0} shared coordinate site(s). Revit does the placement itself \u2014 '
-               'these are its own stored numbers, not a calculation.'.format(len(locations)))
+        msg = ('Found {0} shared coordinate site(s). The numbers below are Revit\'s own stored '
+               'site values. Placements are computed and checked against your existing '
+               'shared-coordinates placement; the linked file is only read.'.format(len(locations)))
         if unreadable:
             msg += '  ({0} could not be read.)'.format(unreadable)
 

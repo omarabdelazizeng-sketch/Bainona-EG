@@ -10,7 +10,10 @@ a WPF quirk, or a workflow constraint that cost meaningful debugging time.
 ### `PublishCoordinates` OVERWRITES shared sites inside the linked file — do not call it
 **Buttons:** Place Link All Coords, Sync Link Coords
 **Revit version:** 2024/2025
-**Status:** removed from the extension in v1.28.0. Do not reintroduce it.
+**Status:** removed from both tools in v1.28.0. Still **banned in Link to All Sites**
+(derived positions). **Restored in Sync Link Coords** (1.0.4.0, was v2.2) behind four
+gates, because there it publishes a position COPIED from a human-placed AR instance;
+see CLAUDE.md, Shared Coordinates. Do not add it anywhere else.
 
 `Document.PublishCoordinates(LinkElementId(instanceId, projectLocationId))` is the
 API form of Revit's **Publish Coordinates** command. It takes **wherever the link
@@ -76,6 +79,11 @@ M = host_location_transform.Inverse.Multiply(link_location_transform)
 `Transform.Multiply` applies its right operand first, so `M` maps link-internal
 coordinates to host-internal coordinates — exactly the link instance transform.
 
+Link to All Sites does not trust any single formula: `choose_formula` computes four
+candidates and keeps the one that reproduces a link already placed through the UI by
+shared coordinates ("explicit R_host^T" won live; it is algebraically the same as
+the line above). If none matches, nothing is placed.
+
 Always read the placement back afterwards (`verify_placement`) and roll the
 transaction back on a mismatch. The original bug was a wrong transform that nothing
 ever checked.
@@ -139,13 +147,14 @@ auto-resolving anything.
 ### Reading `ProjectLocations` from a linked document
 **Button:** Place Link All Coords
 
-The in-memory `Document` for a loaded link can be retrieved by matching names:
+Get the in-memory `Document` for a loaded link with `link_doc_for_type` from
+`lib/bainona/links.py` (`GetLinkDocument()` first, then an exact normalised path).
+**Never match by title substring**: `APT-A` matches `APT-A10`, which once sent
+`PublishCoordinates` a `ProjectLocation` from the wrong document.
 
 ```python
-for d in app.Documents:
-    if d.IsLinked and link_name in (d.Title or ''):
-        linked_doc = d
-        break
+from bainona.links import link_doc_for_type
+linked_doc = link_doc_for_type(doc, link_type_id)
 
 # Read all named coordinate sites
 for proj_loc in linked_doc.ProjectLocations:

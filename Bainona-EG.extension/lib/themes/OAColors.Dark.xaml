@@ -58,4 +58,9 @@
     <SolidColorBrush x:Key="BrandWarning"       Color="#FF9FA8" />
     <SolidColorBrush x:Key="BrandDanger"        Color="#FF9FA8" />
 
+    <!-- Soft status fills -->
+    <SolidColorBrush x:Key="BrandSuccessSoft"   Color="#1A3529" />
+    <SolidColorBrush x:Key="BrandCautionSoft"   Color="#3A2A1F" />
+    <SolidColorBrush x:Key="BrandDangerSoft"    Color="#3D2027" />
+
 </ResourceDictionary>

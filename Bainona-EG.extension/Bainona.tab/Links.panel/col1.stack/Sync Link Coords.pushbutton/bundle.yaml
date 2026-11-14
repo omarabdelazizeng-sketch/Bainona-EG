@@ -112,6 +112,9 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+  - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
+    no hard-coded colours; Angle / Element ID columns widened for the new font). Docstring of
+    publish_shared_sites corrected: PublishCoordinates OVERWRITES the site, it does not bind.
   - [16.10.2026] pending test -- FEATURE. Automatic site snapshot around
                             Publish Shared Sites. A read-only CSV of every shared site in the MEP
                             file is saved before the first write (no snapshot, no publish); after

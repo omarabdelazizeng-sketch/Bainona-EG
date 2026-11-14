@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Panel Load Bridge" Height="700" Width="1280"
-        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource BgPage}"
         WindowStartupLocation="CenterScreen">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6"
@@ -10,7 +10,7 @@
                             GlassFrameThickness="0"
                             CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="0">
         <Border.Resources>
             <Style x:Key="CellLeft" TargetType="TextBlock">
                 <Setter Property="HorizontalAlignment" Value="Left"/>
@@ -23,12 +23,12 @@
                 <Setter Property="ToolTip" Value="{Binding Status}"/>
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Severity}" Value="error">
-                        <Setter Property="Background" Value="#F6C9C9"/>
-                        <Setter Property="Foreground" Value="#7A1010"/>
+                        <Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Severity}" Value="warn">
-                        <Setter Property="Background" Value="#F2E3B3"/>
-                        <Setter Property="Foreground" Value="#6B4E00"/>
+                        <Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -44,26 +44,28 @@
             </Grid.RowDefinitions>
 
             <!-- ================= HEADER ================= -->
-            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+            <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1"><Grid MouseLeftButtonDown="UIe_header_drag">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Panel Load Bridge" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Panel Load Bridge" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,4,0">
                     <Button Content="&#x2500;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_btn_cancel"/>
                 </StackPanel>
-            </Grid>
+            </Grid></Border>
 
             <!-- ================= BANNER (template row auto-unticked) ================= -->
-            <Border x:Name="UI_banner_row" Grid.Row="1" Background="#F2E3B3" Padding="14,9" Visibility="Collapsed">
-                <TextBlock x:Name="UI_banner" Foreground="#6B4E00" FontSize="12.5" TextWrapping="Wrap"/>
+            <Border x:Name="UI_banner_row" Grid.Row="1" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BrandCaution}" BorderThickness="3,0,0,0" Padding="14,9" Visibility="Collapsed">
+                <TextBlock x:Name="UI_banner" Foreground="{DynamicResource BrandCaution}" FontSize="12.5" TextWrapping="Wrap"/>
             </Border>
 
             <!-- ================= TOOLBAR ================= -->
@@ -72,19 +74,19 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Name pattern:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="UI_pattern" Width="260" Height="26" Text="{}{Panel}-{#}" VerticalContentAlignment="Center"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                                 Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}"
                                  BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_pattern_changed"/>
                         <TextBlock Text="Start:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                         <TextBox x:Name="UI_start" Width="52" Height="26" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                 Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
                         <TextBlock Text="Step:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
                         <TextBox x:Name="UI_step" Width="52" Height="26" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                 Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
                         <TextBlock Text="Pad:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
                         <TextBox x:Name="UI_pad" Width="52" Height="26" Text="2" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"
+                                 Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
 
                         <Button Content="Select All" Width="90" Height="26" Margin="24,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
@@ -99,7 +101,7 @@
             <DataGrid x:Name="UI_grid" Grid.Row="3" Margin="14,10,14,10"
                       AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                       HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                      Background="{DynamicResource CyberBlack}" Foreground="{DynamicResource TextLight}"
+                      Background="{DynamicResource BgPage}" Foreground="{DynamicResource TextPrimary}"
                       BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
                       RowHeight="26" FontSize="12">
                 <DataGrid.Columns>
@@ -124,19 +126,19 @@
             </DataGrid>
 
             <!-- ================= FOOTER ================= -->
-            <Border Grid.Row="4" Background="{DynamicResource DeepSlate}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+            <Border Grid.Row="4" Background="{DynamicResource BgCard}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <Grid Margin="20,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock x:Name="UI_status" Foreground="{DynamicResource TextLight}" FontSize="12"/>
+                        <TextBlock x:Name="UI_status" Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
                         <TextBlock x:Name="UI_target_label" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="90" Height="30" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Build Panels" Width="140" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_build"/>
+                        <Button Content="Build Panels" Width="140" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_build"/>
                     </StackPanel>
                 </Grid>
             </Border>
