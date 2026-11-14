@@ -44,10 +44,10 @@ tooltip: >
     Re-running UPDATES existing ones in place and never duplicates them.
 
   Notes:
-    * The FIRST panel built is verified against what Revit actually
-      computes, through the same code used to read the link, and the run
-      stops on a mismatch -- so a carrier that does not move the panel
-      cannot give a plausible but wrong total on every panel.
+    * EVERY panel built or updated is verified against what Revit actually
+      computes, through the same code used to read the link, and mismatches
+      are reported per panel; the first created panel acts as a pilot that
+      stops the run on mismatch before the rest are built.
     * Connected load is written, never post-diversity -- the SMDB applies
       its own diversity factors, and pushing a diversified figure would
       apply diversity twice.
@@ -81,6 +81,11 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- Zero out old carriers for removed classifications on update; split
+      same-phase carrier loads and verify totals against source connected load; verify every built and
+      updated panel; place carriers for newly added classifications on update; report failed tag stamping
+      as error; report uncircuited carriers and log preprocessor warnings; exclude omitted classifications
+      from pilot phase verification.
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).
     - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows. Cancelling the
