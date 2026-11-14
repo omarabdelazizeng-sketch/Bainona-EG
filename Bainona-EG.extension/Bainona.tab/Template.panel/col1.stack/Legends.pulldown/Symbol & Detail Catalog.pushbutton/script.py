@@ -50,6 +50,7 @@ from Autodesk.Revit.DB import (
     FamilyPlacementType,
     FilteredElementCollector,
     Line,
+    SubTransaction,
     Transaction,
     ViewDrafting,
     ViewFamily,
@@ -57,6 +58,7 @@ from Autodesk.Revit.DB import (
     ViewType,
     XYZ,
 )
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 from pyrevit.framework import List
 
@@ -242,7 +244,9 @@ def main():
                 for typ in structure[cat][fam]:
                     sym = structure[cat][fam][typ]
                     point = cur.point
+                    row_tx = SubTransaction(doc)
                     try:
+                        row_tx.Start()
                         inst = place_symbol(sym, point)
                         # label to the right of the symbol's bounding box
                         bb = inst.get_BoundingBox(view)
@@ -250,9 +254,13 @@ def main():
                         label_h = (bb.Max.Y - bb.Min.Y) if bb else row_off
                         place_label(doc, view.Id,
                                     XYZ(label_x, point.Y, z), typ, label_id)
+                        commit(row_tx)
                         placed['types'] += 1
                         cur.advance(max(label_h, row_off))
+                    except RegenerationFailedException:
+                        raise
                     except Exception as ex:
+                        safe_rollback(row_tx)
                         placed['errors'] += 1
                         output.print_md('  - skipped {0} : {1} -- {2}'.format(
                             fam, typ, str(ex)))

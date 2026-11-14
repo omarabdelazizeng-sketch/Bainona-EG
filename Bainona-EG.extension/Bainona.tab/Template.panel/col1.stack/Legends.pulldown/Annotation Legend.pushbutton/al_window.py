@@ -82,7 +82,8 @@ class OA_AnnotationLegendWindow(OABaseWindow):
     def _load_settings(self):
         # mode checkboxes
         self.UI_chk_2d.IsChecked = bool(self._cfg_get('al_2d', True))
-        self.UI_chk_3d.IsChecked = bool(self._cfg_get('al_3d', False))
+        self.UI_chk_3d.IsChecked = False
+        self.UI_chk_3d.IsEnabled = False
 
         # include checkboxes
         self.UI_chk_text.IsChecked = bool(self._cfg_get('al_inc_text', True))
@@ -172,13 +173,13 @@ class OA_AnnotationLegendWindow(OABaseWindow):
             return
 
         mode_2d = bool(self.UI_chk_2d.IsChecked)
-        mode_3d = bool(self.UI_chk_3d.IsChecked)
+        mode_3d = False   # NewModelText is family-only; never emit this mode.
 
         # When text styles are included, at least one output mode must be chosen.
         if inc_text and not mode_2d and not mode_3d:
             self._alert(
                 'Text Styles is included but no output mode is selected.\n'
-                'Tick "2D text notes", "3D model text", or both.')
+                'Tick "2D text notes". 3D model text is family-only.')
             return
 
         # The 2D text style drives both the 2D sample font and the label font
@@ -188,18 +189,7 @@ class OA_AnnotationLegendWindow(OABaseWindow):
             self._alert('Pick a label text style.')
             return
 
-        # 3D type is required only when 3D mode is active for text styles.
         model_text_type_id = None
-        if mode_3d and inc_text:
-            type_3d_name = self.UI_cmb_3d_type.SelectedItem
-            if not type_3d_name or type_3d_name not in self._model_text_types:
-                self._alert(
-                    'Pick a 3D text type.\n\n'
-                    'If the list is empty, add a ModelText element to the '
-                    'project first (Architecture > Model Text) — Revit will '
-                    'create the default ModelTextType automatically.')
-                return
-            model_text_type_id = self._model_text_types[type_3d_name].Id
 
         swatch_w   = self._read_float(self.UI_txt_swatch_w, 'Swatch width')
         box_h      = self._read_float(self.UI_txt_box_h, 'Swatch height')
