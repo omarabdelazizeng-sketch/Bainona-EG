@@ -273,8 +273,8 @@ open window), binds the window Foreground to `TextPrimary` and FontFamily to
 logo for the theme. The user's choice (`light` default / `dark` / `auto` = follow
 Revit 2024+) is in `%APPDATA%\Bainona\theme.json`, set by the **Theme** button
 (Dev panel); helpers `get_theme_setting` / `set_theme_setting` / `resolve_theme`.
-Two windows still load OAStyles directly (Sheet Creator `sc_window.py`,
-`lib/bec_rename_ui.py`): they get the light colours only.
+Only `lib/bec_rename_ui.py` still loads OAStyles directly and gets the light
+colours only. Sheet Creator uses `OABaseWindow` for both themes.
 
 **Rules for tool XAML:**
 - Every colour is `{DynamicResource Key}` — never a hex literal, never `White`/`Black`

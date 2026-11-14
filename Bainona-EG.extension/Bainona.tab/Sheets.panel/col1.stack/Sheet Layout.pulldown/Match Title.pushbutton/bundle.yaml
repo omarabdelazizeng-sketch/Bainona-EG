@@ -26,11 +26,15 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- FIX. Select only filtered sheets, collect
+                                   title blocks once, and report invalid
+                                   references and title length failures.
+                                   Requires Revit 2022.
     - [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
                                    sheets that host at least one viewport of the reference viewport's
                                    view type, instead of every sheet in scope.
     - [05.06.2026] 1.0.0.0 -- Initial release (was v1.0).
 
 author: Omar Abdelaziz
-min_revit_ver: 2021
+min_revit_ver: 2022
 max_revit_ver: 2026

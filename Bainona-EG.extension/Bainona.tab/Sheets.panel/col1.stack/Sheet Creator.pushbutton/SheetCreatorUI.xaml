@@ -17,7 +17,6 @@
                  the header border only, so they do not inherit into tab content. -->
             <Style x:Key="SheetTabItem" TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                <Setter Property="FontFamily" Value="Century Gothic, Trebuchet MS, Segoe UI"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
@@ -57,10 +56,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Sheet Creator" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Sheet Creator" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -124,7 +125,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Button Grid.Column="0" Content="&#x2795; Add Card" Height="28" Margin="0,0,8,0" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_card"/>
-                                    <Button Grid.Column="1" Content="&#x26A1; One sheet per ticked view" Height="28" Padding="12,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_one_per_view"/>
+                                    <Button Grid.Column="1" Content="&#x26A1; One sheet per ticked view" Height="28" Padding="12,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_one_per_view"/>
                                     <TextBlock Grid.Column="3" Text="TitleBlock:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMuted}"/>
                                     <ComboBox Grid.Column="4" x:Name="UI_combo_views_tb" Width="180" Height="28" VerticalContentAlignment="Center"/>
                                 </Grid>
@@ -174,7 +175,7 @@
                         </Border>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,12">
-                            <Button Content="Generate Sheets" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_generate_views"/>
+                            <Button Content="Generate Sheets" Width="160" Height="32" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_generate_views"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>
@@ -249,7 +250,7 @@
 
                         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                             <Button Content="Export Sheets to CSV..." Width="170" Height="32" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_csv"/>
-                            <Button Content="Create / Update from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_create_csv"/>
+                            <Button Content="Create / Update from CSV" Width="190" Height="32" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_create_csv"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>

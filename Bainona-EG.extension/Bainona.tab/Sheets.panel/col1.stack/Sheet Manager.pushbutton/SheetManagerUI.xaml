@@ -16,8 +16,7 @@
             <!-- Tab styling (same pattern as Sheet Creator). -->
             <Style x:Key="SheetTabItem" TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                <Setter Property="FontFamily" Value="Century Gothic, Trebuchet MS, Segoe UI"/>
-                <Setter Property="Template">
+                                <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
                             <Border x:Name="TabBorder" Margin="2,6,0,0" Padding="22,10"
@@ -56,20 +55,20 @@
                 <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
                 <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
             </Style>
-            <!-- staged-edit tint (v4.0): gold cell until Apply -->
+            <!-- staged-edit tint (v4.0): accent-soft cell until Apply -->
             <Style x:Key="NumberCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Dirty[BEC_Number]}" Value="True">
-                        <Setter Property="Background" Value="#F2E3B3"/>
-                        <Setter Property="Foreground" Value="#6B4E00"/>
+                        <Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
             <Style x:Key="NameCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CellLeftTooltip}">
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Dirty[BEC_Name]}" Value="True">
-                        <Setter Property="Background" Value="#F2E3B3"/>
-                        <Setter Property="Foreground" Value="#6B4E00"/>
+                        <Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -88,10 +87,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Sheet Manager" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Sheet Manager" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -280,7 +280,7 @@
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                     <Button Content="Apply Changes" Width="150" Height="32" HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_apply"/>
+                            Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_apply"/>
                 </Grid>
             </Border>
         </Grid>

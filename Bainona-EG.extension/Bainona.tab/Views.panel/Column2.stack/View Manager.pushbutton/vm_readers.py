@@ -35,20 +35,20 @@ def read_detail_level(view):
 def read_discipline(view):
     """Returns the display string for the view's Discipline enum."""
     try:
-        return DISCIPLINE_MAP.get(view.Discipline, 'Coordination')
+        return DISCIPLINE_MAP.get(view.Discipline, '')
     except Exception:
-        return 'Coordination'
+        return ''
 
 
 def read_scale(view):
-    """Returns the view scale as a '1:N' string, or '1:100' on failure."""
+    """Returns the view scale as a '1:N' string, or '' on failure."""
     try:
         s = view.Scale
         if s and s > 0:
             return '1:{0}'.format(s)
     except Exception:
         pass
-    return '1:100'
+    return ''
 
 
 def read_view_template_name(view):
@@ -68,17 +68,13 @@ def read_view_template_name(view):
 def read_visual_style(view):
     """
     Returns the display string for the view's DisplayStyle enum.
-    Falls back to the first available style if the value is not in the map.
+    Returns '' if the value is not in the map.
     """
     try:
-        label = VISUAL_STYLE_MAP.get(view.DisplayStyle)
-        if label:
-            return label
-        if VISUAL_STYLE_MAP:
-            return list(VISUAL_STYLE_MAP.values())[0]
+        return VISUAL_STYLE_MAP.get(view.DisplayStyle, '')
     except Exception:
         pass
-    return 'Wireframe'
+    return ''
 
 
 def read_title_on_sheet(view):

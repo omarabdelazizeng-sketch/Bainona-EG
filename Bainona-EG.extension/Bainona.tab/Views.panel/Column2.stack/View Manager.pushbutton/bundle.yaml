@@ -16,6 +16,11 @@ tooltip: |
   the whole history below was replayed under that rule; "(was vN.N)" is the
   old label.
 
+  - [14.11.2026] pending test -- FIX. Correct style and discipline labels, skip
+                                 unknown values, validate CSV matches and
+                                 values, report failed writes, confirm
+                                 discarded edits, and search literal
+                                 symbols.
   - [06.07.2026] 1.1.1.0 -- FIX (was v1.4). Audit pass: fixed silent per-row edit loss on unsupported
                             view types (Sheets, Schedules, Legends) and the Rename dialog styling (it
                             now inherits OABaseWindow). Docs now list Annotation Crop / Scope Box;

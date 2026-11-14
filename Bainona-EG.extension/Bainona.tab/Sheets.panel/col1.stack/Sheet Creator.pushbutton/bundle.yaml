@@ -49,6 +49,11 @@ tooltip: >
   release not yet confirmed in Revit. On 14.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [14.11.2026] pending test -- FIX. Check CSV headers and failed reads,
+                                   preserve card order and numbering,
+                                   export writable columns, and report
+                                   cancellation and naming issues. CSV
+                                   supports semicolons and ANSI text.
     - [16.07.2026] pending test -- FEATURE (was v2.4). New CSV rows can be created as placeholder
                                    sheets.
     - [16.07.2026] pending test -- FEATURE (was v2.3). Auto-number fills card numbers from prefix /

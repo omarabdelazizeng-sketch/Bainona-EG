@@ -65,3 +65,7 @@ Tool version under test: 1.0.1.0
    Expected: the list opens readable and the selected value sticks.
 4. In both themes, run the main action: Reload the selected families into one test project.
    Expected: it does exactly what it did before the theme change. The theme must not change behaviour.
+
+## Safe audit fixes (pending test, 14.11.2026)
+
+- [ ] FR-a: Exercise LoadFamily results (False, Family), (True, Family), and a plain bool; declined loads show SKIP, successful existing/new loads show OK/ADDED.

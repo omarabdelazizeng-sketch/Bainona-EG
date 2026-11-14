@@ -46,6 +46,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
+                               title blocks in one pass.
 - [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
                                sheets that host at least one viewport of the reference viewport's
                                view type, instead of every sheet in scope.
@@ -60,7 +62,7 @@ from Autodesk.Revit.DB import ElementId
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from oa_utils import get_all_sheets, get_title_block_instances
+from oa_utils import get_all_sheets, get_title_blocks_by_sheet
 from bec_sheet_engine import center_in_titleblock, copy_crop_from_reference
 from bec_sheet_ui import SheetItem, OA_SheetToolWindow, TOOL_POSITION_CROP
 
@@ -75,9 +77,10 @@ doc    = uidoc.Document
 
 def _collect_sheets():
     items = []
+    title_blocks = get_title_blocks_by_sheet(doc)
     for s in get_all_sheets(doc):
         vpc = s.GetAllViewports().Count
-        n = len(get_title_block_instances(doc, s.Id))
+        n = len(title_blocks.get(s.Id.IntegerValue, []))
         tb_status = 'None' if n == 0 else ('Multiple' if n > 1 else '1')
         items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
     items.sort(key=lambda it: (it.SheetNumber or ''))

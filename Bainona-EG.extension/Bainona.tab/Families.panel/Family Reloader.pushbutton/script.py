@@ -53,6 +53,8 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
+                               loads are reported as skipped.
 - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window; unused import removed.
 - [06.07.2026] 1.0.1.0 -- FIX (was v1.3). Audit pass: the OverwriteFamily out-parameters are now
                           assigned through .Value so an overwrite actually takes effect on families
@@ -153,6 +155,8 @@ def reload_families(doc, rfa_paths):
         try:
             t.Start()
             loaded = doc.LoadFamily(rfa, LOAD_OPTS)
+            if isinstance(loaded, tuple):
+                loaded = loaded[0]
             t.Commit()
             if loaded:
                 if already_in_doc:

@@ -1,4 +1,6 @@
 # TEST_CASES — View Manager
+Tool version under test: 1.1.1.0
+Current version 1.1.1.0 (v1.4 = old label).
 
 Run these manually before every version bump. Tick each as verified.
 Add new rows when a user reports a bug (before fixing it).
@@ -32,7 +34,7 @@ Add new rows when a user reports a bug (before fixing it).
 - [ ] Select rows of mixed types (e.g. a Floor Plan + a Schedule), edit a
       property applicable to both — only rows where the property is
       supported are actually changed on Apply; unsupported rows log a
-      [WARN] and are skipped (v1.4 fix — see write_detail_level/write_discipline)
+      [WARN] with the failing property and reason; other supported writes continue (Q-i).
 
 ### Apply Changes
 - [ ] Apply Changes commits all pending edits in one transaction
@@ -52,3 +54,27 @@ Add new rows when a user reports a bug (before fixing it).
 
 ### Add new scenario when a bug is reported
 <!-- Format: - [ ] Scenario that triggered the bug [reported YYYY-MM-DD] -->
+
+### Cancel (added)
+- [ ] Make pending edits, then click Cancel -> a discard prompt appears; decline keeps the window open, accept closes without writing staged edits.
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+- [ ] Open in Light (default): header shows the Bainona logo and title in the header bar; buttons are chamfered (cut top-left and bottom-right corners).
+- [ ] Grid, rows, hover and selection are all readable in Light; no dark-on-dark or white-on-white text.
+- [ ] Staged / edited cells tint light blue (BrandAccentSoft), not gold.
+- [ ] Dev panel → Theme → Dark, then reopen the tool: same layout, logo and title visible; no white boxes, dropdowns or scrollbars.
+- [ ] In Dark, open every ComboBox/dropdown: list opens, the item selects, and the value shows in the control.
+- [ ] In Dark, every button still does what it did in Light (no change of behaviour, only colour).
+
+## Safe audit fixes (pending test, 14.11.2026)
+
+- [ ] VM-a: Load a Hidden Line view; the label reads Hidden Line and Apply keeps HLR. Unmapped styles display blank and are not overwritten; available realistic/textures styles round-trip.
+- [ ] VM-b: Load a Plumbing view; Plumbing remains selected on Apply. Unknown disciplines, unreadable scales and blank property choices cause no replacement writes; clearing Title on Sheet still writes the intended blank.
+- [ ] VM-c: Export and re-import an unchanged CSV; ElementId is present and no new dirty row appears.
+- [ ] VM-c: Import matching IDs with renamed labels, then an older CSV without IDs; IDs match first, unique name/type pairs match next, and ambiguous or unmatched rows log SKIP.
+- [ ] VM-c: Import invalid booleans, templates, scope boxes, styles, detail levels, disciplines and scales; each bad cell logs its row/column/value and is not staged.
+- [ ] VM-c: Import a quoted title containing literal quote characters; its quotes are preserved in the staged value.
+- [ ] VM-d: With pending edits, invoke Rename, Cancel, header close and Alt+F4; declining the discard prompt preserves the grid and edits.
+- [ ] VM-e: Search for names containing [, * and %; each symbol is matched literally with no filter error.
+- [ ] Q-b: The tooltip and How-To describe a marker dot without gold wording.
+- [ ] Q-i/VM-f: Force a supported property setter to throw; the row logs WARN with the property and reason, counts as a warning, and later supported fields still apply.

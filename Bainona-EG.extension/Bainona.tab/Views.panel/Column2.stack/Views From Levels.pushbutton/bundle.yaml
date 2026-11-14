@@ -43,6 +43,10 @@ tooltip: |
   the whole history below was replayed under that rule; "(was vN.N)" is the
   old label.
 
+  - [14.11.2026] pending test -- FIX. Keep rows on invalid presets, warn about
+                                 missing templates and plan types, count
+                                 only valid tasks, and follow theme
+                                 colours.
   - [06.07.2026] 1.0.2.0 -- FIX (was v1.2). Audit pass: Remove Row now deletes by row identity instead
                             of a Name + Suffix match, fixing a wrong-row deletion. Dead MessageBox
                             import and load-time log noise dropped.

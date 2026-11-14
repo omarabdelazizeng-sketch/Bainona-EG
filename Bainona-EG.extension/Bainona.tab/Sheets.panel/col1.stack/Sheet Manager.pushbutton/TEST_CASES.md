@@ -1,4 +1,5 @@
 # Sheet Manager — Manual Test Cases
+Tool version under test: 1.2.0.0
 
 Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
 **full Revit restart** is required (pyRevit Reload is NOT enough).
@@ -104,3 +105,29 @@ Run after deploying to `main`. v4.0 touches `lib/bec_sheet_csv.py`, so a
 - [ ] Cell edits, title blocks, and revisions commit in separate transactions;
       per-sheet errors reported, run continues.
 - [ ] Cancel (✕) writes nothing.
+
+## Empty state (added)
+- [ ] Model with no sheets: "[SKIP] No sheets found." output and a dialog "No sheets found in this document."; no window opens, no crash.
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+- [ ] Open in Light (default): header shows the Bainona logo and title in the header bar; buttons are chamfered (cut top-left and bottom-right corners).
+- [ ] Grid, rows, hover and selection are all readable in Light; no dark-on-dark or white-on-white text.
+- [ ] Staged / edited cells tint light blue (BrandAccentSoft), not gold.
+- [ ] Dev panel → Theme → Dark, then reopen the tool: same layout, logo and title visible; no white boxes, dropdowns or scrollbars.
+- [ ] In Dark, open every ComboBox/dropdown: list opens, the item selects, and the value shows in the control.
+- [ ] In Dark, every button still does what it did in Light (no change of behaviour, only colour).
+
+## Safe audit fixes (pending test, 14.11.2026)
+
+Restart Revit fully before these shared-library checks.
+
+- [ ] SM-a: Blank an existing placeholder number, enter only forbidden characters, or stage A:101 beside A101; Apply stays open and names the affected rows. A truly blank new placeholder still uses the Revit default.
+- [ ] SM-b: Import the same SheetNumber twice; the first row is staged, the sheet is counted once, and the duplicate number is reported.
+- [ ] SM-c: Remove an additional revision that also has a cloud on the sheet; the output warns that the revision remains through clouds.
+- [ ] SM-d: Enter a double-parameter value that SetValueString rejects; the output reports the value and parameter, and no raw-number fallback is written.
+- [ ] CSV-a: Import a semicolon CSV with SheetNumber;SheetName;Drawn By; columns and values stage correctly.
+- [ ] CSV-b: Import Arabic text saved in the Windows ANSI code page; the staged text is readable and survives Apply.
+- [ ] Q-a/Q-b: Launch without the Imports -- OK line; the tooltip describes tinted cells without gold wording.
+- [ ] Q-c: Simulate a Columns picker exception; a traceback appears in the output and the column set stays unchanged.
+- [ ] Q-d: Make viewport placement fail after duplicating a view during Duplicate or Convert; the error is reported and that duplicate view is deleted.
+- [ ] Q-d: Make schedule collection or revision-status reading fail during a copy; the report includes the failure.

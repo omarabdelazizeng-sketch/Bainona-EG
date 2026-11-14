@@ -36,17 +36,22 @@ def is_reserved(header):
 
 
 def _dec(s):
-    """Decode a csv byte-string: UTF-8 first (with or without BOM), Latin-1
-    fallback -- same policy Sheet Creator v1 used."""
+    """Decode UTF-8 (with or without BOM), then the Windows ANSI code page,
+    then Latin-1."""
     if not isinstance(s, str):
         return s
     try:
         out = s.decode('utf-8')
     except Exception:
         try:
-            out = s.decode('latin-1')
+            from System import Array, Byte
+            from System.Text import Encoding
+            out = Encoding.Default.GetString(Array[Byte](bytearray(s)))
         except Exception:
-            return s
+            try:
+                out = s.decode('latin-1')
+            except Exception:
+                return s
     if out and out[:1] == u'\ufeff':
         out = out[1:]
     return out
@@ -64,7 +69,10 @@ def parse(path):
     as SheetNumber, SheetName.
     """
     with open(path, 'rb') as f:
-        raw = list(csv.reader(f))
+        header_line = f.readline()
+        delimiter = ';' if ';' in header_line and ',' not in header_line else ','
+        f.seek(0)
+        raw = list(csv.reader(f, delimiter=delimiter))
     if not raw:
         return [], []
 
@@ -261,7 +269,7 @@ def apply_row(doc, sheet, row, headers):
             elif st == StorageType.Double:
                 # SetValueString parses in the document's display units.
                 if not param.SetValueString(value):
-                    param.Set(float(value))
+                    raise Exception("could not parse '{0}' for {1}".format(value, h))
             else:
                 errors.append(u'column "{0}": unsupported parameter type'.format(h))
                 continue

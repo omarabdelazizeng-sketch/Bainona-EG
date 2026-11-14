@@ -22,7 +22,7 @@ How-To:
 
 1. Click the button -- the View Manager window opens.
 2. Edit any cell (ComboBox, TextBox, or CheckBox).
-3. A gold dot marks each row with pending changes; the status bar
+3. A marker dot marks each row with pending changes; the status bar
    tracks the total count.
 4. Click Apply Changes to commit everything in a single transaction.
 5. Assign a View Template directly in the View Template column.
@@ -41,6 +41,10 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Correct style and discipline labels, skip
+                               unknown values, validate CSV matches and
+                               values, report failed writes, confirm
+                               discarded edits, and search literal symbols.
 - [06.07.2026] 1.1.1.0 -- FIX (was v1.4). Audit pass: fixed silent per-row edit loss on unsupported
                           view types (Sheets, Schedules, Legends) and the Rename dialog styling (it
                           now inherits OABaseWindow). Docs now list Annotation Crop / Scope Box;
@@ -71,10 +75,6 @@ from pyrevit import script as pyscript
 from vm_window import OA_ViewManagerWindow
 
 output = pyscript.get_output()
-logger = pyscript.get_logger()
-uidoc  = __revit__.ActiveUIDocument   # noqa: F821
-doc    = uidoc.Document
-app    = __revit__.Application        # noqa: F821
 
 
 # =============================================================================

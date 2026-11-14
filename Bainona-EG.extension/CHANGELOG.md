@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.1]
+### Fixed (extension audit, batch 3 -- sheets and views, all `pending test`)
+- **Every Sheets and Views window** (Sheet Manager and its 3 dialogs, Sheet
+  Creator, Align Grids, Position Crop / Match Title, View Manager and its
+  rename dialog, Views From Levels) now uses the Field Atlas Blue theme, light
+  and dark.
+- **Tabs (shared style):** a tab's heading font and weight no longer leak into
+  everything inside the tab.
+- **View Manager:** Hidden Line views were read as the wrong visual style and
+  Plumbing views as Coordination, and Apply wrote those wrong values back on
+  any edit of the row. Unreadable values are now left alone. Writes that do not
+  take (e.g. controlled by a template) are reported as [WARN] instead of [OK].
+  CSV import matches by element id (then name + type), validates every value
+  and stages only real changes. Rename and Close ask before discarding pending
+  edits. Search accepts `[`, `*`, `%`.
+- **Sheet Manager:** duplicate / blank number checks use the cleaned numbers
+  and cover placeholders; duplicate numbers in an imported CSV are reported; a
+  revision kept on a sheet by a cloud is flagged on removal; an unparseable
+  number in a length/area parameter is an error instead of being written as
+  feet. Failed view copies during Duplicate are deleted instead of left behind.
+- **Sheet Creator:** CSV files saved with `;` and in the Windows code page
+  (e.g. Arabic) are read correctly; a CSV with no SheetNumber column is
+  refused; a failed CSV load clears the old preview; Auto-number skips empty
+  cards; "one sheet per ticked view" follows the list order; schedules are no
+  longer offered (they can't be placed); a cancelled run says how many sheets
+  were created; number substitutions (`A105 -> A105*`) are reported.
+- **Position Crop / Match Title:** Select All / None act on the filtered rows
+  only; title blocks are collected once (faster on big models); Match Title
+  needs Revit 2022 and reports a title line length it could not apply.
+- **Align Grids:** refuses a reference view with no annotation crop and an
+  unsupported active view, with a clear message.
+- **Views From Levels:** a bad preset file no longer wipes the table; missing
+  templates and plan types are warned about and counted consistently.
+- **Family Reloader:** declined loads now show `[SKIP]` instead of OK.
+
 ## [1.38.0]
 ### Added
 - **New look for every tool window: the "Field Atlas Blue" theme, in light

@@ -4,6 +4,7 @@
 
 import codecs
 import os
+import re
 import traceback
 
 import clr
@@ -33,6 +34,9 @@ from vm_constants import (
     NO_SCOPE_BOX_LABEL,
     VIEW_SCALES,
     YES_NO,
+    DETAIL_LEVEL_MAP,
+    DISCIPLINE_MAP,
+    VISUAL_STYLE_MAP,
 )
 from vm_writers import apply_row_to_view
 from vm_operations import rename_views
@@ -47,7 +51,7 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'ViewManagerUI.xaml')
 
 # Columns exported to / imported from CSV (ordered)
 _EXPORT_COLS = [
-    'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
+    'ElementId', 'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
     'ScaleStr', 'ViewTemplateName', 'VisualStyleStr',
     'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
     'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
@@ -92,6 +96,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         self._active_type_filter = ''      # '' = All; otherwise a ViewTypeName string
         self._search_text        = ''      # current search box text
 
+        self.Closing += self._on_closing
         self._initial_load()
 
     # =========================================================================
@@ -271,8 +276,8 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._active_type_filter = tag
             for child in self.UI_type_filter_bar.Children:
                 is_active = (str(child.Tag) if child.Tag is not None else '') == tag
-                child.Background = self.Resources['filterActiveBg'] if is_active else self.Resources['filterIdleBg']
-                child.Foreground = self.Resources['filterActiveFg'] if is_active else self.Resources['filterIdleFg']
+                child.Background = self.TryFindResource('BrandNavy' if is_active else 'BgAlt')
+                child.Foreground = self.TryFindResource('TextOnNavy' if is_active else 'TextMuted')
             self._apply_grid_filter()
         except Exception as ex:
             output.print_md('**[WARN] Type filter error: {0}**'.format(str(ex)))
@@ -288,7 +293,8 @@ class OA_ViewManagerWindow(OABaseWindow):
         if self._active_type_filter:
             parts.append("ViewTypeName = '{0}'".format(self._active_type_filter))
         if self._search_text:
-            safe = self._search_text.replace("'", "''")
+            safe = ''.join({'[': '[[]', '*': '[*]', '%': '[%]',
+                            "'": "''"}.get(c, c) for c in self._search_text)
             parts.append("ViewName LIKE '%{0}%'".format(safe))
         self._dt_views.DefaultView.RowFilter = ' AND '.join(parts)
 
@@ -301,6 +307,11 @@ class OA_ViewManagerWindow(OABaseWindow):
         selected_rows = list(self.UI_views_grid.SelectedItems)
         if not selected_rows:
             self._alert('Select one or more views to rename first.')
+            return
+
+        if self._dirty_ids and not self._confirm(
+                '{0} pending change(s) will be discarded. Continue?'.format(
+                    len(self._dirty_ids))):
             return
 
         view_names = [str(dr['ViewName']) for dr in selected_rows]
@@ -385,7 +396,7 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('Export failed:\n{0}'.format(str(ex)))
 
     def UIe_btn_import_csv_click(self, sender, e):
-        """Imports editable columns from a CSV file, matching rows by ViewName."""
+        """Stage valid edits by ElementId, then unique (ViewName, ViewTypeName)."""
         if self._dt_views is None:
             self._alert('No views loaded.')
             return
@@ -406,45 +417,82 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('File is empty.')
             return
 
-        headers = [c.strip().strip('"') for c in self._parse_csv_line(lines[0])]
+        headers = [c.strip() for c in self._parse_csv_line(lines[0])]
 
-        # Build lookup: ViewName -> DataRow
-        view_name_to_row = {}
+        by_id = {}
+        by_name_type = {}
         for dr in self._dt_views.Rows:
-            view_name_to_row[str(dr['ViewName'])] = dr
+            by_id[int(dr['ElementId'])] = dr
+            key = (str(dr['ViewName']), str(dr['ViewTypeName']))
+            by_name_type.setdefault(key, []).append(dr)
+        allowed = {
+            'DetailLevelStr': list(DETAIL_LEVEL_MAP.values()),
+            'DisciplineStr': list(DISCIPLINE_MAP.values()),
+            'VisualStyleStr': list(VISUAL_STYLE_MAP.values()),
+            'ViewTemplateName': [NO_TEMPLATE_LABEL] + list(self._template_dict.keys()),
+            'ScopeBoxName': [NO_SCOPE_BOX_LABEL] + list(self._scope_box_dict.keys()),
+            'ScaleStr': VIEW_SCALES,
+        }
+        for col in ('AnnotationCrop', 'CropView', 'CropVisible',
+                    'SectionBox', 'FarClipping'):
+            allowed[col] = YES_NO
 
-        updated  = 0
-        skipped  = 0
-        for line in lines[1:]:
+        updated, skipped, skipped_values = 0, 0, 0
+        for row_no, line in enumerate(lines[1:], 2):
             if not line.strip():
                 continue
             fields = self._parse_csv_line(line)
             csv_row = {}
             for i, h in enumerate(headers):
-                csv_row[h] = fields[i].strip().strip('"') if i < len(fields) else ''
+                csv_row[h] = fields[i].strip() if i < len(fields) else ''
 
-            view_name = csv_row.get('ViewName', '')
-            if view_name not in view_name_to_row:
-                output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] No match for: {0}'.format(view_name))
-                skipped += 1
-                continue
+            dr = None
+            try:
+                dr = by_id.get(int(csv_row.get('ElementId', '')))
+            except ValueError:
+                pass
+            if dr is None:
+                key = (csv_row.get('ViewName', ''), csv_row.get('ViewTypeName', ''))
+                matches = by_name_type.get(key, [])
+                if len(matches) != 1:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}: {1} / {2} -- {3}'.format(
+                        row_no, key[0], key[1], 'ambiguous' if matches else 'unmatched'))
+                    skipped += 1
+                    continue
+                dr = matches[0]
 
-            dr = view_name_to_row[view_name]
-            for col in _IMPORT_EDITABLE:
-                if col in csv_row and csv_row[col]:
-                    try:
-                        dr[col] = csv_row[col]
-                    except Exception:
-                        pass
+            changed = False
+            for col in _EXPORT_COLS:
+                if col not in _IMPORT_EDITABLE:
+                    continue
+                value = csv_row.get(col, '')
+                if not value:
+                    continue
+                if ((col in allowed and value not in allowed[col]) or
+                        (col == 'ScaleStr' and not re.match(r'^1:\d+$', value))):
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}, {1}: "{2}" -- invalid value'.format(
+                        row_no, col, value))
+                    skipped_values += 1
+                    continue
+                if value == str(dr[col]):
+                    continue
+                try:
+                    dr[col] = value
+                    changed = True
+                except Exception as ex:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}, {1}: "{2}" -- {3}'.format(
+                        row_no, col, value, str(ex)))
+                    skipped_values += 1
 
-            eid = int(dr['ElementId'])
-            self._dirty_ids.add(eid)
-            dr['_IsDirty'] = True
-            updated += 1
+            if changed:
+                eid = int(dr['ElementId'])
+                self._dirty_ids.add(eid)
+                dr['_IsDirty'] = True
+                updated += 1
 
         self._update_status()
-        output.print_md('**[CSV] Import complete -- {0} updated, {1} skipped.**'.format(
-            updated, skipped))
+        output.print_md('**[CSV] Import complete -- {0} updated, {1} row(s) skipped, '
+                        '{2} value(s) skipped.**'.format(updated, skipped, skipped_values))
 
     @staticmethod
     def _parse_csv_line(line):
@@ -487,6 +535,12 @@ class OA_ViewManagerWindow(OABaseWindow):
         if success:
             self._rebuild_views_grid()
 
+    def _on_closing(self, sender, e):
+        if self._dirty_ids and not self._confirm(
+                '{0} pending change(s) will be discarded. Continue?'.format(
+                    len(self._dirty_ids))):
+            e.Cancel = True
+
     def UIe_btn_cancel_click(self, sender, e):
         self.Close()
 
@@ -519,6 +573,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         output.print_md('**[6-K] Applying {0} modified view(s)...**'.format(len(rows_to_apply)))
 
         success_count = 0
+        warning_count = 0
         error_count   = 0
 
         t = Transaction(doc, 'OA-Tools: View Manager -- Batch Apply')
@@ -533,13 +588,18 @@ class OA_ViewManagerWindow(OABaseWindow):
                     error_count += 1
                     continue
                 try:
-                    apply_row_to_view(
+                    reasons = apply_row_to_view(
                         view_elem, dr,
                         self._template_dict,
                         self._scope_box_dict
                     )
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
-                    success_count += 1
+                    if reasons:
+                        output.print_md('**[WARN] {0} -- {1}**'.format(
+                            str(dr['ViewName']), '; '.join(reasons)))
+                        warning_count += 1
+                    else:
+                        output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
+                        success_count += 1
                 except Exception as row_ex:
                     output.print_md('**[WARN] {0} -- {1}**'.format(
                         str(dr['ViewName']), str(row_ex)))
@@ -565,6 +625,7 @@ class OA_ViewManagerWindow(OABaseWindow):
             '## Apply Summary\n'
             '| | |\n|---|---|\n'
             '| Applied OK       | {0} |\n'
-            '| Errors / skipped | {1} |'.format(success_count, error_count)
+            '| Warnings         | {1} |\n'
+            '| Errors / skipped | {2} |'.format(success_count, warning_count, error_count)
         )
         return True

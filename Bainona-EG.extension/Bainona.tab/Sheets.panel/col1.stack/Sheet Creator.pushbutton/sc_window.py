@@ -5,7 +5,7 @@
 # Two tabs:
 #   From Views -- drag unplaced views onto sheet cards + a fast
 #                 "one sheet per ticked view" path.
-#   From CSV   -- create one blank sheet per CSV row.
+#   From CSV   -- round-trip upsert: update known numbers, create new sheets.
 #
 # As with every Bainona WPF tool, NO Revit writes happen here. Each handler
 # only stashes the user's choice into self.result_* and closes the window;
@@ -28,7 +28,7 @@ from System.Windows.Controls import (
     ListBoxItem, TextBlock, TextBox, StackPanel, DockPanel, Border, CheckBox, Dock,
 )
 from System.Windows.Input import Cursors
-from System.Windows.Media import VisualTreeHelper, SolidColorBrush, ColorConverter
+from System.Windows.Media import VisualTreeHelper
 from System.Windows.Forms import OpenFileDialog, SaveFileDialog, DialogResult
 from System.Data import DataTable
 
@@ -37,15 +37,6 @@ from bainona.wpf import OABaseWindow
 import bec_sheet_csv
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SheetCreatorUI.xaml')
-
-# Colour tokens (mirrors lib/OAStyles.xaml -- the light corporate theme).
-_C_CARD_BG   = '#EEF1F6'   # BgAlt
-_C_DROP_BG   = '#FFFFFF'   # BgCard
-_C_BORDER    = '#D1D9E6'   # BorderLight
-_C_BORDER_MD = '#B0BECF'   # BorderMedium
-_C_CHIP_BG   = '#D3E0F5'   # BgSelected
-_C_TEXT      = '#1A2433'   # TextPrimary
-_C_MUTED     = '#9AA7B8'   # placeholder grey
 
 
 class OA_SheetCreatorWindow(OABaseWindow):
@@ -64,6 +55,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
           result_csv_rows      = [ {header: value} ] (bec_sheet_csv.parse rows)
           result_csv_headers   = [header] in file order
           result_csv_tb_id     = title block symbol id (int)
+          result_csv_placeholders = bool (new CSV rows only)
       result_action is None    -> user cancelled
 
     csv_export_data (optional ctor arg) powers "Export Sheets to CSV..." --
@@ -74,7 +66,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
     def __init__(self, tb_name_to_id, placeable_views, template_name_to_id=None,
                  csv_export_data=None):
         wpf.LoadComponent(self, PATH_XAML)
-        super(OA_SheetCreatorWindow, self).__init__()   # injects OAStyles
+        super(OA_SheetCreatorWindow, self).__init__()   # applies OAStyles + theme
 
         # ---- results -------------------------------------------------------
         self.result_action      = None
@@ -138,8 +130,9 @@ class OA_SheetCreatorWindow(OABaseWindow):
     # =========================================================================
     # small helpers
     # =========================================================================
-    def _brush(self, hexstr):
-        return SolidColorBrush(ColorConverter.ConvertFromString(hexstr))
+    def _brush(self, key):
+        # theme lookup, resolved at the time of use so it follows light/dark
+        return self.TryFindResource(key)
 
     def _find_ancestor(self, target_type, element):
         while element is not None and not isinstance(element, target_type):
@@ -163,9 +156,9 @@ class OA_SheetCreatorWindow(OABaseWindow):
         tb = TextBox()
         tb.Height          = 24
         tb.Text            = placeholder
-        tb.Foreground      = self._brush(_C_MUTED)
-        tb.Background      = self._brush(_C_DROP_BG)
-        tb.BorderBrush     = self._brush(_C_BORDER)
+        tb.Foreground      = self._brush('TextMuted')
+        tb.Background      = self._brush('BgInput')
+        tb.BorderBrush     = self._brush('BorderLight')
         self._ph_active.add(id(tb))
         self._ph_text[id(tb)] = placeholder
         tb.GotFocus  += self._tb_focus
@@ -175,19 +168,19 @@ class OA_SheetCreatorWindow(OABaseWindow):
     def _tb_focus(self, sender, e):
         if id(sender) in self._ph_active:
             sender.Text       = ''
-            sender.Foreground = self._brush(_C_TEXT)
+            sender.Foreground = self._brush('TextPrimary')
             self._ph_active.discard(id(sender))
 
     def _tb_blur(self, sender, e):
         if not (sender.Text or '').strip():
             sender.Text       = self._ph_text.get(id(sender), '')
-            sender.Foreground = self._brush(_C_MUTED)
+            sender.Foreground = self._brush('TextMuted')
             self._ph_active.add(id(sender))
 
     def _set_box(self, tb, value):
         if value:
             tb.Text       = value
-            tb.Foreground = self._brush(_C_TEXT)
+            tb.Foreground = self._brush('TextPrimary')
             self._ph_active.discard(id(tb))
 
     def _box_value(self, tb):
@@ -204,6 +197,9 @@ class OA_SheetCreatorWindow(OABaseWindow):
                 return u'[View] {0}'.format(v.Id.IntegerValue)
 
         for v in sorted(placeable_views, key=label_of):
+            if v.ViewType in (ViewType.Schedule, ViewType.PanelSchedule,
+                              ViewType.ColumnSchedule):
+                continue
             label = label_of(v)
             item  = ListBoxItem()
             item.Tag    = v
@@ -268,8 +264,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
         border = Border()
         border.Tag          = 'add'
         border.CornerRadius = CornerRadius(10)
-        border.Background   = self._brush(_C_DROP_BG)
-        border.BorderBrush  = self._brush(_C_BORDER_MD)
+        border.Background   = self._brush('BgCard')
+        border.BorderBrush  = self._brush('BorderMedium')
         border.BorderThickness = Thickness(1)
         border.Margin       = Thickness(0, 0, 12, 12)
         border.MinHeight    = 150
@@ -278,7 +274,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         plus = TextBlock()
         plus.Text       = u'+'
         plus.FontSize   = 48
-        plus.Foreground = self._brush(_C_BORDER_MD)
+        plus.Foreground = self._brush('BorderMedium')
         from System.Windows import HorizontalAlignment, VerticalAlignment
         plus.HorizontalAlignment = HorizontalAlignment.Center
         plus.VerticalAlignment   = VerticalAlignment.Center
@@ -289,7 +285,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         border = Border()
         border.Tag          = 'card'
         border.CornerRadius = CornerRadius(10)
-        border.Background   = self._brush(_C_CARD_BG)
+        border.Background   = self._brush('BgAlt')
         border.Margin       = Thickness(0, 0, 12, 12)
 
         main = StackPanel()
@@ -310,15 +306,15 @@ class OA_SheetCreatorWindow(OABaseWindow):
 
         inner = Border()
         inner.CornerRadius    = CornerRadius(8)
-        inner.Background      = self._brush(_C_DROP_BG)
-        inner.BorderBrush     = self._brush(_C_BORDER_MD)
+        inner.Background      = self._brush('BgCard')
+        inner.BorderBrush     = self._brush('BorderMedium')
         inner.BorderThickness = Thickness(1)
         inner.Margin          = Thickness(8, 0, 8, 8)
         inner.MinHeight       = 120
         dz = StackPanel()
         dz.Margin     = Thickness(6)
         dz.MinHeight  = 110
-        dz.Background = self._brush(_C_DROP_BG)
+        dz.Background = self._brush('BgCard')
         dz.AllowDrop  = True
         dz.Drop += self.UIe_card_drop
         inner.Child = dz
@@ -347,7 +343,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if dz.Children.Count == 0:
             hint = TextBlock()
             hint.Text       = u'drag views here'
-            hint.Foreground = self._brush(_C_MUTED)
+            hint.Foreground = self._brush('TextMuted')
             hint.FontSize   = 11.5
             from System.Windows import HorizontalAlignment
             hint.HorizontalAlignment = HorizontalAlignment.Center
@@ -376,8 +372,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
         chip = TextBlock()
         chip.Text         = self._view_label.get(vid, view.Name)
         chip.Tag          = view
-        chip.Background   = self._brush(_C_CHIP_BG)
-        chip.Foreground   = self._brush(_C_TEXT)
+        chip.Background   = self._brush('BgSelected')
+        chip.Foreground   = self._brush('TextPrimary')
         chip.Padding      = Thickness(6, 3, 6, 3)
         chip.Margin       = Thickness(0, 0, 0, 5)
         chip.Cursor       = Cursors.Hand
@@ -475,6 +471,8 @@ class OA_SheetCreatorWindow(OABaseWindow):
         for it in self.UI_cards_host.Items:
             if not (isinstance(it, Border) and it.Tag == 'card'):
                 continue
+            if not self._read_card(it)[2]:
+                continue
             main   = it.Child
             dock   = main.Children[0]
             tb_num = dock.Children[0]
@@ -493,7 +491,7 @@ class OA_SheetCreatorWindow(OABaseWindow):
     # ---- fast path ----------------------------------------------------------
     def UIe_btn_one_per_view(self, sender, e):
         made = 0
-        for vid, item in list(self._list_item_by_vid.items()):
+        for item in self.UI_views_list.Items:
             if item.Visibility != Visibility.Visible:
                 continue
             dock = item.Content
@@ -588,13 +586,18 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if dlg.ShowDialog() != DialogResult.OK:
             return
         path = dlg.FileName
-        self.UI_csv_path.Text = path
         try:
             headers, rows = bec_sheet_csv.parse(path)
         except Exception as ex:
+            self.UI_csv_path.Text = ''
+            self._csv_rows = []
+            self._csv_headers = []
+            self._show_csv_preview([], [])
+            self._update_status()
             MessageBox.Show('Could not read CSV:\n{0}'.format(str(ex)),
                             self.Title, MessageBoxButton.OK)
             return
+        self.UI_csv_path.Text = path
         self._csv_headers = headers
         self._csv_rows    = rows
         self._show_csv_preview(headers, rows)
@@ -624,6 +627,13 @@ class OA_SheetCreatorWindow(OABaseWindow):
         if not self._csv_rows:
             MessageBox.Show('Pick a CSV with at least one data row first.',
                             self.Title, MessageBoxButton.OK)
+            return
+        if not any(bec_sheet_csv._norm_header(h) == 'sheetnumber'
+                   for h in self._csv_headers):
+            MessageBox.Show(
+                'CSV needs a SheetNumber header. A ; separated file with an '
+                'incorrect delimiter may be the cause.',
+                self.Title, MessageBoxButton.OK)
             return
         as_placeholders = bool(self.UI_chk_csv_placeholders.IsChecked)
         tb_label = self.UI_combo_csv_tb.SelectedItem

@@ -78,6 +78,11 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [14.11.2026] pending test -- FIX. Check CSV headers and failed reads, preserve
+                               card order and numbering, export writable
+                               columns, and report cancellation and naming
+                               issues. CSV supports semicolons and ANSI
+                               text.
 - [16.07.2026] pending test -- FEATURE (was v2.4). New CSV rows can be created as placeholder
                                sheets.
 - [16.07.2026] pending test -- FEATURE (was v2.3). Auto-number fills card numbers from prefix /
@@ -127,7 +132,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 
-output.print_md('**[STEP 1] Imports -- OK**')
 
 # Characters Revit forbids in sheet number / name.
 _FORBIDDEN = u'\\:{}[]|;<>?`~'
@@ -183,7 +187,8 @@ def _activate_and_regen(sym_id):
 
 def _new_sheet(tb_id, number, name, taken, placeholder=False):
     """Create a ViewSheet (or placeholder), set its (cleaned, de-duplicated)
-    number/name."""
+    number/name. Returns (sheet, notes); writes are unchanged."""
+    notes = []
     if placeholder:
         sheet = ViewSheet.CreatePlaceholder(doc)
     else:
@@ -192,19 +197,22 @@ def _new_sheet(tb_id, number, name, taken, placeholder=False):
     if name:
         try:
             sheet.Name = name
-        except Exception:
-            pass
+        except Exception as ex:
+            notes.append('name rejected: {0} -- {1}'.format(name, str(ex)))
     number = _clean(number)
     if number:
         unique = _unique_number(taken, number)
+        if unique != number:
+            notes.append('{0} taken -> {1}'.format(number, unique))
         try:
             sheet.SheetNumber = unique
             taken.add(unique)
-        except Exception:
+        except Exception as ex:
+            notes.append('number rejected: {0} -- {1}'.format(unique, str(ex)))
             taken.add(sheet.SheetNumber)
     else:
         taken.add(sheet.SheetNumber)
-    return sheet
+    return sheet, notes
 
 
 # =============================================================================
@@ -215,6 +223,7 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
                        keep_legends=True, keep_schedules=True):
     """cards: [ {number, name, view_ids:[int]} ]"""
     created, placed, failed = 0, 0, 0
+    processed, total = 0, len(cards)
     errors = []
 
     t = Transaction(doc, 'Sheet Creator -- Create from Views')
@@ -241,10 +250,13 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
         slots = layout['slots'] if layout else None
 
         for card in iter_with_progress(list(cards), 'Creating sheets from views'):
+            processed += 1
             try:
-                sheet = _new_sheet(tb_id, card.get('number', ''), card.get('name', ''), taken)
+                sheet, notes = _new_sheet(
+                    tb_id, card.get('number', ''), card.get('name', ''), taken)
                 created += 1
                 tag = _sheet_tag(sheet)
+                errors.extend(['{0}: {1}'.format(tag, note) for note in notes])
 
                 n, errs = place_views_on_sheet(
                     doc, sheet, card.get('view_ids', []), slots)
@@ -265,7 +277,9 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(str(ex)))
 
         t.Commit()
-        return created, placed, failed, errors
+        cancel_note = ('Cancelled after {0} of {1}; {2} committed'.format(
+            processed, total, created) if processed < total else '')
+        return created, placed, failed, errors, cancel_note
 
     except Exception as ex:
         if t.HasStarted():
@@ -273,7 +287,7 @@ def _create_from_views(cards, tb_id, layout_mode='stack', template_id=None,
             except Exception: pass
         output.print_md('**[ERROR] Create-from-Views rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 0, 0, len(cards), [str(ex)]
+        return 0, 0, len(cards), [str(ex)], ''
 
 
 # =============================================================================
@@ -314,6 +328,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
                        no title block, Views column skipped + reported).
     """
     created, updated, failed = 0, 0, 0
+    processed, total = 0, len(rows)
     params_set, views_placed = 0, 0
     errors = []
 
@@ -332,6 +347,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
         view_names = _view_name_map()
 
         for r in iter_with_progress(list(rows), 'Creating sheets from CSV'):
+            processed += 1
             number = _row_key(r, 'sheetnumber')
             name   = _row_key(r, 'sheetname')
             try:
@@ -345,8 +361,9 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
                         except Exception as nex:
                             errors.append('{0}: rename -- {1}'.format(number, str(nex)))
                 else:
-                    sheet = _new_sheet(tb_id, number, name, taken,
-                                       placeholder=as_placeholders)
+                    sheet, notes = _new_sheet(tb_id, number, name, taken,
+                                              placeholder=as_placeholders)
+                    errors.extend(['{0}: {1}'.format(_sheet_tag(sheet), note) for note in notes])
                     created += 1
                     existing[sheet.SheetNumber] = sheet
                 tag = _sheet_tag(sheet)
@@ -382,7 +399,9 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(str(ex)))
 
         t.Commit()
-        return created, updated, params_set, views_placed, failed, errors
+        cancel_note = ('Cancelled after {0} of {1}; {2} committed'.format(
+            processed, total, created + updated) if processed < total else '')
+        return created, updated, params_set, views_placed, failed, errors, cancel_note
 
     except Exception as ex:
         if t.HasStarted():
@@ -390,7 +409,7 @@ def _create_from_csv(rows, headers, tb_id, as_placeholders=False):
             except Exception: pass
         output.print_md('**[ERROR] Create-from-CSV rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 0, 0, 0, 0, len(rows), [str(ex)]
+        return 0, 0, 0, 0, len(rows), [str(ex)], ''
 
 
 # =============================================================================
@@ -424,7 +443,7 @@ def main():
                 pass
         # Read-only snapshot powering "Export Sheets to CSV..." so the window
         # never has to touch the doc from a handler.
-        export_params = bec_sheet_csv.collect_param_names(all_sheets)
+        export_params = bec_sheet_csv.collect_writable_param_data(doc, all_sheets)[0]
         csv_export_data = {
             'param_names': export_params,
             'rows': bec_sheet_csv.collect_sheet_rows(doc, all_sheets, export_params),
@@ -469,7 +488,7 @@ def main():
         cards = list(window.result_cards)
         tb_id = window.result_views_tb_id
         output.print_md('**[3] Creating {0} sheet(s) from views...**'.format(len(cards)))
-        created, placed, failed, errors = _create_from_views(
+        created, placed, failed, errors, cancel_note = _create_from_views(
             cards, tb_id,
             layout_mode=window.result_layout_mode,
             template_id=window.result_template_id,
@@ -480,17 +499,19 @@ def main():
             '## Summary\n| Result | Count |\n|---|---|\n'
             '| [OK] Sheets created | {0} |\n| [OK] Viewports placed | {1} |\n| [ERROR] Failed | {2} |'.format(
                 created, placed, failed))
+        if cancel_note:
+            output.print_md('**{0}**'.format(cancel_note))
         _dump_errors(errors)
         TaskDialog.Show('Sheet Creator -- Done',
                         'Sheets created from views.\n\nSheets: {0}\nViewports: {1}\nFailed: {2}'.format(
-                            created, placed, failed))
+                            created, placed, failed) + ('\n\n' + cancel_note if cancel_note else ''))
 
     elif action == 'create_from_csv':
         rows    = list(window.result_csv_rows)
         headers = list(window.result_csv_headers)
         tb_id   = window.result_csv_tb_id
         output.print_md('**[3] Processing {0} CSV row(s)...**'.format(len(rows)))
-        created, updated, params_set, views_placed, failed, errors = \
+        created, updated, params_set, views_placed, failed, errors, cancel_note = \
             _create_from_csv(rows, headers, tb_id,
                              as_placeholders=window.result_csv_placeholders)
         output.print_md('---')
@@ -500,11 +521,14 @@ def main():
             '| [OK] Parameters set | {2} |\n| [OK] Viewports placed | {3} |\n'
             '| [ERROR] Failed | {4} |'.format(
                 created, updated, params_set, views_placed, failed))
+        if cancel_note:
+            output.print_md('**{0}**'.format(cancel_note))
         _dump_errors(errors)
         TaskDialog.Show('Sheet Creator -- Done',
                         'CSV processed.\n\nCreated: {0}\nUpdated: {1}\n'
                         'Parameters set: {2}\nViewports placed: {3}\nFailed: {4}'.format(
-                            created, updated, params_set, views_placed, failed))
+                            created, updated, params_set, views_placed, failed)
+                        + ('\n\n' + cancel_note if cancel_note else ''))
 
 
 if __name__ == '__main__':

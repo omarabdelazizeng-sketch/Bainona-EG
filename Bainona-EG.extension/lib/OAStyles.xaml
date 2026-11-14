@@ -635,9 +635,9 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
     </Style>
     <Style TargetType="TabItem">
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-        <Setter Property="FontFamily" Value="{DynamicResource FontHeading}"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <!-- Header typography lives on the header presenter only: a Foreground /
+             FontFamily / FontWeight setter on the TabItem itself is inherited by
+             the tab's CONTENT too. -->
         <Setter Property="Padding"    Value="14,7"/>
         <Setter Property="Cursor"     Value="Hand"/>
         <Setter Property="Template">
@@ -645,8 +645,10 @@
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
-                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                        <ContentPresenter x:Name="Hdr" ContentSource="Header" RecognizesAccessKey="True"
+                                          TextElement.Foreground="{DynamicResource TextSecondary}"
+                                          TextElement.FontFamily="{DynamicResource FontHeading}"
+                                          TextElement.FontWeight="SemiBold"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -654,7 +656,7 @@
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            <Setter TargetName="Hdr" Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
