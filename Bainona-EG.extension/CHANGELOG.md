@@ -7,34 +7,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.43.0]
 ### Added (`pending test`)
-- **Sheet Studio P1b editing (tool remains 1.0.0.0).** Stage Number, Name,
-  writable parameter and title-block changes by sheet id and parameter identity;
-  validate sheet numbers against all sheets and placeholders in each collection.
-  Apply uses atomic two-pass renumbering and independent per-sheet parameter
-  writes with ownership checks, commit checks and read-back reporting.
-  - Modify Names combines Find & Replace, Prefix & Suffix and a token builder
-    with a live conflict preview. Ctrl+D, column paste and cell context actions
-    stage changes without writing inside a modal dialog.
-  - Delete previews the sheets and placement consequences, protects the active
-    view and isolates failed sheets. Duplicate offers 1–10 copies and all three
-    view duplication modes, legends, schedules, revisions and title-block values.
-  - Columns loads missing values through a read-only callback without reopening;
-    debug startup timings separate XAML, theme, columns, filters, rows and layout.
-  - New Sheets, Add to Set, Export Excel and Import Excel remain coming soon.
-    Offline checks cover validation, tokens and transaction failure paths;
-    WPF and Revit writes require live acceptance and a full Revit restart.
-  - P1b round 2: all five dialogs use a common pre-show mouse-capture release,
-    Loaded/ContentRendered guard and first-measure size constraints. An opt-in
-    mouse down/up trace records capture and hit targets in `sheet_studio/debug.log`.
-    The original live mouse-click failure still needs confirmation with that trace.
-  - Correct singular/plural counts, expose duplicate-number reasons over cell text,
-    use success colour for valid Modify Names previews, and replace read-only
-    header tags with lock glyphs. Title Block menus and result Details have
-    explicit themed templates; the footer sizing and Dismiss link are retained.
-  - Delete can optionally remove the exact previewed unplaced view definitions
-    (off by default); live placement, ownership and cascade checks protect views
-    placed elsewhere. Sheets and opted-in views share one transaction and Undo.
-    Action/dialog/token/duplicate-engine imports are deferred until needed.
+- **Sheet Studio P1b: editing sheets** (tool stays 1.0.0.0 until Omar confirms).
+  - **Edit in the grid:** Number, Name and writable parameters; edits stay
+    staged (tinted) until Apply. Duplicate or invalid numbers turn red with the
+    reason ("Same number as A-104 — THIRD FLOOR") and block Apply.
+  - **Apply:** number swaps work (two-pass, the sheets keep their identity);
+    each sheet's parameters are written separately so one failure doesn't undo
+    the rest; workshared elements owned by others are skipped and reported. The
+    window reopens on the same rows with a result line ("6 edits applied").
+  - **Modify Names...:** Find & Replace, Prefix & Suffix and a token builder,
+    with a live old/new preview and conflict check.
+  - **Delete** (lists the views that become unplaced, optionally deletes them
+    too), **Duplicate** (1–10 copies, detailing / legends / schedules /
+    revisions / title-block values), **Title Block** change, **Ctrl+D** fill-down
+    and pasting a column from Excel.
+  - **Tested by Claude in Revit 2025.4** on a copy of a real 46-sheet project:
+    swap, rename, Modify Names, duplicate, title block and delete (+2 views) all
+    verified in the model. Ctrl+D and paste are not yet verified live.
+  - Needs a full Revit restart (shared `lib/` changes).
+
+### Fixed (`pending test`)
+- **`bainona.ids.id_int` returns a plain Python int.** On Revit 2024+
+  `ElementId.Value` is a .NET Int64, and IronPython set operations mixing it with
+  Python ints raise "Unable to cast Int64 to Int32" (found live: Sheet Studio
+  Delete crashed safely before deleting anything). Every tool using `id_int`
+  benefits.
 
 ## [1.42.1]
 ### Fixed (`pending test`)
