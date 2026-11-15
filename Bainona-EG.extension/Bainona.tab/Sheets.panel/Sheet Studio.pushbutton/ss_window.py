@@ -18,6 +18,10 @@ for _asm in ('System.ComponentModel.TypeConverter', 'System', 'System.Drawing.Co
     except Exception:  # noqa: BLE001 -- absent on the other runtime, by design
         pass
 
+# pyRevit must be imported before 'import wpf': it sets up the paths that
+# make IronPython's wpf module loadable in a ribbon-button run
+# (RampBuilder / Link Manager precedent). Without it: 'No module named _wpf'.
+from pyrevit import script as _pyrevit_paths  # noqa: F401
 import wpf
 from System import Action, Object, String, IntPtr
 from System.Collections.Generic import Dictionary
