@@ -36,7 +36,12 @@
     <!-- button size. Background, BorderBrush and Foreground come from the -->
     <!-- style (or a local value), so one template serves every variant.   -->
     <ControlTemplate x:Key="OAChamferButtonTemplate" TargetType="ButtonBase">
+        <!-- Two layers. The shape grid holds no content, so a button sized to
+             its label (no Width) cannot push the label's width into the 6 px
+             corner columns; that shifted the edges off the cut corners and
+             left gaps in the outline. -->
         <Grid SnapsToDevicePixels="True" UseLayoutRounding="True" Background="Transparent">
+          <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="6"/>
                 <ColumnDefinition Width="*"/>
@@ -61,16 +66,16 @@
             <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,0,1"/>
             <Line Grid.Row="0" Grid.Column="0" X1="0.5" Y1="6" X2="6" Y2="0.5" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
             <Line Grid.Row="2" Grid.Column="2" X1="0" Y1="5.5" X2="5.5" Y2="0" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
+          </Grid>
 
             <!-- keyboard focus: dashed inset ring in the text colour -->
-            <Rectangle x:Name="FocusRing" Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="3"
+            <Rectangle x:Name="FocusRing" Margin="3"
                        Stroke="{TemplateBinding Foreground}" StrokeThickness="1" StrokeDashArray="2 2"
                        Visibility="Collapsed" IsHitTestVisible="False"/>
 
             <!-- TextBlock.Foreground is set directly: Revit's ambient WPF theme
                  sets an inherited white Foreground that would otherwise leak in. -->
-            <ContentPresenter Grid.RowSpan="3" Grid.ColumnSpan="3"
-                              Margin="{TemplateBinding Padding}"
+            <ContentPresenter Margin="{TemplateBinding Padding}"
                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                               TextBlock.Foreground="{TemplateBinding Foreground}"
