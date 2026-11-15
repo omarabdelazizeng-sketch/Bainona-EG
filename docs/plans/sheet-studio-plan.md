@@ -162,6 +162,20 @@ pre-check before export may come later, labelled as a pre-check, never as IFC ce
 - **Embed images:** headless binding is not possible (rasters cannot bind; `RasterImageDef.Embed`
   is unimplemented), so this is a separate desktop-AutoCAD OLE step, verified by reopening; where
   it cannot embed, the images are packaged next to the DWG and reported as such.
+## UX amendments (Antigravity review, 2026-11-15 — `sheet-studio-ux-review.md`)
+- **Export tab has no Apply / Clear Edits.** Its primary action is "Export N files". If sheet edits are staged, an amber bar offers "Apply edits first" or "Discard" instead of a silent block.
+- **Live export progress** in its own small window (the main window is closed during Revit work): "Exporting 4 of 24: A-102.pdf", elapsed and remaining time, "Cancel after this file". Checked between files.
+- **One "Modify Names…" dialog** (Find & Replace / Prefix & Suffix / Token builder) replaces Rename, Build Number and Build Name.
+- **"Export Excel" and "Import Excel"** are two separate buttons.
+- **Shift+click range ticking, Space to tick, Select All / None / Invert;** toolbar actions work on ticked rows and say how many ("Delete (3)").
+- **"Filters active (n) · Reset all"** at the top of the sidebar; the filter sidebar is shared by the Sheets and Export tabs.
+- **Zero-result and error states are always visible** (never an empty grid, never a silent handler failure).
+- **New Sheets → From Views defaults to one sheet per view;** multi-view cards are an "Advanced layout" option. **From Template Sheet can create one sheet per chosen Level** (names and numbers from the levels), and the preview grid is editable before creating.
+- **Ctrl+D fill-down** for parameter columns (P1b).
+- **Token chips are removable (×) and reorderable;** the Export List shows one row per file per format, with format chips per row.
+- **Pre-flight file check:** files locked by Acrobat/Bluebeam are flagged before exporting (Overwrite / Skip / Add suffix).
+- **Hidden characters** in sheet numbers or names (e.g. `A-001` faking a duplicate) are shown and listed under a "Checks" filter.
+
 ## Window flow
 Modal reopen loop (Codex agreed): window stores `result_action` + payload and closes → script does
 the Revit work → reopens. A detached **session state** carries tab, filters, ticks, sort, column
@@ -173,7 +187,7 @@ Acceptance test: reopening must land on the same rows without visible jump beyon
 
 | # | Phase | Size | Contents |
 |---|---|---|---|
-| P0 | Spikes + mockups | M | Commit plan, mockups, renderer. MCP read-only probes in Revit 2023: ZipArchive xlsx round trip, `ConvertToRealSheet` keeps UniqueId (rolled back), sets and revisions API, Navisworks exporter present, AutoCAD install + licence readiness, CPython/ifctester availability. **Export probes cannot run through MCP (it blocks file export)** → a temporary `Export Probe` button that Omar runs: format × source matrix, PDF naming + mixed sizes + 200-sheet timing, DWG/DGN companions, image naming, DWF and IFC transaction behaviour and rollback |
+| P0 | Spikes + mockups | M | Commit plan, mockups, renderer. MCP read-only probes in Revit 2023: ZipArchive xlsx round trip, `ConvertToRealSheet` keeps UniqueId (rolled back), sets and revisions API, Navisworks exporter present, AutoCAD install + licence readiness, CPython/ifctester availability. **Export probes cannot run through MCP (it blocks file export).** A temporary `Export Probe` button (PR #166) was removed in 1.41.1: it exported without asking and froze Revit (about 90 s per A0 PDF). Export behaviour is now verified inside P2b/P3a/P8 themselves, behind the real export dialog, starting with a few sheets. Already learned: PDF `FileName` is honoured only with `Combine=True` (Revit's own name otherwise); Revit 2025 models can hold two sheets with the same number; a heavy A0 cover sheet takes about 90 s to export, so the Export tab must show progress, time estimates and allow cancelling between files |
 | P1a | Shell + read-only Sheets tab | M | Window from mockup XAML, data, parameter columns, filters, search, session state + reopen loop |
 | P1b | Sheets tab writes | L | Contracts 1–5: staged edits, Apply/Clear, Delete, Rename, Build Number/Name, Title Block swap, Duplicate |
 | P2a | Output model + xlsx writer | M | Pure modules + offline tests: jobs / files / companions / manifest / publication states, path planner + collision check, profile + folder-tree schema, `name_tokens`, `xlsx_core` writer |

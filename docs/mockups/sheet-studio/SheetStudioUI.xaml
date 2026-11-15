@@ -100,16 +100,15 @@
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Content="Rename…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename"/>
-                                    <Button Content="Build Number…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_build_number"/>
-                                    <Button Content="Build Name…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_build_name"/>
+                                    <Button Content="Modify Names…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon"/>
                                     <Button Content="Title Block ▾" Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_title_block"/>
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <Button Content="Add to Set…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_to_set"/>
                                     <Button Content="Columns…" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_columns"/>
-                                    <Button Content="Excel ▾" Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_excel"/>
+                                    <Button Content="Export Excel" Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_excel" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon"/>
+                                    <Button Content="Import Excel" Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_excel" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon"/>
                                 </StackPanel>
                             </WrapPanel>
                             <DockPanel Grid.Row="1" Margin="0,0,0,10">
@@ -146,7 +145,6 @@
                             <Button Content="Add…" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_placeholder"/>
                             <Button Content="Duplicate" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_duplicate_placeholder"/>
                             <Button Content="Delete" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_delete_placeholder"/>
-                            <Button Content="Build Number…" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_placeholder_number"/>
                             <Border Width="1" Height="22" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
                             <Button Content="Convert Ticked to Sheets…" Height="32" Style="{DynamicResource BrandAccentButton}" Click="UIe_btn_convert_placeholders"/>
                         </StackPanel>
