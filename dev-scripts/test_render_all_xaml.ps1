@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $powershell = Join-Path $PSHOME 'powershell.exe'
 $renderer = (Join-Path $PSScriptRoot 'render_xaml.ps1').Replace("'", "''")
-$files = @(git -C $repo ls-files 'Bainona-EG.extension/*.xaml')
+$files = @(git -C $repo ls-files --cached --others --exclude-standard 'Bainona-EG.extension/*.xaml' | Sort-Object -Unique)
 if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
 $files = @($files | Where-Object {
     $_ -ne 'Bainona-EG.extension/lib/OAStyles.xaml' -and

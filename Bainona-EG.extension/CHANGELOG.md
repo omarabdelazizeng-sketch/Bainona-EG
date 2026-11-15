@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.42.0]
+### Added (`pending test`)
+- **Sheet Studio (Sheets panel, new button, 1.0.0.0), phase P1a: read-only.**
+  One window to browse sheets, placeholders and revisions. Editing and export
+  buttons are shown but disabled until the next phases.
+  - **Sheets tab:** search as you type; combine filters for View/Sheet Sets,
+    a chosen Group by parameter (Sheet Collection on Revit 2025+), current
+    revision and title block; tick rows (Shift+click for a range, Space,
+    Select All / None / Invert); add parameter columns from a short, grouped
+    list (Columns...).
+  - **Checks:** sheet numbers or names with hidden characters (for example
+    `A-001` plus an invisible U+001F used to fake a duplicate number) are
+    shown in orange and listed under Checks.
+  - **Placeholders and Revisions tabs** (read-only), with cloud-driven
+    revisions marked with a lock.
+  - **Remembers your place:** tab, filters, ticks, columns, sort and window
+    size, per user in `%APPDATA%\Bainona\sheet_studio\`. The window always
+    fits the screen. Errors are logged to `errors.log` and shown in red.
+  - **Tested by Claude in Revit 2025.4** on a copy of a real 46-sheet project:
+    data read in about 0.2 s (was 0.75-1.0 s before tuning), window built in
+    about 0.7 s. Three IronPython-only crashes were found and fixed during the
+    test. Needs a full Revit restart (new shared `lib/bainona/` modules).
+  - Sheet Creator and Sheet Manager are unchanged.
+
 ## [1.41.1]
 ### Removed
 - **Export Probe** (Sheets panel). It started exporting PDF, DWG, IFC and other

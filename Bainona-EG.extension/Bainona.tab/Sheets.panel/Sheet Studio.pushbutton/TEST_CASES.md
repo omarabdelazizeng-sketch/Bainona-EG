@@ -1,0 +1,94 @@
+# Sheet Studio acceptance
+
+## P1a (pending test)
+
+Tool version: **1.0.0.0**. Extension version: **1.42.0**.
+No Revit model writes or file exports exist in this phase.
+Restart Revit completely before testing these new shared `lib/bainona/` modules.
+
+### Offline evidence
+
+- `python dev-scripts/run_checks.py`: validator, pure logic tests, panel count/order,
+  element-id guard, shared button check and all production XAML renders.
+- `dev-scripts/test_sheet_studio_logic.py`: 25 tests including selective parameter
+  reads, lazy row membership, shared ticks, hidden characters, range ticking,
+  screen clamping and inherited-handler error logging, plus natural ordering, ISO/custom sizes,
+  AND/OR filters, duplicate-number identity, visible-column search, Unicode,
+  malformed/missing preferences and detached state round-trip.
+- Real `SheetStudioUI.xaml` renders in both themes with eight sample rows;
+  sample rows are renderer-only and are never part of the production window.
+- On this machine `powershell -File` is blocked by execution policy. The same
+  renderer runs with `Parser.ParseFile(...).GetScriptBlock()`, as used by the
+  repository health gate. No security setting is changed.
+
+### Revit acceptance matrix
+
+Run each applicable case in **Revit 2023 and 2025**; 2022 is supported by the
+same capability gates but needs its own acceptance. Record model, build, count,
+elapsed times and screenshots. All results below remain **not run**.
+
+| Case | Steps and expected result |
+|---|---|
+| Entry | Sheets ribbon has Sheet Studio first and all existing tools. Open a project; normal opening creates no pyRevit output. No active project/family document shows a friendly message. |
+| Real data | Subtitle has the document title and real-sheet count. Check sheet number/name, title-block family/type, current revision/date, author/checker, view count and Appears In Sheet List against Revit. |
+| Collection identity | In 2025 use two collections containing the same sheet number. Both rows remain independent; ticking, set filters, refresh and reopen preserve the correct row by ID and UniqueId. In 2023 Sheet Collection is absent. |
+| Title blocks | Include sheets without title blocks, with multiple blocks and with custom paper sizes. Inspect snapshot `size` and `schedules`; choose Approved By / Designed By as extra columns to inspect those values. ISO sizing allows a 5 mm family tolerance; larger custom sizes show W x H mm. |
+| Parameters | Columns opens a searchable checkbox chooser. Choose a string, number, read-only and shared parameter; values agree with Revit display strings. Same-name definitions have distinct identity-suffixed labels and values. Cancel preserves the old choice. |
+| Search | Type number, name, Arabic text and a value in a shown parameter. Terms match without a button; hidden parameter values do not match. Ctrl+F activates Sheets and selects the search text. |
+| Filters | Tick two sets (OR), two group values (OR), and a current revision/title block (AND). Counts are full-document real-sheet counts. Change Group by and clear filters; removed set/value filters are pruned on refresh. |
+| Tick all | Tick the header with a filter active: only visible rows change. Mixed header click selects all visible rows; a fully ticked header clears them. Hidden ticks survive. Placeholders have independent ticks; model booleans cannot be toggled. |
+| Sort | Click Number both ways: A-2, A-11, A-101, A-1001 sort naturally. Sort a parameter column, then filter/refresh. Duplicate numbers never merge. |
+| Placeholders | Real sheets excluded from this tab; Number, Name, grouping and chosen extra columns are read-only. Conversion/add/delete/build buttons are visible, disabled, and explain the next phase. |
+| Revisions | Left list has sequence, revision label, date, description and issued status. Matrix has one column per revision, independent of duplicate revision labels. GetAllRevisionIds ticks are read-only; all-minus-additional cells have a lock and tooltip. Also test per-sheet numbering: project list uses Seq N; Current Rev uses GetRevisionNumberOnSheet. |
+| Cloud caveat | Additional revisions can also have clouds. A tick without a lock does not prove that no clouds exist. This is stated in the matrix hint and data-module comment. |
+| Export | Approved layout is disabled and greyed; centred next-phase message is legible. No export or PrintManager operations occur. |
+| Refresh round-trip | Filter/search, tick sheets, sort, reorder/resize columns and scroll well down. Resize/move window. Refresh closes/reopens on the same tab, filters, ticks, order, widths and first visible row (redraw only). Try after deleting a filtered value externally. |
+| Disk round-trip | Close with Esc/header X/Close, reopen and compare state. Verify `%APPDATA%\Bainona\sheet_studio\columns.json` and `state.json`. Ticks restore only for the same document key and matching UniqueId. Corrupt/delete either JSON: tool opens with defaults. Read-only folder gives a visible preference-save error and still closes. |
+| Monitor changes | Save position, disconnect the monitor, reopen: window remains reachable. Test mixed DPI and maximise/restore; maximised windows reopen at saved restore bounds. |
+| Empty states | Empty project, no placeholders, no revisions, and zero filter matches all have friendly grid messages. No exception or fictional rows. |
+| Performance | Use 46 and 300 real sheets. Set `BAINONA_SHEET_STUDIO_DEBUG=1`; first diagnostic line includes version and absolute script path. Record snapshot `total_ms`, window construction excluding Show, and time to visible (targets <700 ms for 46 and <1500 ms for 300). Record cold and warm runs separately, plus interactive search and reopen. Disable the flag and confirm no output opens. |
+| Read-only proof | Compare `doc.IsModified` before/after opening, ticking, choosing columns, sorting, refreshing and closing. No Transaction, parameter writes, saved-set changes or PrintManager changes. |
+
+### Round 2 regression cases (F1–F9 / U1–U4)
+
+| ID | Steps and expected result |
+|---|---|
+| F1 | Capture before/after timings on the same 46-sheet document, then repeat on 300 sheets. Snapshot reads fixed fields, selected extras and current Group by only; chooser definitions never format values. Placeholders columns and revision dictionaries/matrix build once on first visit. Export preview instantiates only on its tab. Scroll restoration runs at Dispatcher Background after Loaded. Adding an unloaded column or grouping field rereads through the modal reopen flow. |
+| F2 | At 125% scaling with a 1536×816 DIP work area, open with defaults and with saved Top=-32 / oversized dimensions / disconnected-monitor coordinates. Entire window fits with margin and Top>=0. Repeat on Revit's secondary monitor at mixed DPI and after maximise/restore. |
+| F3 | Use title block AMSO_TITLE, group/set 02_ID and shared/project parameters with underscores. Filter labels, chooser and buttons show every underscore; long text trims with a full tooltip. Inspect both runtime XAMLs: access-key controls contain TextBlocks. |
+| F4 | Open Columns on first click; project/shared parameters and only approved sheet built-ins appear under Project parameters / Revit parameters. Fixed number/name/drawn/check/current revision/date/membership and unrelated view/family internals are absent. Search and selected-first ordering within each group work; read-only tags show. Same labels retain distinct identity keys. |
+| F5 | Add multiple extra columns with a persisted reordered layout. New columns appear immediately after Name, which defaults to 260 DIPs and resizes down to 140; a horizontal scrollbar exposes all columns. Added column scrolls into view; width/order survive refresh. Repeat after first visiting Placeholders. |
+| F6 | Filter 46 sheets to 3 and tick 3: footer reads Showing 3 of 46 sheets · 3 ticked. Tick another sheet, hide it and tick a placeholder: every tab and selection count reports the same global ID set, including hidden ticks. |
+| F7 | COVER number A-001 followed by U+001F displays A-001␟, a warning/tint and the U+001F explanation. Check zero-width and bidi characters in numbers AND names, including Arabic text. Checks → Hidden characters (n) isolates them. Raw snapshot identities and model text remain unchanged. |
+| F8 | In a test harness inject a handler exception, including an inherited chrome handler and a deferred callback. Traceback and handler name append to %APPDATA%/Bainona/sheet_studio/errors.log; red status says Something went wrong — details saved to errors.log. Chooser errors also show inside the dialog. Test log-write failure separately. First Columns click opens the dialog. |
+| F9 | Matrix headers show 00 / 01; tooltip includes Seq 1 · 00 · date · description. Duplicate revision numbers remain separate ID-keyed columns. Per-sheet numbering still uses the explicit Seq N fallback when no project number exists. |
+| U1 | Tick a row, Shift-click another after sorting/filtering: only the inclusive visible range changes. A filtered-out anchor affects only the new clicked row. Highlight several rows and Space: mixed becomes all ticked; all ticked becomes clear. All/None/Invert links affect visible rows and preserve hidden ticks. |
+| U2 | With no active search/filter the active-filter reset line is hidden. Add two filters: Filters active (2) · Reset all. Search adds one to the count; Reset all clears search and all groups. |
+| U3 | Search a nonexistent term or combine disjoint filters. Centred message reads No sheets match your search or filters. Clear search and filters is clickable and restores the rows. |
+| U4 | Runtime and regenerated light/dark mockups show one Modify Names… and separate Export Excel / Import Excel buttons; all remain disabled with Coming soon tooltips. Old Rename / Build Number / Build Name / Excel dropdown cluster is absent. |
+
+### Pending runtime boundaries
+
+The first implementation was unable to query busy Revit sessions. For Round 2,
+get_context confirmed Revit 2025.4.50.35, pid 10900, document AMSO_SheetStudio_TEST,
+unmodified. The read-only baseline run_query was rejected with:
+`MCP tool call requires approval, but approval policy is never`.
+No script executed. No after timings or interactive live acceptance are claimed.
+Claude's supplied pre-change measurements: snapshot 750–1000 ms for 46 sheets,
+rows_ms 557, window construction about 1000 ms. These are reported findings,
+not new measurements from this implementation session.
+
+Highest-priority API verification:
+
+- 2023/2025: `ScheduleSheetInstance.IsTitleblockRevisionSchedule`, `OwnerViewId`;
+  title-block instance `SHEET_WIDTH`/`SHEET_HEIGHT` and symbol `FamilyName`.
+- 2023/2025: `ViewSheet.GetCurrentRevision`, `GetAdditionalRevisionIds`,
+  `GetAllRevisionIds`, `GetRevisionNumberOnSheet`, `GetAllPlacedViews().Count`;
+  `Revision.RevisionNumber` exception under per-sheet numbering.
+- 2023/2025: `ViewSheetSet.Views` (read-only) and `Parameter.Id`/`GUID`/`IsShared`.
+- 2025 only: `DB.SheetCollection` and `ViewSheet.SheetCollectionId`; class and
+  property are both checked with `hasattr` before use.
+
+WPF binding, runtime revision templates, persistence under IronPython and
+same-row reopen without flicker require live acceptance. Static XAML rendering
+does not execute the Python event handlers or populate runtime columns.

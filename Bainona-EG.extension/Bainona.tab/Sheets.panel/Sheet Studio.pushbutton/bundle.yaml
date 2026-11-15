@@ -1,0 +1,14 @@
+title: Sheet Studio
+tooltip: |
+  Version = 1.0.0.0
+  Browse sheets, placeholders and revisions in a read-only workspace.
+
+  How-To:
+  Search or combine sidebar filters. Tick sheets and use Columns... to
+  choose parameters. Refresh rereads the model and remembers your place.
+  Editing and export arrive in the next phase.
+
+  Last Updates:
+  - [15.11.2026] pending test -- P1a read-only workspace and saved session.
+author: Omar Abdelaziz
+min_revit_ver: 2022
