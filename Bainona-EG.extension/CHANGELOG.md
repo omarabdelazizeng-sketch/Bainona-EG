@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.0]
+### Added (`pending test`)
+- **Sheet Studio, P0 (planning and probes).** The redesign that will replace
+  Sheet Creator and Sheet Manager with one button (Sheets, Placeholders,
+  Revisions and Export tabs, plus a New Sheets dialog).
+  - **Plan:** `docs/plans/sheet-studio-plan.md`, reviewed twice by Codex.
+  - **Mockups:** `docs/mockups/sheet-studio/`, real WPF windows rendered in
+    light and dark (approved 2026-11-15).
+  - **Export Probe** (Sheets panel, temporary, 1.0.0.0). Click it once on a
+    real project: it exports test PDF, DWG, DGN, DWF, image, NWC and IFC files
+    to `Desktop\SheetStudio_P0\<time>\` and writes `report.md` /
+    `report.json`. It changes nothing in the model; only the IFC test opens a
+    transaction, and it is always rolled back. It will be removed once the
+    export phases are built.
+  - `dev-scripts/render_xaml.ps1`: optional `-SampleData` and `-Tab`.
+  - Sheet Creator and Sheet Manager are unchanged.
+
 ## [1.40.2]
 ### Changed (`pending test`)
 - **Ribbon takes less space.**

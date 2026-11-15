@@ -1,0 +1,666 @@
+{
+  "UI_sheets_grid": [
+    {
+      "IsSelected": true,
+      "Number": "A-101",
+      "Name": "Ground Floor Plan",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 3,
+      "InSheetList": true,
+      "IsStaged": true
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-102",
+      "Name": "First Floor Plan",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": true
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-103",
+      "Name": "Second Floor Plan",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-104",
+      "Name": "Roof Plan",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "P03",
+      "RevDate": "2026-11-14",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 1,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-201",
+      "Name": "North Elevation",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": true
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-202",
+      "Name": "East Elevation",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C01",
+      "RevDate": "2026-10-28",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-301",
+      "Name": "Section A-A",
+      "TitleBlock": "A0 Landscape",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 3,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-501",
+      "Name": "Typical Wall Details",
+      "TitleBlock": "A3 Portrait",
+      "SheetGroup": "A - Architecture",
+      "CurrentRev": "P03",
+      "RevDate": "2026-11-14",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 6,
+      "InSheetList": false,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "S-101",
+      "Name": "Foundation Plan",
+      "TitleBlock": "A0 Landscape",
+      "SheetGroup": "S - Structure",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "M-101",
+      "Name": "HVAC Level 1",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "M - Mechanical",
+      "CurrentRev": "C01",
+      "RevDate": "2026-10-28",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 1,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "E-101",
+      "Name": "Lighting Level 1",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "E - Electrical",
+      "CurrentRev": "C02",
+      "RevDate": "2026-11-12",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 2,
+      "InSheetList": true,
+      "IsStaged": false
+    },
+    {
+      "IsSelected": false,
+      "Number": "P-101",
+      "Name": "Water Supply Level 1",
+      "TitleBlock": "A1 Landscape",
+      "SheetGroup": "P - Plumbing",
+      "CurrentRev": "P03",
+      "RevDate": "2026-11-14",
+      "DrawnBy": "OA",
+      "CheckedBy": "MK",
+      "Views": 1,
+      "InSheetList": true,
+      "IsStaged": false
+    }
+  ],
+  "UI_placeholders_grid": [
+    {
+      "IsSelected": true,
+      "Number": "A-401",
+      "Name": "Stair Core Details",
+      "SheetGroup": "A - Architecture",
+      "State": "New",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-101 - Ground Floor Plan"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-402",
+      "Name": "Lift Lobby Details",
+      "SheetGroup": "A - Architecture",
+      "State": "Edited",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-101 - Ground Floor Plan"
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-601",
+      "Name": "Door Schedule",
+      "SheetGroup": "A - Architecture",
+      "State": "Existing",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "None"
+    },
+    {
+      "IsSelected": false,
+      "Number": "S-401",
+      "Name": "Reinforcement Details",
+      "SheetGroup": "S - Structure",
+      "State": "Existing",
+      "TitleBlock": "A0 Landscape",
+      "TemplateSheet": "None"
+    },
+    {
+      "IsSelected": false,
+      "Number": "M-401",
+      "Name": "Plant Room Sections",
+      "SheetGroup": "M - Mechanical",
+      "State": "New",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-301 - Section A-A"
+    }
+  ],
+  "UI_revisions_grid": [
+    {
+      "Seq": 1,
+      "Rev": "C01",
+      "Date": "2026-10-28",
+      "Description": "IFC issue 01",
+      "Issued": true
+    },
+    {
+      "Seq": 2,
+      "Rev": "C02",
+      "Date": "2026-11-12",
+      "Description": "IFC issue 02",
+      "Issued": true
+    },
+    {
+      "Seq": 3,
+      "Rev": "P03",
+      "Date": "2026-11-14",
+      "Description": "Client review",
+      "Issued": false
+    }
+  ],
+  "UI_rev_matrix_grid": [
+    {
+      "Number": "A-101",
+      "Name": "Ground Floor Plan",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "A-102",
+      "Name": "First Floor Plan",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "A-103",
+      "Name": "Second Floor Plan",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "A-104",
+      "Name": "Roof Plan",
+      "R1": true,
+      "R2": true,
+      "R3": true,
+      "CurrentRev": "P03"
+    },
+    {
+      "Number": "A-201",
+      "Name": "North Elevation",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "A-202",
+      "Name": "East Elevation",
+      "R1": true,
+      "R2": false,
+      "R3": false,
+      "CurrentRev": "C01"
+    },
+    {
+      "Number": "A-301",
+      "Name": "Section A-A",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "A-501",
+      "Name": "Typical Wall Details",
+      "R1": false,
+      "R2": false,
+      "R3": true,
+      "CurrentRev": "P03"
+    },
+    {
+      "Number": "S-101",
+      "Name": "Foundation Plan",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "M-101",
+      "Name": "HVAC Level 1",
+      "R1": true,
+      "R2": false,
+      "R3": false,
+      "CurrentRev": "C01"
+    },
+    {
+      "Number": "E-101",
+      "Name": "Lighting Level 1",
+      "R1": true,
+      "R2": true,
+      "R3": false,
+      "CurrentRev": "C02"
+    },
+    {
+      "Number": "P-101",
+      "Name": "Water Supply Level 1",
+      "R1": true,
+      "R2": false,
+      "R3": true,
+      "CurrentRev": "P03"
+    }
+  ],
+  "UI_export_grid": [
+    {
+      "IsSelected": true,
+      "Number": "A-101",
+      "Name": "Ground Floor Plan",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-101-Ground Floor Plan_C02.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-102",
+      "Name": "First Floor Plan",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-102-First Floor Plan_C02.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-103",
+      "Name": "Second Floor Plan",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-103-Second Floor Plan_C02.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-104",
+      "Name": "Roof Plan",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-104-Roof Plan_P03.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-201",
+      "Name": "North Elevation",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-201-North Elevation_C02.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-202",
+      "Name": "East Elevation",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-202-East Elevation_C01.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-301",
+      "Name": "Section A-A",
+      "Paper": "A0",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-301-Section A-A_C02.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-501",
+      "Name": "Typical Wall Details",
+      "Paper": "A3",
+      "Orientation": "Portrait",
+      "FileName": "P2401-A-501-Typical Wall Details_P03.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "S-101",
+      "Name": "Foundation Plan",
+      "Paper": "A0",
+      "Orientation": "Landscape",
+      "FileName": "P2401-S-101-Foundation Plan_C02.pdf",
+      "Status": "Exported"
+    },
+    {
+      "IsSelected": true,
+      "Number": "M-101",
+      "Name": "HVAC Level 1",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-M-101-HVAC Level 1_C01.pdf",
+      "Status": "Ready"
+    },
+    {
+      "IsSelected": true,
+      "Number": "E-101",
+      "Name": "Lighting Level 1",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-E-101-Lighting Level 1_C02.pdf",
+      "Status": "Failed"
+    },
+    {
+      "IsSelected": true,
+      "Number": "P-101",
+      "Name": "Water Supply Level 1",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-P-101-Water Supply Level 1_P03.pdf",
+      "Status": "Ready"
+    }
+  ],
+  "UI_template_list": [
+    {
+      "DisplayName": "A-101 - Ground Floor Plan",
+      "Detail": "A1 Landscape · 3 views · C02"
+    },
+    {
+      "DisplayName": "A-102 - First Floor Plan",
+      "Detail": "A1 Landscape · 2 views · C02"
+    },
+    {
+      "DisplayName": "A-103 - Second Floor Plan",
+      "Detail": "A1 Landscape · 2 views · C02"
+    },
+    {
+      "DisplayName": "A-104 - Roof Plan",
+      "Detail": "A1 Landscape · 1 views · P03"
+    },
+    {
+      "DisplayName": "A-201 - North Elevation",
+      "Detail": "A1 Landscape · 2 views · C02"
+    },
+    {
+      "DisplayName": "A-202 - East Elevation",
+      "Detail": "A1 Landscape · 2 views · C01"
+    },
+    {
+      "DisplayName": "A-301 - Section A-A",
+      "Detail": "A0 Landscape · 3 views · C02"
+    }
+  ],
+  "UI_view_list": [
+    {
+      "Name": "Level 1",
+      "ViewType": "Floor plan",
+      "IsSelected": true
+    },
+    {
+      "Name": "Level 2",
+      "ViewType": "Floor plan",
+      "IsSelected": true
+    },
+    {
+      "Name": "Site",
+      "ViewType": "Site plan",
+      "IsSelected": true
+    },
+    {
+      "Name": "Ceiling Level 1",
+      "ViewType": "Ceiling plan",
+      "IsSelected": true
+    },
+    {
+      "Name": "East",
+      "ViewType": "Elevation",
+      "IsSelected": true
+    },
+    {
+      "Name": "North",
+      "ViewType": "Elevation",
+      "IsSelected": false
+    },
+    {
+      "Name": "Section A-A",
+      "ViewType": "Section",
+      "IsSelected": false
+    }
+  ],
+  "UI_sheet_cards": [
+    {
+      "Number": "A-201",
+      "Name": "Level 1 Plan",
+      "View1": "Level 1",
+      "View2": "Ceiling Level 1",
+      "View3": "Key plan"
+    },
+    {
+      "Number": "A-202",
+      "Name": "Level 2 Plan",
+      "View1": "Level 2",
+      "View2": "",
+      "View3": ""
+    },
+    {
+      "Number": "A-203",
+      "Name": "Site & Elevations",
+      "View1": "Site",
+      "View2": "East",
+      "View3": "North"
+    }
+  ],
+  "UI_import_preview_grid": [
+    {
+      "Number": "A-201",
+      "Name": "Level 1 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New",
+      "Mapping": "Matched"
+    },
+    {
+      "Number": "A-202",
+      "Name": "Level 2 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New",
+      "Mapping": "Matched"
+    },
+    {
+      "Number": "A-203",
+      "Name": "Level 3 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New",
+      "Mapping": "Matched"
+    },
+    {
+      "Number": "A-204",
+      "Name": "Level 4 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New",
+      "Mapping": "Matched"
+    },
+    {
+      "Number": "A-205",
+      "Name": "Level 5 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New",
+      "Mapping": "Matched"
+    }
+  ],
+  "UI_source_placeholders_grid": [
+    {
+      "IsSelected": true,
+      "Number": "A-401",
+      "Name": "Stair Core Details",
+      "SheetGroup": "A - Architecture",
+      "State": "New",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-101 - Ground Floor Plan"
+    },
+    {
+      "IsSelected": true,
+      "Number": "A-402",
+      "Name": "Lift Lobby Details",
+      "SheetGroup": "A - Architecture",
+      "State": "Edited",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-101 - Ground Floor Plan"
+    },
+    {
+      "IsSelected": false,
+      "Number": "A-601",
+      "Name": "Door Schedule",
+      "SheetGroup": "A - Architecture",
+      "State": "Existing",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "None"
+    },
+    {
+      "IsSelected": false,
+      "Number": "S-401",
+      "Name": "Reinforcement Details",
+      "SheetGroup": "S - Structure",
+      "State": "Existing",
+      "TitleBlock": "A0 Landscape",
+      "TemplateSheet": "None"
+    },
+    {
+      "IsSelected": false,
+      "Number": "M-401",
+      "Name": "Plant Room Sections",
+      "SheetGroup": "M - Mechanical",
+      "State": "New",
+      "TitleBlock": "A1 Landscape",
+      "TemplateSheet": "A-301 - Section A-A"
+    }
+  ],
+  "UI_pending_grid": [
+    {
+      "Number": "A-201",
+      "Name": "Level 1 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New"
+    },
+    {
+      "Number": "A-202",
+      "Name": "Level 2 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New"
+    },
+    {
+      "Number": "A-203",
+      "Name": "Level 3 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New"
+    },
+    {
+      "Number": "A-204",
+      "Name": "Level 4 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New"
+    },
+    {
+      "Number": "A-205",
+      "Name": "Level 5 Plan",
+      "TitleBlock": "A1 Landscape",
+      "Views": 2,
+      "Status": "New"
+    }
+  ]
+}
