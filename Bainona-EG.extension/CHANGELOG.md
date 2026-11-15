@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.1]
+### Removed
+- **Export Probe** (Sheets panel). It started exporting PDF, DWG, IFC and other
+  test files as soon as it was clicked, with no window, warning or cancel, and
+  on a real 46-sheet A0 project one PDF took about 90 seconds, so Revit froze
+  for a long time. The export behaviour it was meant to measure will be checked
+  inside Sheet Studio's own export phases instead, behind a proper dialog.
+  First results kept in the plan: PDF `FileName` is used only when combining,
+  and Revit 2025 allows two sheets with the same number (Sheet Collections).
+
 ## [1.41.0]
 ### Added (`pending test`)
 - **Sheet Studio, P0 (planning and probes).** The redesign that will replace
