@@ -16,6 +16,12 @@
 
   Optional -SampleRows fills every DataGrid with that many placeholder rows
   (each column bound to a property gets "Sample N") so row styles are visible.
+  Optional -SampleData <path.json> maps DataGrid / ItemsControl x:Name values
+  to arrays of row objects. Columns are the union of their properties; boolean
+  columns stay boolean. Named JSON controls take precedence over -SampleRows,
+  which still fills DataGrids not named in the JSON (including hidden tabs).
+  Optional -Tab <int> selects that index on every TabControl named UI_tabs*.
+  Without -Tab, each TabControl keeps the selection defined in its XAML.
 
 .EXAMPLE
   powershell -NoProfile -STA -File dev-scripts/render_xaml.ps1 `
@@ -28,7 +34,9 @@ param(
     [Parameter(Mandatory = $true)][string]$Out,
     [int]$SampleRows = 0,
     [int]$MaxWidth = 1600,
-    [int]$MaxHeight = 1000
+    [int]$MaxHeight = 1000,
+    [string]$SampleData,
+    [int]$Tab
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,8 +108,45 @@ function Get-Descendants($node) {
     }
     return $kids
 }
+$sampleNames = @{}
+if ($SampleData) {
+    $samples = [IO.File]::ReadAllText((Resolve-Path $SampleData).Path) | ConvertFrom-Json
+    foreach ($entry in $samples.PSObject.Properties) {
+        $sampleNames[$entry.Name] = $true
+        $control = $win.FindName($entry.Name)
+        if ($control -isnot [Windows.Controls.ItemsControl]) { continue }
+        $rows = @($entry.Value)
+        $props = @($rows | ForEach-Object { $_.PSObject.Properties.Name } | Select-Object -Unique)
+        $table = New-Object Data.DataTable
+        foreach ($p in $props) {
+            $values = @($rows | ForEach-Object { $_.$p } | Where-Object { $null -ne $_ })
+            $type = if ($values.Count -gt 0 -and @($values | Where-Object { $_ -isnot [bool] }).Count -eq 0) {
+                [bool]
+            } else { [object] }
+            [void]$table.Columns.Add($p, $type)
+        }
+        foreach ($item in $rows) {
+            $row = $table.NewRow()
+            foreach ($p in $props) {
+                $value = $item.$p
+                $row[$p] = if ($null -eq $value) { [DBNull]::Value } else { $value }
+            }
+            [void]$table.Rows.Add($row)
+        }
+        if ($null -eq $control.ItemsSource) { $control.Items.Clear() }
+        $control.ItemsSource = $table.DefaultView
+    }
+}
+if ($PSBoundParameters.ContainsKey('Tab')) {
+    foreach ($tabs in (Get-Descendants $win | Where-Object {
+        $_ -is [Windows.Controls.TabControl] -and $_.Name -like 'UI_tabs*'
+    })) {
+        $tabs.SelectedIndex = $Tab
+    }
+}
 if ($SampleRows -gt 0) {
     foreach ($grid in (Get-Descendants $win | Where-Object { $_ -is [Windows.Controls.DataGrid] })) {
+        if ($sampleNames.ContainsKey($grid.Name)) { continue }
         $props = @()
         foreach ($col in $grid.Columns) {
             $b = $null
