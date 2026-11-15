@@ -11,9 +11,13 @@ Editing and exporting arrive in the next phase.
 
 Last Updates:
 - [15.11.2026] pending test -- P1a read-only workspace, filters and saved session.
+- [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
 """
 import os
 import traceback
+
+# Import pyRevit before ss_window (which imports wpf); see ss_window.py.
+from pyrevit import script as _pyrevit_paths  # noqa: F401
 import time
 
 DEBUG = os.environ.get('BAINONA_SHEET_STUDIO_DEBUG', '').lower() in ('1', 'true')

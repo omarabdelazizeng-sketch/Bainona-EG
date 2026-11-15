@@ -10,5 +10,6 @@ tooltip: |
 
   Last Updates:
   - [15.11.2026] pending test -- P1a read-only workspace and saved session.
+  - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
 author: Omar Abdelaziz
 min_revit_ver: 2022

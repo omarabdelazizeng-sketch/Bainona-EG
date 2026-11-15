@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.42.1]
+### Fixed (`pending test`)
+- **Sheet Studio did not open from the ribbon** ("No module named _wpf").
+  `script.py` imported the window module, and with it `wpf`, before anything
+  from pyRevit; pyRevit has to be imported first to set up the path that makes
+  `wpf` loadable in a button run (same rule as RampBuilder and Link Manager).
+  Claude's test harness always had pyRevit loaded, which hid it. Found by
+  clicking the real ribbon button in Revit 2025 after the 1.42.0 merge; the
+  fix was verified the same way. Window first paint: about 2.9 s after the
+  click, of which about 2 s is pyRevit and Python start-up.
+
 ## [1.42.0]
 ### Added (`pending test`)
 - **Sheet Studio (Sheets panel, new button, 1.0.0.0), phase P1a: read-only.**
