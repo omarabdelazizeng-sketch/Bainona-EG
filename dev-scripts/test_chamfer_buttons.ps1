@@ -1,219 +1,203 @@
 <#
 .SYNOPSIS
-  Regression test for chamfer button outline continuity on auto-width and fixed-width buttons.
-
+  Render shared buttons and detect gaps in every secondary-button outline.
 .DESCRIPTION
-  Builds a fixture XAML with a row of BrandSecondaryButton and BrandPrimaryButton
-  buttons of several label lengths (without Width and with Width set), renders it
-  through the same theme merge as render_xaml.ps1, locates each secondary button
-  via FindName and TransformToAncestor, and verifies that its outline is continuous:
-    - Top edge: continuous from the end of the top-left diagonal (x = left + 6) to right edge
-    - Bottom edge: continuous from left edge to start of bottom-right diagonal (x = right - 6)
-    - Left edge: continuous from y = top + 6 to bottom edge
-    - Right edge: continuous from y = top to bottom - 6
-  Exits with code 1 naming any failing button if a background-coloured gap is found.
+  Tests both themes by default. -StylesPath accepts a scratch OAStyles.xaml
+  (with its relative themes/fonts beside it) for the failing regression control.
+  All button bounds come from FindName/TransformToAncestor, in 96-DPI pixels.
 #>
 param(
-    [string]$StylesPath
+    [string]$StylesPath,
+    [ValidateSet('all', 'light', 'dark')][string]$Theme = 'all',
+    [string]$OutDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
-
-$repo = Split-Path -Parent $PSScriptRoot
-$lib = Join-Path $repo 'Bainona-EG.extension\lib'
-if (-not $StylesPath) {
-    $StylesPath = Join-Path $lib 'OAStyles.xaml'
-} else {
-    $StylesPath = (Resolve-Path $StylesPath).Path
+$lib = Join-Path (Split-Path -Parent $PSScriptRoot) 'Bainona-EG.extension\lib'
+if (-not $StylesPath) { $StylesPath = Join-Path $lib 'OAStyles.xaml' }
+$StylesPath = (Resolve-Path -LiteralPath $StylesPath).Path
+if ($OutDirectory) {
+    $OutDirectory = [IO.Path]::GetFullPath($OutDirectory)
+    [void][IO.Directory]::CreateDirectory($OutDirectory)
 }
 
+# Two rows keep every label on-screen even on a small desktop. Button bounds
+# are measured after layout, never inferred from label lengths or font metrics.
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Chamfer Button Outline Test"
-        Background="{DynamicResource BgPage}"
-        SizeToContent="WidthAndHeight">
-    <StackPanel x:Name="UI_root" Orientation="Horizontal" Margin="0">
-        <Button x:Name="btn_sec_short_auto" Style="{DynamicResource BrandSecondaryButton}" Content="OK" Margin="10,0"/>
-        <Button x:Name="btn_sec_med_auto" Style="{DynamicResource BrandSecondaryButton}" Content="Run Import" Margin="10,0"/>
-        <Button x:Name="btn_sec_long_auto" Style="{DynamicResource BrandSecondaryButton}" Content="Generate Sheets from Selected Views" Margin="10,0"/>
-        <Button x:Name="btn_sec_short_fixed" Style="{DynamicResource BrandSecondaryButton}" Width="80" Content="OK" Margin="10,0"/>
-        <Button x:Name="btn_sec_med_fixed" Style="{DynamicResource BrandSecondaryButton}" Width="160" Content="Run Import" Margin="10,0"/>
-        <Button x:Name="btn_sec_long_fixed" Style="{DynamicResource BrandSecondaryButton}" Width="300" Content="Generate Sheets from Selected Views" Margin="10,0"/>
-        <Button x:Name="btn_pri_short_auto" Style="{DynamicResource BrandPrimaryButton}" Content="OK" Margin="10,0"/>
-        <Button x:Name="btn_pri_med_auto" Style="{DynamicResource BrandPrimaryButton}" Content="Run Import" Margin="10,0"/>
-        <Button x:Name="btn_pri_long_auto" Style="{DynamicResource BrandPrimaryButton}" Content="Generate Sheets from Selected Views" Margin="10,0"/>
-        <Button x:Name="btn_pri_short_fixed" Style="{DynamicResource BrandPrimaryButton}" Width="80" Content="OK" Margin="10,0"/>
-        <Button x:Name="btn_pri_med_fixed" Style="{DynamicResource BrandPrimaryButton}" Width="160" Content="Run Import" Margin="10,0"/>
-        <Button x:Name="btn_pri_long_fixed" Style="{DynamicResource BrandPrimaryButton}" Width="300" Content="Generate Sheets from Selected Views" Margin="10,0"/>
+        Title="Chamfer outline regression" SizeToContent="WidthAndHeight"
+        Background="{DynamicResource BgPage}" UseLayoutRounding="True">
+  <Border Background="{DynamicResource BgPage}" Padding="12">
+    <StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <Button x:Name="sec_short_auto" Style="{DynamicResource BrandSecondaryButton}" Content="OK" Margin="6,0"/>
+        <Button x:Name="sec_medium_auto" Style="{DynamicResource BrandSecondaryButton}" Content="Run Import" Margin="6,0"/>
+        <Button x:Name="sec_long_auto" Style="{DynamicResource BrandSecondaryButton}" Content="Generate Sheets" Margin="6,0"/>
+        <Button x:Name="sec_short_fixed" Style="{DynamicResource BrandSecondaryButton}" Content="OK" Width="80" Margin="6,0"/>
+        <Button x:Name="sec_medium_fixed" Style="{DynamicResource BrandSecondaryButton}" Content="Run Import" Width="160" Margin="6,0"/>
+        <Button x:Name="sec_long_fixed" Style="{DynamicResource BrandSecondaryButton}" Content="Generate Sheets" Width="240" Margin="6,0"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="pri_short_auto" Style="{DynamicResource BrandPrimaryButton}" Content="OK" Margin="6,0"/>
+        <Button x:Name="pri_medium_auto" Style="{DynamicResource BrandPrimaryButton}" Content="Run Import" Margin="6,0"/>
+        <Button x:Name="pri_long_auto" Style="{DynamicResource BrandPrimaryButton}" Content="Generate Sheets" Margin="6,0"/>
+        <Button x:Name="pri_short_fixed" Style="{DynamicResource BrandPrimaryButton}" Content="OK" Width="80" Margin="6,0"/>
+        <Button x:Name="pri_medium_fixed" Style="{DynamicResource BrandPrimaryButton}" Content="Run Import" Width="160" Margin="6,0"/>
+        <Button x:Name="pri_long_fixed" Style="{DynamicResource BrandPrimaryButton}" Content="Generate Sheets" Width="240" Margin="6,0"/>
+      </StackPanel>
     </StackPanel>
+  </Border>
 </Window>
 '@
 
-$win = [Windows.Markup.XamlReader]::Parse($xaml)
-
 function New-SourcedDictionary([string]$path) {
-    $d = New-Object Windows.ResourceDictionary
-    $prop = [Windows.ResourceDictionary].GetProperty('Source')
-    $prop.SetValue($d, (New-Object Uri($path, [UriKind]::Absolute)), $null)
-    return , $d
+    # ResourceDictionary looks like a hashtable to PowerShell: set the actual
+    # CLR Source property, exactly as render_xaml.ps1 does.
+    $dictionary = New-Object Windows.ResourceDictionary
+    [Windows.ResourceDictionary].GetProperty('Source').SetValue(
+        $dictionary, (New-Object Uri($path, [UriKind]::Absolute)), $null)
+    return , $dictionary
 }
 
-$win.Resources.MergedDictionaries.Add((New-SourcedDictionary $StylesPath))
-$win.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'TextPrimary')
-$win.SetResourceReference([Windows.Controls.Control]::FontFamilyProperty, 'FontBody')
-
-$win.WindowStartupLocation = 'Manual'
-$win.Left = -30000; $win.Top = -30000
-$win.ShowInTaskbar = $false
-$win.ShowActivated = $false
-$win.Show()
-
-$frame = New-Object Windows.Threading.DispatcherFrame
-[Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
-    [Windows.Threading.DispatcherPriority]::ApplicationIdle,
-    [Action] { $frame.Continue = $false }) | Out-Null
-[Windows.Threading.Dispatcher]::PushFrame($frame)
-
-$target = $win.Content
-$w = [int][Math]::Ceiling($target.ActualWidth); $h = [int][Math]::Ceiling($target.ActualHeight)
-
-$bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
-$visual = New-Object Windows.Media.DrawingVisual
-$ctx = $visual.RenderOpen()
-$bg = $win.Background
-if (-not $bg) { $bg = [Windows.Media.Brushes]::White }
-$ctx.DrawRectangle($bg, $null, (New-Object Windows.Rect(0, 0, $w, $h)))
-
-$vb = New-Object Windows.Media.VisualBrush($target)
-$vb.Stretch = [Windows.Media.Stretch]::None
-$vb.Viewbox = New-Object Windows.Rect(0, 0, $w, $h)
-$vb.ViewboxUnits = [Windows.Media.BrushMappingMode]::Absolute
-$vb.Viewport = New-Object Windows.Rect(0, 0, $w, $h)
-$vb.ViewportUnits = [Windows.Media.BrushMappingMode]::Absolute
-$ctx.DrawRectangle($vb, $null, (New-Object Windows.Rect(0, 0, $w, $h)))
-$ctx.Close()
-$bmp.Render($visual)
-
-$stride = $w * 4
-$pixels = New-Object byte[] ($stride * $h)
-$bmp.CopyPixels($pixels, $stride, 0)
-
-function Get-Pixel([int]$x, [int]$y) {
-    if ($x -lt 0 -or $x -ge $w -or $y -lt 0 -or $y -ge $h) { return $null }
-    $idx = $y * $stride + $x * 4
-    return @{
-        B = $pixels[$idx]
-        G = $pixels[$idx + 1]
-        R = $pixels[$idx + 2]
-        A = $pixels[$idx + 3]
-    }
-}
-
-function Is-BackgroundPixel($p) {
-    if (-not $p) { return $true }
-    # Background in light theme: BgPage (238, 242, 247), BgCard (252, 253, 254), or White.
-    # BorderMedium stroke is approx (168-180, 184-195, 203-215).
-    # Background pixels have R >= 230 and G >= 230 and B >= 230.
-    return ($p.R -ge 230 -and $p.G -ge 230 -and $p.B -ge 230)
-}
-
-function Has-BorderPixel([int]$x, [int]$y, [string]$axis) {
-    # Check (x, y) and +/- 1px along the normal axis to account for subpixel antialiasing
-    $coords = @()
-    if ($axis -eq 'horizontal') {
-        $coords += @{ X = $x; Y = $y }
-        $coords += @{ X = $x; Y = $y - 1 }
-        $coords += @{ X = $x; Y = $y + 1 }
-    } else {
-        $coords += @{ X = $x; Y = $y }
-        $coords += @{ X = $x - 1; Y = $y }
-        $coords += @{ X = $x + 1; Y = $y }
-    }
-
-    foreach ($c in $coords) {
-        $p = Get-Pixel $c.X $c.Y
-        if ($p -and -not (Is-BackgroundPixel $p)) {
-            return $true
+function Test-OutlinePixel([int]$x, [int]$y, [bool]$horizontal) {
+    # The line can straddle pixel centres. Search only its 1px normal
+    # neighbourhood, never along the edge (which would conceal a real gap).
+    # Match the actual themed stroke, including its antialiased blend with
+    # either surface. Pbgra32 is opaque over our surface.
+    foreach ($offset in -1..1) {
+        $px = $x; $py = $y
+        if ($horizontal) { $py += $offset } else { $px += $offset }
+        if ($px -lt 0 -or $px -ge $w -or $py -lt 0 -or $py -ge $h) { continue }
+        $index = $py * $stride + $px * 4
+        if ($pixels[$index + 3] -ne 255) { continue }
+        $b = [int]$pixels[$index]; $g = [int]$pixels[$index + 1]; $r = [int]$pixels[$index + 2]
+        $isSurface = $false
+        foreach ($surface in $surfaces) {
+            if ([Math]::Abs($b - $surface.B) -le 3 -and
+                [Math]::Abs($g - $surface.G) -le 3 -and
+                [Math]::Abs($r - $surface.R) -le 3) { $isSurface = $true }
+        }
+        if ($isSurface) { continue }
+        foreach ($surface in $surfaces) {
+            $db = [int]$stroke.B - $surface.B
+            $dg = [int]$stroke.G - $surface.G
+            $dr = [int]$stroke.R - $surface.R
+            $norm = $db * $db + $dg * $dg + $dr * $dr
+            if ($norm -eq 0) { continue }
+            $coverage = (($b - $surface.B) * $db + ($g - $surface.G) * $dg + ($r - $surface.R) * $dr) / $norm
+            # At least 25% of a stroke; colours away from this blend line
+            # (for example a label glyph) cannot satisfy the check.
+            if ($coverage -ge 0.25 -and $coverage -le 1.05 -and
+                [Math]::Abs($b - $surface.B - $coverage * $db) -le 3 -and
+                [Math]::Abs($g - $surface.G - $coverage * $dg) -le 3 -and
+                [Math]::Abs($r - $surface.R - $coverage * $dr) -le 3) { return $true }
         }
     }
     return $false
 }
 
-$secButtons = @(
-    'btn_sec_short_auto',
-    'btn_sec_med_auto',
-    'btn_sec_long_auto',
-    'btn_sec_short_fixed',
-    'btn_sec_med_fixed',
-    'btn_sec_long_fixed'
-)
-
 $failures = @()
-
-foreach ($name in $secButtons) {
-    $btn = $win.FindName($name)
-    if (-not $btn) {
-        $failures += "Button $name not found in visual tree."
-        continue
-    }
-
-    $transform = $btn.TransformToAncestor($target)
-    $pt = $transform.Transform((New-Object Windows.Point(0, 0)))
-    $left = [int][Math]::Round($pt.X)
-    $top = [int][Math]::Round($pt.Y)
-    $bw = [int][Math]::Round($btn.ActualWidth)
-    $bh = [int][Math]::Round($btn.ActualHeight)
-    $right = $left + $bw - 1
-    $bottom = $top + $bh - 1
-
-    # 1. Top edge: continuous from end of top-left diagonal (x = left + 6) to right edge (x = right)
-    for ($x = $left + 6; $x -le $right; $x++) {
-        if (-not (Has-BorderPixel $x $top 'horizontal')) {
-            $p = Get-Pixel $x $top
-            $failures += ("{0}: gap on top edge at x={1}, y={2} (RGB: {3},{4},{5})" -f $name, $x, $top, $p.R, $p.G, $p.B)
-            break
+$themes = if ($Theme -eq 'all') { @('light', 'dark') } else { @($Theme) }
+foreach ($mode in $themes) {
+    $win = $null
+    try {
+        $win = [Windows.Markup.XamlReader]::Parse($xaml)
+        # Same merge order and resource references as render_xaml.ps1.
+        $win.Resources.MergedDictionaries.Add((New-SourcedDictionary $StylesPath))
+        if ($mode -eq 'dark') {
+            $win.Resources.MergedDictionaries.Add((New-SourcedDictionary (Join-Path $lib 'themes\OAColors.Dark.xaml')))
         }
-    }
+        $win.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'TextPrimary')
+        $win.SetResourceReference([Windows.Controls.Control]::FontFamilyProperty, 'FontBody')
+        $win.WindowStartupLocation = 'Manual'
+        $win.Left = -30000; $win.Top = -30000
+        $win.ShowInTaskbar = $false
+        $win.ShowActivated = $false
+        $win.Show()
+        $frame = New-Object Windows.Threading.DispatcherFrame
+        [void][Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
+            [Windows.Threading.DispatcherPriority]::ApplicationIdle,
+            [Action] { $frame.Continue = $false })
+        [Windows.Threading.Dispatcher]::PushFrame($frame)
 
-    # 2. Bottom edge: continuous from left edge (x = left) to start of bottom-right diagonal (x = right - 6)
-    for ($x = $left; $x -le ($right - 6); $x++) {
-        if (-not (Has-BorderPixel $x $bottom 'horizontal')) {
-            $p = Get-Pixel $x $bottom
-            $failures += ("{0}: gap on bottom edge at x={1}, y={2} (RGB: {3},{4},{5})" -f $name, $x, $bottom, $p.R, $p.G, $p.B)
-            break
+        $target = $win.Content
+        $w = [int][Math]::Ceiling($target.ActualWidth)
+        $h = [int][Math]::Ceiling($target.ActualHeight)
+        $bitmap = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+        $visual = New-Object Windows.Media.DrawingVisual
+        $context = $visual.RenderOpen()
+        $context.DrawRectangle($win.Background, $null, (New-Object Windows.Rect(0, 0, $w, $h)))
+        # The root Border paints its full bounds, preserving the same coordinate
+        # space as TransformToAncestor when VisualBrush renders the content.
+        $context.DrawRectangle((New-Object Windows.Media.VisualBrush($target)), $null, (New-Object Windows.Rect(0, 0, $w, $h)))
+        $context.Close()
+        $bitmap.Render($visual)
+        if ($OutDirectory) {
+            $encoder = New-Object Windows.Media.Imaging.PngBitmapEncoder
+            $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+            $stream = [IO.File]::Create((Join-Path $OutDirectory ('buttons-{0}.png' -f $mode)))
+            try { $encoder.Save($stream) } finally { $stream.Dispose() }
         }
-    }
+        $stride = $w * 4
+        $pixels = New-Object byte[] ($stride * $h)
+        $bitmap.CopyPixels($pixels, $stride, 0)
+        $before = $failures.Count
 
-    # 3. Left edge: continuous from y = top + 6 to bottom edge
-    for ($y = $top + 6; $y -le $bottom; $y++) {
-        if (-not (Has-BorderPixel $left $y 'vertical')) {
-            $p = Get-Pixel $left $y
-            $failures += ("{0}: gap on left edge at x={1}, y={2} (RGB: {3},{4},{5})" -f $name, $left, $y, $p.R, $p.G, $p.B)
-            break
+        foreach ($variant in @('sec', 'pri')) {
+            foreach ($size in @('short_auto', 'medium_auto', 'long_auto', 'short_fixed', 'medium_fixed', 'long_fixed')) {
+                $name = '{0}_{1}' -f $variant, $size
+                $button = $win.FindName($name)
+                $styleKey = if ($variant -eq 'sec') { 'BrandSecondaryButton' } else { 'BrandPrimaryButton' }
+                if (-not $button -or -not $button.Template -or $button.Style -ne $win.FindResource($styleKey)) {
+                    throw "$mode/$name failed to resolve $styleKey"
+                }
+                $point = $button.TransformToAncestor($target).Transform((New-Object Windows.Point(0, 0)))
+                $left = [int][Math]::Round($point.X)
+                $top = [int][Math]::Round($point.Y)
+                $right = $left + [int][Math]::Round($button.ActualWidth) - 1
+                $bottom = $top + [int][Math]::Round($button.ActualHeight) - 1
+                if ($right - $left -lt 12 -or $bottom - $top -lt 12 -or
+                    $left -lt 0 -or $top -lt 0 -or $right -ge $w -or $bottom -ge $h) {
+                    throw "$mode/$name has empty or clipped bounds"
+                }
+                if ($variant -eq 'pri') { continue } # Filled buttons have no outline.
+                $stroke = $button.BorderBrush.Color
+                $surfaces = @($win.Background.Color, $button.Background.Color)
+                # Top: left+6 to right. Bottom: left to right-6.
+                # Left: top+6 to bottom. Right: top to bottom-6.
+                foreach ($edge in @('top', 'bottom', 'left', 'right')) {
+                    $horizontal = $edge -eq 'top' -or $edge -eq 'bottom'
+                    switch ($edge) {
+                        'top' { $start = $left + 6; $end = $right; $fixed = $top }
+                        'bottom' { $start = $left; $end = $right - 6; $fixed = $bottom }
+                        'left' { $start = $top + 6; $end = $bottom; $fixed = $left }
+                        'right' { $start = $top; $end = $bottom - 6; $fixed = $right }
+                    }
+                    for ($position = $start; $position -le $end; $position++) {
+                        $x = $fixed; $y = $position
+                        if ($horizontal) { $x = $position; $y = $fixed }
+                        if (-not (Test-OutlinePixel $x $y $horizontal)) {
+                            $failures += "$mode/$name gap on $edge edge at ($x,$y)"
+                            break
+                        }
+                    }
+                }
+            }
         }
-    }
-
-    # 4. Right edge: continuous from y = top to bottom - 6
-    for ($y = $top; $y -le ($bottom - 6); $y++) {
-        if (-not (Has-BorderPixel $right $y 'vertical')) {
-            $p = Get-Pixel $right $y
-            $failures += ("{0}: gap on right edge at x={1}, y={2} (RGB: {3},{4},{5})" -f $name, $right, $y, $p.R, $p.G, $p.B)
-            break
+        if ($failures.Count -eq $before) {
+            Write-Output "PASS ${mode}: 6 secondary outlines continuous; 12 shared buttons rendered"
         }
+    } catch {
+        $failures += "$mode render/check error: $($_.Exception.Message)"
+    } finally {
+        if ($win) { $win.Close() }
     }
 }
-
-$win.Close()
-
-if ($failures.Count -gt 0) {
-    Write-Output ("FAIL test_chamfer_buttons.ps1: {0} outline gap(s) detected:" -f $failures.Count)
-    foreach ($f in $failures) {
-        Write-Output ("  " + $f)
-    }
+if ($failures.Count) {
+    Write-Output ("FAIL test_chamfer_buttons.ps1: {0} failure(s)" -f $failures.Count)
+    $failures | ForEach-Object { Write-Output "  $_" }
     exit 1
 }
-
-Write-Output "PASS test_chamfer_buttons.ps1: all secondary buttons have continuous outlines"
 exit 0
