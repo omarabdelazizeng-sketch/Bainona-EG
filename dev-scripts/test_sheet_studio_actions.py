@@ -369,5 +369,128 @@ class ApplySafetyTests(unittest.TestCase):
             self.actions._rollback(tx)
 
 
+class DeleteViewsTests(unittest.TestCase):
+    """Real backend flow with transactional fake placements; no native API claim."""
+    def setUp(self):
+        self.actions = load_actions()
+
+        class View:
+            IsTemplate = False
+            def __init__(self, vid):
+                self.Id, self.Name = vid, 'View ' + str(vid)
+
+        class DeleteDoc(Doc):
+            def __init__(self):
+                super().__init__()
+                self.views = {99: View(99), 100: View(100)}
+                self.placements = {99: {1}, 100: {1, 2}}
+                self.cascade = {}
+
+            def snapshot(self):
+                return (super().snapshot(), copy.deepcopy(self.views), copy.deepcopy(self.placements))
+
+            def restore(self, state):
+                super().restore(state[0])
+                self.views, self.placements = copy.deepcopy(state[1:])
+
+            def GetElement(self, eid):
+                return self.views.get(eid) or super().GetElement(eid)
+
+            def Delete(self, eid):
+                if eid in self.sheets:
+                    del self.sheets[eid]
+                    for sheet_ids in self.placements.values():
+                        sheet_ids.discard(eid)
+                    return [eid]
+                removed = {eid} | self.cascade.get(eid, set())
+                for vid in removed:
+                    self.views.pop(vid, None)
+                    self.placements.pop(vid, None)
+                return list(removed)
+
+        self.doc = DeleteDoc()
+        actions = self.actions
+        actions.DB.View = View
+        class Collector:
+            def __init__(self, doc, owner=None):
+                self.doc, self.owner = doc, owner
+            def OfClass(self, cls):
+                if cls is View:
+                    return list(self.doc.views.values()) + list(self.doc.sheets.values())
+                return []
+            def WhereElementIsNotElementType(self):
+                return []
+        actions.DB.FilteredElementCollector = Collector
+        actions._view_is_placed = lambda doc, vid: bool(doc.placements.get(vid))
+        actions._switch_active = lambda uidoc, ids: ''
+        actions._delete_touched = lambda doc, sheet: [sheet]
+        actions._editable = lambda doc, elements: ''
+        actions._placed_definitions = lambda doc, sheet: {
+            vid for vid, placements in doc.placements.items() if sheet.Id in placements}
+        actions.collect_sheet_rows = lambda doc: [
+            {'id': sid, 'placed_contents': [{'id': vid, 'label': view.Name,
+                'sheet_ids': sorted(doc.placements[vid])} for vid, view in doc.views.items()
+                if sid in doc.placements.get(vid, set())]} for sid in doc.sheets]
+        self.uidoc = NS(Document=self.doc, ActiveView=NS(Id=200))
+
+    def test_default_off_preserves_every_definition(self):
+        result = self.actions.delete_sheets(self.uidoc, [1])
+        self.assertEqual(result['deleted_ids'], [1])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertEqual(set(self.doc.views), {99, 100})
+        self.assertTrue(result['summary'].startswith('1 sheet deleted'))
+
+    def test_opt_in_deletes_only_approved_unplaced_views_in_same_transaction(self):
+        result = self.actions.delete_sheets(self.uidoc, [1], [99, 100])
+        self.assertEqual(result['deleted_view_ids'], [99])
+        self.assertIn(100, self.doc.views)
+        self.assertEqual(self.doc.commits.count('Sheet Studio: Delete sheets'), 2)  # tx + group
+        self.assertIn('1 view deleted', result['summary'])
+
+    def test_skipped_sheet_keeps_its_view(self):
+        self.actions._editable = lambda doc, elements: 'owned by Ahmed' if elements[0].Id == 1 else ''
+        result = self.actions.delete_sheets(self.uidoc, [1, 2], [99, 100])
+        self.assertEqual(result['deleted_ids'], [2])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertEqual(set(self.doc.views), {99, 100})
+
+    def test_owned_view_is_kept_while_sheet_is_deleted(self):
+        self.actions._editable = lambda doc, elements: 'owned by Ahmed' if elements[0].Id == 99 else ''
+        result = self.actions.delete_sheets(self.uidoc, [1], [99])
+        self.assertEqual(result['deleted_ids'], [1])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertIn('owned by Ahmed', '\n'.join(result['details']))
+
+    def test_unapproved_cascade_rolls_back_view_deletion(self):
+        self.doc.cascade[99] = {100}
+        result = self.actions.delete_sheets(self.uidoc, [1], [99])
+        self.assertEqual(result['deleted_ids'], [1])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertEqual(set(self.doc.views), {99, 100})
+        self.assertIn('unapproved', '\n'.join(result['details']))
+
+    def test_approved_dependent_cascade_counts_both_views_once(self):
+        self.doc.placements[100] = {1}
+        self.doc.cascade[99] = {100}
+        result = self.actions.delete_sheets(self.uidoc, [1], [99, 100])
+        self.assertEqual(result['deleted_view_ids'], [99, 100])
+        self.assertEqual(self.doc.views, {})
+
+    def test_outer_failure_rolls_back_sheets_and_views(self):
+        self.doc.commit_failure = True
+        result = self.actions.delete_sheets(self.uidoc, [1], [99])
+        self.assertEqual(result['deleted_ids'], [])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertEqual(set(self.doc.sheets), {1, 2})
+        self.assertEqual(set(self.doc.views), {99, 100})
+
+    def test_failed_active_view_switch_preserves_active_definition(self):
+        self.uidoc.ActiveView = NS(Id=99)
+        self.actions._switch_active = lambda uidoc, ids: 'no safe view'
+        result = self.actions.delete_sheets(self.uidoc, [1], [99])
+        self.assertEqual(result['deleted_view_ids'], [])
+        self.assertIn(99, self.doc.views)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -23,6 +23,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New Sheets, Add to Set, Export Excel and Import Excel remain coming soon.
     Offline checks cover validation, tokens and transaction failure paths;
     WPF and Revit writes require live acceptance and a full Revit restart.
+  - P1b round 2: all five dialogs use a common pre-show mouse-capture release,
+    Loaded/ContentRendered guard and first-measure size constraints. An opt-in
+    mouse down/up trace records capture and hit targets in `sheet_studio/debug.log`.
+    The original live mouse-click failure still needs confirmation with that trace.
+  - Correct singular/plural counts, expose duplicate-number reasons over cell text,
+    use success colour for valid Modify Names previews, and replace read-only
+    header tags with lock glyphs. Title Block menus and result Details have
+    explicit themed templates; the footer sizing and Dismiss link are retained.
+  - Delete can optionally remove the exact previewed unplaced view definitions
+    (off by default); live placement, ownership and cascade checks protect views
+    placed elsewhere. Sheets and opted-in views share one transaction and Undo.
+    Action/dialog/token/duplicate-engine imports are deferred until needed.
 
 ## [1.42.1]
 ### Fixed (`pending test`)

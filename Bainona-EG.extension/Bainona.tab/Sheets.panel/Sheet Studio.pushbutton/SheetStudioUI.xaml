@@ -9,6 +9,50 @@
         <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- Flat popup templates avoid the system icon gutter, including in Revit's dark theme. -->
+        <Style x:Key="SheetContextMenu" TargetType="ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="4">
+                    <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                </Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="SheetMenuItem" TargetType="MenuItem">
+            <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" TextBlock.Foreground="{TemplateBinding Foreground}"/></Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="ResultDetails" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+                <StackPanel>
+                    <ToggleButton MinHeight="26" HorizontalContentAlignment="Left"
+                                  IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                  Foreground="{DynamicResource TextPrimary}" Content="{TemplateBinding Header}">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <Border Background="{DynamicResource BgCard}" Padding="4"><StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Arrow" Text="&#x25B8;" Foreground="{DynamicResource TextPrimary}" Margin="0,0,6,0"/>
+                                <ContentPresenter TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                            </StackPanel></Border>
+                            <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#x25BE;"/></Trigger></ControlTemplate.Triggers>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="DetailsBody" ContentSource="Content" Visibility="Collapsed" Margin="0,6,0,0"/>
+                </StackPanel>
+                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="DetailsBody" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -308,7 +352,7 @@
                     <Border x:Name="UI_result_strip" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" Padding="10,8" Margin="0,0,0,8">
                         <StackPanel>
                             <DockPanel><TextBlock DockPanel.Dock="Right" Margin="12,0,0,0"><Hyperlink Click="UIe_dismiss_result">Dismiss</Hyperlink></TextBlock><TextBlock x:Name="UI_result_summary" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/></DockPanel>
-                            <Expander x:Name="UI_result_expander" Header="Details" Margin="0,4,0,0">
+                            <Expander x:Name="UI_result_expander" Header="Details" Style="{StaticResource ResultDetails}" Margin="0,4,0,0">
                                 <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="UI_result_details" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/></ScrollViewer>
                             </Expander>
                         </StackPanel>

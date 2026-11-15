@@ -18,6 +18,32 @@ except NameError:
     integer_types = (int,)
 
 
+def counted(count, singular, plural=None):
+    """English count label, including zero and irregular plurals."""
+    return u'{0} {1}'.format(count, singular if count == 1 else (plural or singular + 's'))
+
+
+def unplaced_delete_candidates(rows):
+    """Detached, unique definitions whose EVERY known placement is being deleted.
+
+    Unknown/empty placement evidence fails closed. Backend rechecks live data;
+    this list is the explicit consent boundary, never a blanket delete flag.
+    """
+    rows = list(rows)
+    deleting = set(row['id'] for row in rows)
+    items, placements = {}, {}
+    for row in rows:
+        for item in row.get('placed_contents', []):
+            if not isinstance(item, dict) or 'id' not in item:
+                continue
+            vid = item['id']
+            items[vid] = item
+            known = item.get('sheet_ids', [])
+            placements.setdefault(vid, set()).update(known or [-1])
+    return [dict(items[vid]) for vid in sorted(items)
+            if placements[vid] and placements[vid].issubset(deleting)]
+
+
 def natural_sort_key(value):
     # Tagged parts compare consistently in both Python 2 and 3.
     return tuple((1, int(p)) if p.isdigit() else (0, p.lower())
@@ -241,6 +267,10 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
     Staged whitespace cleanup matches Sheet Manager's writer; invalid raw
     control characters are checked BEFORE stripping so they cannot disappear.
     """
+    # Keep token machinery off the first-paint path when there are no edits.
+    edits = list(edits)
+    if not edits:
+        return {}
     from bainona.name_tokens import revit_name_error
     rows = list(rows)
     by_id = dict((row['id'], row) for row in rows)
@@ -280,7 +310,10 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
             visible_text(number), scope_label, ', '.join(text_type(sid) for sid in ids))
         for sid in ids:
             if (sid, number_key) not in errors:
-                errors[(sid, number_key)] = detail
+                others = [u'{0} — {1}'.format(visible_text(number), visible_text(
+                    changes.get((other, name_key), by_id[other].get('name', ''))))
+                    for other in ids if other != sid]
+                errors[(sid, number_key)] = u'Same number as {0}. {1}'.format(u'; '.join(others), detail)
     return errors
 
 

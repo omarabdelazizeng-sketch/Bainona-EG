@@ -6,9 +6,9 @@ from pyrevit import script as _pyrevit_paths  # noqa: F401 -- before wpf, see ss
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
-from bainona.name_tokens import modify_names, build_token_values
-from bainona.sheet_studio_logic import validate_sheet_edits, visible_text
-from ss_window import guard_ui_handlers, content_text
+from bainona.sheet_studio_logic import (validate_sheet_edits, visible_text, counted,
+                                       unplaced_delete_candidates)
+from ss_window import guard_ui_handlers, content_text, initialise_dialog
 
 HERE = os.path.dirname(__file__)
 
@@ -24,6 +24,7 @@ class NamePreviewRow(object):
 
 def _token_row(row, specs):
     """Labels are for tokens only; writes always keep the descriptor key."""
+    from bainona.name_tokens import build_token_values
     result = copy.deepcopy(row)
     values = dict(result.get('token_values', {}))
     values.update(build_token_values(result, specs))
@@ -43,10 +44,8 @@ class OA_ModifyNamesWindow(OABaseWindow):
         self._preview = []
         wpf.LoadComponent(self, os.path.join(HERE, 'ModifyNamesUI.xaml'))
         super(OA_ModifyNamesWindow, self).__init__()
-        self.Owner = owner
-        self.Height = min(self.Height, max(600, owner.Height-24))
-        self.Width = min(self.Width, max(660, owner.Width-24))
-        self.UI_scope.Text = u'{0} sheets. OK stages changes; Apply writes them later.'.format(len(rows))
+        initialise_dialog(self, owner)
+        self.UI_scope.Text = counted(len(rows), 'sheet') + u'. OK stages changes; Apply writes them later.'
         self.UI_token_choice.Items.Add(content_text('{Sheet Number}'))
         self.UI_token_choice.Items.Add(content_text('{Sheet Name}'))
         self.UI_token_choice.Items.Add(content_text('{#}'))
@@ -64,6 +63,7 @@ class OA_ModifyNamesWindow(OABaseWindow):
                 'start': self.UI_start.Text, 'step': self.UI_step.Text, 'pad': self.UI_pad.Text}
 
     def _refresh_preview(self):
+        from bainona.name_tokens import modify_names
         target = 'number' if self.UI_target.SelectedIndex == 0 else 'name'
         mode = ('find_replace', 'prefix_suffix', 'tokens')[max(0, self.UI_modes.SelectedIndex)]
         self._preview = modify_names(self._rows, target, mode, self._options())
@@ -79,8 +79,11 @@ class OA_ModifyNamesWindow(OABaseWindow):
             bad += bool(error)
             collection.Add(NamePreviewRow(item, error))
         self.UI_preview.ItemsSource = collection
-        self.UI_error.Text = ('{0} rows have errors. Correct them before staging.'.format(bad)
-                              if bad else '{0} changes ready to stage.'.format(len(edits)))
+        self.UI_error.Text = (counted(bad, 'row') + (' has errors.' if bad == 1 else ' have errors.') +
+                              ' Correct them before staging.' if bad else
+                              counted(len(edits), 'change') + ' ready to stage.')
+        self.UI_error.SetResourceReference(self.UI_error.ForegroundProperty,
+                                           'BrandWarning' if bad else 'BrandSuccess' if edits else 'TextSecondary')
         self.UI_ok.IsEnabled = bool(edits) and not bad
         self._result = edits
 
@@ -114,7 +117,7 @@ class OA_DuplicateWindow(OABaseWindow):
         self.result_options = None
         wpf.LoadComponent(self, os.path.join(HERE, 'DuplicateUI.xaml'))
         super(OA_DuplicateWindow, self).__init__()
-        self.Owner = owner
+        initialise_dialog(self, owner)
 
     def UIe_ok(self, sender, e):
         try:
@@ -160,13 +163,39 @@ class DeletePreviewRow(object):
 class OA_DeleteWindow(OABaseWindow):
     def __init__(self, rows, owner):
         self.result_confirmed = False
+        self.result_view_ids = []
         wpf.LoadComponent(self, os.path.join(HERE, 'DeleteSheetsUI.xaml'))
         super(OA_DeleteWindow, self).__init__()
-        self.Owner = owner
-        self.Height = min(self.Height, max(400, owner.Height-24))
-        self.UI_scope.Text = u'Delete {0} ticked sheets?'.format(len(rows))
+        initialise_dialog(self, owner)
+        self.UI_scope.Text = u'Delete {0}?'.format(counted(len(rows), 'ticked sheet'))
         deleting = set(r['id'] for r in rows)
         self.UI_preview.ItemsSource = [DeletePreviewRow(r, deleting) for r in rows]
+        self._candidates = unplaced_delete_candidates(rows)
+        self.UI_delete_views_label.Text = (
+            u'Also delete the {0} that will be left unplaced and {1} not placed on any other sheet'.format(
+                counted(len(self._candidates), 'view'), 'is' if len(self._candidates) == 1 else 'are'))
+        self.UI_delete_views.IsEnabled = bool(self._candidates)
+        self.UI_view_list.Text = u'\n'.join(u'{0}: {1} [id {2}]'.format(
+            item.get('kind', 'View'), visible_text(item.get('label', '')), item['id'])
+            for item in self._candidates) or 'No views are eligible for deletion.'
+
+    def UIe_ok(self, sender, e):
+        self.result_confirmed = True
+        self.result_view_ids = [item['id'] for item in self._candidates] if self.UI_delete_views.IsChecked else []
+        self.Close()
+
+    def UIe_cancel(self, sender, e):
+        self.Close()
+
+
+@guard_ui_handlers
+class OA_DiscardWindow(OABaseWindow):
+    def __init__(self, count, owner):
+        self.result_confirmed = False
+        wpf.LoadComponent(self, os.path.join(HERE, 'DiscardEditsUI.xaml'))
+        super(OA_DiscardWindow, self).__init__()
+        initialise_dialog(self, owner)
+        self.UI_scope.Text = u'Discard {0} and close?'.format(counted(count, 'staged edit'))
 
     def UIe_ok(self, sender, e):
         self.result_confirmed = True

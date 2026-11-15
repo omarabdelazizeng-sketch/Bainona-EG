@@ -26,6 +26,25 @@ def row(eid, number='A-101', name='Floor plan', group='Architecture', revision='
 
 
 class DisplayTests(unittest.TestCase):
+    def test_count_labels_for_zero_one_many_and_irregular_plural(self):
+        self.assertEqual(L.counted(0, 'sheet'), '0 sheets')
+        self.assertEqual(L.counted(1, 'sheet'), '1 sheet')
+        self.assertEqual(L.counted(2, 'edit'), '2 edits')
+        self.assertEqual(L.counted(1, 'staged edit') + ' applied', '1 staged edit applied')
+        self.assertEqual(L.counted(3, 'entry', 'entries'), '3 entries')
+
+    def test_delete_candidates_are_unique_and_exclude_other_sheet_placements(self):
+        shared = {'id': 20, 'kind': 'Schedule', 'sheet_ids': [1, 3]}
+        legend = {'id': 21, 'kind': 'View', 'sheet_ids': [1, 2]}
+        rows = [{'id': 1, 'placed_contents': [shared, legend]},
+                {'id': 2, 'placed_contents': [legend, {'id': 22, 'sheet_ids': [2]}]}]
+        self.assertEqual([r['id'] for r in L.unplaced_delete_candidates(rows)], [21, 22])
+
+    def test_delete_candidates_fail_closed_on_missing_or_disagreeing_placement_evidence(self):
+        rows = [{'id': 1, 'placed_contents': ['unknown', {'id': 20}, {'id': 21, 'sheet_ids': [1]}]},
+                {'id': 2, 'placed_contents': [{'id': 21, 'sheet_ids': [1, 9]}, {'id': 22, 'sheet_ids': []}]}]
+        self.assertEqual(L.unplaced_delete_candidates(rows), [])
+
     def test_natural_numbers_and_case(self):
         values = ['A-1001', 'A-101', 'A-11', 'a-2']
         self.assertEqual(sorted(values, key=L.natural_sort_key), ['a-2', 'A-11', 'A-101', 'A-1001'])
@@ -253,6 +272,17 @@ class WindowBehaviorTests(unittest.TestCase):
         self.assertFalse(win._errors)
         self.assertEqual(win._row_by_id[1].CellState[key], 'staged')
         self.assertEqual(win._baseline[1]['number'], 'A-001')
+
+    def test_result_with_details_only_is_visible_and_dismissable(self):
+        win = self.make_window()
+        for name in ('UI_result_strip', 'UI_result_summary', 'UI_result_details', 'UI_result_expander'):
+            setattr(win, name, self.Text())
+        win._show_report({'details': ['A view was kept.']})
+        self.assertEqual(win.UI_result_strip.Visibility, 'Visible')
+        self.assertEqual(win.UI_result_expander.Visibility, 'Visible')
+        self.assertEqual(win.UI_result_details.Text, 'A view was kept.')
+        win.UIe_dismiss_result(None, None)
+        self.assertEqual(win.UI_result_strip.Visibility, 'Collapsed')
 
     def test_fill_down_stages_only_destinations_in_the_selected_column(self):
         win = self.staging_window(3)

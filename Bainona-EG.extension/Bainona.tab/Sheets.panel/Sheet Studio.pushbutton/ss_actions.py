@@ -10,9 +10,8 @@ from bainona.ids import id_int, make_id
 from bainona.transactions import commit, assimilate, safe_rollback
 from bainona.sheet_data import (_parameter_readers, _parameter_key, edit_keys,
                                is_yesno, _name, collect_sheet_rows)
-from bainona.sheet_studio_logic import validate_sheet_edits
+from bainona.sheet_studio_logic import validate_sheet_edits, counted, unplaced_delete_candidates
 from bec_sheet_csv import param_value_string
-import bec_sheet_engine
 
 # Keep native wrappers alive if Revit defers failure handling. The script exits
 # without opening another modal window or starting another transaction.
@@ -30,7 +29,7 @@ class UnresolvedTransaction(Exception):
 
 def _report():
     return {'summary': '', 'details': [], 'unresolved': False,
-            'applied_edits': [], 'new_ids': [], 'skipped': {}, 'deleted_ids': []}
+            'applied_edits': [], 'new_ids': [], 'skipped': {}, 'deleted_ids': [], 'deleted_view_ids': []}
 
 
 def _tag(sheet):
@@ -145,6 +144,7 @@ def _finish_failure(report, group, tx, ex):
         report['applied_edits'] = []
         report['new_ids'] = []
         report['deleted_ids'] = []
+        report['deleted_view_ids'] = []
         report['summary'] = 'Operation rolled back — no changes applied'
 
 
@@ -449,7 +449,7 @@ def apply_edits(doc, edits):
         _assimilate(group)
         report['details'].extend(committed_notes)
         report['applied_edits'] = [{'id': e['id'], 'key': e['key']} for e in staged_commits]
-        report['summary'] = u'{0} edits applied'.format(len(staged_commits))
+        report['summary'] = counted(len(staged_commits), 'edit') + ' applied'
         if report['skipped']:
             reasons = sorted(set(reason.split(' (element ', 1)[0]
                                  for reason in report['skipped'].values()))
@@ -458,7 +458,8 @@ def apply_edits(doc, edits):
                 shown.append('+{0} more; see details'.format(len(reasons)-2))
             report['summary'] += u' · {0} skipped ({1})'.format(len(report['skipped']), '; '.join(shown))
         if len(staged_commits) < len(edits):
-            report['summary'] += u' · {0} edits remain staged'.format(len(edits)-len(staged_commits))
+            remaining = len(edits)-len(staged_commits)
+            report['summary'] += u' · ' + counted(remaining, 'edit') + (' remains staged' if remaining == 1 else ' remain staged')
         return report
     except Exception as ex:
         _finish_failure(report, group, tx, ex)
@@ -510,11 +511,76 @@ def _switch_active(uidoc, deleting):
     return 'active sheet could not be switched to a safe view' + (': ' + '; '.join(errors) if errors else '')
 
 
-def delete_sheets(uidoc, ids):
+def _view_is_placed(doc, vid):
+    """Use live placements after sheet subtransactions, including schedules."""
+    for inst in DB.FilteredElementCollector(doc).OfClass(DB.Viewport):
+        if id_int(inst.ViewId) == vid:
+            return True
+    for inst in DB.FilteredElementCollector(doc).OfClass(DB.ScheduleSheetInstance):
+        if id_int(inst.ScheduleId) == vid:
+            return True
+    return False
+
+
+def _delete_unplaced_views(doc, approved, all_view_ids, report):
+    """Inside the sheets' transaction; deny unexpected view/sheet cascades."""
+    allowed, labels = set(), {}
+    for vid in sorted(approved):
+        view = doc.GetElement(make_id(vid))
+        reason = ''
+        if not isinstance(view, DB.View) or isinstance(view, DB.ViewSheet) or view.IsTemplate:
+            reason = 'view is unavailable or is not eligible'
+        elif _view_is_placed(doc, vid):
+            reason = 'view is still placed on a sheet'
+        else:
+            touched = [view] + list(DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+            reason = _editable(doc, touched)
+        if reason:
+            report['details'].append('View id {0}: kept — {1}'.format(vid, reason))
+        else:
+            allowed.add(vid)
+            labels[vid] = _name(view)
+    deleted = set()
+    for vid in sorted(allowed):
+        if vid in deleted:  # already removed as an explicitly allowed dependent
+            continue
+        sub = DB.SubTransaction(doc)
+        try:
+            sub.Start()
+            removed = set(id_int(eid) for eid in doc.Delete(make_id(vid)))
+            removed_views = removed.intersection(all_view_ids)
+            if vid not in removed or doc.GetElement(make_id(vid)) is not None:
+                raise ValueError('view deletion read-back failed')
+            if removed_views - allowed:
+                raise ValueError('deletion would also remove an unapproved view or sheet')
+            _commit(sub)
+            deleted.update(removed_views)
+        except UnresolvedTransaction:
+            raise
+        except Exception as ex:
+            _rollback(sub)
+            report['details'].append('View id {0}: kept — {1}'.format(vid, text_type(ex)))
+    return deleted, [u'Deleted view {0} [id {1}]'.format(labels[vid], vid) for vid in sorted(deleted)]
+
+
+def delete_sheets(uidoc, ids, delete_view_ids=None):
     report = _report()
     doc = uidoc.Document
     ids = set(int(sid) for sid in ids)
-    switch_error = _switch_active(uidoc, ids)
+    # Exact IDs from the OFF-by-default checkbox, never discover extra deletions.
+    requested_views = set(int(vid) for vid in (delete_view_ids or []))
+    live_candidates, all_view_ids = set(), set()
+    if requested_views:
+        live_rows = [r for r in collect_sheet_rows(doc) if r['id'] in ids]
+        live_candidates = set(item['id'] for item in unplaced_delete_candidates(live_rows)) & requested_views
+        all_view_ids = set(id_int(view.Id) for view in DB.FilteredElementCollector(doc).OfClass(DB.View))
+        for vid in sorted(requested_views - live_candidates):
+            report['details'].append('View id {0}: kept — placement evidence changed or is incomplete'.format(vid))
+    switch_error = _switch_active(uidoc, ids | live_candidates)
+    active_id = id_int(uidoc.ActiveView.Id)
+    if active_id in live_candidates:
+        live_candidates.remove(active_id)
+        report['details'].append('View id {0}: kept — {1}'.format(active_id, switch_error or 'active view'))
     sheets = []
     for sid in sorted(ids):
         sheet = doc.GetElement(make_id(sid))
@@ -554,16 +620,28 @@ def delete_sheets(uidoc, ids):
             except Exception as ex:
                 _rollback(sub)
                 _skip(report, sid, tag, text_type(ex))
+        deleted_views, view_notes = set(), []
+        if live_candidates:
+            doc.Regenerate()
+            # _view_is_placed catches views on sheets whose deletion was skipped.
+            deleted_views, view_notes = _delete_unplaced_views(doc, live_candidates, all_view_ids, report)
         _commit(tx)
         tx = None
         if any(doc.GetElement(make_id(sid)) is not None for sid in deleted):
             raise ValueError('committed delete read-back failed')
-        if any(doc.GetElement(make_id(vid)) is None for vid in preserve_ids):
+        if any(doc.GetElement(make_id(vid)) is None for vid in preserve_ids - deleted_views):
             raise ValueError('a committed delete removed a view/schedule definition')
+        if any(doc.GetElement(make_id(vid)) is not None for vid in deleted_views):
+            raise ValueError('committed view deletion read-back failed')
         _assimilate(group)
         report['details'].extend(deleted_notes)
+        report['details'].extend(view_notes)
         report['deleted_ids'] = deleted
-        report['summary'] = u'{0} sheets deleted · {1} skipped'.format(len(deleted), len(report['skipped']))
+        report['deleted_view_ids'] = sorted(deleted_views)
+        report['summary'] = u'{0} deleted · {1} deleted · {2} skipped'.format(
+            counted(len(deleted), 'sheet'), counted(len(deleted_views), 'view'), counted(len(report['skipped']), 'sheet'))
+        if requested_views:
+            report['summary'] += u' · {0} kept'.format(counted(len(requested_views - deleted_views), 'requested view'))
     except Exception as ex:
         _finish_failure(report, group, tx, ex)
     return report
@@ -646,6 +724,7 @@ def _duplicate_views(doc, source, target, mode):
 
 
 def duplicate_sheets(doc, ids, options):
+    import bec_sheet_engine
     report = _report()
     copies = int(options.get('copies', 1))
     mode = options.get('duplicate_option', 'with_detailing')
@@ -731,7 +810,8 @@ def duplicate_sheets(doc, ids, options):
         _assimilate(group)
         report['details'].extend(copied_notes)
         report['new_ids'] = new_ids
-        report['summary'] = u'{0} sheets duplicated · {1} source rows skipped'.format(len(new_ids), len(report['skipped']))
+        report['summary'] = u'{0} duplicated · {1} skipped'.format(
+            counted(len(new_ids), 'sheet'), counted(len(report['skipped']), 'source row'))
     except Exception as ex:
         _finish_failure(report, group, tx, ex)
     return report

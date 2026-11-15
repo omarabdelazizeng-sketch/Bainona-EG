@@ -32,7 +32,7 @@ from System.Windows import (Visibility, Thickness, HorizontalAlignment, Vertical
                             FrameworkElementFactory, DataTemplate, WindowStartupLocation,
                             WindowState, SystemParameters, TextTrimming, RoutedEventHandler,
                             Style, Setter, Trigger, DataTrigger, Clipboard, MessageBox,
-                            MessageBoxButton, MessageBoxImage, MessageBoxResult)
+                            MessageBoxButton, MessageBoxImage, MessageBoxResult, UIElement)
 from System.Windows.Controls import (CheckBox, TextBlock, StackPanel, DockPanel, Dock,
                                     Orientation, DataGridTextColumn, DataGridTemplateColumn,
                                     DataGridLength, ScrollViewer, TextBox, ComboBox,
@@ -40,8 +40,8 @@ from System.Windows.Controls import (CheckBox, TextBlock, StackPanel, DockPanel,
                                     DataGridEditAction, ContextMenu, MenuItem, Control)
 from System.Windows.Controls.Primitives import ToggleButton, ButtonBase
 from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
-from System.Windows.Input import Key, Keyboard, ModifierKeys
-from System.Windows.Media import VisualTreeHelper
+from System.Windows.Input import Key, Keyboard, ModifierKeys, Mouse, MouseButtonState, MouseButtonEventHandler
+from System.Windows.Media import VisualTreeHelper, FontFamily
 from System.Windows.Threading import DispatcherPriority
 from System.Windows.Forms import Screen
 from System.Windows.Interop import HwndSource, WindowInteropHelper
@@ -52,7 +52,7 @@ from bainona.sheet_studio_logic import (natural_sort_key, search_matches, filter
                                         normalise_state, save_json, preference_path,
                                         visible_text, hidden_characters, hidden_character_tip,
                                         fit_geometry, tick_range, validate_sheet_edits,
-                                        clipboard_column_values)
+                                        clipboard_column_values, counted)
 
 HERE = os.path.dirname(__file__)
 GRID_NAMES = ('UI_sheets_grid', 'UI_placeholders_grid', 'UI_rev_matrix_grid')
@@ -69,6 +69,76 @@ def content_text(value):
     block.TextTrimming = TextTrimming.CharacterEllipsis
     block.ToolTip = block.Text
     return block
+
+
+def readonly_header(label):
+    panel = DockPanel()
+    panel.ToolTip = 'Read-only parameter'
+    icon = content_text(u'\ue72e')
+    icon.FontFamily = FontFamily('Segoe MDL2 Assets')
+    icon.FontSize = 11
+    icon.Margin = Thickness(6, 0, 0, 0)
+    icon.VerticalAlignment = VerticalAlignment.Center
+    icon.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+    DockPanel.SetDock(icon, Dock.Right)
+    panel.Children.Add(icon)
+    panel.Children.Add(content_text(label))
+    return panel
+
+
+def _mouse_debug(window, phase, e=None):
+    """Opt-in diagnostics only. Never handle input or release a pressed Button."""
+    if os.environ.get('BAINONA_SHEET_STUDIO_DEBUG') != '1':
+        return
+    def label(element):
+        if element is None:
+            return 'None'
+        return u'{0}({1}, pressed={2})'.format(element.GetType().Name, getattr(element, 'Name', ''),
+                                             getattr(element, 'IsPressed', 'n/a'))
+    try:
+        point = Mouse.GetPosition(window)
+        hit = window.InputHitTest(point)
+        line = u'{0} {1} {2}: captured={3}; hit={4}; source={5}; handled={6}; xy={7}; size={8}x{9}\n'.format(
+            time.strftime('%Y-%m-%d %H:%M:%S'), window.Title, phase, label(Mouse.Captured),
+            label(hit), label(e.OriginalSource) if e else 'None', e.Handled if e else False,
+            point, window.ActualWidth, window.ActualHeight)
+        path = os.path.join(os.environ.get('APPDATA', ''), 'Bainona', 'sheet_studio', 'debug.log')
+        folder = os.path.dirname(path)
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        with io.open(path, 'a', encoding='utf-8') as stream:
+            stream.write(line)
+    except Exception:
+        # Use the existing visible error route if the explicitly requested log fails.
+        report_ui_error(window, 'mouse diagnostics')
+
+
+def initialise_dialog(window, owner):
+    """Finish sizing before HWND creation and release stale modal capture once."""
+    window.Owner = owner
+    # Max constraints participate in the FIRST measure; no post-init Height
+    # reassignment against WindowChrome. Preview lists remain in star rows.
+    window.MaxHeight = max(window.MinHeight, min(window.Height, owner.ActualHeight-24))
+    window.MaxWidth = max(window.MinWidth, min(window.Width, owner.ActualWidth-24))
+    def ready(sender, e):
+        _mouse_debug(window, e.RoutedEvent.Name if hasattr(e, 'RoutedEvent') else 'ContentRendered')
+        # ContentRendered can follow a real input event: never break a new press.
+        if Mouse.LeftButton != MouseButtonState.Pressed:
+            Mouse.Capture(None)
+    window.Loaded += ready
+    window.ContentRendered += ready
+    if os.environ.get('BAINONA_SHEET_STUDIO_DEBUG') == '1':
+        for event, phase in ((UIElement.PreviewMouseLeftButtonDownEvent, 'PreviewMouseLeftButtonDown'),
+                             (UIElement.PreviewMouseLeftButtonUpEvent, 'PreviewMouseLeftButtonUp')):
+            def log(sender, e, phase=phase):
+                _mouse_debug(window, phase, e)
+            window.AddHandler(event, MouseButtonEventHandler(log), True)
+
+
+def show_sheet_dialog(dialog):
+    _mouse_debug(dialog.Owner, 'Before ShowDialog')
+    Mouse.Capture(None)
+    return dialog.ShowDialog()
 
 
 def report_ui_error(window, handler):
@@ -174,8 +244,7 @@ class OA_ColumnsWindow(OABaseWindow):
         self.result_columns = None
         wpf.LoadComponent(self, os.path.join(HERE, 'ColumnsUI.xaml'))
         super(OA_ColumnsWindow, self).__init__()
-        self.Owner = owner
-        self.Height = min(self.Height, owner.Height-24)
+        initialise_dialog(self, owner)
         self._ready = True
         self._populate()
 
@@ -285,8 +354,8 @@ class OA_SheetStudioWindow(OABaseWindow):
         self.timings['theme_merge_ms'] = (time.time()-step)*1000
         # Column headers have their own name scope under wpf.LoadComponent.
         self.UI_tick_all = self.UI_sheets_grid.Columns[0].Header
-        self.UI_subtitle.Text = u'{0} · {1} sheets'.format(snapshot['title'], len(self._sheets))
-        self.UI_subtitle.ToolTip = 'Stage edits, then Apply · {0} placeholders'.format(len(self._placeholders))
+        self.UI_subtitle.Text = u'{0} · {1}'.format(snapshot['title'], counted(len(self._sheets), 'sheet'))
+        self.UI_subtitle.ToolTip = u'Stage edits, then Apply · ' + counted(len(self._placeholders), 'placeholder')
         self._collections = {}
         for name in GRID_NAMES:
             collection = ObservableCollection[SheetRow]()
@@ -451,6 +520,7 @@ class OA_SheetStudioWindow(OABaseWindow):
         text = FrameworkElementFactory(TextBlock)
         text.SetBinding(TextBlock.TextProperty, Binding('Display[{0}]'.format(key)))
         text.SetValue(TextBlock.StyleProperty, self.Resources['CellText'])
+        text.SetBinding(TextBlock.ToolTipProperty, Binding('CellTips[{0}]'.format(key)))
         text.SetValue(TextBlock.MarginProperty, Thickness(4, 0, 4, 0))
         template = DataTemplate()
         template.VisualTree = text
@@ -486,8 +556,7 @@ class OA_SheetStudioWindow(OABaseWindow):
                 else:
                     col.IsReadOnly = True
                     if path != 'Warning':
-                        col.Header = content_text(unicode(col.Header) + '  [read-only]')
-                        col.Header.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                        col.Header = readonly_header(unicode(col.Header))
                     if path == 'TitleBlock':
                         col.CellStyle = self._cell_style(self._edit_keys['title_block'])
             else:
@@ -564,7 +633,7 @@ class OA_SheetStudioWindow(OABaseWindow):
 
     def _show_report(self, report):
         report = report or {}
-        self.UI_result_strip.Visibility = Visibility.Visible if report.get('summary') else Visibility.Collapsed
+        self.UI_result_strip.Visibility = Visibility.Visible if report.get('summary') or report.get('details') else Visibility.Collapsed
         self.UI_result_summary.Text = report.get('summary', '')
         self.UI_result_details.Text = u'\n'.join(unicode(v) for v in report.get('details', []))
         self.UI_result_expander.Visibility = Visibility.Visible if report.get('details') else Visibility.Collapsed
@@ -596,8 +665,7 @@ class OA_SheetStudioWindow(OABaseWindow):
         for grid in (self.UI_sheets_grid, self.UI_placeholders_grid):
             for col in grid.Columns:
                 if isinstance(col, DataGridTextColumn) and col.Binding.Path.Path == 'SheetGroup':
-                    col.Header = content_text(dict(self._group_options)[self._group_key] + '  [read-only]')
-                    col.Header.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                    col.Header = readonly_header(dict(self._group_options)[self._group_key])
         counts = {'sets': dict((name, sum(r.Id in ids for r in self._sheets)) for name, ids in self._snapshot['sets'].items()),
                   'group': {}, 'revision': {}, 'title_block': {},
                   'checks': {'hidden': sum(r.HasHidden for r in self._sheets)}}
@@ -708,8 +776,7 @@ class OA_SheetStudioWindow(OABaseWindow):
                     col = self._editor_column(spec['label'], key, key, 150, spec.get('is_yesno', False))
                 else:
                     col = DataGridTextColumn()
-                    col.Header = content_text(spec['label'] + '  [read-only]')
-                    col.Header.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                    col.Header = readonly_header(spec['label'])
                     col.Binding = Binding('Params[{0}]'.format(key))
                     col.Binding.Mode = BindingMode.OneWay
                     col.SortMemberPath = key
@@ -787,7 +854,7 @@ class OA_SheetStudioWindow(OABaseWindow):
                 col.SortDirection = (ListSortDirection.Descending if reverse else ListSortDirection.Ascending) if col.SortMemberPath == key else None
             empty = getattr(self, name + '_empty')
             empty.Visibility = Visibility.Collapsed if ordered else Visibility.Visible
-        self.UI_filter_count.Text = '{0} of {1} sheets'.format(len(visible), len(self._sheets))
+        self.UI_filter_count.Text = u'{0} of {1}'.format(len(visible), counted(len(self._sheets), 'sheet'))
         active = sum(len(v) for v in self._filters.values()) + bool(self.UI_sheets_search.Text.strip())
         self.UI_filters_active.Visibility = Visibility.Visible if active else Visibility.Collapsed
         self.UI_filters_active_text.Text = u'Filters active ({0}) · '.format(active)
@@ -796,16 +863,16 @@ class OA_SheetStudioWindow(OABaseWindow):
     def _update_status(self):
         ticked = len(self._ticked_ids)
         self.UI_ticked.Text = '{0} ticked'.format(ticked)
-        self.UI_placeholder_status.Text = u'{0} placeholders · {1} ticked'.format(len(self._placeholders), ticked)
-        self.UI_status.Text = u'Showing {0} of {1} sheets · {2} ticked'.format(len(self._visible), len(self._sheets), ticked)
+        self.UI_placeholder_status.Text = u'{0} · {1} ticked'.format(counted(len(self._placeholders), 'placeholder'), ticked)
+        self.UI_status.Text = u'Showing {0} of {1} · {2} ticked'.format(len(self._visible), counted(len(self._sheets), 'sheet'), ticked)
         if self._edits:
-            self.UI_status.Text += u' · {0} staged edits'.format(len(self._edits))
+            self.UI_status.Text += u' · ' + counted(len(self._edits), 'staged edit')
         if self._errors:
             self.UI_status.Text += u' · {0} invalid cells'.format(len(self._errors))
         self.UI_edit_actions.Visibility = (Visibility.Visible if self._edits and self.UI_tabs.SelectedIndex != 3
                                           else Visibility.Collapsed)
         self.UI_export_pending.Visibility = Visibility.Visible if self._edits else Visibility.Collapsed
-        self.UI_export_pending_text.Text = '{0} staged edits. '.format(len(self._edits))
+        self.UI_export_pending_text.Text = counted(len(self._edits), 'staged edit') + '. '
         self.UI_apply.IsEnabled = bool(self._edits) and not self._errors
         actionable = len([r for r in self._sheets if r.Id in self._ticked_ids])
         self.UI_delete_label.Text = 'Delete ({0})'.format(actionable) if actionable else 'Delete'
@@ -944,7 +1011,7 @@ class OA_SheetStudioWindow(OABaseWindow):
             return
         layout = self._capture_layout()
         dialog = OA_ColumnsWindow(self._specs, self._selected_columns, self)
-        dialog.ShowDialog()
+        show_sheet_dialog(dialog)
         if dialog.result_columns is not None:
             added = [key for key in dialog.result_columns if key not in self._selected_columns]
             self._load_parameters(dialog.result_columns)
@@ -975,13 +1042,14 @@ class OA_SheetStudioWindow(OABaseWindow):
         self.Close()
 
     def _commit_active(self):
-        grid = self.UI_sheets_grid
         # CellEditEnding stages synchronously; the delayed repaint below never
         # carries a deferred value that an immediately clicked action could miss.
-        if not grid.CommitEdit(DataGridEditingUnit.Cell, True):
-            return False
-        if not grid.CommitEdit(DataGridEditingUnit.Row, True):
-            return False
+        for name in self._built_grids:
+            grid = getattr(self, name)
+            if not grid.CommitEdit(DataGridEditingUnit.Cell, True):
+                return False
+            if not grid.CommitEdit(DataGridEditingUnit.Row, True):
+                return False
         return True
 
     def _block_staged(self):
@@ -1038,7 +1106,7 @@ class OA_SheetStudioWindow(OABaseWindow):
         dialog = OA_ModifyNamesWindow([copy.deepcopy(row.data) for row in rows],
                                      [copy.deepcopy(row.data) for row in self._rows], self._specs,
                                      self._edit_keys, self._snapshot['has_collections'], self)
-        dialog.ShowDialog()
+        show_sheet_dialog(dialog)
         if dialog.result_edits is not None:
             for edit in dialog.result_edits:
                 row = self._row_by_id.get(edit['id'])
@@ -1054,6 +1122,10 @@ class OA_SheetStudioWindow(OABaseWindow):
             self._alert('Tick sheets before choosing a title block.')
             return
         menu = ContextMenu()
+        menu.Style = self.Resources['SheetContextMenu']
+        menu.ItemContainerStyle = self.Resources['SheetMenuItem']
+        # Popup has a separate tree; explicitly carry this window's theme.
+        menu.Resources.MergedDictionaries.Add(self.Resources)
         for typ in self._snapshot.get('title_block_types', []):
             item = MenuItem()
             item.Header = content_text(typ['label'])
@@ -1081,9 +1153,10 @@ class OA_SheetStudioWindow(OABaseWindow):
             return
         from ss_dialogs import OA_DeleteWindow
         dialog = OA_DeleteWindow([copy.deepcopy(row.data) for row in rows], self)
-        dialog.ShowDialog()
+        show_sheet_dialog(dialog)
         if dialog.result_confirmed:
-            self._dispatch('delete', {'ids': [row.Id for row in rows]})
+            self._dispatch('delete', {'ids': [row.Id for row in rows],
+                                      'delete_view_ids': dialog.result_view_ids})
 
     def UIe_duplicate(self, sender, e):
         if not self._commit_active() or self._block_staged():
@@ -1094,7 +1167,7 @@ class OA_SheetStudioWindow(OABaseWindow):
             return
         from ss_dialogs import OA_DuplicateWindow
         dialog = OA_DuplicateWindow(self)
-        dialog.ShowDialog()
+        show_sheet_dialog(dialog)
         if dialog.result_options is not None:
             self._dispatch('duplicate', {'ids': [row.Id for row in rows],
                                          'options': dialog.result_options})
@@ -1416,10 +1489,10 @@ class OA_SheetStudioWindow(OABaseWindow):
             e.Cancel = True
             return
         if self._edits and not self._closing_for_action:
-            answer = MessageBox.Show(self, 'Discard {0} staged edits and close?'.format(len(self._edits)),
-                                     self.Title, MessageBoxButton.YesNo,
-                                     MessageBoxImage.Warning, MessageBoxResult.No)
-            if answer != MessageBoxResult.Yes:
+            from ss_dialogs import OA_DiscardWindow
+            dialog = OA_DiscardWindow(len(self._edits), self)
+            show_sheet_dialog(dialog)
+            if not dialog.result_confirmed:
                 e.Cancel = True
                 return
             self._edits.clear()

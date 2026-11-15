@@ -36,7 +36,10 @@ def id_int(eid):
     if eid is None:
         return None
     if hasattr(eid, 'Value'):
-        return eid.Value
+        # int(): ElementId.Value is a .NET Int64 on Revit 2024+; IronPython
+        # cannot sort/compare a boxed Int64 against Python ints ('Unable to
+        # cast Int64 to Int32', found live in Sheet Studio Delete, Revit 2025).
+        return int(eid.Value)
     if hasattr(eid, 'IntegerValue'):
         return eid.IntegerValue  # workset id / legacy ElementId fallback
     if isinstance(eid, (int, long)):

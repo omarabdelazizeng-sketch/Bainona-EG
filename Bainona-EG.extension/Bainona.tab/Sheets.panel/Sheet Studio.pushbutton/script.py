@@ -38,7 +38,6 @@ def main():
     from bainona.ids import make_id
     from bainona.sheet_studio_logic import load_json, normalise_state, preference_path, string_types
     from ss_window import OA_SheetStudioWindow
-    from ss_actions import apply_edits, delete_sheets, duplicate_sheets
     from pyrevit import forms
     uidoc = __revit__.ActiveUIDocument  # noqa: F821
     if uidoc is None or uidoc.Document.IsFamilyDocument:
@@ -88,6 +87,7 @@ def main():
                 _diagnostic('Refresh: {0}'.format(payload))
             continue
         if action == 'apply':
+            from ss_actions import apply_edits
             submitted = payload.get('edits', pending_edits)
             last_report = apply_edits(doc, submitted)
             applied = set((item['id'], item['key']) for item in last_report['applied_edits'])
@@ -98,8 +98,10 @@ def main():
                 last_report = {'summary': 'Apply or clear edits first', 'details': [], 'unresolved': False}
                 continue
             if action == 'delete':
-                last_report = delete_sheets(uidoc, payload.get('ids', []))
+                from ss_actions import delete_sheets
+                last_report = delete_sheets(uidoc, payload.get('ids', []), payload.get('delete_view_ids', []))
             else:
+                from ss_actions import duplicate_sheets
                 last_report = duplicate_sheets(doc, payload.get('ids', []), payload.get('options', {}))
                 for sid in last_report['new_ids']:
                     sheet = doc.GetElement(make_id(sid))

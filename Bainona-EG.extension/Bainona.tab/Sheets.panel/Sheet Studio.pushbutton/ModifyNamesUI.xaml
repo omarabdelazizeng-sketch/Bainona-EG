@@ -44,7 +44,7 @@
                 <DataGrid.Columns><DataGridTextColumn Header="Old" Binding="{Binding Old}" Width="*" ElementStyle="{StaticResource PreviewCell}"/><DataGridTextColumn Header="New" Binding="{Binding New}" Width="*" ElementStyle="{StaticResource PreviewCell}"/><DataGridTextColumn Header="Conflict" Binding="{Binding Error}" Width="220" ElementStyle="{StaticResource PreviewCell}"/></DataGrid.Columns>
             </DataGrid>
             <TextBlock Grid.Row="4" x:Name="UI_error" Foreground="{DynamicResource BrandWarning}" TextWrapping="Wrap" Margin="0,12,0,0"/>
-            <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0"><Button IsCancel="True" Click="UIe_cancel" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,8,0"><TextBlock Text="Cancel"/></Button><Button x:Name="UI_ok" IsDefault="True" Click="UIe_ok" Style="{DynamicResource BrandPrimaryButton}"><TextBlock Text="OK · Stage changes"/></Button></StackPanel>
+            <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0"><Button Height="34" IsCancel="True" Click="UIe_cancel" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,8,0"><TextBlock Text="Cancel"/></Button><Button Height="34" x:Name="UI_ok" IsDefault="True" Click="UIe_ok" Style="{DynamicResource BrandPrimaryButton}"><TextBlock Text="OK · Stage changes"/></Button></StackPanel>
         </Grid>
     </Grid></Border>
 </Window>

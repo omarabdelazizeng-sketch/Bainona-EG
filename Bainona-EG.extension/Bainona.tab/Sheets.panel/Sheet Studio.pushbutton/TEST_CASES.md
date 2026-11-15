@@ -122,3 +122,35 @@ Highest-priority API verification:
 WPF binding, runtime revision templates, persistence under IronPython and
 same-row reopen without flicker require live acceptance. Static XAML rendering
 does not execute the Python event handlers or populate runtime columns.
+# P1b round 2 — Revit 2025 acceptance (pending live retest)
+
+Keep the already verified inline edits, two-pass swaps, duplicate blocking,
+Apply/reopen, discard guard, name transforms, duplicate auto-ticks, title-block
+swap and filter persistence as regression cases. Restart Revit after replacing
+shared `lib/bainona` modules. Do not Save or Sync the test copy.
+
+| ID | Case | Expected |
+|---|---|---|
+| B1-C | Columns: open directly and immediately after editing a grid cell; mouse-click Use columns, Cancel and header close. Repeat after moving/resizing; retain Enter/Esc. | Each action fires once; editor is committed before opening; Cancel preserves columns. |
+| B1-M | Modify Names: all three tabs, populated preview, select/scroll a preview row; mouse-click OK and Cancel, then header close. Repeat after moving/resizing, including minimum size. | OK stages once, Cancel stages nothing; Enter/Esc still work; no lost MouseUp. |
+| B1-D | Delete: scroll/select preview, toggle optional view deletion, mouse-click Delete ticked sheets, Cancel and header close; repeat moved/resized. | Cancel never dispatches; Delete dispatches exactly the listed sheet/view IDs once. Use a disposable copy and Undo. |
+| B1-U | Duplicate: mouse-click Duplicate, Cancel and header close, directly and after editing the owner grid; repeat moved/resized. | Existing mouse behavior remains; Enter/Esc unchanged. |
+| B1-X | Discard: stage one edit, close; mouse-click Keep editing, Discard edits and header close on separate runs, including after moving. | Keep editing/header close/Esc/default Enter keep edits; Discard closes once. |
+| B1-log | Set `BAINONA_SHEET_STUDIO_DEBUG=1` in the Revit process environment before launch; repeat every B1 case. Repeat with flag unset. | `%APPDATA%/Bainona/sheet_studio/debug.log` records pre-show, Loaded/ContentRendered, PreviewMouseLeftButtonDown/Up, `Mouse.Captured`, pressed state and hit target. No log writes when unset. No release during an active button press. Capture trace is needed to establish the original cause. |
+| B2 | Apply one/two edits, duplicate one/two sheets, delete one sheet; single-sheet filter/status and one Modify Names change. | `1 edit applied`, `1 sheet duplicated`, correct zero/one/many grammar throughout. |
+| B3 | Stage duplicate A-104 with another sheet named THIRD FLOOR; hover the text and empty portion of each red cell. Also blank/invalid/stale inputs. | Reason begins `Same number as A-104 — THIRD FLOOR`; other errors explain the failure. |
+| B4 | Valid Modify Names preview with changes, no changes, then conflicting numbers. | Success/secondary colour for valid/empty state; red only for errors. |
+| B5 | Fixed and dynamic read-only headers in both themes; resize columns; hover lock. | Original label plus small MDL2 lock, tooltip `Read-only parameter`; no `[read-only]` suffix. |
+| B6 | Open Title Block menu in light/dark; mouse/keyboard selection, many types and scrolling. | Theme-token surfaces/text/hover/border, no white icon gutter. Selection still stages. |
+| B7-off | Delete sheet with plans/schedules/legends, leave new checkbox OFF. | All definitions remain; report says zero views deleted. |
+| B7-on | Tick sheets holding sole placements; inspect unique eligible list, opt in, delete and Undo. Include a legend/schedule on two ticked sheets. | Only explicitly listed IDs removed, each counted once; one Undo restores sheets and views. |
+| B7-shared | Include legend/schedule also placed on an unticked sheet. Test a sheet skipped for ownership and a view owned by another user; change a placement after preview if possible. | Shared definitions excluded; skipped sheets' placements keep their views; changed evidence/owned views reported as kept. |
+| B7-cascade | Opt in to parent/dependent views, including a dependent absent from the approved list; force failure/rollback in a test fixture. | An unapproved view/sheet cascade rolls back that view deletion. Outer failure restores both sheets and views; no false success count. |
+| B8 | Profile cold ribbon launch and warm launch, then each first action. | `ss_actions`, `ss_dialogs`, `name_tokens`, `bec_sheet_engine` are not loaded solely for an empty initial window. First action pays deferred import. No engine option enabled. Compare actual timings; no assumed speedup. |
+| B9 | Success with details, skip/error with details, details-only report, report without details; expand, collapse, Dismiss, resize main window. | Details header visible whenever nonempty; expands via mouse/keyboard; no empty expander; strip remains dismissable and footer stays visible. |
+
+Offline round-2 coverage: zero/one/many labels, conflict labels with final staged
+names, conservative unique candidate selection, details-only/dismiss behavior,
+and transactional deletion fixtures (opt-in/off, other placements, ownership,
+active view, approved/unapproved cascades and outer rollback). These fixtures do
+not establish native Revit behavior or the original B1 cause.

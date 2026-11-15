@@ -42,6 +42,14 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(set(errors), {(1, NUMBER), (2, NUMBER)})
         self.assertIn('sheet ids 1, 2', errors[(1, NUMBER)])
 
+    def test_duplicate_tooltip_identifies_other_sheet_using_its_final_name(self):
+        rows = [row(1, 'A'), row(2, 'A-104')]
+        rows[1]['name'] = 'THIRD FLOOR'
+        errors = validate(rows, [edit(1, 'A-104')])
+        self.assertTrue(errors[(1, NUMBER)].startswith('Same number as A-104 — THIRD FLOOR.'))
+        errors = validate(rows, [edit(1, 'A-104'), edit(2, 'New name', NAME)])
+        self.assertIn('A-104 — New name', errors[(1, NUMBER)])
+
     def test_collision_with_placeholder_is_blocked(self):
         errors = validate([row(1, 'A'), row(2, 'B', placeholder=True)], [edit(1, 'B')])
         self.assertEqual(set(errors), {(1, NUMBER), (2, NUMBER)})
