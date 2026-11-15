@@ -18,39 +18,6 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <Style x:Key="Btn" TargetType="Button">
-            <Setter Property="Background"      Value="{DynamicResource BgInput}"/>
-            <Setter Property="BorderBrush"     Value="{DynamicResource BorderMedium}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="FontSize"        Value="11"/>
-            <Setter Property="Padding"         Value="14,5"/>
-            <Setter Property="Cursor"          Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
-                                <Setter Property="Foreground"  Value="{DynamicResource BrandNavyLight}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
-            <Setter Property="Background"  Value="{DynamicResource BrandNavy}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
-            <Setter Property="Foreground"  Value="{DynamicResource TextOnNavy}"/>
-            <Setter Property="FontWeight"  Value="Bold"/>
-        </Style>
         <Style x:Key="InputBox" TargetType="TextBox">
             <Setter Property="Background"               Value="{DynamicResource BgInput}"/>
             <Setter Property="BorderBrush"              Value="{DynamicResource BorderLight}"/>
@@ -187,10 +154,10 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Margin="0,0,16,0">
-                    <Button Content="Cancel" Style="{StaticResource Btn}"
+                    <Button Content="Cancel" Style="{DynamicResource BrandSecondaryButton}" FontSize="11"
                             Width="80" Margin="0,0,8,0"
                             Click="UIe_btn_cancel_click"/>
-                    <Button Content="Rename" Style="{StaticResource AccentBtn}"
+                    <Button Content="Rename" Style="{DynamicResource BrandPrimaryButton}" FontSize="11"
                             Width="80"
                             Click="UIe_btn_ok_click"/>
                 </StackPanel>
