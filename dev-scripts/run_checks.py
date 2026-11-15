@@ -15,6 +15,7 @@ CHECKS = (
     ('test_rb_geometry.py', os.path.join('dev-scripts', 'test_rb_geometry.py')),
     ('test_ramp_standards.py', os.path.join('dev-scripts', 'test_ramp_standards.py')),
     ('test_phase_balancer.py', os.path.join('dev-scripts', 'test_phase_balancer.py')),
+    ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1')
