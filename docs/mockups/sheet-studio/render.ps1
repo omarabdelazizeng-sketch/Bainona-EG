@@ -26,3 +26,17 @@ foreach ($state in $states) {
         }
     }
 }
+
+$dialogs = @(
+    @{ Xaml = 'ExportProgressUI.xaml'; Prefix = 'export-progress'; MaxWidth = 800; MaxHeight = 600 },
+    @{ Xaml = 'FolderTreeUI.xaml'; Prefix = 'folder-tree'; MaxWidth = 1000; MaxHeight = 700 }
+)
+foreach ($dlg in $dialogs) {
+    foreach ($theme in @('light', 'dark')) {
+        $out = Join-Path $renders ('{0}-{1}.png' -f $dlg.Prefix, $theme)
+        & powershell -NoProfile -STA -ExecutionPolicy Bypass -File $renderer `
+            -Xaml (Join-Path $PSScriptRoot $dlg.Xaml) -Theme $theme -Out $out `
+            -SampleData $samples -MaxWidth $dlg.MaxWidth -MaxHeight $dlg.MaxHeight
+        if ($LASTEXITCODE -ne 0) { throw ('Render failed: {0} (exit {1})' -f $out, $LASTEXITCODE) }
+    }
+}
