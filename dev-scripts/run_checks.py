@@ -4,6 +4,7 @@
 from __future__ import print_function
 
 import os
+import shutil
 import subprocess
 import sys
 
@@ -17,10 +18,12 @@ CHECKS = (
     ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
 )
+WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1')
 
 
-def run_check(name, script_path):
-    command = [sys.executable, script_path]
+def run_check(name, script_path, command=None):
+    if command is None:
+        command = [sys.executable, script_path]
     try:
         result = subprocess.run(
             command,
@@ -44,6 +47,41 @@ def run_check(name, script_path):
     return False
 
 
+def find_wpf_powershell():
+    """Probe Windows PowerShell/WPF, without changing execution policy."""
+    if os.name != 'nt':
+        return None
+    powershell = shutil.which('powershell.exe')
+    if not powershell:
+        return None
+    probe = (
+        "$ErrorActionPreference = 'Stop'; try { "
+        "Add-Type -AssemblyName PresentationFramework, PresentationCore, "
+        "WindowsBase, System.Xaml; Write-Output 'WPF_OK' "
+        "} catch { exit 1 }")
+    try:
+        result = subprocess.run(
+            [powershell, '-NoProfile', '-NonInteractive', '-STA', '-Command', probe],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            universal_newlines=True)
+    except OSError:
+        return None
+    return powershell if result.returncode == 0 and 'WPF_OK' in result.stdout else None
+
+
+def wpf_command(powershell, script_path):
+    # ParseFile preserves PSScriptRoot. Invoking its script block also works on
+    # machines that disable -File; no execution-policy setting is changed.
+    path = os.path.join(ROOT, script_path).replace("'", "''")
+    command = (
+        "$ErrorActionPreference = 'Stop'; $tokens = $null; $parseErrors = $null; "
+        "$ast = [System.Management.Automation.Language.Parser]::ParseFile("
+        "'{0}', [ref]$tokens, [ref]$parseErrors); "
+        "if ($parseErrors.Count) {{ $parseErrors | ForEach-Object {{ Write-Output $_ }}; "
+        "exit 1 }}; & ($ast.GetScriptBlock())").format(path)
+    return [powershell, '-NoProfile', '-NonInteractive', '-STA', '-Command', command]
+
+
 def main():
     print('Bainona-EG repository health')
     passed = 0
@@ -53,7 +91,23 @@ def main():
             passed += 1
 
     failed = len(CHECKS) - passed
-    print('Summary: {0} passed, {1} failed'.format(passed, failed))
+    skipped = 0
+    powershell = find_wpf_powershell()
+    for name in WPF_CHECKS:
+        if powershell is None:
+            print('SKIP {0} (no PowerShell/WPF)'.format(name))
+            skipped += 1
+            continue
+        script_path = os.path.join('dev-scripts', name)
+        if run_check(name, script_path, wpf_command(powershell, script_path)):
+            passed += 1
+        else:
+            failed += 1
+
+    summary = 'Summary: {0} passed, {1} failed'.format(passed, failed)
+    if skipped:
+        summary += ', {0} skipped'.format(skipped)
+    print(summary)
     return 0 if failed == 0 else 1
 
 

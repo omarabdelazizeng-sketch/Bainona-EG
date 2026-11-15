@@ -20,63 +20,7 @@
 
     <!-- Colours come from the shared light/dark dictionaries. -->
 
-    <!-- ── Primary button ────────────────────────────────────────────────── -->
-    <Style x:Key="PrimaryButton" TargetType="Button">
-      <Setter Property="Background"      Value="{DynamicResource BrandNavy}"/>
-      <Setter Property="Foreground"      Value="{DynamicResource TextOnNavy}"/>
-      <Setter Property="FontWeight"      Value="Bold"/>
-      <Setter Property="FontSize"        Value="13"/>
-      <Setter Property="Padding"         Value="18,8"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Cursor"          Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="bdr" Background="{TemplateBinding Background}"
-                    CornerRadius="4" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BrandNavyHover}"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BorderMedium}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- ── Secondary button ──────────────────────────────────────────────── -->
-    <Style x:Key="SecondaryButton" TargetType="Button">
-      <Setter Property="Background"      Value="{DynamicResource BgAlt}"/>
-      <Setter Property="Foreground"      Value="{DynamicResource BrandNavyLight}"/>
-      <Setter Property="FontWeight"      Value="SemiBold"/>
-      <Setter Property="FontSize"        Value="13"/>
-      <Setter Property="Padding"         Value="14,8"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Cursor"          Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="bdr" Background="{TemplateBinding Background}"
-                    CornerRadius="4" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="bdr" Property="Background" Value="{DynamicResource BgHover}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- ── Link-style button (Select All / Deselect All) ────────────────── -->
+    <!-- Link-style button (Select All / Deselect All) -->
     <Style x:Key="LinkButton" TargetType="Button">
       <Setter Property="Background"      Value="Transparent"/>
       <Setter Property="Foreground"      Value="{DynamicResource BrandNavyLight}"/>
@@ -203,7 +147,7 @@
                      Foreground="{DynamicResource BrandDanger}" FontSize="12" VerticalAlignment="Center"
                      Visibility="Collapsed" DockPanel.Dock="Left" TextWrapping="Wrap"/>
           <Button x:Name="UI_btn_scan" Content="SCAN MODEL"
-                  Style="{StaticResource PrimaryButton}"
+                  Style="{DynamicResource BrandPrimaryButton}"
                   HorizontalAlignment="Right" DockPanel.Dock="Right"
                   MinWidth="130"/>
         </DockPanel>
@@ -264,7 +208,7 @@
                 </StackPanel>
                 <DockPanel x:Name="UI_panel_sp_browse" Margin="0,0,0,8">
                   <Button x:Name="UI_btn_browse_sp" Content="Browse…"
-                          Style="{StaticResource SecondaryButton}"
+                          Style="{DynamicResource BrandSecondaryButton}"
                           DockPanel.Dock="Right" Margin="8,0,0,0"/>
                   <TextBlock x:Name="UI_lbl_sp_path"
                              Text="No file selected"
@@ -280,7 +224,7 @@
                 </StackPanel>
                 <DockPanel x:Name="UI_panel_sp_saveas" Visibility="Collapsed">
                   <Button x:Name="UI_btn_save_as_sp" Content="Save As…"
-                          Style="{StaticResource SecondaryButton}"
+                          Style="{DynamicResource BrandSecondaryButton}"
                           DockPanel.Dock="Right" Margin="8,0,0,0"/>
                   <TextBlock x:Name="UI_lbl_sp_save_path"
                              Text="No save path selected"
@@ -334,11 +278,11 @@
         <DockPanel>
           <Button x:Name="UI_btn_back" Content="← Back"
                   Click="UIe_btn_back"
-                  Style="{StaticResource SecondaryButton}"
+                  Style="{DynamicResource BrandSecondaryButton}"
                   DockPanel.Dock="Left"/>
           <Button x:Name="UI_btn_run" Content="RUN RENAME →"
                   Click="UIe_btn_run"
-                  Style="{StaticResource PrimaryButton}"
+                  Style="{DynamicResource BrandPrimaryButton}"
                   HorizontalAlignment="Right" DockPanel.Dock="Right"
                   MinWidth="150" IsEnabled="False"/>
         </DockPanel>
@@ -388,7 +332,7 @@
                      VerticalAlignment="Center" DockPanel.Dock="Left"
                      TextWrapping="Wrap"/>
           <Button x:Name="UI_btn_close" Content="CLOSE"
-                  Style="{StaticResource PrimaryButton}"
+                  Style="{DynamicResource BrandSecondaryButton}"
                   HorizontalAlignment="Right" DockPanel.Dock="Right"
                   MinWidth="100"/>
         </DockPanel>

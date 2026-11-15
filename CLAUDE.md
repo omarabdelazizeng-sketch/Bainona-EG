@@ -277,13 +277,13 @@ open window), binds the window Foreground to `TextPrimary` and FontFamily to
 logo for the theme. The user's choice (`light` default / `dark` / `auto` = follow
 Revit 2024+) is in `%APPDATA%\Bainona\theme.json`, set by the **Theme** button
 (Dev panel); helpers `get_theme_setting` / `set_theme_setting` / `resolve_theme`.
-Only `lib/bec_rename_ui.py` still loads OAStyles directly and gets the light
-colours only. Sheet Creator uses `OABaseWindow` for both themes.
+Renamer and Sheet Creator also use `OABaseWindow` for both themes.
 
 **Rules for tool XAML:**
 - Every colour is `{DynamicResource Key}` — never a hex literal, never `White`/`Black`
   (a literal does not switch with the theme). Exception: none.
 - Text on a filled brand/accent control uses `TextOnNavy` / `TextOnAccent`.
+- Action buttons use shared `Brand*Button` styles only, with no local Button ControlTemplates in tool XAML; keep the chamfer label outside the shape grid so auto-width labels cannot stretch the corner columns and leave outline gaps.
 - Header = `UI_brand_logo` image + divider + title in `OAWindowTitle` style.
 - Check a window without Revit: `powershell -STA -File dev-scripts/render_xaml.ps1
   -Xaml <file> -Theme light|dark -Out x.png -SampleRows 5`.
