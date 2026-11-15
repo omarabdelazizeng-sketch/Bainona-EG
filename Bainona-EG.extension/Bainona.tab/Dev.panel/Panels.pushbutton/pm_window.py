@@ -91,9 +91,10 @@ class PanelManagerWindow(OABaseWindow):
         custom = sum(1 for g in self._prefs['groups']
                      if prefs_model.is_custom(g['name']))
         self.UI_footer.Text = (
-            u'{0} of {1} panels shown \u00b7 {2} custom groups \u00b7 '
+            u'{0} of {1} panels shown \u00b7 {2} custom group{3} \u00b7 '
             u'drag a panel by its handle, or use Move to').format(
-                len(all_names - hidden), len(all_names), custom)
+                len(all_names - hidden), len(all_names), custom,
+                u'' if custom == 1 else u's')
 
     @staticmethod
     def _parent(element):

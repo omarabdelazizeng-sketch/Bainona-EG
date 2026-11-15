@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.1]
+### Fixed (`pending test`)
+- **Window header buttons have a default 32 x 32 size**
+  (`HeaderButtonStyle`, inherited by `HeaderCloseButtonStyle`). A header button
+  with no Width shrank to its glyph, so Level Elevation's minimize and close
+  buttons crowded into the corner. The new-tool template had the same gap, so
+  future tools would have inherited it. Windows that set their own size are
+  unchanged. A pyRevit Reload is enough.
+- **Panels:** the footer now says "1 custom group" (singular).
+
 ## [1.40.0]
 ### Added (`pending test`)
 - **Panels** (Dev panel, new tool, 1.0.0.0). Choose which Bainona ribbon
