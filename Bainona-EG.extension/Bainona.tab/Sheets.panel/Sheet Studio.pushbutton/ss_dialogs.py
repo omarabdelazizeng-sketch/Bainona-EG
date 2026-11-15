@@ -2,6 +2,7 @@
 """Detached Sheet Studio action dialogs. No Autodesk imports or model writes."""
 import os
 import copy
+from pyrevit import script as _pyrevit_paths  # noqa: F401 -- before wpf, see ss_window.py
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow

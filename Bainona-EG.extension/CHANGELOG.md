@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - New Sheets, Add to Set, Export Excel and Import Excel remain coming soon.
     Offline checks cover validation, tokens and transaction failure paths;
     WPF and Revit writes require live acceptance and a full Revit restart.
+
 ## [1.42.1]
 ### Fixed (`pending test`)
 - **Sheet Studio did not open from the ribbon** ("No module named _wpf").

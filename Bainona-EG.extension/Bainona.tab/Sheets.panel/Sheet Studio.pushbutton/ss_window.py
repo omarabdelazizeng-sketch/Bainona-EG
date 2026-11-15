@@ -1277,6 +1277,9 @@ class OA_SheetStudioWindow(OABaseWindow):
                 self._stage_cell(cell.Item, key, '', refresh=False)
             self._validate_edits()
 
+    def UIe_dismiss_result(self, sender, e):
+        self.UI_result_strip.Visibility = Visibility.Collapsed
+
     def UIe_btn_close(self, sender, e):
         self.Close()
 
