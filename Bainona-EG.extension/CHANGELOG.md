@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.1]
+### Fixed (`pending test`)
+- **Chamfered buttons no longer have gaps at their cut corners.** The shared
+  button template placed the label in the same grid as the 6 px corner shapes.
+  A button sized to its text (no Width) spread the label's width into the
+  corner columns, so the top and bottom edges stopped short of the diagonals.
+  The label is now a separate layer (`lib/OAStyles.xaml`). This fixes every
+  auto-width button in every tool. A pyRevit Reload is enough.
+- **Every action button now uses the shared chamfer styles.** The Renamer
+  window (all 16 renamers) and View Manager (its main window, type-filter pills
+  and Rename dialog) had their own rounded buttons.
+### Added
+- **Regression guards in `run_checks.py`** (they run when Windows PowerShell +
+  WPF are available):
+  - `test_chamfer_buttons.ps1` pixel-checks the outlines of auto-width and
+    fixed-width buttons in both themes. It fails on the old template.
+  - `test_render_all_xaml.ps1` checks that every tool window loads.
+  - `validate.py` warns when a tool XAML defines its own Button template.
+  - A matching rule is added to CLAUDE.md.
+
 ## [1.39.0]
 ### Added (`pending test`)
 - **Panel Phase Balancer** (Electrical panel, new tool, 1.0.0.0). Proposes
