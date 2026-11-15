@@ -18,6 +18,7 @@ tooltip: |
   Groups organize this list; they do not reorder the ribbon.
 
   Last Updates:
+  - [15.11.2026] pending test -- Footer says "1 custom group" (singular).
   - [15.11.2026] pending test -- New Ribbon Panels tool, groups and startup restore.
 author: Omar Abdelaziz
 min_revit_ver: 2022

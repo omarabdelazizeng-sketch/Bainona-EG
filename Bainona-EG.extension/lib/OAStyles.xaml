@@ -91,6 +91,11 @@
 
     <!-- ── WINDOW HEADER BUTTONS ───────────────────────────────────────── -->
     <Style x:Key="HeaderButtonStyle" TargetType="Button">
+        <!-- Default 32 x 32 hit target (HeaderCloseButtonStyle inherits it).
+             Without it a header button with no Width shrank to its glyph and
+             crowded the close button into the corner. A local Width wins. -->
+        <Setter Property="Width"          Value="32"/>
+        <Setter Property="Height"         Value="32"/>
         <Setter Property="Background"     Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontSize"       Value="15"/>

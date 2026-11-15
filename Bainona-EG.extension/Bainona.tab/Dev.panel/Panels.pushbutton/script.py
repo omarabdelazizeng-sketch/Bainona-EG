@@ -20,6 +20,7 @@ Groups organize this list; they do not reorder the Revit ribbon.
 Settings are per Windows user/PC, never stored in a Revit model.
 
 Last Updates:
+- [15.11.2026] pending test -- Footer says "1 custom group" (singular).
 - [15.11.2026] pending test -- New Ribbon Panels tool, groups and startup restore.
 """
 
