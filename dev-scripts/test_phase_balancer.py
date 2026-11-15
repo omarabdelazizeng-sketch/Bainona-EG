@@ -11,7 +11,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = os.path.join(
     HERE, '..', 'Bainona-EG.extension', 'Bainona.tab', 'Electrical.panel',
-    'Panel Phase Balancer.pushbutton')
+    'col1.stack', 'Panel Phase Balancer.pushbutton')
 sys.path.insert(0, os.path.abspath(BUNDLE))
 
 import pb_balance as B  # noqa: E402

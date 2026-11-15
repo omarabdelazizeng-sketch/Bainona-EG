@@ -2,7 +2,7 @@
 
 Version: 1.0.0.0 (`pending test`)  
 Date: 14.11.2026  
-Tool: `Bainona.tab/Electrical.panel/Panel Phase Balancer.pushbutton`  
+Tool: `Bainona.tab/Electrical.panel/col1.stack/Panel Phase Balancer.pushbutton`  
 Author: Omar Abdelaziz
 
 ---

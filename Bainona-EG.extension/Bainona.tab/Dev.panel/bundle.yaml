@@ -1,5 +1,0 @@
-# Explicit order: pyRevit's parser otherwise uses os.listdir order.
-# Keep the full three-button stack, with Panels as a separate large button.
-layout:
-  - Column1
-  - Panels
