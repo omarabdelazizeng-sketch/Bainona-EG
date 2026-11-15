@@ -20,6 +20,7 @@ Groups organize this list; they do not reorder the Revit ribbon.
 Settings are per Windows user/PC, never stored in a Revit model.
 
 Last Updates:
+- [15.11.2026] pending test -- Moved into the Dev stack; finds the extension folder by walking up.
 - [15.11.2026] pending test -- Footer says "1 custom group" (singular).
 - [15.11.2026] pending test -- New Ribbon Panels tool, groups and startup restore.
 """
@@ -34,7 +35,14 @@ from pm_window import PanelManagerWindow
 
 def main():
     output = pyscript.get_output()
-    ext_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+    # Walk up to the .extension folder so moving the button (stack, pulldown)
+    # never breaks discovery.
+    ext_dir = os.path.dirname(os.path.abspath(__file__))
+    while not ext_dir.lower().endswith('.extension'):
+        parent = os.path.dirname(ext_dir)
+        if parent == ext_dir:
+            raise ValueError('Bainona-EG.extension folder not found above this button.')
+        ext_dir = parent
     discovered = panel_prefs.discover_panels(ext_dir)
     if not discovered:
         raise ValueError('No panels were discovered in the Bainona tab layout.')

@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.2]
+### Changed (`pending test`)
+- **Ribbon takes less space.**
+  - **Dev:** one stack of three: About, Theme, Panels.
+  - **Help:** a stack with Report Bug and View Logs (View Logs moved from Dev).
+  - **Electrical:** Panel Load Bridge and Phase Balancer are now stacked.
+  - Each stack's order is set in its `bundle.yaml` layout.
+  - Panels now finds the extension folder by walking up, so it no longer
+    depends on how deep the button sits.
+  - No tool behaviour changed. Panels saved in `panels.json` keep working,
+    because the panel names are the same.
+
 ## [1.40.1]
 ### Fixed (`pending test`)
 - **Window header buttons have a default 32 x 32 size**

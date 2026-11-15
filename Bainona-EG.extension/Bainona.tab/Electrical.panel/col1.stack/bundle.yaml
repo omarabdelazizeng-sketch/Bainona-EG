@@ -1,0 +1,4 @@
+# Explicit order (pyRevit otherwise uses os.listdir order).
+layout:
+  - Panel Load Bridge
+  - Panel Phase Balancer
