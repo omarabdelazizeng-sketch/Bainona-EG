@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Read-only Sheet Studio snapshots. Never pass Revit objects to the window.
+"""Detached Sheet Studio snapshots and read-only parameter loading.
 
 Parameter keys are built-in ids, shared GUIDs or document parameter ids;
 display names are labels only. No number-keyed row maps (collections repeat numbers).
@@ -40,6 +40,24 @@ def _parameter_key(param):
     return ('builtin:' if pid < 0 else 'parameter:') + str(pid)
 
 
+def edit_keys():
+    return {'number': 'builtin:' + str(int(DB.BuiltInParameter.SHEET_NUMBER)),
+            'name': 'builtin:' + str(int(DB.BuiltInParameter.SHEET_NAME)),
+            'title_block': 'title_block_type'}
+
+
+def is_yesno(param):
+    """Spec identity, never integer storage or a translated label alone."""
+    definition = param.Definition
+    if hasattr(definition, 'GetDataType') and hasattr(DB, 'SpecTypeId'):
+        boolean = getattr(DB.SpecTypeId, 'Boolean', None)
+        if boolean is not None and hasattr(boolean, 'YesNo'):
+            return definition.GetDataType() == boolean.YesNo
+    legacy = getattr(DB, 'ParameterType', None)
+    return bool(legacy is not None and hasattr(definition, 'ParameterType')
+                and definition.ParameterType == legacy.YesNo)
+
+
 def list_sheet_parameters(doc, sheets):
     """Definition descriptors for the chooser, including mixed read-only flags.
 
@@ -62,7 +80,8 @@ def list_sheet_parameters(doc, sheets):
             if key not in by_key:
                 by_key[key] = {'key': key, 'name': p.Definition.Name,
                                'group': 'Project parameters' if pid > 0 else 'Revit parameters',
-                               'readonly': False, 'writable': True}
+                               'readonly': False, 'writable': True,
+                               'storage': str(p.StorageType), 'is_yesno': is_yesno(p)}
             item = by_key[key]
             readonly = bool(p.IsReadOnly)
             item['readonly'] = item['readonly'] or readonly
@@ -98,6 +117,32 @@ def _parameter_readers(doc, keys):
             if definition:
                 readers[key] = definition.GetDefinition()
     return readers
+
+
+def load_parameter_values(doc, sheet_ids, keys):
+    """Read-only modal callback result: plain values, ids and identity keys."""
+    from bainona.ids import make_id
+    readers = _parameter_readers(doc, keys)
+    values = {}
+    for sid in sheet_ids:
+        sheet = doc.GetElement(make_id(sid))
+        if not isinstance(sheet, DB.ViewSheet):
+            continue
+        values[sid] = {}
+        for key, identity in readers.items():
+            param = sheet.get_Parameter(identity)
+            if param is not None:
+                values[sid][key] = param_value_string(param)
+    return values
+
+
+def title_block_types(doc):
+    rows = []
+    for typ in (DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_TitleBlocks)
+                .WhereElementIsElementType()):
+        rows.append({'id': id_int(typ.Id),
+                     'label': u'{0} : {1}'.format(typ.FamilyName, _name(typ))})
+    return sorted(rows, key=lambda row: natural_sort_key(row['label']))
 
 
 def collect_revisions(doc):
@@ -140,6 +185,7 @@ def _size(inst):
 def _collect_rows(doc, sheets, specs, revisions):
     start = time.time()
     title_blocks, schedules, type_names = {}, {}, {}
+    contents, placements, view_names = {}, {}, {}
     # ONE document-wide instance collector per category, never per sheet.
     for inst in (DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_TitleBlocks)
                  .WhereElementIsNotElementType()):
@@ -147,11 +193,19 @@ def _collect_rows(doc, sheets, specs, revisions):
         if tid not in type_names:
             typ = doc.GetElement(inst.GetTypeId())
             type_names[tid] = u'{0} : {1}'.format(typ.FamilyName, _name(typ)) if typ else u'(Unknown type)'
-        title_blocks.setdefault(id_int(inst.OwnerViewId), []).append((type_names[tid], _size(inst)))
+        title_blocks.setdefault(id_int(inst.OwnerViewId), []).append(
+            {'id': id_int(inst.Id), 'type_id': tid, 'label': type_names[tid], 'size': _size(inst)})
+    for inst in DB.FilteredElementCollector(doc).OfClass(DB.Viewport):
+        sid, vid = id_int(inst.SheetId), id_int(inst.ViewId)
+        placements.setdefault(vid, set()).add(sid)
+        contents.setdefault(sid, set()).add((vid, 'View'))
     for inst in DB.FilteredElementCollector(doc).OfClass(DB.ScheduleSheetInstance):
         if not inst.IsTitleblockRevisionSchedule:
             sid = id_int(inst.OwnerViewId)
             schedules[sid] = schedules.get(sid, 0) + 1
+            vid = id_int(inst.ScheduleId)
+            placements.setdefault(vid, set()).add(sid)
+            contents.setdefault(sid, set()).add((vid, 'Schedule'))
     last_timings['title_blocks_schedules_ms'] = (time.time()-start)*1000
     rev_by_id = dict((r['id'], r) for r in revisions)
     readers = _parameter_readers(doc, [p['key'] for p in specs])
@@ -161,12 +215,16 @@ def _collect_rows(doc, sheets, specs, revisions):
         collection_names = dict((id_int(c.Id), _name(c)) for c in
                                 DB.FilteredElementCollector(doc).OfClass(DB.SheetCollection))
     rows = []
+    core_keys = edit_keys()
     for sheet in sheets:
         sid = id_int(sheet.Id)
         blocks = title_blocks.get(sid, [])
-        params = {}
+        params, readonly_parameters = {}, []
         for key, identity in readers.items():
-            params[key] = param_value_string(sheet.get_Parameter(identity))
+            param = sheet.get_Parameter(identity)
+            params[key] = param_value_string(param)
+            if param is None or param.IsReadOnly:
+                readonly_parameters.append(key)
         current = rev_by_id.get(id_int(sheet.GetCurrentRevision()), {})
         current_number = current.get('number', '')
         if current_number.startswith('Seq '):
@@ -178,16 +236,32 @@ def _collect_rows(doc, sheets, specs, revisions):
         scheduled = _bip(sheet, 'SHEET_SCHEDULED')
         row = {'id': sid, 'unique_id': sheet.UniqueId, 'number': sheet.SheetNumber,
                'name': _name(sheet), 'is_placeholder': bool(sheet.IsPlaceholder),
-               'title_block': u'; '.join(sorted(set(b[0] for b in blocks))) or u'(None)',
-               'size': u'; '.join(sorted(set(b[1] for b in blocks))) or u'—',
+               'title_block': u'; '.join(sorted(set(b['label'] for b in blocks))) or u'(None)',
+               'title_blocks': blocks,
+               'size': u'; '.join(sorted(set(b['size'] for b in blocks))) or u'—',
                'current_revision': current_number or str(current.get('sequence', '')),
                'revision_sequence': current.get('sequence', ''),
                'revision_date': current.get('date', ''), 'revision_description': current.get('description', ''),
                'views': sheet.GetAllPlacedViews().Count, 'schedules': schedules.get(sid, 0),
                'in_sheet_list': bool(scheduled.AsInteger()) if scheduled else False,
                'collection': collection_names.get(id_int(sheet.SheetCollectionId), '') if supports_collections else '',
+               'collection_id': id_int(sheet.SheetCollectionId) if supports_collections else -1,
                'additional_revisions': sorted(additional), 'all_revisions': sorted(all_revs),
-               'cloud_revisions': sorted(all_revs-additional), 'params': params}
+               'cloud_revisions': sorted(all_revs-additional), 'params': params,
+               'readonly_parameters': readonly_parameters}
+        row['placed_contents'] = []
+        from bainona.ids import make_id
+        for vid, kind in sorted(contents.get(sid, set())):
+            if vid not in view_names:
+                view = doc.GetElement(make_id(vid))
+                view_names[vid] = _name(view) if view else '(Unavailable)'
+            row['placed_contents'].append({'id': vid, 'label': view_names[vid], 'kind': kind,
+                                           'sheet_ids': sorted(placements.get(vid, set()))})
+        for field in ('number', 'name'):
+            row['params'][core_keys[field]] = row[field]
+            param = sheet.get_Parameter(_parameter_readers(doc, [core_keys[field]])[core_keys[field]])
+            if param is None or param.IsReadOnly:
+                row['readonly_parameters'].append(core_keys[field])
         for field, bip in (('drawn_by', 'SHEET_DRAWN_BY'), ('checked_by', 'SHEET_CHECKED_BY')):
             row[field] = param_value_string(_bip(sheet, bip))
         rows.append(row)
@@ -210,8 +284,8 @@ def collect_sheet_rows(doc, extra_param_names=()):
 def collect_snapshot(doc, selected_columns=(), group_by=''):
     """Definitions once without formatting; values only for visible extra fields.
 
-    Changing columns/group can request a refresh after ShowDialog returns; no
-    live Document or deferred API callback is retained by the detached window.
+    The separately supplied modal loader closes over Document but returns only
+    detached values. All writes still happen after ShowDialog returns.
     """
     start = time.time()
     last_timings.clear()
@@ -226,9 +300,11 @@ def collect_snapshot(doc, selected_columns=(), group_by=''):
     revisions = collect_revisions(doc)
     rows = _collect_rows(doc, sheets, [p for p in specs if p['key'] in wanted], revisions)
     sets = collect_view_sheet_sets(doc)
+    block_types = title_block_types(doc)
     last_timings['total_ms'] = (time.time()-start)*1000
     return {'title': doc.Title, 'document_key': doc.PathName or doc.Title,
             'rows': rows, 'parameters': specs, 'revisions': revisions, 'sets': sets,
             'has_collections': has_collections, 'selected_columns': selected_columns,
+            'edit_keys': edit_keys(), 'title_block_types': block_types,
             'group_by': group_by, 'loaded_parameters': sorted(wanted & valid),
             'timings': dict(last_timings)}

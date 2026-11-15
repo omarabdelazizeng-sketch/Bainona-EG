@@ -1,5 +1,35 @@
 # Sheet Studio acceptance
 
+## P1b (pending test)
+
+Tool **1.0.0.0**, extension **1.43.0**. Restart Revit completely to load shared
+modules. All live cases below are **not run** by the implementer. Use disposable
+test models in Revit 2022/2023 and 2025, including a workshared model, placeholders,
+duplicate numbers in different collections and a legacy number containing U+001F.
+
+| ID | Steps and expected result |
+|---|---|
+| E1 — Inline staging | F2, double-click and typing edit Number, Name and each writable extra parameter. Enter stages; Esc cancels the active cell without closing. Changed cells alone use BrandAccentSoft. Clear a string to stage an empty value. Status shows N staged edits; Apply/Clear appear only with edits and stay hidden on Export. Read-only headers are tagged and cannot edit. Clear Edits restores originals; closing with edits requires discard confirmation. No model writes occur before Apply. |
+| E2 — Number validation | Swap A-101/A-102: final preview is valid. Attempt a blank number, a duplicate of an untouched sheet, and a placeholder number: offending cells turn red with a reason and Apply disables. Test every prohibited character and C0/C1 controls. Existing U+001F is shown visibly and survives unrelated edits; an attempted new control character is rejected. In 2025 equal numbers in distinct collection ids are valid, equal numbers in one collection are blocked, including sheets outside collections. |
+| E3 — Apply and failure isolation | Apply the number swap plus names, text, integer, true yes/no and unit-bearing double edits. One undo item is named Sheet Studio: Apply edits; no temporary numbers remain. Force a final-number failure: the entire renumber transaction rolls back. Have Ahmed own one touched sheet/title block: that row is skipped with owner in details while independent rows commit. Force one parameter failure: all parameter/title-block edits on that sheet roll back; other sheets commit. Pending is unresolved and halts the reopen/write loop. Check model values, result counts, same rows/ticks/filter/sort/scroll and retained failed edits. No Save/Sync or coordinate operations occur. |
+| E4 — Modify Names | Tick several rows; with no ticks, select one. Run each of the three tabs for Number and Name. Check case option, literal prefix/suffix, Arabic, Sheet Number/Sheet Name/counter with start/step/pad and a hidden parameter token. Duplicate parameter labels require an unambiguous token. Live preview shows old/new and conflicts in red; OK only stages. Cancel does nothing. Swapping numbers through the preview is validated against the complete projected document. |
+| E5 — Delete | With an edit staged, Delete is blocked. Clear edits, tick sheets and review the scrollable confirmation including views/schedules becoming unplaced; legends/schedules placed elsewhere are identified correctly. Cancel writes nothing. Confirm deletes eligible sheets in one transaction with per-sheet rollback on failures. If active view is a target sheet, switch to another open non-target or safe plan before starting a transaction; otherwise skip it with a reason. Check dependent elements are owned/editable and no model views are deleted. |
+| E6 — Title Block | Choose each loaded title-block type on ticked sheets. Staged title-block cell is tinted; Apply changes every instance with ChangeTypeId. Test 0 blocks (note, no new instance), multiple blocks (all changed and noted), an owned instance, a type not valid for an instance, and failed replacement rollback. Clear Edits restores the shown label. |
+| E7 — Duplicate | Block while an edit is staged. Test 1 and 10 copies and reject 0/11/non-integers. Exercise With detailing / Without detailing / As dependent and each optional flag. Inspect numbers, legends/schedules, additional revisions and copied title-block parameters by identity, including duplicate labels. A failed source/copy rolls back without orphan views/sheets; other copies continue. New sheets are ticked on reopen; group undo removes all successful copies. |
+| E8 — Fill and Excel paste | Select several cells in one editable column, Ctrl+D copies the top visible value down and stages each changed cell. Repeat Fill down from right-click. Clear value, Copy, Paste and Ctrl+V respect the current cell. Paste an Excel column with leading zeros, Arabic, blank middle/trailing cells and CRLF into consecutive displayed rows. Reject multi-column or overrun paste without partial staging. Read-only/mixed-column selections do not write. Esc while typing cancels instead of clearing/staging. |
+| E9 — In-place columns | Add a not-yet-loaded parameter column. Window instance/handle stays the same; plain values load for all rows, newly added columns scroll into view, edits and ticks remain. Repeat for a grouping parameter and after visiting Placeholders. Failed loader shows an error and preserves state. doc.IsModified remains unchanged by loading. |
+| E10 — Startup timings | Set BAINONA_SHEET_STUDIO_DEBUG=1 and record rows_ms, xaml_ms, theme_ms, columns_ms, filters_ms, layout_ms and total for cold/warm 46- and 300-sheet runs. Only the visible tab builds its rows/columns; revisiting does not rebuild them. Compare the same machine/model to the supplied ~700 ms P1a baseline. Turn flag off: no debug output. No numerical live speedup is claimed until these measurements exist. |
+| E11 — Toolbar and regression | Modify Names, Delete, Title Block and Duplicate are enabled with meaningful tick counts and guards. New Sheets, Add to Set, Export Excel and Import Excel remain disabled with Coming soon. Sheets writes never execute within ShowDialog; script main() remains harness-callable. Verify P1a filters, hidden-character warnings, same-row reopen, themes, geometry, ranges and identity with duplicate numbers. |
+
+Number restrictions follow the existing Sheet Manager precedent and Autodesk's
+[ViewSheet.SheetNumber contract](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/5f9129ba-b323-c55d-e27e-46d88bec503b.htm).
+Studio also rejects control characters on edited numbers while preserving legacy
+model values until explicitly edited. Revit remains the final authority when a
+transaction assigns the number.
+
+Offline evidence and the exact check totals are recorded in the delivery report.
+XAML rendering checks structure and layout; it does not execute IronPython handlers.
+
 ## P1a (pending test)
 
 Tool version: **1.0.0.0**. Extension version: **1.42.0**.

@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.43.0]
+### Added (`pending test`)
+- **Sheet Studio P1b editing (tool remains 1.0.0.0).** Stage Number, Name,
+  writable parameter and title-block changes by sheet id and parameter identity;
+  validate sheet numbers against all sheets and placeholders in each collection.
+  Apply uses atomic two-pass renumbering and independent per-sheet parameter
+  writes with ownership checks, commit checks and read-back reporting.
+  - Modify Names combines Find & Replace, Prefix & Suffix and a token builder
+    with a live conflict preview. Ctrl+D, column paste and cell context actions
+    stage changes without writing inside a modal dialog.
+  - Delete previews the sheets and placement consequences, protects the active
+    view and isolates failed sheets. Duplicate offers 1–10 copies and all three
+    view duplication modes, legends, schedules, revisions and title-block values.
+  - Columns loads missing values through a read-only callback without reopening;
+    debug startup timings separate XAML, theme, columns, filters, rows and layout.
+  - New Sheets, Add to Set, Export Excel and Import Excel remain coming soon.
+    Offline checks cover validation, tokens and transaction failure paths;
+    WPF and Revit writes require live acceptance and a full Revit restart.
+
 ## [1.42.0]
 ### Added (`pending test`)
 - **Sheet Studio (Sheets panel, new button, 1.0.0.0), phase P1a: read-only.**

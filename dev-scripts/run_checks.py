@@ -18,6 +18,9 @@ CHECKS = (
     ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
     ('test_sheet_studio_logic.py', os.path.join('dev-scripts', 'test_sheet_studio_logic.py')),
+    ('test_sheet_studio_validation.py', os.path.join('dev-scripts', 'test_sheet_studio_validation.py')),
+    ('test_name_tokens.py', os.path.join('dev-scripts', 'test_name_tokens.py')),
+    ('test_sheet_studio_actions.py', os.path.join('dev-scripts', 'test_sheet_studio_actions.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1')
 
