@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.0]
+### Added (`pending test`)
+- **Panels** (Dev panel, new tool, 1.0.0.0). Choose which Bainona ribbon
+  panels appear on this PC.
+  - **Quick pick:** All, Structural, Mechanical, Electrical, Plumbing or
+    Architecture, or tick panels by hand.
+  - **Your own groups:** create, rename and delete groups, move panels with
+    Move to or by dragging, and hide a whole group with one tick.
+  - **Saved per user** in `%APPDATA%\Bainona\panels.json`, never in a model.
+    It stores the hidden panels, so new panels appear by default.
+  - **Applies immediately**, and is re-applied at the first idle moment after
+    Revit starts or pyRevit reloads.
+  - **Dev and Help** can never be hidden. Hidden panels still load their tools.
+  - New shared modules: `lib/bainona/panel_prefs.py` (discovery, groups,
+    presets, settings) and `lib/bainona/ribbon_panels.py` (live ribbon
+    visibility), plus the extension `startup.py`.
+  - Tag a new panel's discipline in `panel_prefs.DISCIPLINES`; an untagged
+    panel counts as "All".
+
 ## [1.39.1]
 ### Fixed (`pending test`)
 - **Chamfered buttons no longer have gaps at their cut corners.** The shared

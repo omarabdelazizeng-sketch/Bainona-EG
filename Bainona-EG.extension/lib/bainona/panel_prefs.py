@@ -225,7 +225,8 @@ def save(prefs, path=None):
         with os.fdopen(descriptor, 'wb') as stream:
             stream.write(json.dumps(data, ensure_ascii=True, indent=2).encode('utf-8'))
             stream.flush()
-            os.fsync(stream.fileno())
+            if hasattr(os, 'fsync'):  # not guaranteed on IronPython 2.7
+                os.fsync(stream.fileno())
         _atomic_replace(temp_path, path)
     finally:
         if os.path.exists(temp_path):
