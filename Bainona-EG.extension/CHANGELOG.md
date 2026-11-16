@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+### Added (`pending test`)
+- **Sheet Studio: IDS check of exported IFC files (P10).** Check IFC exports against
+  Information Delivery Specification (IDS 1.0) files using an external CPython runtime with
+  IfcOpenShell and `ifctester`. Exports write a companion `<stem> IDS report.xlsx` workbook
+  (Summary, Failures, Specifications) next to the IFC and append pass/fail/unsupported summary
+  notes to the manifest. Options are saved in profiles and greyed with installation instructions
+  when the runtime is missing. A check failure or crash never fails the export.
+
 ## [1.47.0]
 ### Added (`pending test`)
 - **Sheet Studio: AutoCAD clean-up for DWG exports (P11a-b).** Needs full AutoCAD (not LT),

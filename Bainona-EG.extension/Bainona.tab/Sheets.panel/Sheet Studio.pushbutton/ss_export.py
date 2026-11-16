@@ -228,6 +228,47 @@ class ExportMixin(object):
             self.UI_ifc_version.SelectedIndex = ['IFC4', 'IFC2x3 CV2'].index(ifc_v) if ifc_v in ('IFC4', 'IFC2x3 CV2') else 0
         if getattr(self, 'UI_ifc_base_quantities', None) is not None:
             self.UI_ifc_base_quantities.IsChecked = ifc.get('export_base_quantities', False)
+        try:
+            from bainona.ids_check import find_runtime
+            if not hasattr(self, '_ids_runtime'):
+                self._ids_runtime = find_runtime()
+            ids_runtime = self._ids_runtime
+        except Exception:
+            ids_runtime = None
+        if getattr(self, 'UI_ifc_ids_check', None) is not None:
+            if not ids_runtime:
+                self.UI_ifc_ids_check.IsEnabled = False
+                self.UI_ifc_ids_check.IsChecked = False
+                self.UI_ifc_ids_check.ToolTip = "IDS checker runtime not installed (%LOCALAPPDATA%\\Bainona\\ifc-runtime\\venv\\Scripts\\python.exe)"
+                if getattr(self, 'UI_ifc_ids_path', None) is not None:
+                    self.UI_ifc_ids_path.IsEnabled = False
+                    self.UI_ifc_ids_path.Text = ifc.get('ids_path', '')
+                if getattr(self, 'UI_ifc_ids_browse', None) is not None:
+                    self.UI_ifc_ids_browse.IsEnabled = False
+                if getattr(self, 'UI_ifc_ids_runtime_note', None) is not None:
+                    self.UI_ifc_ids_runtime_note.Text = "IDS checker not installed"
+                    try:
+                        from System.Windows import Visibility
+                        self.UI_ifc_ids_runtime_note.Visibility = Visibility.Visible
+                    except Exception:
+                        pass
+            else:
+                self.UI_ifc_ids_check.IsEnabled = True
+                self.UI_ifc_ids_check.IsChecked = bool(ifc.get('ids_check', False))
+                self.UI_ifc_ids_check.ToolTip = "Check IFC against IDS specifications using IfcOpenShell {0} and ifctester {1}".format(
+                    ids_runtime.get('ifcopenshell_version', ''), ids_runtime.get('ifctester_version', '')
+                )
+                if getattr(self, 'UI_ifc_ids_path', None) is not None:
+                    self.UI_ifc_ids_path.IsEnabled = True
+                    self.UI_ifc_ids_path.Text = ifc.get('ids_path', '')
+                if getattr(self, 'UI_ifc_ids_browse', None) is not None:
+                    self.UI_ifc_ids_browse.IsEnabled = True
+                if getattr(self, 'UI_ifc_ids_runtime_note', None) is not None:
+                    try:
+                        from System.Windows import Visibility
+                        self.UI_ifc_ids_runtime_note.Visibility = Visibility.Collapsed
+                    except Exception:
+                        pass
         if getattr(self, 'UI_export_placed_schedules', None) is not None:
             self.UI_export_placed_schedules.IsChecked = sched.get('placed_schedules', sched.get('placed_on_sheets', True))
         if getattr(self, 'UI_issue_record', None) is not None:
@@ -285,7 +326,9 @@ class ExportMixin(object):
         nwc = {'export_links': nwc_l, 'coordinates': nwc_c}
         ifc_v = unicode(self.UI_ifc_version.SelectedItem or 'IFC4') if getattr(self, 'UI_ifc_version', None) is not None else self._export_setting.get('ifc_options', {}).get('ifc_version', 'IFC4')
         ifc_b = bool(self.UI_ifc_base_quantities.IsChecked) if getattr(self, 'UI_ifc_base_quantities', None) is not None else self._export_setting.get('ifc_options', {}).get('export_base_quantities', False)
-        ifc = {'ifc_version': ifc_v, 'export_base_quantities': ifc_b}
+        ifc_chk = bool(self.UI_ifc_ids_check.IsChecked) if getattr(self, 'UI_ifc_ids_check', None) is not None else self._export_setting.get('ifc_options', {}).get('ids_check', False)
+        ifc_p = unicode(self.UI_ifc_ids_path.Text or '') if getattr(self, 'UI_ifc_ids_path', None) is not None else self._export_setting.get('ifc_options', {}).get('ids_path', '')
+        ifc = {'ifc_version': ifc_v, 'export_base_quantities': ifc_b, 'ids_check': ifc_chk, 'ids_path': ifc_p}
         sched_p = bool(self.UI_export_placed_schedules.IsChecked) if getattr(self, 'UI_export_placed_schedules', None) is not None else self._export_setting.get('schedules_options', {}).get('placed_schedules', True)
         sched = {'placed_schedules': sched_p}
         iss_rec = bool(self.UI_issue_record.IsChecked) if getattr(self, 'UI_issue_record', None) is not None else self._export_setting.get('issue_options', {}).get('record', False)
@@ -972,6 +1015,26 @@ class ExportMixin(object):
                 self._update_issue_preview()
         finally:
             dialog.Dispose()
+
+    def UIe_ifc_ids_browse(self, sender, e):
+        try:
+            from System.Windows.Forms import OpenFileDialog, DialogResult
+            dialog = OpenFileDialog()
+            try:
+                dialog.Title = 'Select Information Delivery Specification (IDS)'
+                dialog.Filter = 'IDS files (*.ids;*.xml)|*.ids;*.xml|All files (*.*)|*.*'
+                current = (self.UI_ifc_ids_path.Text or '').strip() if getattr(self, 'UI_ifc_ids_path', None) is not None else ''
+                if current and os.path.isfile(current):
+                    dialog.InitialDirectory = os.path.dirname(current)
+                    dialog.FileName = os.path.basename(current)
+                if dialog.ShowDialog() == DialogResult.OK:
+                    if getattr(self, 'UI_ifc_ids_path', None) is not None:
+                        self.UI_ifc_ids_path.Text = dialog.FileName
+                    self.UIe_export_setting(sender, e)
+            finally:
+                dialog.Dispose()
+        except Exception:
+            pass
 
     def _refresh_profile_names(self):
         rebuilding = self._export_rebuilding
