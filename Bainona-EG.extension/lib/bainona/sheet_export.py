@@ -161,11 +161,17 @@ def _autocad_post_process(job, records, final_dir, should_cancel, progress):
         except Exception:
             acc_path = None
 
-    from bainona.autocad_post import process_group
-    post_res = process_group(primary_dwg=primary_dwg_path, companions=companions,
-                             operations=operations, acc_path=acc_path,
-                             timeout_s=job.options.get('autocad_timeout_s', 120),
-                             should_cancel=should_cancel)
+    try:
+        from bainona.autocad_post import process_group
+        post_res = process_group(primary_dwg=primary_dwg_path, companions=companions,
+                                 operations=operations, acc_path=acc_path,
+                                 timeout_s=job.options.get('autocad_timeout_s', 120),
+                                 should_cancel=should_cancel)
+    except Exception as ex:
+        # Never let the optional clean-up stop the export (an AttributeError here
+        # once ended the whole batch -- seen live).
+        post_res = {'ok': False, 'operations': {}, 'seconds': 0.0,
+                    'reason': u'{0}: {1}'.format(type(ex).__name__, _text(ex))}
     primary['post_process'] = post_res
     if post_res.get('ok'):
         if os.path.isfile(primary_dwg_path):

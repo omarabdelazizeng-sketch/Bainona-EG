@@ -449,7 +449,9 @@ def build_verify_script(marker_path):
 
 def _execute_process(acc_path, dwg_path, scr_path, timeout_s, should_cancel):
     """Platform-independent process execution with cancellation and timeout."""
-    is_ironpython = 'IronPython' in sys.version
+    # sys.platform is 'cli' on IronPython; pyRevit's sys.version does not always
+    # contain "IronPython" (seen live: the CPython subprocess path ran in Revit).
+    is_ironpython = sys.platform == 'cli' or 'IronPython' in sys.version
 
     if is_ironpython:
         try:
