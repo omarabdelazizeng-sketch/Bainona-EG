@@ -182,6 +182,35 @@ def parse_marker_file(marker_path):
     return data
 
 
+# Revit writes xref and raster image paths as ABSOLUTE paths into the export
+# staging folder (~stg-xxxx), which is deleted after the export -- seen live.
+# AutoCAD still finds them by searching the drawing's folder, but the saved paths
+# are dead. Whenever AutoCAD runs anyway, rewrite them as ".\<file name>"
+# (companions always sit next to the primary). Verified in core console 2027.
+RELATIVE_PATHS_LISP = [
+    '; --- Companion paths relative to the drawing folder ---',
+    '(defun ss-base-name (p / i) (setq i (vl-string-position (ascii "\\\\") p 0 T)) (if i (substr p (+ i 2)) p))',
+    '(setq rel-cnt 0 ss-x (tblnext "BLOCK" T) ss-xrefs nil)',
+    '(while ss-x (if (and (= 4 (logand 4 (cdr (assoc 70 ss-x)))) (assoc 1 ss-x)) (setq ss-xrefs (cons (list (cdr (assoc 2 ss-x)) (cdr (assoc 1 ss-x))) ss-xrefs))) (setq ss-x (tblnext "BLOCK")))',
+    '(foreach n ss-xrefs (if (/= (substr (cadr n) 1 2) ".\\\\") (progn (command "._-XREF" "_PATH" (car n) (strcat ".\\\\" (ss-base-name (cadr n)))) (setq rel-cnt (1+ rel-cnt)))))',
+    '(setq ss-d (dictsearch (namedobjdict) "ACAD_IMAGE_DICT"))',
+    '(foreach item ss-d (if (= (car item) 350) (progn (setq ss-ed (entget (cdr item)) ss-p (cdr (assoc 1 ss-ed))) (if (and ss-p (/= (substr ss-p 1 2) ".\\\\") (vl-string-position (ascii "\\\\") ss-p)) (progn (entmod (subst (cons 1 (strcat ".\\\\" (ss-base-name ss-p))) (assoc 1 ss-ed) ss-ed)) (setq rel-cnt (1+ rel-cnt)))))))',
+]
+
+
+def build_relative_paths_script(marker_path):
+    """Script for a companion DWG (view xref): only the relative-path step."""
+    marker_lisp_path = os.path.abspath(marker_path).replace('\\', '/')
+    lines = ['; Sheet Studio: companion paths only',
+             '(setq f (open "{0}" "w"))'.format(marker_lisp_path)]
+    lines.extend(RELATIVE_PATHS_LISP)
+    lines.extend(['(command "._QSAVE")',
+                  '(write-line "STATUS=DONE" f)',
+                  '(write-line (strcat "PATHS_RELATIVE=" (itoa rel-cnt)) f)',
+                  '(close f)', 'QUIT', ''])
+    return '\n'.join(lines)
+
+
 def build_cleanup_script(marker_path, operations):
     """Build AutoLISP .scr script text for requested DWG cleanup operations.
 
@@ -286,7 +315,8 @@ def build_cleanup_script(marker_path, operations):
             '       (if (= (car item) 10)',
             '         (setq xs (cons (cadr item) xs)',
             '               ys (cons (caddr item) ys))))',
-            '     (if (and xs ys)',
+            '     ; arc segments (bulge 42) can bow past the vertices: undetermined',
+            '     (if (and xs ys (not (vl-some \'(lambda (it) (and (= (car it) 42) (/= (cdr it) 0.0))) ed)))',
             '       (list (apply \'min xs) (apply \'min ys) (apply \'max xs) (apply \'max ys))',
             '       nil))',
             '    ((= etype "MTEXT")',
@@ -298,8 +328,8 @@ def build_cleanup_script(marker_path, operations):
             '           att (cdr (assoc 71 ed))',
             '           rot (if (assoc 50 ed) (cdr (assoc 50 ed)) 0.0))',
             '     (if (zerop w) (setq w (cdr (assoc 42 ed))))',
-            '     (if (or (null w) (zerop w)) (setq w (* h 5.0)))',
-            '     (if (and rot (< (abs rot) 0.01))',
+            '     ; no stored width = unknown extent: keep it (undetermined), never guess',
+            '     (if (and w (not (zerop w)) rot (< (abs rot) 0.01))',
             '       (progn',
             '         (cond',
             '           ((or (= att 1) (= att 4) (= att 7))',
@@ -341,8 +371,8 @@ def build_cleanup_script(marker_path, operations):
             '    (T nil)',
             '  )',
             ')',
-            '(defun delete-outside ( / ss i len ent ed etype bounds ex1 ey1 ex2 ey2)',
-            '  (setq ss (ssget "X" \'((67 . 1))))',
+            '(defun delete-outside ( / ss i len ent ed etype bounds ex1 ey1 ex2 ey2 cands)',
+            '  (setq ss (ssget "X" \'((67 . 1))) cands nil)',
             '  (if ss',
             '    (progn',
             '      (setq i 0 len (sslength ss))',
@@ -358,10 +388,7 @@ def build_cleanup_script(marker_path, operations):
             '                (setq ex1 (car bounds) ey1 (cadr bounds)',
             '                      ex2 (caddr bounds) ey2 (cadddr bounds))',
             '                (if (or (< ex2 rx1) (> ex1 rx2) (< ey2 ry1) (> ey1 ry2))',
-            '                  (progn',
-            '                    (entdel ent)',
-            '                    (setq del-cnt (1+ del-cnt))',
-            '                  )',
+            '                  (setq cands (cons ent cands))',
             '                  (setq keep-cnt (1+ keep-cnt))',
             '                )',
             '              )',
@@ -371,16 +398,30 @@ def build_cleanup_script(marker_path, operations):
             '        )',
             '        (setq i (1+ i))',
             '      )',
+            '      ; Safety cap: a wrong rectangle (units/origin) would select real',
+            '      ; content -- never delete more than 10% of paper space.',
+            '      (if (> (* 10 (length cands)) len)',
+            '        (setq tb-skip "too many candidates" keep-cnt (+ keep-cnt (length cands)))',
+            '        (foreach e cands (entdel e) (setq del-cnt (1+ del-cnt)))',
+            '      )',
             '    )',
             '  )',
             ')',
-            '(delete-outside)',
+            '(setq tb-skip "")',
+            # LISP: 0 is TRUE (only nil is false) -- emit nil when no units are known.
+            '(if (and {0} (/= (getvar "INSUNITS") {0}))'.format(
+                int(operations['expected_insunits']) if operations.get('expected_insunits') else 'nil'),
+            '  (setq tb-skip "drawing units differ from the title-block rectangle")',
+            '  (delete-outside))',
         ])
 
+    lines.extend(RELATIVE_PATHS_LISP)
     lines.extend([
         '; --- 4. Finalize and Save ---',
         '(command "._QSAVE")',
         '(write-line "STATUS=DONE" f)',
+        '(write-line (strcat "PATHS_RELATIVE=" (itoa rel-cnt)) f)',
+        '(if (and (boundp \'tb-skip) tb-skip (/= tb-skip "")) (write-line (strcat "OUTSIDE_SKIPPED=" tb-skip) f))',
         '(write-line (strcat "VIEWPORTS_MOVED=" (itoa vp-moved)) f)',
         '(write-line (strcat "ENTITIES_DELETED=" (itoa del-cnt)) f)',
         '(write-line (strcat "ENTITIES_KEPT=" (itoa keep-cnt)) f)',
@@ -732,6 +773,39 @@ def process_group(primary_dwg, companions, operations, acc_path, timeout_s=120, 
                 'seconds': run_res.get('seconds', 0.0),
                 'reason': run_res.get('reason') or 'AutoCAD core console run failed'
             }
+
+        # 2b. View-xref DWGs carry their own image references with the same dead
+        # staging paths: make them relative too (same verify-by-reopen rule).
+        rel_total = 0
+        for scr_c in scratch_companions:
+            if not scr_c.lower().endswith('.dwg'):
+                continue
+            comp_marker = scr_c + '.done.txt'
+            comp_res = run_core_console(
+                acc_path=acc_path,
+                dwg_path=scr_c,
+                script_text=build_relative_paths_script(comp_marker),
+                timeout_s=timeout_s,
+                should_cancel=should_cancel,
+                marker_path=comp_marker
+            )
+            try:
+                if os.path.isfile(comp_marker):
+                    os.remove(comp_marker)
+            except Exception:
+                pass
+            if not comp_res['ok']:
+                return {
+                    'ok': False,
+                    'operations': run_res.get('marker_data') or {},
+                    'seconds': run_res.get('seconds', 0.0) + comp_res.get('seconds', 0.0),
+                    'reason': u'Companion {0}: {1}'.format(
+                        os.path.basename(scr_c), comp_res.get('reason') or 'core console run failed')
+                }
+            rel_total += (comp_res.get('marker_data') or {}).get('paths_relative', 0) or 0
+            run_res['seconds'] = run_res.get('seconds', 0.0) + comp_res.get('seconds', 0.0)
+        if run_res.get('marker_data') is not None:
+            run_res['marker_data']['companion_paths_relative'] = rel_total
 
         # 3. Success verified by reopening! Atomically replace original with .bak rollback protection
         backup_files = []

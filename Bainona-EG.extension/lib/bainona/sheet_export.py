@@ -603,6 +603,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                             'viewport_frames': clean_vps,
                             'outside_titleblock': clean_tb,
                             'title_block_rect': job.options.get('title_block_rect'),
+                            'expected_insunits': job.options.get('expected_insunits'),
                         }
 
                         acc_path = job.options.get('acc_path')
@@ -635,6 +636,9 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                 msg_parts.append("{0} viewports moved".format(ops_data.get('viewports_moved', 0)))
                             if clean_tb:
                                 msg_parts.append("{0} entities deleted".format(ops_data.get('entities_deleted', 0)))
+                            rel = (ops_data.get('paths_relative', 0) or 0) + (ops_data.get('companion_paths_relative', 0) or 0)
+                            if rel:
+                                msg_parts.append("{0} xref/image paths made relative".format(rel))
                             note = "AutoCAD clean-up: " + (", ".join(msg_parts) if msg_parts else "ok")
                             if primary_rec_dict.get('reason'):
                                 primary_rec_dict['reason'] += " · " + note
@@ -804,6 +808,18 @@ def get_placed_view_labels(doc, job, DB=None):
         except Exception:
             continue
     return labels
+
+
+def expected_insunits(target_unit, DB=None):
+    """AutoCAD INSUNITS matching the scale compute_sheet_title_block_rect used
+    (Default is treated as millimetres there). The clean-up script refuses to
+    delete anything when the DWG says otherwise."""
+    names = {'Meter': 6, 'Centimeter': 5, 'Inch': 1, 'Foot': 2, 'Millimeter': 4}
+    export_unit = getattr(DB, 'ExportUnit', None) if DB is not None else None
+    for name, code in names.items():
+        if export_unit is not None and target_unit == getattr(export_unit, name, object()):
+            return code
+    return 4
 
 
 def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
@@ -994,6 +1010,7 @@ class RevitExportAdapter(object):
                     tb_rect = compute_sheet_title_block_rect(self.doc, sheet_elem, target_unit=t_unit, DB=DB)
                     if tb_rect:
                         job.options['title_block_rect'] = tb_rect
+                        job.options['expected_insunits'] = expected_insunits(t_unit, DB)
                 except Exception:
                     pass
 

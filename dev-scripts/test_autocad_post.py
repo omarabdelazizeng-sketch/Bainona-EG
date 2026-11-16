@@ -19,7 +19,7 @@ LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from bainona.autocad_post import (
+from bainona.autocad_post import (build_relative_paths_script, 
     find_autocad,
     parse_marker_file,
     build_cleanup_script,
@@ -56,6 +56,22 @@ class TestScriptGeneration(unittest.TestCase):
         self.assertIn('ENTITIES_KEPT=', script)
         self.assertIn('ENTITIES_UNDETERMINED=', script)
         self.assertNotIn('move-viewport-frames', script)
+
+    def test_outside_tb_guards_units_cap_and_relative_paths(self):
+        rect = [-348.0, -27.0, 841.0, 814.0]
+        with_units = build_cleanup_script('C:/temp/m.txt', {
+            'outside_titleblock': True, 'title_block_rect': rect, 'expected_insunits': 4})
+        self.assertIn('(if (and 4 (/= (getvar "INSUNITS") 4))', with_units)
+        self.assertIn('(> (* 10 (length cands)) len)', with_units)   # 10% safety cap
+        self.assertIn('OUTSIDE_SKIPPED=', with_units)
+        # Unknown units must not become LISP 0 (which is TRUE and would always skip).
+        no_units = build_cleanup_script('C:/temp/m.txt', {
+            'outside_titleblock': True, 'title_block_rect': rect})
+        self.assertIn('(if (and nil ', no_units)
+        # Staging-folder paths are always rewritten relative when AutoCAD runs.
+        self.assertIn('._-XREF" "_PATH"', with_units)
+        self.assertIn('ACAD_IMAGE_DICT', with_units)
+        self.assertIn('PATHS_RELATIVE=', build_relative_paths_script('C:/temp/c.txt'))
 
     def test_build_cleanup_script_both(self):
         script = build_cleanup_script('C:/temp/marker.txt', {
@@ -224,7 +240,15 @@ class TestProcessGroupHarness(unittest.TestCase):
         import bainona.autocad_post as post_mod
         orig_run = post_mod.run_core_console
 
+        companion_runs = []
+
         def mock_successful_run(acc_path, dwg_path, script_text, timeout_s=120, should_cancel=None, marker_path=None):
+            if 'companion paths only' in script_text:
+                # View-xref pass: nothing absolute to fix in this fake file.
+                companion_runs.append(os.path.basename(dwg_path))
+                return {'ok': True, 'exit_code': 0, 'output': '', 'seconds': 0.5,
+                        'marker_found': True, 'marker_data': {'status': 'DONE', 'paths_relative': 0},
+                        'reason': None}
             # Modify the scratch copy as AutoCAD would
             with open(dwg_path, 'wb') as f:
                 f.write(b"MODIFIED_BY_AUTOCAD")
@@ -250,6 +274,8 @@ class TestProcessGroupHarness(unittest.TestCase):
                 acc_path=self.fake_acc
             )
             self.assertTrue(res['ok'])
+            # Each companion DWG (not the .pcp) gets the relative-path pass.
+            self.assertEqual(companion_runs, [os.path.basename(self.xref_dwg)])
             self.assertEqual(res['operations'].get('viewports_moved'), 2)
             self.assertEqual(res['operations'].get('entities_deleted'), 5)
             # Replaced with modified content
@@ -326,7 +352,11 @@ class TestRealAutoCADExecution(unittest.TestCase):
         operations = {
             'viewport_frames': True,
             'outside_titleblock': True,
-            'title_block_rect': [0.0, 0.0, 1189.0, 841.0],  # A0 sheet outline in mm
+            # The REAL title-block rectangle Revit reports for this sheet (A-110):
+            # the family extends left of the A0 sheet, so a guessed [0,0,1189,841]
+            # deleted 9 entities that belong to the title block.
+            'title_block_rect': [-348.0, -27.0, 841.0, 814.0],
+            'expected_insunits': 4,
         }
 
         start_time = time.time()
@@ -346,7 +376,10 @@ class TestRealAutoCADExecution(unittest.TestCase):
         ops = res.get('operations', {})
         self.assertEqual(ops.get('status'), 'DONE')
         self.assertTrue(ops.get('viewports_moved', 0) >= 1)
-        self.assertTrue(ops.get('entities_deleted', 0) >= 1)
+        # Everything on this sheet lies inside its title block: nothing may go.
+        self.assertEqual(ops.get('entities_deleted', 0), 0)
+        # 2 xrefs + 4 images pointed into the deleted staging folder.
+        self.assertTrue(ops.get('paths_relative', 0) >= 6)
 
         # 3. Assert viewport layer change and layer non-plot state by re-reading with a second script
         verify_scr = os.path.join(self.temp_run_dir, 'verify_layers.scr')
