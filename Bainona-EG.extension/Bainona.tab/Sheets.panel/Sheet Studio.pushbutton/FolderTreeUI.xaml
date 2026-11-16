@@ -22,6 +22,7 @@
         <!-- Themed TreeViewItem style avoiding system white highlight in dark mode -->
         <Style TargetType="TreeViewItem">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <!-- No shared transparent brush exists; retain header padding hit-testing. -->
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -50,6 +51,7 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ToggleButton">
+                                                    <!-- No shared transparent brush; the full expander must accept clicks. -->
                                                     <Border Background="Transparent" Width="16" Height="16" Padding="4">
                                                         <Path x:Name="ExpandPath" Fill="{DynamicResource TextMuted}" Data="M 0 0 L 0 8 L 5 4 Z" SnapsToDevicePixels="True"/>
                                                     </Border>
@@ -169,6 +171,7 @@
 
                         <!-- TreeView of Folders -->
                         <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="3">
+                            <!-- No shared transparent brush; blank tree space must receive drag/drop. -->
                             <TreeView x:Name="UI_folder_tree" BorderThickness="0" Background="Transparent" Padding="4"
                                       SelectedItemChanged="UIe_tree_selected" AllowDrop="True" DragOver="UIe_tree_drag_over" Drop="UIe_tree_drop"/>
                         </Border>
