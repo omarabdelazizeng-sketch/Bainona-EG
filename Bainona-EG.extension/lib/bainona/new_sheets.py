@@ -282,6 +282,17 @@ def _parse_excel_source(spec):
     return parsed_rows
 
 
+def _collection_scope(collection_id):
+    """'No Sheet Collection' is -1 in snapshots but None in a spec; one key for both
+    (a None/-1 mismatch let new sheets reuse existing numbers -- seen live)."""
+    if collection_id in (None, '', -1, '-1'):
+        return -1
+    try:
+        return int(collection_id)
+    except (TypeError, ValueError):
+        return -1
+
+
 def plan_new_sheets(spec, existing_rows=None, has_collections=False):
     """Pure planner for generating planned sheet rows with validations.
 
@@ -407,7 +418,7 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
     existing_placed_views = set()
     for erow in existing_rows:
         num = text_type(erow.get('number', '')).strip()
-        scope = erow.get('collection_id', -1) if has_collections else None
+        scope = _collection_scope(erow.get('collection_id')) if has_collections else None
         if num:
             existing_numbers.add((scope, num))
         for item in erow.get('placed_contents', []):
@@ -415,8 +426,12 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                 existing_placed_views.add(id_int(item['id']))
         for vid in erow.get('placed_views', []):
             existing_placed_views.add(id_int(vid))
-        for vid in erow.get('views', []):
-            existing_placed_views.add(id_int(vid))
+        # Sheet Studio snapshots store 'views' as a COUNT (int); only a list
+        # carries ids (seen live: iterating the int crashed the dialog).
+        views = erow.get('views', [])
+        if isinstance(views, (list, tuple, set)):
+            for vid in views:
+                existing_placed_views.add(id_int(vid))
 
     planned = []
     batch_numbers = set()
@@ -506,7 +521,7 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                 u', '.join(u'U+{0:04X}'.format(ord(c)) for c in hidden_nm)))
 
         # 3. Collection-aware collision
-        scope = collection_id if has_collections else None
+        scope = _collection_scope(collection_id) if has_collections else None
         if num:
             scope_key = (scope, num)
             if scope_key in existing_numbers:

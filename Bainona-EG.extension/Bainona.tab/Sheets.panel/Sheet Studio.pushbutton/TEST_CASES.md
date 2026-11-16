@@ -245,3 +245,26 @@ Offline evidence: `test_sheet_studio_folders_profiles.py`, expanded Export UI
 fixtures, and `test_sheet_studio_wpf.ps1` cover pure routing/persistence, dispatch
 boundaries and both-theme layout. Native IronPython binding, mouse drag/drop,
 dialog capture and real PDF/DWG output remain live acceptance items.
+
+## P5–P7 — New Sheets, Placeholders, Revisions Matrix, Sheet Sets (`pending test`)
+
+**Setup:** Open Revit 2022+ with a test model containing printable sheets, views not on sheets, levels, and revisions. Open Sheet Studio. Ensure dark and light themes render consistently.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| P5-01 | On Sheets tab toolbar, click "New Sheets…". Test 4 sources: Template Sheet, Views, Excel, and Placeholders. | Dialog opens (`NewSheetsUI.xaml`) centered on parent. Esc cancels, Enter triggers Create if valid rows > 0. Staged edits on main window block opening with warning. |
+| P5-02 | Select Template source: choose a template sheet. Enable "One sheet per level" and tick 2 levels. Set number/name tokens (`A-{Level}-{#}` / `Level {Level} Plan`). Inspect preview grid. | Grid shows planned rows with token substitution. Valid row count reflects in Create button label ("Create (2) sheets"). Click Create: window closes, sheets are created in Revit, studio reopens on Sheets tab with new sheets ticked and scrolled into view. |
+| P5-03 | Select Views source: type in search box (debounced 250ms). Select views not yet on sheets. Pick title block type. | 1 sheet per ticked view is planned. Clicking Create places each view on its respective newly created sheet. |
+| P5-04 | Select Excel source: click "Save blank template…" and save .xlsx. Fill in Number and Name columns (including intentional duplicate). Browse and import the workbook. | Blank workbook saves with correct columns. Import populates preview grid; duplicate row appears in red with tooltip error; Create button counts only valid rows. |
+| P5-05 | Select Placeholders source: enter count 5, start 101, step 1, prefix "A-", name "Unassigned". Click Create. | 5 placeholder sheets are planned and created without title blocks or viewports. |
+| P5-06 | Switch to Placeholders tab: observe status "N placeholders · 0 ticked". Shift+click to range-select 3 placeholders. Status updates to "N placeholders · 3 ticked". Click "Delete (3)" and confirm. | Selected placeholders are deleted from Revit; grid and status bar refresh cleanly. |
+| P5-07 | Tick 2 placeholders, click "Convert (2)…" (`ConvertPlaceholdersUI.xaml`). Pick a title block type. Optionally pick template sheet. Click Convert. | Native `ConvertToRealSheet` converts placeholders into real sheets preserving IDs. Sheet Studio reopens on Sheets tab with converted sheets ticked. |
+| P6-01 | Switch to Revisions tab: inspect left list (Seq, Rev, Date, Description, Issued). Click "New Revision…" (`NewRevisionUI.xaml`). Fill in Description, Date, Issued to, Issued by. Click Create. | Dialog closes, new revision is created in Revit model, left list and matrix update with new revision column. |
+| P6-02 | In Revisions matrix (right): click a blank cell for an unissued revision -> toggles to "✓" with `BrandAccentSoft` tint. Click again -> reverts. Apply (n) button shows staged count. Clear Edits discards staged toggles. | Cell toggling stages changes cleanly; cloud cells ("●") and issued revision cells are locked with informative tooltips. |
+| P6-03 | Tick 3 sheets in matrix, pick revision in combo, click "Add (3)". Stage changes. Click Apply (3). | Changes applied to Revit sheets via `apply_revision_changes`. Matrix cells update to non-tinted "✓". Current Rev column reflects latest revision live. |
+| P6-04 | Stage 1 revision edit, attempt to switch tabs or close window. | Discard confirmation dialog prompts to keep editing or discard staged revision edits before proceeding. |
+| P7-01 | On Sheets tab, tick 3 sheets. Click "Sets (3) ▾" > "Save ticked as new set…". Enter existing set name -> warning prompts to replace/overwrite. Confirm overwrite. | Dialog validates name live; set is saved/updated in Revit; sidebar Sets filter refreshes immediately with the new/updated set. |
+| P7-02 | Tick 2 sheets, click "Sets (2) ▾" > "Add ticked to set…". Select an existing set and confirm. | PickSet dialog confirms; sheets are merged into target set via `add_members`; set filter updates. |
+| P7-03 | Tick 1 sheet in a set, click "Sets (1) ▾" > "Remove ticked from set…". Confirm removal. | Sheet is removed from set via `remove_members`; set updates. |
+| P7-04 | Click "Sets ▾" > "Delete set…". Pick set and confirm deletion. | Set is deleted from Revit via `delete_set`; sidebar filter cleans up. |
+
