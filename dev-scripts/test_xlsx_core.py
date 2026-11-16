@@ -134,6 +134,41 @@ class WriterAndRoundtripTests(unittest.TestCase):
         lookup_choices = [r[0] for r in lookup_rows if r and r[0]]
         self.assertEqual(lookup_choices, ['Architecture', 'Structural', 'Electrical', 'Mechanical'])
 
+    def test_merged_cells_and_styles(self):
+        rows = [
+            ['Schedule Title', ''],
+            ['Category', 'Count'],
+            ['Doors', 12],
+            ['Windows', 8],
+        ]
+        sheet = WorksheetSpec(
+            name='Schedule',
+            headers=None,
+            rows=rows,
+            merges=[(0, 0, 1, 2)],  # Merge A1:B1
+            bold_rows={0, 1},
+            freeze_rows=2,
+            bold_style='plain',
+        )
+        out_path = os.path.join(self.test_dir, 'merged.xlsx')
+        write_workbook(out_path, [sheet])
+
+        is_valid, missing = validate_xlsx_structure(out_path)
+        self.assertTrue(is_valid, "Invalid OOXML structure: {0}".format(missing))
+
+        # Check raw zip for mergeCells XML
+        with zipfile.ZipFile(out_path, 'r') as zf:
+            sheet_xml = zf.read('xl/worksheets/sheet1.xml').decode('utf-8')
+            self.assertIn('<mergeCells count="1">', sheet_xml)
+            self.assertIn('<mergeCell ref="A1:B1"/>', sheet_xml)
+            self.assertIn('ySplit="2"', sheet_xml)
+
+        # Re-read with reader
+        data = read_workbook(out_path)
+        self.assertIn('Schedule', data)
+        self.assertEqual(data['Schedule'][0][0], 'Schedule Title')
+        self.assertEqual(data['Schedule'][2][1], '12')
+
 
 class ExcelResavedSharedStringsReaderTests(unittest.TestCase):
     """Test reading a hand-built workbook that mimics an Excel re-save.
