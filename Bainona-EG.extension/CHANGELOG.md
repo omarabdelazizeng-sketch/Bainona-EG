@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.46.0]
+### Added (`pending test`)
+- **Sheet Studio: New Sheets, placeholders, revisions matrix and View/Sheet sets.** Tool
+  version unchanged until you confirm it.
+  - **New Sheets...** (Sheets tab): from a template sheet (optionally one per level), from
+    views not yet on a sheet, from an Excel list, or as placeholders. Numbering with
+    prefix / start / step / padding, a live preview that flags duplicates (per Sheet
+    Collection) and other problems, and "Create N sheets".
+  - **Placeholders tab:** Add, Delete and **Convert** to real sheets (native conversion keeps
+    the sheet; title block required, template content optional).
+  - **Revisions tab:** **New Revision...**, and a sheet x revision matrix: click a cell to
+    add/remove an additional revision (cloud and issued cells are locked), Add/Remove for
+    all ticked sheets, Current Rev updates live, Apply / Clear Edits.
+  - **Sets ▾:** save ticked sheets as a new set, add to / remove from a set, delete a set.
+- **Tested by Claude in Revit 2025.4** (test copy, worktree code): 2 sheets from a template
+  (template's title block), 2 placeholders created then converted, a revision cell staged and
+  applied, revision 02 created with Enter, a set saved (4), extended (5) and deleted; all read
+  back from the model. Not tested live: From Views / From Excel sources, one-sheet-per-level,
+  Remove from set.
+
+### Fixed (found live while testing the above)
+- New Sheets crashed on open; duplicate sheet numbers were not detected in Revit 2025 models
+  with Sheet Collections; the title block defaulted to the first type instead of the template's.
+- The Revisions tab crashed while building the matrix.
+- "Add ticked to set" would have replaced the set with only the ticked sheets.
+- Placeholder counts included ticked sheets; placeholders now reopen on their own tab; new
+  sheets hidden by the current filter are pointed out; set/revision errors no longer close the
+  tool; name fields get focus when their dialog opens.
+
 ## [1.45.0]
 ### Added (`pending test`)
 - **Sheet Studio: Excel round trip, more export formats, Issue Register, Schedules to
