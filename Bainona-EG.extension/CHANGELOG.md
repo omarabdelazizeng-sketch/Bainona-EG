@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.48.0]
 ### Added (`pending test`)
 - **Sheet Studio: IDS check of exported IFC files (P10).** Check IFC exports against
   Information Delivery Specification (IDS 1.0) files using an external CPython runtime with
