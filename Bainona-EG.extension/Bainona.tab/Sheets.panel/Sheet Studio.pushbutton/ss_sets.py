@@ -87,6 +87,8 @@ class OA_SaveNewSetWindow(OABaseWindow):
 
         self.UI_scope.Text = u'Save {0} as a new set'.format(counted(ticked_count, 'ticked sheet'))
         self._validate()
+        # Type straight away: the name box had no focus when the dialog opened (seen live).
+        self.Loaded += lambda sender, e: self.UI_set_name.Focus()
 
     def _validate(self):
         name = self.UI_set_name.Text.strip()

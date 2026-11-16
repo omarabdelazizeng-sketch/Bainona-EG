@@ -161,6 +161,7 @@ class OA_NewRevisionWindow(OABaseWindow):
         # Pre-fill date with today's ISO date
         today_str = datetime.date.today().strftime('%Y-%m-%d')
         self.UI_date.Text = today_str
+        self.Loaded += lambda sender, e: self.UI_description.Focus()
 
     @_guard
     def UIe_header_drag(self, sender, e):
