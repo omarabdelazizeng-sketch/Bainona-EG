@@ -39,7 +39,7 @@ VALID_POLICIES = (POLICY_OVERWRITE, POLICY_SKIP, POLICY_SUFFIX)
 
 # Path budget defaults
 DEFAULT_PATH_BUDGET = 240
-DEFAULT_DWG_HEADROOM = 30
+DEFAULT_DWG_HEADROOM = 90
 
 FORMAT_EXTENSIONS = {
     'pdf': '.pdf',
@@ -309,7 +309,7 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
     max_path_length : int
         Maximum permitted path length (default 240)
     dwg_headroom : int
-        Extra characters reserved for DWG/DGN xref companion filenames (default 30)
+        Extra characters reserved for DWG/DGN xref companion filenames (default 90)
     root : str
         Absolute issue root folder. Its length (plus one separator) counts
         toward max_path_length, because Windows limits the FULL path.
@@ -417,7 +417,7 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
                 )
 
     # Fourth pass: path-length budget check on the absolute path
-    root_text = _text(root).rstrip('\/')
+    root_text = _text(root).rstrip('/\\')
     root_len = len(root_text) + 1 if root_text else 0
     for pf in planned:
         path_len = root_len + len(pf.full_path)

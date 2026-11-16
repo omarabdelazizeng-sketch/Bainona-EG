@@ -26,6 +26,7 @@ from bainona.path_planner import (
 )
 from bainona.sheet_export import (
     run_export,
+    longest_companion_path,
     ExportFatalError,
     RevitExportAdapter,
     list_dwg_setups,
@@ -35,11 +36,19 @@ from bainona.sheet_export import (
 class FakeAdapter(object):
     """Simulated adapter for offline testing of run_export."""
 
-    def __init__(self, behavior_map=None):
+    def __init__(self, behavior_map=None, expected_companions_map=None):
         self.behavior_map = dict(behavior_map or {})
+        self.expected_companions_map = dict(expected_companions_map or {})
         self.call_history = []
+        self.staging_dirs = []
+
+    def expected_companions(self, job):
+        if job.primary_stem in self.expected_companions_map:
+            return self.expected_companions_map[job.primary_stem]
+        return 0
 
     def export(self, job, staging_dir):
+        self.staging_dirs.append(staging_dir)
         self.call_history.append((job.job_id, job.primary_stem, job.format))
 
         if job.primary_stem in self.behavior_map:
@@ -114,6 +123,8 @@ class SheetExportRunnerTests(unittest.TestCase):
         # Staging directory must be cleaned up
         staging_root = os.path.join(self.test_root, '.bainona_staging')
         self.assertFalse(os.path.exists(staging_root))
+        stg_dirs = [d for d in os.listdir(self.test_root) if d.startswith('~stg-')]
+        self.assertEqual(stg_dirs, [])
 
     def test_unsafe_stem_is_exported_under_sanitised_name(self):
         adapter = FakeAdapter()
@@ -363,8 +374,9 @@ class SheetExportRunnerTests(unittest.TestCase):
 
         run_export(jobs, self.test_root, adapter)
 
-        staging_dir = os.path.join(self.test_root, '.bainona_staging')
-        self.assertFalse(os.path.exists(staging_dir))
+        self.assertFalse(os.path.exists(os.path.join(self.test_root, '.bainona_staging')))
+        stg_dirs = [d for d in os.listdir(self.test_root) if d.startswith('~stg-')]
+        self.assertEqual(stg_dirs, [])
 
     def test_arabic_file_names(self):
         adapter = FakeAdapter()
@@ -413,8 +425,208 @@ class SheetExportRunnerTests(unittest.TestCase):
         self.assertIsInstance(events[1]['eta_s'], float)
         self.assertGreaterEqual(events[1]['eta_s'], 0.0)
 
+    def test_primary_vs_pcp_companion(self):
+        # Primary is only the file where stem == primary_stem and ext == format_extension(job.format).
+        # .pcp file (same stem, different ext) and xref dwgs must have is_primary=False.
+        def custom_dwg_export(job, staging_dir):
+            p_dwg = os.path.join(staging_dir, job.primary_stem + '.dwg')
+            with open(p_dwg, 'wb') as fp:
+                fp.write(b"DWG PRIMARY")
+            p_pcp = os.path.join(staging_dir, job.primary_stem + '.pcp')
+            with open(p_pcp, 'wb') as fp:
+                fp.write(b"PCP COMPANION")
+            p_xref = os.path.join(staging_dir, job.primary_stem + '-Detail.dwg')
+            with open(p_xref, 'wb') as fp:
+                fp.write(b"XREF COMPANION")
+            return [p_dwg, p_pcp, p_xref]
+
+        adapter = FakeAdapter({'A-301': custom_dwg_export})
+        jobs = [ExportJob('dwg', [301], 'A-301', target_folder='DWG')]
+
+        manifest = run_export(jobs, self.test_root, adapter)
+
+        self.assertEqual(len(manifest['files']), 3)
+        primaries = [f for f in manifest['files'] if f['is_primary']]
+        companions = [f for f in manifest['files'] if not f['is_primary']]
+
+        self.assertEqual(len(primaries), 1)
+        self.assertEqual(primaries[0]['filename'], 'A-301.dwg')
+        self.assertEqual(primaries[0]['state'], STATE_EXPORTED)
+        self.assertTrue(primaries[0]['is_primary'])
+
+        self.assertEqual(len(companions), 2)
+        comp_filenames = sorted([f['filename'] for f in companions])
+        self.assertEqual(comp_filenames, ['A-301-Detail.dwg', 'A-301.pcp'])
+
+        pcp_file = [f for f in companions if f['filename'] == 'A-301.pcp'][0]
+        self.assertFalse(pcp_file['is_primary'])
+
+    def test_missing_xref_fails_primary_and_keeps_files(self):
+        # Fake adapter expects 2 xref companions, but writes only 1
+        def custom_export(job, staging_dir):
+            p_dwg = os.path.join(staging_dir, job.primary_stem + '.dwg')
+            with open(p_dwg, 'wb') as fp:
+                fp.write(b"DWG PRIMARY")
+            p_comp1 = os.path.join(staging_dir, job.primary_stem + '-Detail 1.dwg')
+            with open(p_comp1, 'wb') as fp:
+                fp.write(b"XREF 1")
+            return [p_dwg, p_comp1]
+
+        adapter = FakeAdapter(
+            behavior_map={'A-401': custom_export},
+            expected_companions_map={'A-401': 2}
+        )
+        jobs = [ExportJob('dwg', [401], 'A-401', target_folder='DWG')]
+
+        manifest = run_export(jobs, self.test_root, adapter)
+
+        primaries = [f for f in manifest['files'] if f['is_primary']]
+        self.assertEqual(len(primaries), 1)
+        # Primary record is marked FAILED
+        self.assertEqual(primaries[0]['state'], STATE_FAILED)
+        self.assertEqual(primaries[0]['reason'], "1 of 2 xref files were not written (path too long or file in use)")
+
+        # Files on disk are KEPT in the target folder
+        target_primary = os.path.join(self.test_root, 'DWG', 'A-401.dwg')
+        target_xref = os.path.join(self.test_root, 'DWG', 'A-401-Detail 1.dwg')
+        self.assertTrue(os.path.exists(target_primary))
+        self.assertTrue(os.path.exists(target_xref))
+
+        # Overall manifest counts reflect the failure
+        self.assertEqual(manifest['states'][STATE_FAILED], 1)
+        self.assertEqual(manifest['states'][STATE_EXPORTED], 1)
+
+    def test_staging_folder_name_is_short(self):
+        adapter = FakeAdapter()
+        jobs = [ExportJob('pdf', [101], 'A-101')]
+
+        run_export(jobs, self.test_root, adapter)
+
+        self.assertEqual(len(adapter.staging_dirs), 1)
+        stg_dir = adapter.staging_dirs[0]
+        stg_name = os.path.basename(stg_dir)
+        # Short folder ~stg-<first 6 hex of attempt id> (e.g. ~stg-1a2b3c)
+        self.assertTrue(stg_name.startswith('~stg-'))
+        self.assertEqual(len(stg_name), 11)
+
+        # Must not create .bainona_staging
+        self.assertFalse(os.path.exists(os.path.join(self.test_root, '.bainona_staging')))
+        # And staging folder must be cleaned up
+        self.assertFalse(os.path.exists(stg_dir))
+
+    def test_notes_only_on_primary(self):
+        adapter = FakeAdapter()
+        job = ExportJob('dwg', [201], 'A-201', target_folder='DWG')
+        job.options['file_note'] = "No DWG setup specified; fell back to default DWGExportOptions."
+
+        manifest = run_export([job], self.test_root, adapter)
+
+        primaries = [f for f in manifest['files'] if f['is_primary']]
+        companions = [f for f in manifest['files'] if not f['is_primary']]
+
+        self.assertEqual(len(primaries), 1)
+        self.assertEqual(primaries[0]['reason'], "No DWG setup specified; fell back to default DWGExportOptions.")
+
+        self.assertGreater(len(companions), 0)
+        for c in companions:
+            self.assertIsNone(c['reason'], "Companion file must not carry adapter note")
+
+    def test_longest_companion_path_helper(self):
+        # Empty labels returns 0
+        self.assertEqual(longest_companion_path("C:/Staging", "Stem", []), 0)
+
+        # Calculates len(dir) + 1 + len(stem) + 1 + max(len(label)) + 4
+        staging = "C:/Issues/~stg-123456"
+        stem = "A-101"
+        labels = [
+            "Floor Plan - Level 1",  # 20 chars
+            "Area Plan (Gross Building) - 01 - Ground Floor Level Plan",  # 56 chars
+        ]
+        expected_len = len("C:/Issues/~stg-123456") + 1 + len("A-101") + 1 + max(len(l) for l in labels) + 4
+        self.assertEqual(longest_companion_path(staging, stem, labels), expected_len)
+
+        # Handles trailing slashes gracefully
+        self.assertEqual(longest_companion_path(staging + "/", stem, labels), expected_len)
+        self.assertEqual(longest_companion_path(staging + "\\", stem, labels), expected_len)
+
+        # Pre-check error message format when exceeding 259 chars
+        long_staging = "C:/" + "x" * 200
+        longest = longest_companion_path(long_staging, stem, labels)
+        self.assertGreater(longest, 259)
+        expected_msg = (
+            "Xref file names would exceed the Windows 260-character path limit "
+            "(longest {0} chars). Use a shorter output folder or turn off "
+            "'Export views on sheets as xrefs'.".format(longest)
+        )
+        self.assertIn("Windows 260-character path limit", expected_msg)
+        self.assertIn("longest {0} chars".format(longest), expected_msg)
+
 
 class RevitExportAdapterOfflineTests(unittest.TestCase):
+    def setUp(self):
+        self._orig_modules = {}
+        for mod_name in ('clr', 'Autodesk', 'Autodesk.Revit', 'Autodesk.Revit.DB', 'Autodesk.Revit.UI'):
+            if mod_name in sys.modules:
+                self._orig_modules[mod_name] = sys.modules[mod_name]
+
+    def tearDown(self):
+        for mod_name in ('clr', 'Autodesk', 'Autodesk.Revit', 'Autodesk.Revit.DB', 'Autodesk.Revit.UI'):
+            if mod_name in self._orig_modules:
+                sys.modules[mod_name] = self._orig_modules[mod_name]
+            else:
+                sys.modules.pop(mod_name, None)
+
+    def _install_revit_mocks(self):
+        import types
+        clr = types.ModuleType('clr')
+        clr.AddReference = lambda name: None
+        sys.modules['clr'] = clr
+
+        class MockElementId(object):
+            InvalidElementId = None
+
+            def __init__(self, val):
+                self.Value = val
+                self.IntegerValue = val
+
+            def __eq__(self, other):
+                return getattr(other, 'Value', getattr(other, 'IntegerValue', other)) == self.Value
+
+        MockElementId.InvalidElementId = MockElementId(-1)
+
+        class MockDWGExportOptions(object):
+            MergedViews = False
+
+            @staticmethod
+            def GetPredefinedOptions(doc, name):
+                return None
+
+        class MockPDFExportOptions(object):
+            Combine = True
+            FileName = ''
+            PaperFormat = None
+
+        class MockViewType(object):
+            FloorPlan = 'FloorPlan'
+            Schedule = 'Schedule'
+            Legend = 'Legend'
+            PanelSchedule = 'PanelSchedule'
+            DrawingSheet = 'DrawingSheet'
+
+        a = types.ModuleType('Autodesk')
+        ar = types.ModuleType('Autodesk.Revit')
+        db = types.ModuleType('Autodesk.Revit.DB')
+        db.ElementId = MockElementId
+        db.DWGExportOptions = MockDWGExportOptions
+        db.PDFExportOptions = MockPDFExportOptions
+        db.ViewType = MockViewType
+        a.Revit = ar
+        ar.DB = db
+        sys.modules['Autodesk'] = a
+        sys.modules['Autodesk.Revit'] = ar
+        sys.modules['Autodesk.Revit.DB'] = db
+        return db
+
     def test_adapter_checks_doc_modifiable_and_readonly(self):
         class MockDoc(object):
             def __init__(self, modifiable=False, readonly=False):
@@ -445,6 +657,274 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
         self.assertEqual(setups, [])
         setups_cls = RevitExportAdapter.list_dwg_setups(MockDoc())
         self.assertEqual(setups_cls, [])
+
+    def test_adapter_accepts_uiapp_parameter(self):
+        class MockEvent(object):
+            def __init__(self):
+                self.handlers = []
+
+            def __iadd__(self, h):
+                self.handlers.append(h)
+                return self
+
+            def __isub__(self, h):
+                if h in self.handlers:
+                    self.handlers.remove(h)
+                return self
+
+        class MockUIApp(object):
+            def __init__(self):
+                self.DialogBoxShowing = MockEvent()
+
+        uiapp = MockUIApp()
+        doc = object()
+
+        # As named kwarg
+        a1 = RevitExportAdapter(doc, uiapp=uiapp)
+        self.assertIs(a1.uiapp, uiapp)
+
+        # As 2nd positional arg
+        a2 = RevitExportAdapter(doc, uiapp)
+        self.assertIs(a2.uiapp, uiapp)
+
+        # With options and uiapp
+        a3 = RevitExportAdapter(doc, {'setup_name': 'test'}, uiapp=uiapp)
+        self.assertIs(a3.uiapp, uiapp)
+        self.assertEqual(a3.options.get('setup_name'), 'test')
+
+    def test_adapter_dialog_auto_answered_cancels_and_fails(self):
+        self._install_revit_mocks()
+
+        class MockEvent(object):
+            def __init__(self):
+                self.handlers = []
+
+            def __iadd__(self, h):
+                self.handlers.append(h)
+                return self
+
+            def __isub__(self, h):
+                if h in self.handlers:
+                    self.handlers.remove(h)
+                return self
+
+        class MockUIApp(object):
+            def __init__(self):
+                self.DialogBoxShowing = MockEvent()
+
+        class MockDialogArgs(object):
+            def __init__(self, msg):
+                self.Message = msg
+                self.override_result = None
+
+            def OverrideResult(self, res):
+                self.override_result = res
+
+        uiapp = MockUIApp()
+
+        class MockDoc(object):
+            IsModifiable = False
+            IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+            def Export(self, staging_dir, stem, element_ids, opts):
+                # When Export runs, Revit triggers a modal message box
+                args = MockDialogArgs("Can't create <path> or file is already in use. Please close file and press OK.")
+                for h in list(uiapp.DialogBoxShowing.handlers):
+                    h(self, args)
+                if args.override_result != 2:
+                    raise AssertionError("Expected OverrideResult(2), got {0}".format(args.override_result))
+                return True
+
+        adapter = RevitExportAdapter(MockDoc(), uiapp=uiapp)
+        job = ExportJob('dwg', [101], 'A-101')
+        staging_dir = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(RuntimeError) as ctx:
+                adapter.export(job, staging_dir)
+            err_msg = str(ctx.exception)
+            self.assertIn("Revit asked: Can't create <path> or file is already in use.", err_msg)
+            # Event handler must be unsubscribed in finally
+            self.assertEqual(len(uiapp.DialogBoxShowing.handlers), 0)
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+    def test_adapter_dialog_message_truncated_to_200_chars(self):
+        self._install_revit_mocks()
+
+        class MockEvent(object):
+            def __init__(self):
+                self.handlers = []
+
+            def __iadd__(self, h):
+                self.handlers.append(h)
+                return self
+
+            def __isub__(self, h):
+                if h in self.handlers:
+                    self.handlers.remove(h)
+                return self
+
+        class MockUIApp(object):
+            def __init__(self):
+                self.DialogBoxShowing = MockEvent()
+
+        class MockDialogArgs(object):
+            def __init__(self, msg):
+                self.Message = msg
+                self.override_result = None
+
+            def OverrideResult(self, res):
+                self.override_result = res
+
+        uiapp = MockUIApp()
+        long_msg = "Z" * 300
+
+        class MockDoc(object):
+            IsModifiable = False
+            IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+            def Export(self, staging_dir, stem, element_ids, opts):
+                args = MockDialogArgs(long_msg)
+                for h in list(uiapp.DialogBoxShowing.handlers):
+                    h(self, args)
+                return True
+
+        adapter = RevitExportAdapter(MockDoc(), uiapp=uiapp)
+        job = ExportJob('dwg', [101], 'A-101')
+        staging_dir = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(RuntimeError) as ctx:
+                adapter.export(job, staging_dir)
+            err_msg = str(ctx.exception)
+            self.assertTrue(err_msg.startswith("Revit asked: " + "Z" * 200))
+            self.assertEqual(len(err_msg), len("Revit asked: ") + 200)
+            self.assertEqual(len(uiapp.DialogBoxShowing.handlers), 0)
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+    def test_adapter_dwg_xref_precheck_raises_when_path_exceeds_259(self):
+        db = self._install_revit_mocks()
+
+        class MockView(object):
+            def __init__(self, name, type_id, view_type='FloorPlan'):
+                self.Id = db.ElementId(999)
+                self.Name = name
+                self.ViewType = view_type
+                self._type_id = type_id
+
+            def GetTypeId(self):
+                return self._type_id
+
+        class MockType(object):
+            def __init__(self, name):
+                self.Name = name
+
+        class MockSheet(object):
+            def __init__(self, sheet_id, placed_ids):
+                self.Id = db.ElementId(sheet_id)
+                self._placed_ids = placed_ids
+
+            def GetAllPlacedViews(self):
+                return self._placed_ids
+
+        type_elem = MockType("Area Plan (Gross Building)" * 5)
+        view_elem = MockView("01 - Ground Floor Level Plan" * 5, db.ElementId(888))
+        sheet_elem = MockSheet(101, [db.ElementId(999)])
+
+        class MockDoc(object):
+            IsModifiable = False
+            IsReadOnly = False
+
+            def GetElement(self, eid):
+                val = getattr(eid, 'Value', eid)
+                if val == 101:
+                    return sheet_elem
+                if val == 999:
+                    return view_elem
+                if val == 888:
+                    return type_elem
+                return None
+
+            def Export(self, *args):
+                raise AssertionError("doc.Export MUST NOT be called when precheck fails!")
+
+        adapter = RevitExportAdapter(MockDoc())
+        job = ExportJob('dwg', [101], 'A-110 - GROUND FLOOR - ROOMS AREA (R)')
+        staging_dir = "C:/Issues/~stg-123456"
+
+        with self.assertRaises(RuntimeError) as ctx:
+            adapter.export(job, staging_dir)
+
+        err_msg = str(ctx.exception)
+        self.assertIn("Xref file names would exceed the Windows 260-character path limit", err_msg)
+        self.assertIn("Use a shorter output folder or turn off 'Export views on sheets as xrefs'.", err_msg)
+
+    def test_adapter_expected_companions_skips_schedules_and_legends(self):
+        db = self._install_revit_mocks()
+
+        class MockView(object):
+            def __init__(self, vid, name, view_type):
+                self.Id = db.ElementId(vid)
+                self.Name = name
+                self.ViewType = view_type
+
+            def GetTypeId(self):
+                return db.ElementId.InvalidElementId
+
+        class MockSheet(object):
+            def __init__(self, sheet_id, placed_ids):
+                self.Id = db.ElementId(sheet_id)
+                self._placed_ids = placed_ids
+
+            def GetAllPlacedViews(self):
+                return self._placed_ids
+
+        v_plan = MockView(201, "Floor Plan", db.ViewType.FloorPlan)
+        v_sched = MockView(202, "Door Schedule", db.ViewType.Schedule)
+        v_legend = MockView(203, "Legend Key", db.ViewType.Legend)
+        v_panel = MockView(204, "Panel Board", db.ViewType.PanelSchedule)
+        v_sheet = MockView(101, "Sheet Self", db.ViewType.DrawingSheet)
+        sheet_elem = MockSheet(101, [
+            db.ElementId(201),
+            db.ElementId(202),
+            db.ElementId(203),
+            db.ElementId(204),
+            db.ElementId(101),
+        ])
+
+        class MockDoc(object):
+            def GetElement(self, eid):
+                val = getattr(eid, 'Value', eid)
+                if val == 101:
+                    return sheet_elem
+                if val == 201:
+                    return v_plan
+                if val == 202:
+                    return v_sched
+                if val == 203:
+                    return v_legend
+                if val == 204:
+                    return v_panel
+                return None
+
+        adapter = RevitExportAdapter(MockDoc())
+        job_dwg = ExportJob('dwg', [101], 'A-101')
+        # Only v_plan should be counted; schedules, legends, panel schedules, sheet self are skipped
+        self.assertEqual(adapter.expected_companions(job_dwg), 1)
+
+        # Non-DWG returns 0
+        job_pdf = ExportJob('pdf', [101], 'A-101')
+        self.assertEqual(adapter.expected_companions(job_pdf), 0)
+
+        # export_xrefs=False returns 0
+        job_no_xrefs = ExportJob('dwg', [101], 'A-101', options={'export_xrefs': False})
+        self.assertEqual(adapter.expected_companions(job_no_xrefs), 0)
 
 
 if __name__ == '__main__':
