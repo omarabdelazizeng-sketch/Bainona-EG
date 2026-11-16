@@ -72,3 +72,6 @@ desktop.ini
 
 # MkDocs build output
 /site/
+
+# Test render output
+.render-output/

@@ -2,18 +2,23 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 1.0.0.0
-Stage and safely apply sheet numbers, names, parameters and title block edits.
+Stage sheet edits, modify names, swap title blocks, delete and duplicate sheets.
 
 How-To:
-Open Sheet Studio, search or combine the sidebar filters, and tick sheets.
-Use Columns... to choose parameters; Refresh rereads the model and keeps your place.
-Use Modify Names for bulk changes; Apply commits staged cells to the model.
+Search or combine sidebar filters. Tick sheets and use Columns... to
+choose parameters. Edit Number, Name or writable parameter cells, then Apply.
+Clear Edits discards staged values. Modify Names stages a live preview.
 Delete and Duplicate work on ticked sheets after edits are applied or cleared.
+In Sheets, Export/Import Excel for round-trip parameter editing.
+Refresh rereads the model and remembers your place. In Export, choose
+PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
+or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
 - [16.11.2026] pending test -- P3b folder tree and export profiles.
 - [15.11.2026] pending test -- P1b editing
-- [15.11.2026] pending test -- P1a read-only workspace, filters and saved session.
+- [15.11.2026] pending test -- P1a read-only workspace and saved session.
 - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
 """
 import os

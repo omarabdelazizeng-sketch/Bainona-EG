@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.45.0]
 ### Added (`pending test`)
+- **Sheet Studio W1 — Excel round trip:** "Export Excel" saves a .xlsx workbook of
+  visible (filtered) sheets and displayed parameter columns with model metadata;
+  "Import Excel" verifies model match and stages changes with cell tinting,
+  validation, and a themed summary dialog without directly modifying the model.
+- **Sheet Studio W2 — Additional export formats:** enabled DGN, DWF, Images, NWC,
+  and IFC formats with dedicated option panels (DGN setups, DWF quality, Image
+  types and resolutions, NWC coordinates/links with availability detection, IFC
+  versions and base quantities). Format suitability rules enforce 3D-only views
+  for NWC and IFC, marking unsupported rows with status without blocking export.
+  Default subfolders `01 CAD`, `03 DWF`, `04 Images`, and `05 Models` saved in profiles.
+- **Sheet Studio W3 — Schedules to Excel:** "Schedules → Excel" lists ViewSchedule
+  views in Views source and adds "schedules placed on ticked sheets" in Sheets source;
+  combines selected schedules into one workbook `<model> Schedules <yyyy-MM-dd>.xlsx`
+  under `06 Schedules` with progress tracked as a single job.
+- **Sheet Studio W4 — Issue Register:** "Record this export as an issue" with
+  purpose and recipient fields; resolves issue folder under issue root; saves
+  immutable JSON manifests with SHA-256 hashes via `record_issue` and regenerates
+  `Issue Register.xlsx` (Files and Members sheets); detects and reports open
+  Excel locks via `pending_state` and amber UI notification.
 - **Sheet Studio P3b — Folder Tree and export profiles:** themed folder designer
   from the approved mockup, per-format defaults, UniqueId + format overrides,
   tick-and-assign and drag-to-folder, token empty-value rules, detached Cancel,

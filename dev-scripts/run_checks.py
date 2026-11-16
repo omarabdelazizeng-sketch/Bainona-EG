@@ -35,6 +35,7 @@ CHECKS = (
     ('test_sheet_studio_export_ui.py', os.path.join('dev-scripts', 'test_sheet_studio_export_ui.py')),
     ('test_issue_register.py', os.path.join('dev-scripts', 'test_issue_register.py')),
     ('test_schedule_xlsx.py', os.path.join('dev-scripts', 'test_schedule_xlsx.py')),
+    ('test_sheet_studio_phase_wires.py', os.path.join('dev-scripts', 'test_sheet_studio_phase_wires.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1')
 
