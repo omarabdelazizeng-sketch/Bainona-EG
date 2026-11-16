@@ -1652,7 +1652,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if dialog.result_set:
             from bainona.sheet_sets import add_members
             target = dialog.result_set
-            merged = add_members(target.get('view_ids', []), [r.Id for r in ticked])
+            merged = add_members((target.get('member_ids') or target.get('views') or []), [r.Id for r in ticked])
             self._dispatch('save_set', {
                 'name': target['name'],
                 'view_ids': merged,
@@ -1671,7 +1671,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if dialog.result_set:
             from bainona.sheet_sets import remove_members
             target = dialog.result_set
-            rem = remove_members(target.get('view_ids', []), [r.Id for r in ticked])
+            rem = remove_members((target.get('member_ids') or target.get('views') or []), [r.Id for r in ticked])
             self._dispatch('save_set', {
                 'name': target['name'],
                 'view_ids': rem,

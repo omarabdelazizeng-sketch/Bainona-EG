@@ -444,48 +444,69 @@ def main():
                 if sheet is not None:
                     state['ticks'][str(sid)] = sheet.UniqueId
         elif action == 'new_revision':
-            state['tab'] = 2
-            from bainona.revisions_engine import create_revision
-            new_id = create_revision(
-                doc,
-                description=payload.get('description', ''),
-                date=payload.get('date', ''),
-                issued_to=payload.get('issued_to', ''),
-                issued_by=payload.get('issued_by', '')
-            )
-            last_report = {
-                'summary': 'Created Revision {0}'.format(new_id),
-                'details': ['Created Revision element id {0}'.format(new_id)],
-                'unresolved': False,
-                'new_ids': [new_id],
-            }
+            try:
+                state['tab'] = 2
+                from bainona.revisions_engine import create_revision
+                new_id = create_revision(
+                    doc,
+                    description=payload.get('description', ''),
+                    date=payload.get('date', ''),
+                    issued_to=payload.get('issued_to', ''),
+                    issued_by=payload.get('issued_by', '')
+                )
+                rev = doc.GetElement(make_id(new_id))
+                label = getattr(rev, 'RevisionNumber', '') or str(new_id)
+                last_report = {
+                    'summary': u'Created revision {0} ({1})'.format(
+                        label, payload.get('description', '') or 'no description'),
+                    'details': ['Created Revision element id {0}'.format(new_id)],
+                    'unresolved': False,
+                    'new_ids': [new_id],
+                }
+            except Exception as ex:
+                # Engine errors (e.g. a set name taken meanwhile) go to the report
+                # bar; an uncaught one would close Sheet Studio.
+                last_report = {'summary': u'{0} failed: {1}'.format(action.replace('_', ' ').capitalize(), ex),
+                               'details': [traceback.format_exc()], 'unresolved': False}
         elif action == 'apply_revisions':
             state['tab'] = 2
             from bainona.revisions_engine import apply_revision_changes
             last_report = apply_revision_changes(doc, payload.get('changes', {}))
         elif action == 'save_set':
-            from bainona.sheet_sets import save_set
-            from bainona.sheet_studio_logic import counted
-            name = payload.get('name', '')
-            view_ids = payload.get('view_ids', [])
-            overwrite = bool(payload.get('overwrite', False))
-            saved_id = save_set(doc, name, view_ids, overwrite=overwrite)
-            last_report = {
-                'summary': u"Saved View/Sheet Set '{0}' ({1})".format(name, counted(len(view_ids), 'member')),
-                'details': [u"Saved ViewSheetSet '{0}' [id {1}] with {2} members".format(name, saved_id, len(view_ids))],
-                'unresolved': False,
-                'new_ids': [saved_id],
-            }
+            try:
+                from bainona.sheet_sets import save_set
+                from bainona.sheet_studio_logic import counted
+                name = payload.get('name', '')
+                view_ids = payload.get('view_ids', [])
+                overwrite = bool(payload.get('overwrite', False))
+                saved_id = save_set(doc, name, view_ids, overwrite=overwrite)
+                last_report = {
+                    'summary': u"Saved View/Sheet Set '{0}' ({1})".format(name, counted(len(view_ids), 'member')),
+                    'details': [u"Saved ViewSheetSet '{0}' [id {1}] with {2} members".format(name, saved_id, len(view_ids))],
+                    'unresolved': False,
+                    'new_ids': [saved_id],
+                }
+            except Exception as ex:
+                # Engine errors (e.g. a set name taken meanwhile) go to the report
+                # bar; an uncaught one would close Sheet Studio.
+                last_report = {'summary': u'{0} failed: {1}'.format(action.replace('_', ' ').capitalize(), ex),
+                               'details': [traceback.format_exc()], 'unresolved': False}
         elif action == 'delete_set':
-            from bainona.sheet_sets import delete_set
-            set_id = payload.get('set_id')
-            name = payload.get('name', '')
-            delete_set(doc, set_id)
-            last_report = {
-                'summary': u"Deleted View/Sheet Set '{0}'".format(name),
-                'details': [u"Deleted ViewSheetSet '{0}' [id {1}]".format(name, set_id)],
-                'unresolved': False,
-            }
+            try:
+                from bainona.sheet_sets import delete_set
+                set_id = payload.get('set_id')
+                name = payload.get('name', '')
+                delete_set(doc, set_id)
+                last_report = {
+                    'summary': u"Deleted View/Sheet Set '{0}'".format(name),
+                    'details': [u"Deleted ViewSheetSet '{0}' [id {1}]".format(name, set_id)],
+                    'unresolved': False,
+                }
+            except Exception as ex:
+                # Engine errors (e.g. a set name taken meanwhile) go to the report
+                # bar; an uncaught one would close Sheet Studio.
+                last_report = {'summary': u'{0} failed: {1}'.format(action.replace('_', ' ').capitalize(), ex),
+                               'details': [traceback.format_exc()], 'unresolved': False}
         else:
             break
         if last_report.get('unresolved'):
