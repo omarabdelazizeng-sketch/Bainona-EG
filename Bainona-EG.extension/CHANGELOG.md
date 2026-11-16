@@ -7,36 +7,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.45.0]
 ### Added (`pending test`)
-- **Sheet Studio W1 — Excel round trip:** "Export Excel" saves a .xlsx workbook of
-  visible (filtered) sheets and displayed parameter columns with model metadata;
-  "Import Excel" verifies model match and stages changes with cell tinting,
-  validation, and a themed summary dialog without directly modifying the model.
-- **Sheet Studio W2 — Additional export formats:** enabled DGN, DWF, Images, NWC,
-  and IFC formats with dedicated option panels (DGN setups, DWF quality, Image
-  types and resolutions, NWC coordinates/links with availability detection, IFC
-  versions and base quantities). Format suitability rules enforce 3D-only views
-  for NWC and IFC, marking unsupported rows with status without blocking export.
-  Default subfolders `01 CAD`, `03 DWF`, `04 Images`, and `05 Models` saved in profiles.
-- **Sheet Studio W3 — Schedules to Excel:** "Schedules → Excel" lists ViewSchedule
-  views in Views source and adds "schedules placed on ticked sheets" in Sheets source;
-  combines selected schedules into one workbook `<model> Schedules <yyyy-MM-dd>.xlsx`
-  under `06 Schedules` with progress tracked as a single job.
-- **Sheet Studio W4 — Issue Register:** "Record this export as an issue" with
-  purpose and recipient fields; resolves issue folder under issue root; saves
-  immutable JSON manifests with SHA-256 hashes via `record_issue` and regenerates
-  `Issue Register.xlsx` (Files and Members sheets); detects and reports open
-  Excel locks via `pending_state` and amber UI notification.
-- **Sheet Studio P3b — Folder Tree and export profiles:** themed folder designer
-  from the approved mockup, per-format defaults, UniqueId + format overrides,
-  tick-and-assign and drag-to-folder, token empty-value rules, detached Cancel,
-  and Save Tree to the current named profile (Office default requires Save As).
-- Export List folders resolve override, enabled format default, then issue root.
-  Empty folders are validated and created under the resolved root before export;
-  file/folder clashes and differing destinations within one combined PDF block export.
-- Themed Save As, overwrite/delete confirmation, dirty `*` captions and
-  Save / Discard / Cancel on profile switching; all export settings round-trip.
-- Offline routing/profile/directory tests and light/dark WPF layout checks.
-  Revit acceptance remains pending; extension and tool versions are unchanged.
+- **Sheet Studio: Excel round trip, more export formats, Issue Register, Schedules to
+  Excel, Folder Tree and export profiles.** Tool version unchanged until you confirm it.
+  - **Export Excel / Import Excel** (Sheets tab): a real .xlsx of the visible sheets and
+    displayed columns (locked headers, hidden key row); importing stages the changed cells
+    (tinted) with a summary, and Apply writes them.
+  - **More formats:** DGN, DWF, Images (PNG/JPG/TIFF + DPI), NWC (when the Navisworks
+    exporter is installed) and IFC, each with its own options and default folder
+    (`01 CAD`, `03 DWF`, `04 Images`, `05 Models`). NWC/IFC accept 3D views only.
+  - **Schedules -> Excel:** one workbook `<model> Schedules <date>.xlsx` in `06 Schedules`,
+    one tab per schedule: schedules placed on the exported sheets, or picked in Views.
+  - **Record this export as an issue:** files go to `<root>\<date> <Purpose> (<id>)`,
+    an immutable issue record (files with SHA-256, member sheets) is saved under
+    `_register`, and `Issue Register.xlsx` is regenerated (an open copy is reported and
+    updated on the next issue).
+  - **Folder Tree** designer and **named export profiles** (Save / Save As / Delete,
+    dirty `*`, Save / Discard / Cancel when switching).
+  - Engines for the next phases (no UI yet): new sheets and placeholders (native
+    conversion keeps the sheet id), revision matrix, View/Sheet sets.
+- **Tested by Claude in Revit 2025.4** (test copy, worktree code): Excel export -> edit
+  in real Excel (Arabic name + renamed sheet) -> import (2 staged) -> Apply -> values
+  read back from the model; DGN (sheet + view xrefs + images), DWF (6/6), PNG (6/6),
+  schedules workbook (6 tabs, opens in Excel, totals match Revit), two issues recorded
+  and the register opens in Excel; engines run live (create real + placeholder sheet,
+  convert placeholder, add revision, save/overwrite a sheet set; all rolled back).
+  Not tested live: NWC (exporter not installed), IFC, the register "open in Excel" path.
+
+### Fixed (found live while testing the above)
+- Profiles rejected every new format ("must contain PDF and/or DWG") and reset to defaults.
+- New formats landed in the root folder when the saved Folder Tree predated them.
+- DGN wrote nothing (empty seed file) -> Revit's own seed is used. DWF failed ("document
+  must be modifiable") -> exported inside a rolled-back transaction.
+- The DGN/DWG xref path check under-counted Area Plan labels and let a too-long path through.
+- Schedules on sheets were dropped when no sheet was ticked, and arrived unticked when the
+  format was added after others. Issue members were empty.
+- Typing in "Issued to" lost characters; folder/name typing now debounced. Enter/Esc work
+  in the name prompt. Shorter format chips (IMG, XLSX) and a wider Folder column.
 
 ## [1.44.1]
 ### Fixed (`pending test`)
