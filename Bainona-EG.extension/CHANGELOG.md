@@ -5,6 +5,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.44.0]
+### Added (`pending test`)
+- **Sheet Studio: PDF and DWG export (P2).** Tool version unchanged until you
+  confirm it in Revit.
+  - **Export tab** (built to the approved mockup): the same filters as the Sheets
+    tab, a Sheets / Views source, and one row per output file with a live file
+    name, folder, paper and status. Duplicate names and paths that are too long
+    are shown in red with the reason and block Export.
+  - **PDF:** one file per sheet, one combined file, or combined per group
+    (any parameter); colour, raster quality and the four hide options.
+    **DWG:** the model's export setups, views as xrefs or merged.
+  - **Naming and output:** removable name tokens (separate patterns for sheets
+    and views; a blank token drops its separator), per-file rename, issue root
+    with date tokens, a subfolder per format, overwrite / skip / add " (2)",
+    a CSV report, open the folder when done, and saved export profiles.
+  - **Progress window:** file-by-file status, elapsed and remaining time, and
+    "Cancel after this file". Finished files are kept; results show on each row
+    after the window reopens.
+  - **Export engine** (new shared modules `export_model`, `path_planner`,
+    `folder_tree`, `xlsx_core`, `sheet_export`, `export_queue`,
+    `export_profiles`): files are written to a short staging folder, then moved;
+    a run manifest is saved after every file; DWG xref, image and .pcp companions
+    are recorded and never renamed (identical ones are shared between sheets);
+    Revit dialogs during export are answered automatically and the file fails
+    with Revit's message instead of the batch hanging; xref names that would
+    pass the Windows path limit fail fast with a clear sentence. The `.xlsx`
+    writer opens in Excel without a repair prompt (Schedules / Excel round trip
+    arrive in later phases).
+  - **Tested by Claude in Revit 2025.4** on a copy of a 46-sheet project, into a
+    scratch folder: PDF (3-7 s per sheet) and DWG with xrefs (6-11 s) exported
+    with correct names and folders; shared images kept their names; the CSV and
+    manifest were written; cancelled-dialog and long-path failures were reported
+    without hanging; Views mode, ticks and search were exercised. Combined /
+    grouped PDF and profiles are not yet verified live.
+  - Other formats, Folder Tree and Issue Register are visible but disabled
+    ("Arrives in a later phase").
+  - Needs a full Revit restart (new shared `lib/` modules).
+
 ## [1.43.0]
 ### Added (`pending test`)
 - **Sheet Studio P1b: editing sheets** (tool stays 1.0.0.0 until Omar confirms).

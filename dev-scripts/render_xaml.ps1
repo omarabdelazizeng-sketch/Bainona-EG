@@ -54,7 +54,7 @@ $text = [regex]::Replace($text, '\s+x:Class="[^"]*"', '')
 $events = 'Click|Checked|Unchecked|Loaded|Closing|Closed|SelectionChanged|TextChanged|' +
           'MouseLeftButtonDown|MouseLeftButtonUp|MouseDoubleClick|PreviewMouseLeftButtonDown|' +
           'PreviewKeyDown|KeyDown|KeyUp|LostFocus|GotFocus|DropDownClosed|DropDownOpened|' +
-          'CellEditEnding|BeginningEdit|CurrentCellChanged|Sorting|PreviewTextInput|' +
+          'CellEditEnding|BeginningEdit|PreparingCellForEdit|CurrentCellChanged|Sorting|PreviewTextInput|' +
           'Drop|DragOver|DragEnter|DragLeave|PreviewMouseMove|MouseMove|SizeChanged|' +
           'ValueChanged|Expanded|Collapsed|ContextMenuOpening|Opened|PreviewMouseRightButtonDown|' +
           'MouseRightButtonUp|PreviewMouseWheel|ScrollChanged|AutoGeneratingColumn|LoadingRow|' +

@@ -1,0 +1,734 @@
+# -*- coding: utf-8 -*-
+"""Export presentation only. Dispatch detached jobs; never export from WPF."""
+import copy
+import json
+import os
+import re
+import time
+
+from System import Action, Object
+from System.Collections.ObjectModel import ObservableCollection
+from System.Windows import Thickness, Visibility
+from System.Windows.Controls import (Button, TextBlock, StackPanel, Orientation,
+                                    ContextMenu, MenuItem, DataGridEditAction,
+                                    DataGridCellInfo, DataGridEditingUnit, DataGridRow,
+                                    CheckBox, DockPanel, Dock, ComboBox)
+from System.Windows.Threading import DispatcherPriority
+from System.Windows.Media.Animation import DoubleAnimation
+from System import TimeSpan
+from System.Windows.Forms import FolderBrowserDialog, DialogResult
+
+from bainona.export_queue import (build_export_rows, select_export_sources,
+                                  group_pdf_rows, queue_to_jobs, reconcile_file_selection,
+                                  export_scope, DEFAULT_TEMPLATE, VIEW_TEMPLATE)
+from bainona.export_profiles import (load_last_profile, load_profile, list_profiles,
+                                     save_profile, delete_profile, set_last_profile, normalize_profile)
+from bainona.sheet_studio_logic import natural_sort_key, counted
+from System.Windows.Threading import DispatcherTimer
+
+
+class ExportRow(object):
+    def __init__(self, data, selected=True):
+        self.data = data
+        self.Key = data['key']
+        self.IsSelected = selected
+        self.Number = data.get('number', '')
+        self.Name = data.get('name', '')
+        self.Format = data['format'].upper()
+        self.FileName = data.get('filename', data['stem'] + '.' + data['format'])
+        self.Folder = data.get('folder', '') or '.'
+        self.Paper = data.get('paper', data.get('size', 'Auto'))
+        self.Orientation = data.get('orientation', 'Auto')
+        self.Status = data['status']
+        self.Problem = data.get('problem', '')
+        self.HasProblem = bool(self.Problem)
+        self.Companions = ''
+
+
+class ExportMixin(object):
+    def _init_export(self, view_loader):
+        self._view_loader = view_loader
+        self._export_views = None
+        self._export_rebuilding = False
+        self._export_editing = False
+        self._export_rows = []
+        self._export_sources = []
+        self._export_previous_rows = {}
+        state = self.session_state.setdefault('export', {})
+        self._export_source_kind = state.get('source', 'sheets')
+        self._export_file_selection = state.get('file_selection', False)
+        self._export_file_ticks = dict(state.get('file_ticks', {}))
+        self._export_view_filters = copy.deepcopy(state.get('view_filters', {}))
+        for key in ('sets', 'view_type', 'placement'):
+            self._export_view_filters.setdefault(key, [])
+        self._export_view_search = state.get('view_search', '')
+        self._export_overrides = state.setdefault('overrides', {})
+        self._export_unchecked = set(state.get('unchecked', []))
+        self._view_ticks = set(state.get('view_ticks', []))
+        self._export_results = self.session_state.setdefault('export_results', {})
+        name, profile, message = load_last_profile()
+        self._export_profile_name = state.get('profile', name)
+        if state.get('settings') and not message and not state.get('message'):
+            profile, state_message = normalize_profile(state['settings'])
+            message = state_message or message
+        self._set_export_settings(profile)
+        self.UI_export_sidebar_search.Text = self.UI_sheets_search.Text
+        self.UI_export_group_by.ItemsSource = [label for key, label in self._group_options]
+        self.UI_export_group_by.SelectedIndex = self.UI_group_by.SelectedIndex
+        self.UI_source_sheets_label.Text = 'Sheets ({0})'.format(len(self._sheets))
+        self.UI_source_views_label.Text = 'Views (load)'
+        self.UI_source_views.IsChecked = state.get('source') == 'views'
+        self.UI_source_sheets.IsChecked = not self.UI_source_views.IsChecked
+        self._refresh_profile_names()
+        self.UI_export_message.Text = state.get('message', '') or message
+        self._export_profile_message = self.UI_export_message.Text
+        self._render_token_chips()
+
+    def _set_export_settings(self, settings):
+        self._export_setting = copy.deepcopy(settings)
+        self._name_templates = copy.deepcopy(settings.get('name_templates', {
+            'sheets': settings.get('name_template', DEFAULT_TEMPLATE), 'views': VIEW_TEMPLATE}))
+        self._export_rebuilding = True
+        pdf = settings.get('pdf_options', {})
+        dwg = settings.get('dwg_options', {})
+        for fmt in ('pdf', 'dwg'):
+            getattr(self, 'UI_format_' + fmt).IsChecked = fmt in settings.get('formats', ['pdf'])
+        mode = pdf.get('mode', 'per_sheet')
+        for key in ('per_sheet', 'combined', 'grouped'):
+            getattr(self, 'UI_pdf_' + key).IsChecked = mode == key
+        self._pdf_group_choices = [('current_revision', 'Current Revision'), ('title_block', 'Title Block')]
+        self._pdf_group_choices += [(p['key'], p['label']) for p in self._specs]
+        self.UI_pdf_group.ItemsSource = [label for key, label in self._pdf_group_choices]
+        keys = [key for key, label in self._pdf_group_choices]
+        group = pdf.get('group_parameter', '')
+        self.UI_pdf_group.SelectedIndex = keys.index(group) if group in keys else 0
+        self.UI_pdf_colour.ItemsSource = ['Color', 'Grayscale', 'Black & White']
+        self.UI_pdf_colour.SelectedIndex = ['Color', 'Grayscale', 'Blackline'].index(pdf.get('color_depth', 'Color'))
+        self.UI_pdf_quality.ItemsSource = ['High (300 DPI)', 'Presentation (600)', 'Medium (150 DPI)', 'Low (72 DPI)']
+        self.UI_pdf_quality.SelectedIndex = ['High', 'Presentation', 'Medium', 'Low'].index(pdf.get('raster_quality', 'High'))
+        for key in ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags'):
+            getattr(self, 'UI_' + key).IsChecked = pdf.get(key, True)
+        setups = self._snapshot.get('dwg_setups', ['<Revit default>'])
+        self.UI_dwg_setup.ItemsSource = setups
+        setup = dwg.get('dwg_setup_name', '')
+        self.UI_dwg_setup.SelectedIndex = setups.index(setup) if setup in setups else 0
+        self.UI_dwg_xrefs.IsChecked = dwg.get('export_xrefs', True)
+        self.UI_name_template.Text = self._name_templates[self._export_source_kind]
+        self.UI_name_separator.ItemsSource = [' - ', '_', '.', ' ', '']
+        self.UI_name_separator.SelectedItem = settings.get('separator', ' - ')
+        self._export_separator = settings.get('separator', ' - ')
+        self.UI_output_folder.Text = settings.get('root', '')
+        self.UI_subfolder.IsChecked = settings.get('subfolder_per_format', True)
+        self.UI_report_csv.IsChecked = settings.get('report_csv', True)
+        self.UI_open_folder.IsChecked = settings.get('open_folder', False)
+        self.UI_existing_policy.ItemsSource = ['Overwrite', 'Skip existing', 'Add (2) suffix']
+        policies = ['overwrite', 'skip', 'suffix']
+        self.UI_existing_policy.SelectedIndex = policies.index(settings.get('existing_policy', 'overwrite'))
+        self._export_rebuilding = False
+
+    def _get_export_settings(self):
+        self._name_templates[self._export_source_kind] = self.UI_name_template.Text
+        pdf = {'mode': 'combined' if self.UI_pdf_combined.IsChecked else 'grouped' if self.UI_pdf_grouped.IsChecked else 'per_sheet',
+               'group_parameter': self._pdf_group_choices[max(0, self.UI_pdf_group.SelectedIndex)][0],
+               'color_depth': ['Color', 'Grayscale', 'Blackline'][max(0, self.UI_pdf_colour.SelectedIndex)],
+               'raster_quality': ['High', 'Presentation', 'Medium', 'Low'][max(0, self.UI_pdf_quality.SelectedIndex)]}
+        for key in ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags'):
+            pdf[key] = bool(getattr(self, 'UI_' + key).IsChecked)
+        setup = unicode(self.UI_dwg_setup.SelectedItem or '')
+        return {'formats': [fmt for fmt in ('pdf', 'dwg') if getattr(self, 'UI_format_' + fmt).IsChecked],
+                'pdf_options': pdf, 'dwg_options': {'dwg_setup_name': '' if setup == '<Revit default>' else setup,
+                                                  'export_xrefs': bool(self.UI_dwg_xrefs.IsChecked)},
+                'name_template': self.UI_name_template.Text, 'name_templates': copy.deepcopy(self._name_templates),
+                'separator': unicode(self.UI_name_separator.SelectedItem or ''),
+                'root': self.UI_output_folder.Text, 'folder_by_format': self._export_setting.get('folder_by_format', {'pdf': '02 PDF', 'dwg': '01 CAD'}),
+                'subfolder_per_format': bool(self.UI_subfolder.IsChecked),
+                'existing_policy': ['overwrite', 'skip', 'suffix'][max(0, self.UI_existing_policy.SelectedIndex)],
+                'report_csv': bool(self.UI_report_csv.IsChecked), 'open_folder': bool(self.UI_open_folder.IsChecked)}
+
+    def _resolved_export_root(self):
+        root = self.UI_output_folder.Text.strip()
+        for token, value in (('yyyy', '%Y'), ('MM', '%m'), ('dd', '%d')):
+            root = root.replace('{' + token + '}', time.strftime(value))
+        return os.path.normpath(root) if root else ''
+
+    def _export_visible_sources(self):
+        if self.UI_source_views.IsChecked:
+            rows = []
+            for item in self._export_views or []:
+                search_text = u'{0} {1} {2}'.format(item.get('name', ''), item.get('view_type', ''), item.get('number', '')).lower()
+                if not all(word in search_text for word in self._export_view_search.lower().split()):
+                    continue
+                sets = self._export_view_filters['sets']
+                if sets and not any(name in item.get('sets', []) or
+                                    item['id'] in self._snapshot['sets'].get(name, []) for name in sets):
+                    continue
+                types = self._export_view_filters['view_type']
+                if types and item.get('view_type', '') not in types:
+                    continue
+                placement = 'Placed on a sheet' if item.get('sheet_ids') else 'Not placed'
+                if self._export_view_filters['placement'] and placement not in self._export_view_filters['placement']:
+                    continue
+                row = copy.deepcopy(item)
+                row['ticked'] = row['unique_id'] in self._view_ticks
+                rows.append(row)
+            return rows
+        # Match the order currently displayed in Sheets, including its sort.
+        rows = []
+        for sheet in self._collections['UI_sheets_grid']:
+            row = copy.deepcopy(sheet.data)
+            row['ticked'] = sheet.Id in self._ticked_ids
+            rows.append(row)
+        return rows
+
+    def _build_export_view_filters(self):
+        counts = {'sets': {}, 'view_type': {}, 'placement': {'Placed on a sheet': 0, 'Not placed': 0}}
+        for row in self._export_views or []:
+            sets = set(row.get('sets', []))
+            sets.update(name for name, ids in self._snapshot['sets'].items() if row['id'] in ids)
+            for group, values in (('sets', sets), ('view_type', [row.get('view_type', '')]),
+                                  ('placement', ['Placed on a sheet' if row.get('sheet_ids') else 'Not placed'])):
+                for value in values:
+                    counts[group][value] = counts[group].get(value, 0) + 1
+        for group, panel in (('sets', self.UI_export_filter_sets), ('view_type', self.UI_export_filter_group),
+                              ('placement', self.UI_export_filter_placement)):
+            self._export_view_filters[group] = [v for v in self._export_view_filters[group] if v in counts[group]]
+            panel.Children.Clear()
+            for value in sorted(counts[group], key=natural_sort_key):
+                dock = DockPanel()
+                dock.Margin = Thickness(0, 0, 0, 8)
+                count = TextBlock()
+                count.Text = str(counts[group][value])
+                count.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                DockPanel.SetDock(count, Dock.Right)
+                dock.Children.Add(count)
+                box = CheckBox()
+                text = TextBlock()
+                text.Text = value
+                box.Content = text
+                box.Tag = (group, value)
+                box.IsChecked = value in self._export_view_filters[group]
+                box.Click += self.UIe_export_view_filter
+                dock.Children.Add(box)
+                panel.Children.Add(dock)
+
+    def UIe_export_view_filter(self, sender, e):
+        group, value = sender.Tag
+        selected = self._export_view_filters[group]
+        if sender.IsChecked and value not in selected:
+            selected.append(value)
+        elif not sender.IsChecked and value in selected:
+            selected.remove(value)
+        self._rebuild_export()
+
+    def _update_export_sidebar(self, visible):
+        views = bool(self.UI_source_views.IsChecked)
+        self.UI_export_sheet_filters.Visibility = Visibility.Collapsed if views else Visibility.Visible
+        self.UI_export_view_placement.Visibility = Visibility.Visible if views else Visibility.Collapsed
+        self.UI_export_search_hint.Text = 'Search view name or type' if views else 'Search number, name, parameter'
+        filters = self._export_view_filters if views else self._filters
+        active = sum(len(v) for v in filters.values()) + bool(
+            self._export_view_search.strip() if views else self.UI_sheets_search.Text.strip())
+        self.UI_export_filters_active.Visibility = Visibility.Visible if active else Visibility.Collapsed
+        self.UI_export_filters_active_text.Text = u'Filters active ({0}) · '.format(active)
+        self.UI_export_filter_count.Text = '{0} of {1} {2}'.format(
+            len(visible), len(self._export_views or []) if views else len(self._sheets), 'views' if views else 'sheets')
+
+    def _rebuild_export(self):
+        if not self._ready or self._export_rebuilding or not hasattr(self, '_export_setting') or self.UI_tabs.SelectedIndex != 3:
+            return
+        self._export_rebuilding = True
+        try:
+            settings = self._get_export_settings()
+            group_key = settings['pdf_options']['group_parameter']
+            if settings['pdf_options']['mode'] == 'grouped' and group_key in self._by_key:
+                self._load_parameters([group_key])
+            visible = self._export_visible_sources()
+            views = bool(self.UI_source_views.IsChecked)
+            kind = 'views' if views else 'sheets'
+            sources = visible if views else select_export_sources(visible)
+            self._export_source_ticks = any(s.get('ticked') for s in visible)
+            self._update_export_sidebar(visible)
+            self._export_sources = sources
+            for row in sources:
+                tokens = row.setdefault('token_values', {})
+                tokens.update(self._snapshot.get('token_values', {}))
+                tokens.update({'Project Number': self._snapshot.get('project_number', ''),
+                               'Project Name': self._snapshot.get('project_name', ''),
+                               'Current Revision': row.get('current_revision', ''), 'Revision Date': row.get('revision_date', ''),
+                               'yyyy': time.strftime('%Y'), 'MM': time.strftime('%m'), 'dd': time.strftime('%d')})
+            root = self._resolved_export_root()
+            folders = settings['folder_by_format'] if settings['subfolder_per_format'] else {}
+            rows = build_export_rows(sources, settings['formats'], settings['name_template'], folders,
+                                     root, self._export_overrides, self._specs, settings['existing_policy'],
+                                     select_sources=not views)
+            pdf = settings['pdf_options']
+            if pdf['mode'] != 'per_sheet':
+                # Combining must not silently add unticked sources to a PDF.
+                prior = dict((r['key'], dict(r, is_selected=self._export_file_ticks[r['key']]))
+                             for r in rows if r['key'] in self._export_file_ticks)
+                prior.update((r.Key, dict(r.data, is_selected=r.IsSelected))
+                             for r in self._export_previous_rows.get(kind, []))
+                chosen = set(mid for r in prior.values() if r.get('is_selected') for mid in r['member_ids'])
+                if views:
+                    chosen.update(s['id'] for s in sources if s['unique_id'] in self._view_ticks)
+                candidates = [r for r in rows if r['format'] != 'pdf' or not chosen or r['source_id'] in chosen]
+                rows = group_pdf_rows(candidates, sources, pdf['mode'], pdf['group_parameter'], root, settings['existing_policy'], self._export_overrides)
+            previous = [dict(r, is_selected=self._export_file_ticks[r['key']])
+                        for r in rows if r['key'] in self._export_file_ticks]
+            previous.extend(dict(r.data, is_selected=r.IsSelected)
+                            for r in self._export_previous_rows.get(kind, []))
+            reconcile_file_selection(rows, previous, self._export_unchecked, require_ticks=views)
+            self._export_rows = []
+            for data in rows:
+                source = next((s for s in sources if s['id'] in data.get('member_ids', [])), {})
+                size = source.get('size', 'Auto')
+                data['paper'] = size if len(data.get('member_ids', [])) == 1 else 'Mixed / auto'
+                data['orientation'] = source.get('orientation', 'Auto')
+                for orient in ('Landscape', 'Portrait'):
+                    if size.endswith(' ' + orient) and len(data.get('member_ids', [])) == 1:
+                        data['paper'] = size[:-len(orient)-1]
+                        data['orientation'] = orient
+                signature = json.dumps([data['key'], root, settings['name_template'],
+                                        self._export_overrides.get(data['key']), data['folder'],
+                                        data.get('member_ids'), pdf, settings['dwg_options'],
+                                        [s for s in sources if s['id'] in data.get('member_ids', [])]],
+                                       sort_keys=True, ensure_ascii=False)
+                data['preview_signature'] = signature
+                row = ExportRow(data, data['is_selected'])
+                result = self._export_results.get(row.Key)
+                same_path = result and os.path.normcase(os.path.normpath(result.get('full_path', ''))) == os.path.normcase(os.path.normpath(data['full_path']))
+                same_signature = result and result.get('preview_signature') == signature
+                if result and not row.HasProblem and (same_signature or not result.get('preview_signature') and same_path):
+                    row.Status = {'exported': 'Exported', 'failed': 'Failed', 'skipped': 'Skipped', 'cancelled': 'Skipped'}.get(result['state'], result['state'].title())
+                    row.Problem = result.get('reason', '')
+                    row.HasProblem = row.Status == 'Failed'
+                    if result.get('full_path'):
+                        row.FileName = os.path.basename(os.path.normpath(result['full_path']))
+                        row.Problem = (row.Problem + '\n' if row.Problem else '') + result['full_path']
+                    parts = []
+                    for count, label in ((result.get('xref_count', 0), 'xrefs'),
+                                          (result.get('other_companion_count', result.get('companion_count', 0)), 'files')):
+                        if count:
+                            parts.append('+{0} {1}'.format(count, label))
+                    row.Companions = ', '.join(parts)
+                self._export_rows.append(row)
+            self._export_previous_rows[kind] = self._export_rows
+            self._show_export_rows()
+            self.UI_name_preview.Text = self._export_rows[0].FileName if self._export_rows else 'No files to preview'
+            self._update_export_footer(root)
+            self._capture_export_state()
+        finally:
+            self._export_rebuilding = False
+
+    def _show_export_rows(self):
+        query = self.UI_export_search.Text.lower().strip()
+        show = self.UI_export_show.SelectedIndex
+        collection = ObservableCollection[Object]()
+        for row in self._export_rows:
+            if query and query not in (row.Name + ' ' + row.Number + ' ' + row.FileName).lower():
+                continue
+            if show == 1 and not row.IsSelected or show == 2 and not row.data.get('has_collision') or show == 3 and row.Status != 'Failed':
+                continue
+            collection.Add(row)
+        self.UI_export_grid.ItemsSource = collection
+        self.UI_export_empty.Visibility = Visibility.Collapsed if collection.Count else Visibility.Visible
+
+    def _update_export_footer(self, root=None):
+        scope = export_scope([dict(r.data, is_selected=r.IsSelected) for r in self._export_rows],
+                             'views' if self.UI_source_views.IsChecked else 'sheets',
+                             self._export_file_selection or self._export_source_ticks)
+        count, clashes = scope['files'], scope['clashes']
+        self.UI_export_scope.Text = scope['label']
+        root = self._resolved_export_root() if root is None else root
+        reason = ('Choose an absolute issue root folder' if not root or not os.path.isabs(root) else
+                  'Resolve duplicate names before exporting' if clashes else
+                  'Resolve invalid paths before exporting' if scope['problems'] else '')
+        self.UI_export_footer.Text = u'{0} ready to export · {1}{2}'.format(
+            counted(count, 'file'), counted(clashes, 'name clash', 'name clashes'), ' · ' + reason if reason else '')
+        self.UI_export_button.IsEnabled = bool(count) and not reason
+        self.UI_export_button.ToolTip = reason or 'Export the ticked files'
+        self.UI_export_button_label.Text = 'Export {0} files'.format(count)
+        if self.UI_source_views.IsChecked:
+            selected_ids = set(mid for r in self._export_rows if r.IsSelected for mid in r.data['member_ids'])
+            for source in self._export_sources:
+                if source['id'] in selected_ids:
+                    self._view_ticks.add(source['unique_id'])
+                else:
+                    self._view_ticks.discard(source['unique_id'])
+            for box in self.UI_export_view_choices.Children:
+                box.IsChecked = box.Tag in self._view_ticks
+
+    def _capture_export_state(self):
+        self._export_file_ticks.update((r.Key, bool(r.IsSelected)) for r in self._export_rows)
+        self.session_state['export'] = {'settings': self._get_export_settings(), 'profile': self._export_profile_name,
+                                         'overrides': self._export_overrides, 'unchecked': list(self._export_unchecked),
+                                         'file_selection': self._export_file_selection,
+                                         'file_ticks': dict(self._export_file_ticks),
+                                         'view_filters': copy.deepcopy(self._export_view_filters),
+                                         'view_search': self._export_view_search,
+                                         'view_ticks': list(self._view_ticks), 'source': 'views' if self.UI_source_views.IsChecked else 'sheets'}
+
+    def UIe_export_setting(self, sender, e):
+        if self._ready and not self._export_rebuilding:
+            if sender == self.UI_name_template:
+                self._render_token_chips()
+            if sender == self.UI_pdf_group and self.UI_pdf_group.SelectedIndex >= 0:
+                key = self._pdf_group_choices[self.UI_pdf_group.SelectedIndex][0]
+                if key in self._by_key:
+                    self._load_parameters([key])
+            self._rebuild_export()
+
+    def UIe_export_source(self, sender, e):
+        if not self._ready or self._export_rebuilding:
+            return
+        kind = 'views' if self.UI_source_views.IsChecked else 'sheets'
+        if kind != self._export_source_kind:
+            self._name_templates[self._export_source_kind] = self.UI_name_template.Text
+            self._export_source_kind = kind
+            self._export_rebuilding = True
+            self.UI_name_template.Text = self._name_templates[kind]
+            self._export_rebuilding = False
+            self._render_token_chips()
+        if self.UI_source_views.IsChecked and self._export_views is None:
+            self._export_views = self._view_loader() if self._view_loader else []
+            self.UI_source_views_label.Text = 'Views ({0})'.format(len(self._export_views))
+            self.UI_export_view_choices.Children.Clear()
+            for row in self._export_views:
+                box = CheckBox()
+                text = TextBlock()
+                text.Text = row['name']
+                box.Content = text
+                box.ToolTip = row['name']
+                box.Tag = row['unique_id']
+                box.IsChecked = box.Tag in self._view_ticks
+                box.Margin = Thickness(0, 0, 0, 8)
+                box.Click += self.UIe_export_view_tick
+                self.UI_export_view_choices.Children.Add(box)
+        self.UI_export_view_picker.Visibility = Visibility.Visible if self.UI_source_views.IsChecked else Visibility.Collapsed
+        self._export_rebuilding = True
+        self.UI_export_sidebar_search.Text = self._export_view_search if kind == 'views' else self.UI_sheets_search.Text
+        self.UI_export_group_by.ItemsSource = ['View Type'] if kind == 'views' else [label for key, label in self._group_options]
+        self.UI_export_group_by.SelectedIndex = 0 if kind == 'views' else self.UI_group_by.SelectedIndex
+        self._export_rebuilding = False
+        if kind == 'views':
+            self._build_export_view_filters()
+        else:
+            self._build_filters()
+        self._rebuild_export()
+
+    def UIe_export_view_tick(self, sender, e):
+        if sender.IsChecked:
+            self._view_ticks.add(sender.Tag)
+        else:
+            self._view_ticks.discard(sender.Tag)
+        for row in self._export_previous_rows.get('views', []):
+            if any(key.startswith(sender.Tag + '|') for key in row.data['row_keys']):
+                row.IsSelected = bool(sender.IsChecked)
+                if row.IsSelected:
+                    self._export_unchecked.discard(row.Key)
+                else:
+                    self._export_unchecked.add(row.Key)
+        self._rebuild_export()
+
+    def UIe_export_sidebar_search(self, sender, e):
+        if not self._ready or self._export_rebuilding:
+            return
+        # Debounce: each rebuild re-plans every file row, so rebuilding per
+        # keystroke made typing lag behind the keyboard (seen live).
+        timer = getattr(self, '_export_search_timer', None)
+        if timer is None:
+            timer = DispatcherTimer()
+            timer.Interval = TimeSpan.FromMilliseconds(250)
+            timer.Tick += self._export_search_tick
+            self._export_search_timer = timer
+        timer.Stop()
+        timer.Start()
+
+    def _export_search_tick(self, sender, e):
+        sender.Stop()
+        if not self._ready or self._export_rebuilding:
+            return
+        sender = self.UI_export_sidebar_search
+        if self.UI_source_views.IsChecked:
+            self._export_view_search = sender.Text
+            self._rebuild_export()
+        elif self.UI_sheets_search.Text != sender.Text:
+            self.UI_sheets_search.Text = sender.Text
+
+    def UIe_export_group_changed(self, sender, e):
+        if self._ready and not self._export_rebuilding and not self.UI_source_views.IsChecked and sender.SelectedIndex != self.UI_group_by.SelectedIndex:
+            self.UI_group_by.SelectedIndex = sender.SelectedIndex
+
+    def UIe_export_clear_filters(self, sender, e):
+        if self.UI_source_views.IsChecked:
+            self._export_view_filters = {'sets': [], 'view_type': [], 'placement': []}
+            self._export_view_search = ''
+            self.UI_export_sidebar_search.Text = ''
+            self._build_export_view_filters()
+            self._rebuild_export()
+        else:
+            self.UIe_clear_filters(sender, e)
+
+    def UIe_export_settings_wheel(self, sender, e):
+        # Tunnel before closed ComboBoxes can change their selection/eat a notch.
+        combo = next((node for node in self._ancestors(e.OriginalSource) if isinstance(node, ComboBox)), None)
+        if combo is not None and combo.IsDropDownOpen:
+            return
+        sender.ScrollToVerticalOffset(sender.VerticalOffset - e.Delta * 48.0 / 120.0)
+        e.Handled = True
+
+    def UIe_export_search(self, sender, e):
+        if self._ready and hasattr(self, '_export_rows'):
+            self._show_export_rows()
+
+    def UIe_export_tick(self, sender, e):
+        self._export_file_selection = True
+        row = sender.DataContext
+        row.IsSelected = bool(sender.IsChecked)
+        if row.IsSelected:
+            self._export_unchecked.discard(row.Key)
+        else:
+            self._export_unchecked.add(row.Key)
+        self._update_export_footer()
+        self._capture_export_state()
+
+    def UIe_export_select(self, sender, e):
+        self._export_file_selection = True
+        for row in list(self.UI_export_grid.ItemsSource):
+            row.IsSelected = sender.Tag == 'all' or sender.Tag == 'invert' and not row.IsSelected
+            if row.IsSelected:
+                self._export_unchecked.discard(row.Key)
+            else:
+                self._export_unchecked.add(row.Key)
+        self._show_export_rows()
+        self._update_export_footer()
+        self._capture_export_state()
+
+    def UIe_export_begin_edit(self, sender, e):
+        e.Cancel = e.Column.Header != 'File Name'
+        self._export_editing = not e.Cancel
+
+    def UIe_export_double_click(self, sender, e):
+        if sender.CurrentCell.Column is not None and sender.CurrentCell.Column.Header == 'File Name':
+            sender.BeginEdit(e)
+
+    def UIe_export_text_input(self, sender, e):
+        if not self._export_editing and e.Text and sender.CurrentCell.Column is not None and sender.CurrentCell.Column.Header == 'File Name':
+            if sender.BeginEdit(e):
+                e.Handled = True
+
+    def UIe_export_preparing_edit(self, sender, e):
+        self.UIe_preparing_edit(sender, e)
+
+    def UIe_export_edit_ending(self, sender, e):
+        self._export_editing = False
+        if e.EditAction == DataGridEditAction.Commit:
+            editor = self._find_editor(e.EditingElement)
+            value = editor.Text.strip()
+            ext = '.' + e.Row.Item.data['format']
+            if value.lower().endswith(ext):
+                value = value[:-len(ext)]
+            self._export_overrides[e.Row.Item.Key] = value
+            self._export_results.pop(e.Row.Item.Key, None)
+            self.Dispatcher.BeginInvoke(Action(self.UIe_export_repaint), DispatcherPriority.Background)
+
+    def UIe_export_repaint(self):
+        self._rebuild_export()
+
+    def UIe_export_context(self, sender, e):
+        container = next((v for v in self._ancestors(e.OriginalSource) if isinstance(v, DataGridRow)), None)
+        row = container.Item if container is not None else sender.SelectedItem
+        if row is None:
+            return
+        menu = ContextMenu()
+        menu.SetResourceReference(ContextMenu.StyleProperty, 'SheetContextMenu')
+        item = MenuItem()
+        item.Header = TextBlock()
+        item.Header.Text = 'Reset name'
+        item.SetResourceReference(MenuItem.StyleProperty, 'SheetMenuItem')
+        item.Tag = row.Key
+        item.Click += self.UIe_export_reset_name
+        menu.Items.Add(item)
+        sender.ContextMenu = menu
+        e.Handled = True
+        menu.PlacementTarget = sender
+        menu.IsOpen = True
+
+    def UIe_export_reset_name(self, sender, e):
+        self._export_overrides.pop(sender.Tag, None)
+        self._export_results.pop(sender.Tag, None)
+        self._rebuild_export()
+
+    def _render_token_chips(self):
+        self.UI_name_tokens.Children.Clear()
+        for index, token in enumerate(re.findall(r'\{([^{}]+)\}', self.UI_name_template.Text)):
+            button = Button()
+            button.Height = 27
+            button.Padding = Thickness(8, 0, 8, 0)
+            button.Margin = Thickness(0, 0, 5, 5)
+            button.SetResourceReference(Button.StyleProperty, 'BrandSecondaryButton')
+            text = TextBlock()
+            text.Text = u'{' + token + u'} ×'
+            button.Content = text
+            button.ToolTip = 'Click to remove; right-click to move left or right'
+            button.Tag = index
+            button.Click += self.UIe_export_remove_token
+            menu = ContextMenu()
+            menu.SetResourceReference(ContextMenu.StyleProperty, 'SheetContextMenu')
+            for direction, label in ((-1, 'Move left'), (1, 'Move right')):
+                item = MenuItem()
+                item.Header = TextBlock()
+                item.Header.Text = label
+                item.SetResourceReference(MenuItem.StyleProperty, 'SheetMenuItem')
+                item.Tag = (index, direction)
+                item.Click += self.UIe_export_move_token
+                menu.Items.Add(item)
+            button.ContextMenu = menu
+            self.UI_name_tokens.Children.Add(button)
+
+    def UIe_export_remove_token(self, sender, e):
+        matches = list(re.finditer(r'\{([^{}]+)\}', self.UI_name_template.Text))
+        if sender.Tag >= len(matches):
+            return
+        match = matches[sender.Tag]
+        left, right = self.UI_name_template.Text[:match.start()], self.UI_name_template.Text[match.end():]
+        sep = unicode(self.UI_name_separator.SelectedItem or '')
+        if sep and right.startswith(sep):
+            right = right[len(sep):]
+        elif sep and left.endswith(sep):
+            left = left[:-len(sep)]
+        self.UI_name_template.Text = left + right
+
+    def UIe_export_move_token(self, sender, e):
+        index, direction = sender.Tag
+        matches = list(re.finditer(r'\{([^{}]+)\}', self.UI_name_template.Text))
+        target = index + direction
+        if target < 0 or target >= len(matches):
+            return
+        first, second = sorted((index, target))
+        a, b = matches[first], matches[second]
+        pattern = self.UI_name_template.Text
+        self.UI_name_template.Text = (pattern[:a.start()] + b.group(0) + pattern[a.end():b.start()]
+                                      + a.group(0) + pattern[b.end():])
+
+    def UIe_export_add_token(self, sender, e):
+        menu = ContextMenu()
+        menu.SetResourceReference(ContextMenu.StyleProperty, 'SheetContextMenu')
+        labels = ['Sheet Number', 'Sheet Name', 'View Name', 'View Type', 'Current Revision', 'Revision Date',
+                  'Project Number', 'Project Name', 'yyyy', 'MM', 'dd']
+        labels += [p['label'] for p in self._specs if p['key'] in self._snapshot.get('loaded_parameters', [])]
+        for label in labels:
+            item = MenuItem()
+            text = TextBlock()
+            text.Text = '{' + label + '}'
+            item.Header = text
+            item.SetResourceReference(MenuItem.StyleProperty, 'SheetMenuItem')
+            item.Tag = label
+            item.Click += self.UIe_export_add_token_choice
+            menu.Items.Add(item)
+        menu.PlacementTarget = sender
+        menu.IsOpen = True
+
+    def UIe_export_add_token_choice(self, sender, e):
+        sep = unicode(self.UI_name_separator.SelectedItem or '') if self.UI_name_template.Text else ''
+        self.UI_name_template.Text += sep + '{' + sender.Tag + '}'
+
+    def UIe_export_separator(self, sender, e):
+        if self._ready and not self._export_rebuilding:
+            separator = unicode(sender.SelectedItem or '')
+            old = self._export_separator
+            parts = re.split(r'(\{[^{}]+\})', self.UI_name_template.Text)
+            for index in range(0, len(parts), 2):
+                if old:
+                    parts[index] = parts[index].replace(old, separator)
+            self._export_separator = separator
+            self.UI_name_template.Text = ''.join(parts)
+
+    def UIe_export_browse(self, sender, e):
+        dialog = FolderBrowserDialog()
+        try:
+            dialog.Description = 'Choose the issue root folder'
+            root = self._resolved_export_root()
+            if os.path.isdir(root):
+                dialog.SelectedPath = root
+            if dialog.ShowDialog() == DialogResult.OK:
+                self.UI_output_folder.Text = dialog.SelectedPath
+        finally:
+            dialog.Dispose()
+
+    def _refresh_profile_names(self):
+        self._export_rebuilding = True
+        self.UI_export_profile.ItemsSource = list_profiles()
+        self.UI_export_profile.SelectedItem = self._export_profile_name
+        self.UI_profile_delete.IsEnabled = self._export_profile_name != 'Office default'
+        self._export_rebuilding = False
+
+    def UIe_export_profile(self, sender, e):
+        if not self._ready or self._export_rebuilding or sender.SelectedItem is None:
+            return
+        self._export_profile_name = unicode(sender.SelectedItem)
+        settings, message = load_profile(self._export_profile_name)
+        self._set_export_settings(settings)
+        self.UI_export_message.Text = message
+        set_last_profile(self._export_profile_name)
+        self.UI_profile_delete.IsEnabled = self._export_profile_name != 'Office default'
+        self._render_token_chips()
+        self._rebuild_export()
+
+    def UIe_export_profile_save(self, sender, e):
+        if self._export_profile_name == 'Office default' or sender.Tag == 'as':
+            from pyrevit import forms
+            name = forms.ask_for_string(default='', prompt='Profile name', title='Save export profile')
+            if not name:
+                return
+        else:
+            name = self._export_profile_name
+        save_profile(name, self._get_export_settings())
+        self._export_profile_name = name
+        set_last_profile(name)
+        self._refresh_profile_names()
+        self.UI_export_message.Text = 'Profile saved: ' + name
+        self._capture_export_state()
+
+    def UIe_export_profile_delete(self, sender, e):
+        delete_profile(self._export_profile_name)
+        self._export_profile_name = 'Office default'
+        settings, message = load_profile('Office default')
+        self._set_export_settings(settings)
+        set_last_profile('Office default')
+        self._refresh_profile_names()
+        self._render_token_chips()
+        self._rebuild_export()
+
+    def UIe_export(self, sender, e):
+        if not self._commit_active() or not self.UI_export_grid.CommitEdit(DataGridEditingUnit.Cell, True):
+            return
+        if self._edits:
+            self.UI_export_pending.Visibility = Visibility.Visible
+            animation = DoubleAnimation(0.35, 1.0, TimeSpan.FromMilliseconds(350))
+            animation.AutoReverse = True
+            self.UI_export_pending.BeginAnimation(self.UI_export_pending.OpacityProperty, animation)
+            return
+        self._rebuild_export()
+        if not self.UI_export_button.IsEnabled:
+            return
+        settings = self._get_export_settings()
+        selected = [r.data for r in self._export_rows if r.IsSelected]
+        # A deliberate repeat exports a newly planned file under suffix policy.
+        # The reopened list retains the last actual filename until that action.
+        for row in selected:
+            for key in row.get('row_keys', []) + [row['key']]:
+                self._export_results.pop(key, None)
+        self._rebuild_export()
+        selected = [r.data for r in self._export_rows if r.IsSelected]
+        options = {'pdf': settings['pdf_options'], 'dwg': settings['dwg_options']}
+        jobs = queue_to_jobs(selected, options)
+        by_key = dict((r['key'], r) for r in selected)
+        for job in jobs:
+            job['preview_signature'] = by_key[job['key']]['preview_signature']
+        set_last_profile(self._export_profile_name)
+        self._capture_export_state()
+        self._dispatch('export', {'jobs': jobs, 'root': self._resolved_export_root(),
+                                  'policy': settings['existing_policy'], 'options': options,
+                                  'report_csv': settings['report_csv'], 'open_folder': settings['open_folder'],
+                                  'profile': self._export_profile_name})

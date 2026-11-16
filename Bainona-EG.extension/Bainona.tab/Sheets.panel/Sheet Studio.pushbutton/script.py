@@ -17,6 +17,9 @@ Last Updates:
 """
 import os
 import traceback
+import datetime
+import io
+import json
 
 # Import pyRevit before ss_window (which imports wpf); see ss_window.py.
 from pyrevit import script as _pyrevit_paths  # noqa: F401
@@ -31,6 +34,196 @@ def _diagnostic(message):
     output = pyscript.get_output()
     output.print_md('Sheet Studio 1.0.0.0 | {0}'.format(os.path.abspath(__file__)))
     output.print_md(message)
+
+
+def _project_tokens(doc):
+    info = doc.ProjectInformation
+    return {'Project Number': info.Number or '', 'Project Name': info.Name or ''}
+
+
+def _collect_printable_views(doc, snapshot):
+    """Lazy, read-only collector. Its result contains no Revit API objects."""
+    from Autodesk.Revit import DB
+    from bainona.ids import id_int
+    from bainona.sheet_studio_logic import natural_sort_key
+    placement_sheets, sheet_numbers = {}, {}
+    for sheet in snapshot['rows']:
+        if sheet.get('is_placeholder'):
+            continue
+        sheet_numbers[sheet['id']] = sheet['number']
+        for content in sheet.get('placed_contents', []):
+            if content.get('kind') == 'View':
+                placement_sheets.setdefault(content['id'], []).append(sheet['id'])
+    memberships = {}
+    for saved in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheetSet):
+        for view in saved.Views:
+            memberships.setdefault(id_int(view.Id), []).append(saved.Name)
+    rows = []
+    project_tokens = snapshot.get('project_tokens', {})
+    for view in DB.FilteredElementCollector(doc).OfClass(DB.View):
+        if (isinstance(view, (DB.ViewSheet, DB.ViewSchedule)) or view.IsTemplate
+                or 'Schedule' in str(view.ViewType) or not view.CanBePrinted):
+            continue
+        vid = id_int(view.Id)
+        try:
+            name = view.Name
+        except AttributeError:
+            name = DB.Element.Name.GetValue(view)
+        sheet_ids = sorted(set(placement_sheets.get(vid, [])))
+        number = u', '.join(sorted(set(sheet_numbers[sid] for sid in sheet_ids), key=natural_sort_key))
+        view_type = str(view.ViewType)
+        tokens = dict(project_tokens)
+        tokens.update({'View Name': name, 'View Type': view_type, 'Sheet Number': number})
+        rows.append({'id': vid, 'unique_id': view.UniqueId, 'number': number,
+                     'name': name, 'view_type': view_type, 'source': 'view',
+                     'sheet_ids': sheet_ids, 'sets': sorted(memberships.get(vid, [])),
+                     'size': 'Auto', 'orientation': 'Auto', 'params': {},
+                     'token_values': tokens})
+    return sorted(rows, key=lambda row: (natural_sort_key(row['name']), row['id']))
+
+
+def _write_export_csv(path, manifest):
+    """UTF-8 with BOM is readable by Excel and supports Arabic under IronPython."""
+    try:
+        text_type = unicode
+    except NameError:
+        text_type = str
+
+    def field(value):
+        value = u'' if value is None else text_type(value)
+        return u'"' + value.replace(u'"', u'""') + u'"'
+
+    parent = os.path.dirname(path)
+    if not os.path.isdir(parent):
+        os.makedirs(parent)
+    with io.open(path, 'w', encoding='utf-8', newline='') as stream:
+        stream.write(u'\ufeff')
+        stream.write(u'file,state,size,seconds,reason\r\n')
+        for record in manifest.get('files', []):
+            stream.write(u','.join(field(record.get(key)) for key in
+                                  ('relative_path', 'state', 'size_bytes', 'duration_s', 'reason')) + u'\r\n')
+
+
+def _manifest_result(manifest, job_rows, root, preview_signatures=None):
+    """Translate primary and companion manifest records back into detached UI state."""
+    by_job, results = {}, {}
+    records = manifest.get('files', [])
+    errors = manifest.get('errors', [])
+    for record in records:
+        by_job.setdefault(record.get('job_id', ''), []).append(record)
+    for job_id, keys in job_rows.items():
+        files = by_job.get(job_id, [])
+        primary = next((r for r in files if r.get('is_primary')), None)
+        if primary is None:
+            primary = {'state': 'failed', 'reason': u'; '.join(errors) or 'No primary file was reported.'}
+        state = primary.get('state', 'failed')
+        reason = primary.get('reason') or ''
+        if state == 'planned':
+            state = 'failed'
+            reason = u'; '.join(errors) or 'Export preflight did not pass.'
+        companion_failures = [r for r in files if not r.get('is_primary') and r.get('state') == 'failed']
+        if companion_failures:
+            state = 'failed'
+            reason = u'; '.join(r.get('reason') or 'Companion export failed.' for r in companion_failures)
+        relative_path = primary.get('relative_path', '')
+        companions = [r for r in files if not r.get('is_primary') and r.get('state') == 'exported']
+        xrefs = sum(r.get('relative_path', r.get('filename', '')).lower().endswith('.dwg') for r in companions)
+        item = {'state': state, 'reason': reason,
+                'companion_count': len(companions), 'xref_count': xrefs,
+                'other_companion_count': len(companions) - xrefs,
+                'relative_path': relative_path,
+                'full_path': os.path.join(root, relative_path) if relative_path else '',
+                'stem': primary.get('stem', ''), 'size_bytes': primary.get('size_bytes'),
+                'duration_s': primary.get('duration_s'),
+                'preview_signature': (preview_signatures or {}).get(job_id, '')}
+        for key in keys:
+            results[key] = dict(item)
+    counts = dict((state, sum(1 for job_id in job_rows if
+                             results[job_rows[job_id][0]]['state'] == state))
+                  for state in ('exported', 'failed', 'skipped'))
+    details = [u'{0}: {1} — {2}'.format(r.get('relative_path', r.get('filename', '')),
+                                       r.get('state', ''), r.get('reason') or 'No reason was reported.')
+               for r in records if r.get('state') != 'exported']
+    details.extend(error for error in errors if error not in details)
+    companion_count = sum(1 for r in records if not r.get('is_primary') and r.get('state') == 'exported')
+    summary = '{0} files exported (+{1} companion files), {2} failed, {3} skipped'.format(
+        counts['exported'], companion_count, counts['failed'], counts['skipped'])
+    return results, {'summary': summary, 'details': details, 'unresolved': False}
+
+
+def _do_export(doc, uiapp, payload, state):
+    """Called only after the modal editor closes; all export API calls stay here."""
+    from bainona.export_model import ExportJob
+    from bainona.sheet_export import run_export, RevitExportAdapter
+    from ss_progress import OA_ExportProgressWindow
+    root = payload.get('root', '')
+    if not root or not os.path.isabs(root):
+        return {'summary': 'Choose an absolute export folder.', 'details': [], 'unresolved': False}
+    jobs, job_rows, preview_signatures = [], {}, {}
+    shared_options = payload.get('options', {})
+    for item in payload.get('jobs', []):
+        fmt = item.get('format', item.get('fmt', '')).lower()
+        options = dict(shared_options.get(fmt, {}))
+        options.update(item.get('options', {}))
+        job = ExportJob(fmt, item.get('member_ids', []), item.get('primary_stem', item.get('stem', '')),
+                        item.get('target_folder', item.get('folder', '')), options, item.get('job_id'))
+        jobs.append(job)
+        keys = item.get('row_keys', [])
+        if not keys and item.get('key'):
+            keys = [item['key']]
+        # Grouped PDF rows have a synthetic job id as well as their individual
+        # source keys. Retain both so either queue representation can show it.
+        job_rows[job.job_id] = list(keys) + ([job.job_id] if job.job_id not in keys else [])
+        preview_signatures[job.job_id] = item.get('preview_signature', '')
+    if not jobs:
+        return {'summary': 'No files are selected for export.', 'details': [], 'unresolved': False}
+    progress = OA_ExportProgressWindow(jobs, doc.Title, uiapp.MainWindowHandle)
+    now = datetime.datetime.now()
+    stamp = now.strftime('%Y%m%d-%H%M%S-') + str(now.microsecond).zfill(6)
+    manifest_path = os.path.join(root, '_bainona', 'export-' + stamp + '.json')
+    try:
+        progress.Show()
+        progress.pump()
+        manifest = run_export(jobs, root, RevitExportAdapter(doc, uiapp=uiapp),
+                              on_progress=progress.update_progress, should_cancel=progress.should_cancel,
+                              existing_policy=payload.get('policy', 'overwrite'), manifest_path=manifest_path,
+                              user=uiapp.Application.Username,
+                              document_info={'title': doc.Title, 'path': doc.PathName},
+                              profile_name=payload.get('profile', 'Office default'))
+    except Exception as ex:
+        # A failed output directory or manifest write must still reopen the editor.
+        reason = str(ex)
+        recovery_details = []
+        recovered = {'files': [], 'errors': [reason]}
+        if os.path.isfile(manifest_path):
+            try:
+                with io.open(manifest_path, 'r', encoding='utf-8') as stream:
+                    saved = json.load(stream)
+                if isinstance(saved, dict) and isinstance(saved.get('files'), list):
+                    recovered = saved
+                    recovered.setdefault('errors', []).append(reason)
+            except Exception as recovery_error:
+                recovery_details.append('Could not reread export manifest: ' + str(recovery_error))
+        results, report = _manifest_result(recovered, job_rows, root, preview_signatures)
+        state.setdefault('export_results', {}).update(results)
+        return {'summary': 'Export stopped: ' + reason,
+                'details': report['details'] + recovery_details + [traceback.format_exc()], 'unresolved': False}
+    finally:
+        progress.finish()
+    results, report = _manifest_result(manifest, job_rows, root, preview_signatures)
+    state.setdefault('export_results', {}).update(results)
+    if payload.get('report_csv'):
+        try:
+            _write_export_csv(os.path.join(root, '_bainona', 'export-' + stamp + '.csv'), manifest)
+        except Exception as ex:
+            report['details'].append('Could not write CSV export report: ' + str(ex))
+            report['summary'] += ' (CSV report failed)'
+    if payload.get('open_folder'):
+        try:
+            os.startfile(root)
+        except Exception as ex:
+            report['details'].append('Could not open export folder: ' + str(ex))
+    return report
 
 
 def main():
@@ -60,6 +253,14 @@ def main():
         valid_keys = set(spec['key'] for spec in snapshot['parameters'])
         picked = [key for key in picked if key in valid_keys]
         snapshot['selected_columns'] = picked
+        # Only setup names are read now; printable views remain lazy.
+        from bainona.sheet_export import list_dwg_setups
+        snapshot['dwg_setups'] = ['<Revit default>'] + list_dwg_setups(doc)
+        snapshot['project_tokens'] = _project_tokens(doc)
+        snapshot['project_number'] = snapshot['project_tokens']['Project Number']
+        snapshot['project_name'] = snapshot['project_tokens']['Project Name']
+        for source in snapshot['rows']:
+            source.setdefault('token_values', {}).update(snapshot['project_tokens'])
         sheet_ids = [row['id'] for row in snapshot['rows']]
 
         def parameter_loader(keys):
@@ -67,11 +268,15 @@ def main():
             # plain values and never opens any transaction or changes the model.
             return load_parameter_values(doc, sheet_ids, keys)
 
+        def view_loader():
+            return _collect_printable_views(doc, snapshot)
+
         if DEBUG:
             _diagnostic('Snapshot timings (ms): {0}'.format(snapshot['timings']))
         started = time.time()
         window = OA_SheetStudioWindow(snapshot, state, __revit__.MainWindowHandle,  # noqa: F821
                                       parameter_loader=parameter_loader,
+                                      view_loader=view_loader,
                                       last_report=last_report, pending_edits=pending_edits)
         if DEBUG:
             _diagnostic('Window construction (excluding Show): {0:.1f} ms'.format((time.time()-started)*1000))
@@ -92,6 +297,14 @@ def main():
             last_report = apply_edits(doc, submitted)
             applied = set((item['id'], item['key']) for item in last_report['applied_edits'])
             pending_edits = [edit for edit in submitted if (edit['id'], edit['key']) not in applied]
+        elif action == 'export':
+            state['tab'] = 3
+            # Defense in depth, including calls that bypass the window's guard.
+            if pending_edits:
+                last_report = {'summary': 'Apply or discard sheet edits before exporting.',
+                               'details': [], 'unresolved': False}
+            else:
+                last_report = _do_export(doc, __revit__, payload, state)  # noqa: F821
         elif action in ('delete', 'duplicate'):
             # Defense in depth: no model action may bypass the window's guard.
             if pending_edits:

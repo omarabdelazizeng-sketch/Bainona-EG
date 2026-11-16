@@ -18,6 +18,16 @@
             <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
             <Setter Property="FontSize" Value="11"/>
         </Style>
+        <Style x:Key="ExportFileNameCell" TargetType="TextBlock" BasedOn="{StaticResource MonoCell}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasClash}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="ToolTip" Value="{Binding ClashTooltip}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ExportStatus" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -25,6 +35,7 @@
                 <DataTrigger Binding="{Binding Status}" Value="Ready"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Exported"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Duplicate name"><Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/></DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="StagedRow" TargetType="DataGridRow">
@@ -206,110 +217,460 @@
                     </Grid>
                 </TabItem>
                 <TabItem Header="Export" Padding="26,12">
-                    <Grid Margin="18,16">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="400"/></Grid.ColumnDefinitions>
-                        <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                            <WrapPanel Margin="0,0,0,14">
-                                <TextBox x:Name="UI_export_search" Text="Search sheets…" Foreground="{DynamicResource TextMuted}" Width="240" Height="32" Margin="0,0,10,0" TextChanged="UIe_export_search_changed"/>
-                                <ComboBox x:Name="UI_export_show" SelectedIndex="0" Width="135" Height="32" Margin="0,0,10,0"><ComboBoxItem Content="Show: All"/><ComboBoxItem Content="Show: Ticked"/></ComboBox>
-                                <Button Content="Size ▾" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_size"/>
-                                <Button Content="Orientation ▾" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_orientation"/>
-                            </WrapPanel>
-                            <DockPanel Grid.Row="1" Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Text="24 ticked · PDF + DWG" Foreground="{DynamicResource TextMuted}"/><TextBlock Text="EXPORT QUEUE" Style="{DynamicResource OASectionHeading}"/></DockPanel>
-                            <DataGrid Grid.Row="2" x:Name="UI_export_grid" AutoGenerateColumns="False" CanUserAddRows="False" RowHeight="41" ColumnHeaderHeight="36" FrozenColumnCount="2">
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="☐" Width="34"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_row_check_clicked"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Number" Binding="{Binding Number}" Width="78" ElementStyle="{StaticResource MonoCell}"/>
-                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="154" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="Paper" Binding="{Binding Paper}" Width="56"/>
-                                    <DataGridTextColumn Header="Orientation" Binding="{Binding Orientation}" Width="94"/>
-                                    <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="2*" MinWidth="300" ElementStyle="{StaticResource MonoCell}"/>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="76" ElementStyle="{StaticResource ExportStatus}"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <Border Grid.Row="3" Background="{DynamicResource BrandDangerSoft}" Padding="12,10" Margin="0,12,0,0">
-                                <TextBlock Text="1 failed on the previous run · E-101: output file is in use. Close the file and retry." Foreground="{DynamicResource BrandWarning}" TextWrapping="Wrap"/>
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Column="2">
-                            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                            <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
-                                <ScrollViewer x:Name="UI_export_settings_scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,14,12,14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="250"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="390"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left: Filter sidebar (SAME as Sheets tab + source toggle) -->
+                            <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,1,0" Padding="16,16,16,12">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel>
+                                        <TextBlock Text="FILTER EXPORT" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,10"/>
+
+                                        <!-- Source toggle: Sheets | Views -->
+                                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,0,12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                <Border Background="{DynamicResource BrandNavy}" CornerRadius="3" Padding="0,5">
+                                                    <TextBlock Text="Sheets (128)" Foreground="{DynamicResource TextOnNavy}" FontWeight="SemiBold" HorizontalAlignment="Center" FontSize="11"/>
+                                                </Border>
+                                                <Border Grid.Column="1" Background="Transparent" CornerRadius="3" Padding="0,5">
+                                                    <TextBlock Text="Views (84)" Foreground="{DynamicResource TextMuted}" FontWeight="Normal" HorizontalAlignment="Center" FontSize="11"/>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBox x:Name="UI_export_sidebar_search" Height="34" Text="Search number, name, parameter…" FontSize="11" Foreground="{DynamicResource TextMuted}" TextChanged="UIe_export_sidebar_search_changed"/>
+                                        <DockPanel Margin="0,8,0,16">
+                                            <TextBlock DockPanel.Dock="Right" Text="Reset all" Foreground="{DynamicResource BrandNavyLight}" FontSize="11" Cursor="Hand" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Filters active (2)" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                        </DockPanel>
+
+                                        <TextBlock Text="View/Sheet Sets" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,9"/>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="24" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="IFC Issue 01"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="48" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="Tender Package A" IsChecked="True"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="28" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="Structural Set"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,18"><TextBlock DockPanel.Dock="Right" Text="16" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="Client Review"/></DockPanel>
+
+                                        <TextBlock Text="Sheet Group" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,9"/>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="54" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="A - Architecture" IsChecked="True"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="28" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="S - Structure"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="20" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="M - Mechanical"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="16" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="E - Electrical"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,18"><TextBlock DockPanel.Dock="Right" Text="10" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="P - Plumbing"/></DockPanel>
+
+                                        <TextBlock Text="Current Revision" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,9"/>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="18" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="C01"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="86" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="C02"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,18"><TextBlock DockPanel.Dock="Right" Text="24" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="P03"/></DockPanel>
+
+                                        <TextBlock Text="Title Block" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,9"/>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="12" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="A0 Landscape"/></DockPanel>
+                                        <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="108" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="A1 Landscape"/></DockPanel>
+                                        <DockPanel><TextBlock DockPanel.Dock="Right" Text="8" Foreground="{DynamicResource TextMuted}"/><CheckBox Content="A3 Portrait"/></DockPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+
+                            <!-- Centre: Export List = ONE ROW PER FILE -->
+                            <Grid Grid.Column="1" Margin="16,14,16,10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Queue Filter Toolbar -->
+                                <WrapPanel Margin="0,0,0,12">
+                                    <TextBox x:Name="UI_export_search" Text="Search export list…" Foreground="{DynamicResource TextMuted}" Width="200" Height="30" Margin="0,0,8,0" TextChanged="UIe_export_search_changed"/>
+                                    <ComboBox x:Name="UI_export_show" SelectedIndex="0" Width="135" Height="30" Margin="0,0,8,0">
+                                        <ComboBoxItem Content="Show: All (26)"/>
+                                        <ComboBoxItem Content="Show: Ticked (24)"/>
+                                        <ComboBoxItem Content="Show: Clashes (2)"/>
+                                        <ComboBoxItem Content="Show: Failed (1)"/>
+                                    </ComboBox>
+                                    <Button Content="Select All" Height="30" Padding="9,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
+                                    <Button Content="None" Height="30" Padding="9,0" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                                    <Border Width="1" Height="20" Background="{DynamicResource BorderMedium}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <Button Content="Format ▾" Height="30" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                                    <Button Content="Target Folder ▾" Height="30" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                                </WrapPanel>
+
+                                <!-- Header Line: "26 files will be created · 2 name clashes" -->
+                                <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="26 files will be created" Foreground="{DynamicResource TextSecondary}" FontWeight="Medium"/>
+                                        <TextBlock Text=" · " Foreground="{DynamicResource TextMuted}"/>
+                                        <Border Background="{DynamicResource BrandDangerSoft}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center" ToolTip="2 output files share identical destination paths. Duplicate names block export until resolved.">
+                                            <TextBlock Text="&#x26A0; 2 name clashes" Foreground="{DynamicResource BrandWarning}" FontWeight="SemiBold" FontSize="11"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="EXPORT LIST" Style="{DynamicResource OASectionHeading}"/>
+                                </DockPanel>
+
+                                <!-- DataGrid: One Row Per File -->
+                                <DataGrid Grid.Row="2" x:Name="UI_export_grid" AutoGenerateColumns="False" CanUserAddRows="False" RowHeight="37" ColumnHeaderHeight="34" FrozenColumnCount="2">
+                                    <DataGrid.Columns>
+                                        <!-- Row expander placeholder for DWG companions -->
+                                        <DataGridTemplateColumn Width="22">
+                                            <DataGridTemplateColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader">
+                                                    <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+                                                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                                    <Setter Property="Padding" Value="0"/>
+                                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="DataGridColumnHeader">
+                                                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                                        BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </DataGridTemplateColumn.HeaderStyle>
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding ExpanderGlyph}" Foreground="{DynamicResource TextMuted}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding CompanionTooltip}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <!-- Tick checkbox -->
+                                        <DataGridTemplateColumn Width="34">
+                                            <DataGridTemplateColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader">
+                                                    <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+                                                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                                    <Setter Property="Padding" Value="0"/>
+                                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="DataGridColumnHeader">
+                                                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                                        BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </DataGridTemplateColumn.HeaderStyle>
+                                            <DataGridTemplateColumn.CellStyle>
+                                                <Style TargetType="DataGridCell">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                    <Setter Property="BorderThickness" Value="0"/>
+                                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="DataGridCell">
+                                                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                                        BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </DataGridTemplateColumn.CellStyle>
+                                            <DataGridTemplateColumn.Header>
+                                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False"/>
+                                            </DataGridTemplateColumn.Header>
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_row_check_clicked"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <!-- Number -->
+                                        <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="68" ElementStyle="{StaticResource MonoCell}"/>
+
+                                        <!-- Name -->
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource CellText}"/>
+
+                                        <!-- Format chip -->
+                                        <DataGridTemplateColumn Header="Format" Width="70">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" FontFamily="{DynamicResource FontHeading}" Foreground="{DynamicResource TextPrimary}"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <!-- File name (mono font, live preview, duplicate names shown in red with tooltip) -->
+                                        <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="1.8*" MinWidth="180" ElementStyle="{StaticResource ExportFileNameCell}"/>
+
+                                        <!-- Folder (relative) -->
+                                        <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="90" ElementStyle="{StaticResource CellText}"/>
+
+                                        <!-- Paper -->
+                                        <DataGridTextColumn Header="Paper" Binding="{Binding Paper}" Width="60" ElementStyle="{StaticResource CellText}"/>
+
+                                        <!-- Orientation -->
+                                        <DataGridTextColumn Header="Orient." Binding="{Binding Orientation}" Width="75" ElementStyle="{StaticResource CellText}"/>
+
+                                        <!-- Status (Ready / Exported / Failed / Duplicate name) -->
+                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="115" ElementStyle="{StaticResource ExportStatus}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+
+                            <!-- Right: Scrollable Settings Panel -->
+                            <Border Grid.Column="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1,1,0,0">
+                                <ScrollViewer x:Name="UI_export_settings_scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,14,14,14">
+                                    <StackPanel>
+                                        <!-- 1. FORMATS -->
                                         <TextBlock Text="FORMATS" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                                            <CheckBox Content="PDF" IsChecked="True" Margin="0,0,18,0"/><CheckBox Content="DWG" IsChecked="True" Margin="0,0,18,0"/>
-                                            <CheckBox Content="DWF (later)" IsEnabled="False" Margin="0,0,12,0"/><CheckBox Content="IFC (later)" IsEnabled="False"/>
-                                        </StackPanel>
-                                        <TextBlock Text="PDF" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <RadioButton Content="One file per sheet" GroupName="PdfFiles" Margin="0,0,0,7"/>
-                                        <RadioButton Content="One combined file" GroupName="PdfFiles" Margin="0,0,0,7"/>
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                            <CheckBox Grid.Row="0" Grid.Column="0" Content="PDF" IsChecked="True" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="0" Grid.Column="1" Content="DWG" IsChecked="True" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="1" Grid.Column="0" Content="DGN" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="1" Grid.Column="1" Content="DWF" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="2" Grid.Column="0" Content="Images" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="2" Grid.Column="1" Content="NWC" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="3" Grid.Column="0" Content="IFC" Margin="0,0,0,6"/>
+                                            <CheckBox Grid.Row="3" Grid.Column="1" Margin="0,0,0,6">
+                                                <TextBlock Text="Schedules → Excel"/>
+                                            </CheckBox>
+                                        </Grid>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 2. PDF OPTIONS -->
+                                        <TextBlock Text="PDF OPTIONS" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+                                        <RadioButton Content="One file per sheet" IsChecked="True" GroupName="PdfFiles" Margin="0,0,0,6"/>
+                                        <RadioButton Content="One combined file" GroupName="PdfFiles" Margin="0,0,0,6"/>
                                         <DockPanel Margin="0,0,0,10">
-                                            <ComboBox SelectedIndex="0" Width="128" Height="25" DockPanel.Dock="Right"><ComboBoxItem Content="Sheet Group"/><ComboBoxItem Content="Current Revision"/></ComboBox>
-                                            <RadioButton Content="Combined, grouped by" IsChecked="True" GroupName="PdfFiles" VerticalAlignment="Center"/>
+                                            <ComboBox SelectedIndex="0" Width="124" Height="26" DockPanel.Dock="Right">
+                                                <ComboBoxItem Content="Sheet Group"/>
+                                                <ComboBoxItem Content="Current Revision"/>
+                                                <ComboBoxItem Content="Discipline"/>
+                                            </ComboBox>
+                                            <RadioButton Content="Combined, grouped by" GroupName="PdfFiles" VerticalAlignment="Center"/>
                                         </DockPanel>
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                            <StackPanel><TextBlock Text="Colour" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/><ComboBox SelectedIndex="0" Height="26"><ComboBoxItem Content="Color"/><ComboBoxItem Content="Grayscale"/></ComboBox></StackPanel>
-                                            <StackPanel Grid.Column="2"><TextBlock Text="Raster quality" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/><ComboBox SelectedIndex="0" Height="26"><ComboBoxItem Content="High"/><ComboBoxItem Content="Medium"/></ComboBox></StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="Colour" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                                <ComboBox SelectedIndex="0" Height="26">
+                                                    <ComboBoxItem Content="Color"/>
+                                                    <ComboBoxItem Content="Grayscale"/>
+                                                    <ComboBoxItem Content="Black &amp; White"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Raster quality" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                                <ComboBox SelectedIndex="0" Height="26">
+                                                    <ComboBoxItem Content="High (300 DPI)"/>
+                                                    <ComboBoxItem Content="Presentation (600)"/>
+                                                    <ComboBoxItem Content="Medium (150 DPI)"/>
+                                                </ComboBox>
+                                            </StackPanel>
                                         </Grid>
-                                        <DockPanel Margin="0,0,0,9"><TextBlock Text="Paper" VerticalAlignment="Center" Width="49" Foreground="{DynamicResource TextSecondary}"/><ComboBox SelectedIndex="0" Height="26"><ComboBoxItem Content="From title block (auto)"/></ComboBox></DockPanel>
-                                        <CheckBox Content="Hide crop boundaries" IsChecked="True" Margin="0,0,0,6"/>
-                                        <CheckBox Content="Hide scope boxes" IsChecked="True" Margin="0,0,0,6"/>
-                                        <CheckBox Content="Hide reference planes" IsChecked="True" Margin="0,0,0,6"/>
-                                        <CheckBox Content="Hide unreferenced view tags" IsChecked="True" Margin="0,0,0,16"/>
+                                        <CheckBox Content="Hide crop boundaries" IsChecked="True" Margin="0,0,0,5"/>
+                                        <CheckBox Content="Hide scope boxes" IsChecked="True" Margin="0,0,0,5"/>
+                                        <CheckBox Content="Hide reference planes" IsChecked="True" Margin="0,0,0,5"/>
+                                        <CheckBox Content="Hide unreferenced view tags" IsChecked="True" Margin="0,0,0,12"/>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 3. DWG OPTIONS -->
                                         <TextBlock Text="DWG" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <DockPanel Margin="0,0,0,8"><TextBlock Text="Export setup" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource TextSecondary}"/><ComboBox SelectedIndex="0" Height="26"><ComboBoxItem Content="BEC-DWG-2018"/></ComboBox></DockPanel>
-                                        <CheckBox Content="Export views on sheets and links as xrefs" IsChecked="True" FontSize="11" Margin="0,0,0,16"/>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock Text="Export setup" VerticalAlignment="Center" Width="85" Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
+                                            <ComboBox SelectedIndex="0" Height="26">
+                                                <ComboBoxItem Content="BEC-DWG-2018"/>
+                                                <ComboBoxItem Content="AIA Standard"/>
+                                                <ComboBoxItem Content="ISO 13567"/>
+                                            </ComboBox>
+                                        </DockPanel>
+                                        <CheckBox Content="Export views on sheets and links as xrefs" IsChecked="True" Margin="0,0,0,12"/>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 4. FILE NAMING -->
                                         <TextBlock Text="FILE NAMING" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <WrapPanel Margin="0,0,0,6">
-                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="7,5" Margin="0,0,4,5"><TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Project Number}" FontSize="11"/></Border>
-                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="-" VerticalAlignment="Center" Margin="0,0,4,5"/>
-                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="7,5" Margin="0,0,4,5"><TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Sheet Number}" FontSize="11"/></Border>
-                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="-" VerticalAlignment="Center" Margin="0,0,4,5"/>
-                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="7,5" Margin="0,0,4,5"><TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Sheet Name}" FontSize="11"/></Border>
-                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="_" VerticalAlignment="Center" Margin="0,0,4,5"/>
-                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="7,5" Margin="0,0,4,5"><TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Current Revision}" FontSize="11"/></Border>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="6,4" Margin="0,0,4,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Project Number}" FontSize="11" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="&#x2715;" Foreground="{DynamicResource TextMuted}" FontSize="9" VerticalAlignment="Center" Cursor="Hand"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="-" VerticalAlignment="Center" Margin="0,0,4,6"/>
+                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="6,4" Margin="0,0,4,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Sheet Number}" FontSize="11" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="&#x2715;" Foreground="{DynamicResource TextMuted}" FontSize="9" VerticalAlignment="Center" Cursor="Hand"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="-" VerticalAlignment="Center" Margin="0,0,4,6"/>
+                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="6,4" Margin="0,0,4,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Sheet Name}" FontSize="11" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="&#x2715;" Foreground="{DynamicResource TextMuted}" FontSize="9" VerticalAlignment="Center" Cursor="Hand"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Foreground="{DynamicResource TextPrimary}" Text="_" VerticalAlignment="Center" Margin="0,0,4,6"/>
+                                            <Border Background="{DynamicResource BrandAccentSoft}" CornerRadius="4" Padding="6,4" Margin="0,0,4,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Foreground="{DynamicResource TextPrimary}" Text="{}{Current Revision}" FontSize="11" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="&#x2715;" Foreground="{DynamicResource TextMuted}" FontSize="9" VerticalAlignment="Center" Cursor="Hand"/>
+                                                </StackPanel>
+                                            </Border>
                                         </WrapPanel>
-                                        <DockPanel Margin="0,0,0,9">
-                                            <Button Content="+ Add token ▾" DockPanel.Dock="Left" Height="27" Padding="10,3" Margin="0,0,14,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_token"/>
-                                            <TextBlock Text="Separator" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondary}"/>
-                                            <ComboBox SelectedIndex="0" Height="27" Width="60" HorizontalAlignment="Left"><ComboBoxItem Content="-"/><ComboBoxItem Content="_"/></ComboBox>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button Content="+ Add token ▾" DockPanel.Dock="Left" Height="26" Padding="9,0" Margin="0,0,12,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_token"/>
+                                            <TextBlock Text="Separator" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
+                                            <ComboBox SelectedIndex="0" Height="26" Width="60" HorizontalAlignment="Left">
+                                                <ComboBoxItem Content="-"/>
+                                                <ComboBoxItem Content="_"/>
+                                                <ComboBoxItem Content="."/>
+                                            </ComboBox>
                                         </DockPanel>
-                                        <TextBlock Text="P2401-A-101-Ground Floor Plan_C02.pdf" Style="{DynamicResource OAMonoText}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,28"/>
-                                        <TextBlock Text="OUTPUT" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <DockPanel Margin="0,0,0,10">
-                                            <Button Content="Browse…" DockPanel.Dock="Right" Height="28" Padding="10,3" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_output_browse"/>
-                                            <TextBox x:Name="UI_output_folder" Text="D:\Issues\{yyyy}-{MM}-{dd}" Height="28" FontSize="11"/>
+                                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,12">
+                                            <StackPanel>
+                                                <TextBlock Text="Preview:" Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="0,0,0,2"/>
+                                                <TextBlock Text="P2401-A-101-GROUND FLOOR PLAN_C02.pdf" Style="{DynamicResource OAMonoText}" FontSize="10" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 5. OUTPUT -->
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Button Content="Folder Tree…" DockPanel.Dock="Right" Height="26" Padding="9,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_folder_tree"/>
+                                            <TextBlock Text="OUTPUT" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center"/>
                                         </DockPanel>
-                                        <CheckBox Content="Subfolder per format" IsChecked="True" Margin="0,0,0,7"/>
-                                        <CheckBox Content="Write export report (CSV)" IsChecked="True" Margin="0,0,0,7"/>
-                                        <CheckBox Content="Open folder when done" IsChecked="True" Margin="0,0,0,16"/>
+                                        <TextBlock Text="Issue root folder:" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Button Content="Browse…" DockPanel.Dock="Right" Height="27" Padding="10,0" Margin="6,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_output_browse"/>
+                                            <TextBox x:Name="UI_output_folder" Text="D:\Issues\{yyyy}-{MM}-{dd} Tender" Height="27" FontSize="11"/>
+                                        </DockPanel>
+                                        <CheckBox Content="Subfolder per format (01 CAD, 02 PDF…)" IsChecked="True" Margin="0,0,0,5"/>
+                                        <CheckBox Content="Write export manifest and report (CSV)" IsChecked="True" Margin="0,0,0,5"/>
+                                        <CheckBox Content="Open folder when export finishes" IsChecked="True" Margin="0,0,0,12"/>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 6. ISSUE REGISTER -->
+                                        <TextBlock Text="ISSUE REGISTER" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+                                        <CheckBox Content="Record this export as an issue" IsChecked="True" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                            <TextBlock Text="Purpose:" Foreground="{DynamicResource TextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                                            <ComboBox Grid.Column="1" SelectedIndex="0" Height="26" Margin="0,0,0,6">
+                                                <ComboBoxItem Content="Tender"/>
+                                                <ComboBoxItem Content="Client Review"/>
+                                                <ComboBoxItem Content="For Construction"/>
+                                                <ComboBoxItem Content="Information"/>
+                                                <ComboBoxItem Content="Building Permit"/>
+                                            </ComboBox>
+                                            <TextBlock Grid.Row="1" Text="Issued to:" Foreground="{DynamicResource TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+                                            <TextBox Grid.Row="1" Grid.Column="1" Text="Main Contractor, MEP Sub" Height="26" FontSize="11"/>
+                                        </Grid>
+
+                                        <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+
+                                        <!-- 7. PROFILE -->
                                         <TextBlock Text="PROFILE" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
-                                        <ComboBox x:Name="UI_export_profile" SelectedIndex="0" Height="28" Margin="0,0,0,9"><ComboBoxItem Content="Office default"/></ComboBox>
+                                        <ComboBox x:Name="UI_export_profile" SelectedIndex="0" Height="27" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="Office default (Tender PDF + DWG)"/>
+                                            <ComboBoxItem Content="Client Weekly Review"/>
+                                            <ComboBoxItem Content="Authority Submission (BIM/IFC)"/>
+                                        </ComboBox>
                                         <StackPanel Orientation="Horizontal">
-                                            <Button Content="Save" Height="27" Padding="11,3" Margin="0,0,7,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_save"/>
-                                            <Button Content="Save As…" Height="27" Padding="11,3" Margin="0,0,7,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_save_as"/>
-                                            <Button Content="Delete" Height="27" Padding="11,3" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_delete"/>
+                                            <Button Content="Save" Height="27" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_save"/>
+                                            <Button Content="Save As…" Height="27" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_save_as"/>
+                                            <Button Content="Delete" Height="27" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_profile_delete"/>
                                         </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>
-                            <Button Grid.Row="1" Content="Export 24 sheets" Height="40" Margin="0,12,0,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_export"/>
                         </Grid>
+
+                        <!-- Amber Bar Variant: 3 sheet edits are not applied yet -->
+                        <Border Grid.Row="1" Background="{DynamicResource BrandCautionSoft}" BorderBrush="{DynamicResource BrandCaution}" BorderThickness="1" CornerRadius="3" Padding="14,8" Margin="14,8,14,10">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Apply edits first" Height="28" Padding="12,0" Margin="0,0,8,0" Style="{DynamicResource BrandAccentButton}" Click="UIe_btn_apply_edits_first"/>
+                                    <Button Content="Discard" Height="28" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_discard_staged"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#x26A0;" Foreground="{DynamicResource BrandCaution}" FontWeight="Bold" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="3 sheet edits are not applied yet" Foreground="{DynamicResource BrandCaution}" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <TextBlock Text=" — changes on the Sheets tab will not be included in exported files until applied." Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </Grid>
                 </TabItem>
             </TabControl>
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="Clear Edits" MinWidth="100" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_edits"/>
-                        <Button Content="Apply" MinWidth="100" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_apply"/>
-                        <Button Content="Close" MinWidth="90" Height="34" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"/>
-                    </StackPanel>
-                    <TextBlock x:Name="UI_status" Text="3 staged edits · 2 sheets ticked" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                </DockPanel>
+                <Grid>
+                    <!-- Default Footer for Sheets, Placeholders, Revisions tabs (Index 0, 1, 2) -->
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ElementName=UI_tabs, Path=SelectedIndex}" Value="3">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Clear Edits" MinWidth="100" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_clear_edits"/>
+                            <Button Content="Apply" MinWidth="100" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_apply"/>
+                            <Button Content="Close" MinWidth="90" Height="34" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UI_status" Text="3 staged edits · 2 sheets ticked" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <!-- Contextual Footer for Export Tab (Index 3): NO Apply/Clear Edits, primary Export 26 files button -->
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ElementName=UI_tabs, Path=SelectedIndex}" Value="3">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Close" MinWidth="90" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"/>
+                            <Button Content="Export 26 files" MinWidth="140" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_export"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="26 files ready to export" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <TextBlock Text=" · " Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <TextBlock Text="2 name clashes detected" Foreground="{DynamicResource BrandWarning}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Grid>
             </Border>
         </Grid>
     </Border>
