@@ -80,19 +80,25 @@ def _commit(tx):
         raise
 
 
-class _Failures(object):
-    def __init__(self, details):
-        self.details = details
+def _failures_preprocessor(details):
+    """IFailuresPreprocessor that logs Revit failures into `details`.
 
-    def PreprocessFailures(self, accessor):
-        from Autodesk.Revit import DB
-        has_error = False
-        for failure in accessor.GetFailureMessages():
-            self.details.append(u'Revit: ' + failure.GetDescriptionText())
-            if failure.GetSeverity() == DB.FailureSeverity.Error:
-                has_error = True
-        return (DB.FailureProcessingResult.ProceedWithRollBack if has_error
-                else DB.FailureProcessingResult.Continue)
+    Built lazily: the class must derive from the .NET interface (a plain object
+    is refused by SetFailuresPreprocessor), and the module must still import
+    offline under CPython."""
+    from Autodesk.Revit import DB
+
+    class _Failures(DB.IFailuresPreprocessor):
+        def PreprocessFailures(self, accessor):
+            has_error = False
+            for failure in accessor.GetFailureMessages():
+                details.append(u'Revit: ' + failure.GetDescriptionText())
+                if failure.GetSeverity() == DB.FailureSeverity.Error:
+                    has_error = True
+            return (DB.FailureProcessingResult.ProceedWithRollBack if has_error
+                    else DB.FailureProcessingResult.Continue)
+
+    return _Failures()
 
 
 def _start(doc, name, details):
@@ -103,7 +109,7 @@ def _start(doc, name, details):
             raise RuntimeError('Could not start ' + name)
         options = tx.GetFailureHandlingOptions()
         if hasattr(options, 'SetFailuresPreprocessor'):
-            options.SetFailuresPreprocessor(_Failures(details))
+            options.SetFailuresPreprocessor(_failures_preprocessor(details))
         if hasattr(options, 'SetClearAfterRollback'):
             options.SetClearAfterRollback(True)
         if hasattr(options, 'SetForcedModalHandling'):

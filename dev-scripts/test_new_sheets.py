@@ -378,6 +378,7 @@ class TestNewSheetsRevitActions(unittest.TestCase):
         self.db.Transaction = FakeTransaction
         self.db.SubTransaction = FakeSubTransaction
         self.db.TransactionGroup = FakeTransactionGroup
+        self.db.IFailuresPreprocessor = object
         self.db.ViewSheet = FakeViewSheet
         self.db.ViewSheet.Create = lambda doc, tb_id: self._create_sheet(doc, tb_id, False)
         self.db.ViewSheet.CreatePlaceholder = lambda doc: self._create_sheet(doc, None, True)
