@@ -40,3 +40,14 @@ foreach ($dlg in $dialogs) {
         if ($LASTEXITCODE -ne 0) { throw ('Render failed: {0} (exit {1})' -f $out, $LASTEXITCODE) }
     }
 }
+
+# Scrolled Export tab settings panel renders (E4)
+$scroller = Join-Path $PSScriptRoot 'render_scrolled.ps1'
+foreach ($theme in @('light', 'dark')) {
+    $out = Join-Path $renders ('sheet-studio-export-settings-{0}.png' -f $theme)
+    & powershell -NoProfile -STA -ExecutionPolicy Bypass -File $scroller `
+        -Xaml (Join-Path $PSScriptRoot 'SheetStudioUI.xaml') -Theme $theme -Out $out `
+        -SampleData $samples -Tab 3 -ScrollControlName 'UI_export_settings_scroll' `
+        -Width 1500 -Height 880
+    if ($LASTEXITCODE -ne 0) { throw ('Render failed: {0} (exit {1})' -f $out, $LASTEXITCODE) }
+}

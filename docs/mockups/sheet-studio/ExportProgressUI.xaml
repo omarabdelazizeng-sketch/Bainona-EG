@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Export Progress" Width="720" Height="520" MinWidth="660" MinHeight="460"
-        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanMinimize"
         Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
         FontSize="12" UseLayoutRounding="True">
     <shell:WindowChrome.WindowChrome>
@@ -19,20 +19,31 @@
             <Setter Property="FontSize" Value="11"/>
         </Style>
         <Style x:Key="ProgressIconStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Exported">
                     <Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/>
+                    <Setter Property="Text" Value="&#xE73E;"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Failed">
                     <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                    <Setter Property="Text" Value="&#xE711;"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Exporting">
                     <Setter Property="Foreground" Value="{DynamicResource BrandNavyLight}"/>
+                    <Setter Property="Text" Value="&#xE895;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Queued">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                    <Setter Property="Text" Value="&#xE823;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Pending">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                    <Setter Property="Text" Value="&#xE823;"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -62,7 +73,6 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
-                    <Button Content="&#x25A1;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
                 </StackPanel>
             </Grid>

@@ -18,6 +18,96 @@
             <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
             <Setter Property="FontSize" Value="11"/>
         </Style>
+
+        <!-- Themed TreeViewItem style avoiding system white highlight in dark mode -->
+        <Style TargetType="TreeViewItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition MinWidth="19" Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition/>
+                            </Grid.RowDefinitions>
+                            <ToggleButton x:Name="Expander"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton">
+                                        <Setter Property="Focusable" Value="False"/>
+                                        <Setter Property="Width" Value="16"/>
+                                        <Setter Property="Height" Value="16"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border Background="Transparent" Width="16" Height="16" Padding="4">
+                                                        <Path x:Name="ExpandPath" Fill="{DynamicResource TextMuted}" Data="M 0 0 L 0 8 L 5 4 Z" SnapsToDevicePixels="True"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="ExpandPath" Property="RenderTransform">
+                                                                <Setter.Value>
+                                                                    <RotateTransform Angle="90" CenterX="2.5" CenterY="4"/>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                            <Setter TargetName="ExpandPath" Property="Fill" Value="{DynamicResource TextPrimary}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ExpandPath" Property="Fill" Value="{DynamicResource BrandNavyLight}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ToggleButton.Style>
+                            </ToggleButton>
+                            <Border x:Name="Bd" Grid.Column="1"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    CornerRadius="3"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter x:Name="PART_Header" ContentSource="Header"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="False"/>
+                                    <Condition Property="IsMouseOver" SourceName="Bd" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
         <Grid>
@@ -71,9 +161,9 @@
 
                         <!-- Folder action buttons: Add / Rename / Delete -->
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                            <Button Content="New Folder…" Height="28" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_folder"/>
-                            <Button Content="Rename" Height="28" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename_folder"/>
-                            <Button Content="Delete" Height="28" Padding="10,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_delete_folder"/>
+                            <Button Content="New Folder…" MinWidth="95" Height="30" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_folder"/>
+                            <Button Content="Rename" MinWidth="72" Height="30" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rename_folder"/>
+                            <Button Content="Delete" MinWidth="72" Height="30" Padding="10,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_delete_folder"/>
                         </StackPanel>
 
                         <!-- TreeView of Folders -->
@@ -184,6 +274,43 @@
                         <DataGrid.Columns>
                             <!-- Checkbox -->
                             <DataGridTemplateColumn Width="34">
+                                <DataGridTemplateColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="DataGridColumnHeader">
+                                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </DataGridTemplateColumn.HeaderStyle>
+                                <DataGridTemplateColumn.CellStyle>
+                                    <Style TargetType="DataGridCell">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="DataGridCell">
+                                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                                                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </DataGridTemplateColumn.CellStyle>
                                 <DataGridTemplateColumn.Header>
                                     <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False"/>
                                 </DataGridTemplateColumn.Header>
@@ -195,13 +322,13 @@
                             </DataGridTemplateColumn>
 
                             <!-- Number -->
-                            <DataGridTextColumn Header="Number" Binding="{Binding Number}" Width="88" ElementStyle="{StaticResource MonoCell}"/>
+                            <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="68" ElementStyle="{StaticResource MonoCell}"/>
 
                             <!-- Name -->
-                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="140" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource CellText}"/>
 
                             <!-- Format -->
-                            <DataGridTemplateColumn Header="Format" Width="80">
+                            <DataGridTemplateColumn Header="Format" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -212,13 +339,13 @@
                             </DataGridTemplateColumn>
 
                             <!-- File Name -->
-                            <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="240" ElementStyle="{StaticResource MonoCell}"/>
+                            <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="1.5*" MinWidth="150" ElementStyle="{StaticResource MonoCell}"/>
 
                             <!-- Target Folder -->
-                            <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="115" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="95" ElementStyle="{StaticResource CellText}"/>
 
                             <!-- Assignment Rule -->
-                            <DataGridTextColumn Header="Rule" Binding="{Binding Rule}" Width="105" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="Rule" Binding="{Binding Rule}" Width="95" ElementStyle="{StaticResource CellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
