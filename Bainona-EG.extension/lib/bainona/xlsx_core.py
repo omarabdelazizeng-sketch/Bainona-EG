@@ -173,7 +173,7 @@ class WorksheetSpec(object):
 
     def __init__(self, name, headers=None, rows=None, column_widths=None,
                  read_only_cols=None, validations=None, freeze_header=True,
-                 hidden=False):
+                 hidden=False, hidden_rows=None):
         self.name = _text(name)
         self.headers = list(headers or [])
         self.rows = list(rows or [])
@@ -182,6 +182,7 @@ class WorksheetSpec(object):
         self.validations = dict(validations or {})  # {col_idx: [option1, option2]}
         self.freeze_header = bool(freeze_header)
         self.hidden = bool(hidden)
+        self.hidden_rows = set(hidden_rows or [])
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +370,9 @@ def _build_worksheet_xml(spec, validation_map=None):
     start_row = 2 if spec.headers else 1
     for row_idx, row in enumerate(spec.rows):
         r_num = start_row + row_idx
-        lines.append(u'    <row r="{0}">'.format(r_num))
+        is_hidden = bool(spec.hidden_rows and (row_idx in spec.hidden_rows or r_num in spec.hidden_rows))
+        hidden_attr = u' hidden="1"' if is_hidden else u''
+        lines.append(u'    <row r="{0}"{1}>'.format(r_num, hidden_attr))
         for col_idx, val in enumerate(row):
             cell_ref = u'{0}{1}'.format(col_to_letter(col_idx), r_num)
             is_readonly = col_idx in spec.read_only_cols
@@ -447,6 +450,7 @@ def write_workbook(file_or_path, sheets, meta=None, zip_backend=None):
                 validations=s.get('validations'),
                 freeze_header=s.get('freeze_header', True),
                 hidden=s.get('hidden', False),
+                hidden_rows=s.get('hidden_rows'),
             )
         else:
             raise ValueError('Each sheet must be a WorksheetSpec or dict.')
