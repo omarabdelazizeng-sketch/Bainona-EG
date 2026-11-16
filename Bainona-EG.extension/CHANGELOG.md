@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.3]
+### Fixed
+- **Empty Electrical panel and missing Sheet Layout on the ribbon.** Removing Phase Balancer and
+  the old Sheets buttons left `col1.stack` folders holding a single item, and pyRevit draws nothing
+  for a one-item stack. Panel Load Bridge and the Sheet Layout pulldown now sit directly in their
+  panels (Sheets panel layout: Sheet Studio, Sheet Layout).
+
 ## [1.49.2]
 ### Changed
 - **Sheet Studio is released as 1.0.0.0** (was `pending test`). Verified live in Revit 2025 from
