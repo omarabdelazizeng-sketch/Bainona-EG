@@ -563,6 +563,7 @@ class OA_SheetStudioWindow(OABaseWindow):
                 col.IsReadOnly = True
         grid.BeginningEdit += self.UIe_beginning_edit
         grid.PreparingCellForEdit += self.UIe_preparing_edit
+        grid.PreviewTextInput += self.UIe_grid_text_input
         grid.CellEditEnding += self.UIe_cell_edit_ending
         grid.PreviewMouseRightButtonDown += self.UIe_cell_right_click
         menu = ContextMenu()
@@ -1187,6 +1188,18 @@ class OA_SheetStudioWindow(OABaseWindow):
         if isinstance(root, (TextBox, ComboBox)):
             return root
         return next((v for v in self._descendants(root) if isinstance(v, (TextBox, ComboBox))), None)
+
+    def UIe_grid_text_input(self, sender, e):
+        # DataGridTemplateColumn (unlike DataGridTextColumn) never starts an
+        # edit on typing, so "type to edit" needs this. Passing e makes the
+        # typed character reach UIe_preparing_edit via EditingEventArgs.Text.
+        if self._editing is not None or not e.Text or e.Text in u'\r\n\t\x1b':
+            return
+        cell = sender.CurrentCell
+        if cell.Column is None or cell.Column not in self._column_fields:
+            return
+        if sender.BeginEdit(e):
+            e.Handled = True
 
     def UIe_preparing_edit(self, sender, e):
         editor = self._find_editor(e.EditingElement)
