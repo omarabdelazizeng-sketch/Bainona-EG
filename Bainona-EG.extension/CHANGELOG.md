@@ -22,11 +22,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     revisions / title-block values), **Title Block** change, **Ctrl+D** fill-down
     and pasting a column from Excel.
   - **Tested by Claude in Revit 2025.4** on a copy of a real 46-sheet project:
-    swap, rename, Modify Names, duplicate, title block and delete (+2 views) all
-    verified in the model. Ctrl+D and paste are not yet verified live.
+    swap, rename, Modify Names, duplicate, title block, delete (+2 views),
+    Ctrl+D fill-down and pasting a 3-row Arabic column all verified in the model.
   - Needs a full Revit restart (shared `lib/` changes).
 
 ### Fixed (`pending test`)
+- **Sheet Studio: typing into a cell starts editing it.** The editable columns
+  are template columns, which WPF never puts into edit mode on a keystroke, so
+  only F2 or double-click worked. The first typed character now opens the
+  editor and replaces the value (verified in Revit 2025).
 - **`bainona.ids.id_int` returns a plain Python int.** On Revit 2024+
   `ElementId.Value` is a .NET Int64, and IronPython set operations mixing it with
   Python ints raise "Unable to cast Int64 to Int32" (found live: Sheet Studio
