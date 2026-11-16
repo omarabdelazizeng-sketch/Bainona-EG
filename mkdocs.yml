@@ -102,6 +102,7 @@ nav:
           - Site Audit: tools/links/site-audit.md
           - Recovering Shared Sites: tools/links/shared-coords-recovery.md
       - Sheets:
+          - Sheet Studio: tools/sheets/sheet-studio.md
           - Sheet Manager: tools/sheets/sheet-manager.md
           - Sheet Layout:
               - Align Grids: tools/sheets/sheet-layout/align-grids.md
