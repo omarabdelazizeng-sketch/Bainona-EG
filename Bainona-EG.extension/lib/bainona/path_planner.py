@@ -52,6 +52,7 @@ FORMAT_EXTENSIONS = {
     'nwc': '.nwc',
     'ifc': '.ifc',
     'xlsx': '.xlsx',
+    'schedules': '.xlsx',
 }
 
 

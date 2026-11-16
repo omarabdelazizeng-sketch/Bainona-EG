@@ -21,6 +21,17 @@ except NameError:
 OFFICE_DEFAULT = 'Office default'
 SCHEMA_VERSION = 1
 
+DEFAULT_FOLDER_BY_FORMAT = {
+    'pdf': '02 PDF',
+    'dwg': '01 CAD',
+    'dgn': '01 CAD',
+    'dwf': '03 DWF',
+    'image': '04 Images',
+    'nwc': '05 Models',
+    'ifc': '05 Models',
+    'schedules': '06 Schedules',
+}
+
 
 def default_profile():
     return {'formats': ['pdf'],
@@ -30,12 +41,19 @@ def default_profile():
                             'hide_reference_plane': True,
                             'hide_unreferenced_view_tags': True},
             'dwg_options': {'dwg_setup_name': '', 'export_xrefs': True},
+            'dgn_options': {'dgn_setup_name': '', 'export_xrefs': True},
+            'dwf_options': {'dwf_image_quality': 'High', 'export_object_data': True},
+            'image_options': {'image_type': 'PNG', 'image_resolution': 'DPI_300'},
+            'nwc_options': {'export_links': True, 'coordinates': 'Shared'},
+            'ifc_options': {'ifc_version': 'IFC4', 'export_base_quantities': False},
+            'schedules_options': {'placed_schedules': True},
+            'issue_options': {'record': False, 'purpose': 'Tender', 'issued_to': ''},
             'name_template': DEFAULT_TEMPLATE,
             'name_templates': {'sheets': DEFAULT_TEMPLATE, 'views': VIEW_TEMPLATE},
             'separator': ' - ',
-            'folder_by_format': {'pdf': '02 PDF', 'dwg': '01 CAD'},
-            'folder_tree': FolderTreeProfile(folder_templates=['01 CAD', '02 PDF'],
-                                              format_defaults={'pdf': '02 PDF', 'dwg': '01 CAD'}).to_dict(),
+            'folder_by_format': dict(DEFAULT_FOLDER_BY_FORMAT),
+            'folder_tree': FolderTreeProfile(folder_templates=['01 CAD', '02 PDF', '03 DWF', '04 Images', '05 Models', '06 Schedules'],
+                                              format_defaults=dict(DEFAULT_FOLDER_BY_FORMAT)).to_dict(),
             'subfolder_per_format': True, 'root': '', 'existing_policy': 'overwrite',
             'report_csv': True, 'open_folder': False}
 
