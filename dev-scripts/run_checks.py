@@ -27,6 +27,7 @@ CHECKS = (
     ('test_xlsx_core.py', os.path.join('dev-scripts', 'test_xlsx_core.py')),
     ('test_sheet_xlsx.py', os.path.join('dev-scripts', 'test_sheet_xlsx.py')),
     ('test_sheet_export.py', os.path.join('dev-scripts', 'test_sheet_export.py')),
+    ('test_export_adapters.py', os.path.join('dev-scripts', 'test_export_adapters.py')),
     ('test_export_queue.py', os.path.join('dev-scripts', 'test_export_queue.py')),
     ('test_export_profiles.py', os.path.join('dev-scripts', 'test_export_profiles.py')),
     ('test_sheet_studio_folders_profiles.py', os.path.join('dev-scripts', 'test_sheet_studio_folders_profiles.py')),
