@@ -69,3 +69,12 @@ CPython tests did not catch them. Briefs for Codex / Antigravity include this fi
   fields that change rows, and debounce (250 ms) the rest.
 - When adding a new option value (e.g. a format), update every validator that whitelists values
   (profiles rejected all new formats), and merge new defaults into older saved settings.
+- `DataGridColumn` is not a FrameworkElement: it has no `Tag`. Map columns to data in a dict
+  keyed by the column object.
+- A text field a dialog exists for (names, descriptions) must get focus on `Loaded`.
+
+## Sheet Studio data shapes
+- Snapshot rows: `views` is a COUNT; placed views/schedules are in `placed_contents`.
+- "No Sheet Collection" is `-1` in snapshots but `None` in specs: normalise before comparing.
+- Set records from `list_sets` use `member_ids` (alias `views`), never `view_ids`.
+- Sheets and placeholders share one tick set: each tab counts only its own rows.
