@@ -173,7 +173,8 @@ class WorksheetSpec(object):
 
     def __init__(self, name, headers=None, rows=None, column_widths=None,
                  read_only_cols=None, validations=None, freeze_header=True,
-                 hidden=False):
+                 hidden=False, merges=None, bold_rows=None, cell_styles=None,
+                 freeze_rows=None, bold_style='header'):
         self.name = _text(name)
         self.headers = list(headers or [])
         self.rows = list(rows or [])
@@ -182,6 +183,11 @@ class WorksheetSpec(object):
         self.validations = dict(validations or {})  # {col_idx: [option1, option2]}
         self.freeze_header = bool(freeze_header)
         self.hidden = bool(hidden)
+        self.merges = list(merges or [])  # [(row, col, row_span, col_span)] or ["A1:B2"]
+        self.bold_rows = set(bold_rows or [])  # 0-indexed row indices in rows
+        self.cell_styles = dict(cell_styles or {})  # {(row, col): style_idx}
+        self.freeze_rows = freeze_rows  # optional int row count to freeze
+        self.bold_style = bold_style  # 'header' (Navy) or 'plain' (dark bold)
 
 
 # ---------------------------------------------------------------------------
@@ -237,14 +243,15 @@ def _build_workbook_rels_xml(sheet_count, has_lookups=False):
 
 
 def _build_styles_xml():
-    """Styles: XF 0=Normal, 1=Header (Navy bold), 2=Read-only (Grey), 3=Numeric, 4=Read-only numeric."""
+    """Styles: XF 0=Normal, 1=Header (Navy bold), 2=Read-only (Grey), 3=Numeric, 4=Read-only numeric,
+    5=Bold text, 6=Bold numeric, 7=Header Navy numeric."""
     return (
         u'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         u'<styleSheet xmlns="{0}">\n'
         u'  <numFmts count="1">\n'
         u'    <numFmt numFmtId="164" formatCode="@"/>\n'
         u'  </numFmts>\n'
-        u'  <fonts count="2">\n'
+        u'  <fonts count="3">\n'
         u'    <font>\n'
         u'      <sz val="11"/>\n'
         u'      <color rgb="FF182433"/>\n'
@@ -255,6 +262,13 @@ def _build_styles_xml():
         u'      <b/>\n'
         u'      <sz val="11"/>\n'
         u'      <color rgb="FFFFFFFF"/>\n'
+        u'      <name val="Calibri"/>\n'
+        u'      <family val="2"/>\n'
+        u'    </font>\n'
+        u'    <font>\n'
+        u'      <b/>\n'
+        u'      <sz val="11"/>\n'
+        u'      <color rgb="FF182433"/>\n'
         u'      <name val="Calibri"/>\n'
         u'      <family val="2"/>\n'
         u'    </font>\n'
@@ -278,12 +292,15 @@ def _build_styles_xml():
         u'  <cellStyleXfs count="1">\n'
         u'    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>\n'
         u'  </cellStyleXfs>\n'
-        u'  <cellXfs count="5">\n'
+        u'  <cellXfs count="8">\n'
         u'    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>\n'
         u'    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>\n'
         u'    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>\n'
         u'    <xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>\n'
         u'    <xf numFmtId="1" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>\n'
+        u'    <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>\n'
+        u'    <xf numFmtId="1" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1"/>\n'
+        u'    <xf numFmtId="1" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>\n'
         u'  </cellXfs>\n'
         u'  <cellStyles count="1">\n'
         u'    <cellStyle name="Normal" xfId="0" builtinId="0"/>\n'
@@ -326,13 +343,18 @@ def _build_worksheet_xml(spec, validation_map=None):
     ]
 
     # 1. sheetViews (frozen header)
-    if spec.freeze_header:
+    freeze_rows = getattr(spec, 'freeze_rows', None)
+    if freeze_rows is None:
+        freeze_rows = 1 if spec.freeze_header else 0
+
+    if freeze_rows > 0:
+        top_left = u'A{0}'.format(freeze_rows + 1)
         lines.append(
             u'  <sheetViews>\n'
             u'    <sheetView workbookViewId="0">\n'
-            u'      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>\n'
+            u'      <pane ySplit="{0}" topLeftCell="{1}" activePane="bottomLeft" state="frozen"/>\n'
             u'    </sheetView>\n'
-            u'  </sheetViews>'
+            u'  </sheetViews>'.format(freeze_rows, top_left)
         )
     else:
         lines.append(
@@ -367,26 +389,64 @@ def _build_worksheet_xml(spec, validation_map=None):
 
     # Rows 2+: Data
     start_row = 2 if spec.headers else 1
+    bold_rows = getattr(spec, 'bold_rows', set()) or set()
+    cell_styles = getattr(spec, 'cell_styles', {}) or {}
+    bold_style = getattr(spec, 'bold_style', 'header')
+    bold_text_style = 1 if bold_style == 'header' else 5
+    bold_num_style = 7 if bold_style == 'header' else 6
+
     for row_idx, row in enumerate(spec.rows):
         r_num = start_row + row_idx
         lines.append(u'    <row r="{0}">'.format(r_num))
+        is_bold_row = row_idx in bold_rows
         for col_idx, val in enumerate(row):
             cell_ref = u'{0}{1}'.format(col_to_letter(col_idx), r_num)
             is_readonly = col_idx in spec.read_only_cols
+            is_numeric = isinstance(val, (int, float)) and not isinstance(val, bool)
 
-            # Check if value is explicitly numeric (and not bool or string)
-            if isinstance(val, (int, float)) and not isinstance(val, bool):
+            if (row_idx, col_idx) in cell_styles:
+                style_idx = cell_styles[(row_idx, col_idx)]
+            elif is_bold_row:
+                style_idx = bold_num_style if is_numeric else bold_text_style
+            elif is_numeric:
                 style_idx = 4 if is_readonly else 3
+            else:
+                style_idx = 2 if is_readonly else 0
+
+            if is_numeric:
                 lines.append(u'      <c r="{0}" s="{1}"><v>{2}</v></c>'.format(
                     cell_ref, style_idx, val))
             else:
-                style_idx = 2 if is_readonly else 0
                 val_text = _text(val)
                 lines.append(u'      <c r="{0}" s="{1}" t="inlineStr"><is>{2}</is></c>'.format(
                     cell_ref, style_idx, format_t_element(val_text)))
         lines.append(u'    </row>')
 
     lines.append(u'  </sheetData>')
+
+    # 4. mergeCells (MUST be after sheetData and before dataValidations / pageMargins)
+    formatted_merges = []
+    if getattr(spec, 'merges', None):
+        for m in spec.merges:
+            if isinstance(m, (tuple, list)) and len(m) == 4:
+                r, c, r_span, c_span = m
+                if r_span > 1 or c_span > 1:
+                    start_r = start_row + r
+                    start_c = c
+                    end_r = start_r + r_span - 1
+                    end_c = start_c + c_span - 1
+                    start_ref = u'{0}{1}'.format(col_to_letter(start_c), start_r)
+                    end_ref = u'{0}{1}'.format(col_to_letter(end_c), end_r)
+                    formatted_merges.append(u'{0}:{1}'.format(start_ref, end_ref))
+            elif isinstance(m, string_types):
+                if u':' in m:
+                    formatted_merges.append(m)
+
+    if formatted_merges:
+        lines.append(u'  <mergeCells count="{0}">'.format(len(formatted_merges)))
+        for ref in formatted_merges:
+            lines.append(u'    <mergeCell ref="{0}"/>'.format(escape_xml(ref)))
+        lines.append(u'  </mergeCells>')
 
     # 4. dataValidations (MUST be after sheetData and before pageMargins)
     if validation_map:
@@ -447,6 +507,11 @@ def write_workbook(file_or_path, sheets, meta=None, zip_backend=None):
                 validations=s.get('validations'),
                 freeze_header=s.get('freeze_header', True),
                 hidden=s.get('hidden', False),
+                merges=s.get('merges'),
+                bold_rows=s.get('bold_rows'),
+                cell_styles=s.get('cell_styles'),
+                freeze_rows=s.get('freeze_rows'),
+                bold_style=s.get('bold_style', 'header'),
             )
         else:
             raise ValueError('Each sheet must be a WorksheetSpec or dict.')
@@ -764,6 +829,29 @@ def validate_xlsx_structure(file_or_path, zip_backend=None):
         has_sheet = any(name.startswith('xl/worksheets/sheet') for name in namelist)
         if not has_sheet:
             missing.append('xl/worksheets/sheet1.xml')
+
+        # Structural validation for worksheet XML and mergeCells
+        for name in sorted(namelist):
+            if name.startswith('xl/worksheets/sheet') and name.endswith('.xml'):
+                try:
+                    data = archive.read(name)
+                    root = ET.fromstring(data)
+                    tags = [_local_tag(child.tag) for child in root]
+                    sd_idx = tags.index('sheetData') if 'sheetData' in tags else -1
+                    mc_idx = tags.index('mergeCells') if 'mergeCells' in tags else -1
+                    dv_idx = tags.index('dataValidations') if 'dataValidations' in tags else -1
+                    pm_idx = tags.index('pageMargins') if 'pageMargins' in tags else -1
+
+                    if mc_idx != -1:
+                        if sd_idx != -1 and mc_idx < sd_idx:
+                            missing.append('{0}: mergeCells must follow sheetData'.format(name))
+                        if dv_idx != -1 and mc_idx > dv_idx:
+                            missing.append('{0}: mergeCells must precede dataValidations'.format(name))
+                        if pm_idx != -1 and mc_idx > pm_idx:
+                            missing.append('{0}: mergeCells must precede pageMargins'.format(name))
+                except Exception as ex:
+                    missing.append('{0}: XML parse error: {1}'.format(name, ex))
+
         return (len(missing) == 0), missing
     finally:
         archive.close()
