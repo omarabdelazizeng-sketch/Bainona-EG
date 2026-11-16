@@ -8,11 +8,13 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('WindowsBase')
 import wpf
-from System import Action, IntPtr
+from System import IntPtr
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import WindowStartupLocation
 from System.Windows.Interop import WindowInteropHelper
-from System.Windows.Threading import DispatcherPriority
+from System.Windows.Threading import (DispatcherPriority, Dispatcher, DispatcherFrame,
+                                      DispatcherOperationCallback)
+import time
 from bainona.wpf import OABaseWindow
 
 try:
@@ -75,8 +77,30 @@ class OA_ExportProgressWindow(OABaseWindow):
         self.UI_export_progress_grid.ItemsSource = self._collection
         self.Closing += self._on_closing
 
-    def pump(self):
-        self.Dispatcher.Invoke(DispatcherPriority.Background, Action(lambda: None))
+    def _do_events(self):
+        # Classic WPF DoEvents: a nested frame that ends only after every queued
+        # higher-priority item (render, mouse down/up) has been processed.
+        frame = DispatcherFrame()
+
+        def _exit(arg):
+            arg.Continue = False
+            return None
+
+        self.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                                    DispatcherOperationCallback(_exit), frame)
+        Dispatcher.PushFrame(frame)
+
+    def pump(self, seconds=0.0):
+        # Revit's Export blocks this thread, so a click on "Cancel after this
+        # file" waits in the queue as separate mouse-down/up messages. One
+        # Background Invoke processed only part of them: live, a cancel clicked
+        # during file 2 took effect after file 5. Drain repeatedly instead.
+        deadline = time.time() + seconds
+        while True:
+            self._do_events()
+            if time.time() >= deadline:
+                break
+            time.sleep(0.01)
 
     def update_progress(self, event):
         index, total = event.get('index', 0), event.get('total', len(self._rows))
@@ -116,7 +140,7 @@ class OA_ExportProgressWindow(OABaseWindow):
         self.pump()
 
     def should_cancel(self):
-        self.pump()
+        self.pump(0.15)
         return self.cancel_requested
 
     def UIe_btn_cancel_export(self, sender, e):

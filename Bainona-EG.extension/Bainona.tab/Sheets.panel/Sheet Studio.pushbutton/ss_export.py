@@ -26,6 +26,10 @@ from bainona.export_profiles import (load_last_profile, load_profile, list_profi
 from bainona.sheet_studio_logic import natural_sort_key, counted
 from System.Windows.Threading import DispatcherTimer
 
+# Bump when the file-naming rules change, so saved export results that were
+# named by the old rules no longer overwrite the preview.
+NAMING_VERSION = 2
+
 
 class ExportRow(object):
     def __init__(self, data, selected=True):
@@ -272,7 +276,9 @@ class ExportMixin(object):
                 if views:
                     chosen.update(s['id'] for s in sources if s['unique_id'] in self._view_ticks)
                 candidates = [r for r in rows if r['format'] != 'pdf' or not chosen or r['source_id'] in chosen]
-                rows = group_pdf_rows(candidates, sources, pdf['mode'], pdf['group_parameter'], root, settings['existing_policy'], self._export_overrides)
+                group_label = dict(getattr(self, '_pdf_group_choices', [])).get(pdf['group_parameter'], '')
+                rows = group_pdf_rows(candidates, sources, pdf['mode'], pdf['group_parameter'], root,
+                                      settings['existing_policy'], self._export_overrides, group_label)
             previous = [dict(r, is_selected=self._export_file_ticks[r['key']])
                         for r in rows if r['key'] in self._export_file_ticks]
             previous.extend(dict(r.data, is_selected=r.IsSelected)
@@ -282,13 +288,16 @@ class ExportMixin(object):
             for data in rows:
                 source = next((s for s in sources if s['id'] in data.get('member_ids', [])), {})
                 size = source.get('size', 'Auto')
-                data['paper'] = size if len(data.get('member_ids', [])) == 1 else 'Mixed / auto'
+                data['paper'] = size if len(data.get('member_ids', [])) == 1 else 'Mixed'
                 data['orientation'] = source.get('orientation', 'Auto')
                 for orient in ('Landscape', 'Portrait'):
                     if size.endswith(' ' + orient) and len(data.get('member_ids', [])) == 1:
                         data['paper'] = size[:-len(orient)-1]
                         data['orientation'] = orient
-                signature = json.dumps([data['key'], root, settings['name_template'],
+                # NAMING_VERSION invalidates results saved before a change to the
+                # naming rules (grouped "01" -> "Rev 01" kept showing "01.pdf").
+                # The stem itself stays out: suffix policy changes it on purpose.
+                signature = json.dumps([NAMING_VERSION, data['key'], root, settings['name_template'],
                                         self._export_overrides.get(data['key']), data['folder'],
                                         data.get('member_ids'), pdf, settings['dwg_options'],
                                         [s for s in sources if s['id'] in data.get('member_ids', [])]],
@@ -347,7 +356,7 @@ class ExportMixin(object):
             counted(count, 'file'), counted(clashes, 'name clash', 'name clashes'), ' · ' + reason if reason else '')
         self.UI_export_button.IsEnabled = bool(count) and not reason
         self.UI_export_button.ToolTip = reason or 'Export the ticked files'
-        self.UI_export_button_label.Text = 'Export {0} files'.format(count)
+        self.UI_export_button_label.Text = u'Export {0}'.format(counted(count, 'file'))
         if self.UI_source_views.IsChecked:
             selected_ids = set(mid for r in self._export_rows if r.IsSelected for mid in r.data['member_ids'])
             for source in self._export_sources:

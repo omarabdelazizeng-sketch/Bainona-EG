@@ -146,8 +146,13 @@ def _manifest_result(manifest, job_rows, root, preview_signatures=None):
                for r in records if r.get('state') != 'exported']
     details.extend(error for error in errors if error not in details)
     companion_count = sum(1 for r in records if not r.get('is_primary') and r.get('state') == 'exported')
-    summary = '{0} files exported (+{1} companion files), {2} failed, {3} skipped'.format(
-        counts['exported'], companion_count, counts['failed'], counts['skipped'])
+    def counted(n, word):
+        return u'{0} {1}{2}'.format(n, word, '' if n == 1 else 's')
+
+    summary = u'{0} exported{1}, {2} failed, {3} skipped'.format(
+        counted(counts['exported'], 'file'),
+        u' (+{0})'.format(counted(companion_count, 'companion file')) if companion_count else u'',
+        counts['failed'], counts['skipped'])
     return results, {'summary': summary, 'details': details, 'unresolved': False}
 
 

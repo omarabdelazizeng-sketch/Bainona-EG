@@ -222,13 +222,17 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
 
 
 def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
-                   existing_policy='overwrite', overrides=None):
+                   existing_policy='overwrite', overrides=None, group_label=''):
     """Return actual PDF output rows for per-sheet, combined or grouped mode.
 
     Group order and each group's ordered members follow the Export List order.
     ``group_parameter`` accepts a loaded parameter key or an existing token label.
     Empty group values receive the explicit visible name ``Ungrouped``.
+    ``group_label`` (the parameter's display name) prefixes grouped file names,
+    e.g. "Rev 01.pdf" instead of a bare "01.pdf".
     """
+    label = _text(group_label).strip()
+    prefix = 'Rev' if label == 'Current Revision' else label
     rows = copy.deepcopy(rows)
     if mode in ('per_sheet', 'single', 'one_per_sheet'):
         return rows
@@ -261,7 +265,10 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
             combined = copy.deepcopy(row)
             combined.update({'key': 'group:' + group + '|pdf', 'row_keys': [],
                              'member_ids': [], 'number': '', 'name': group,
-                             'stem': sanitize_stem(group), '_token_problems': [],
+                             'stem': sanitize_stem(u'{0} {1}'.format(prefix, group)
+                                                   if mode == 'grouped' and prefix and _text(value).strip()
+                                                   else group),
+                             '_token_problems': [],
                              'paper': '', 'orientation': ''})
             groups[group] = combined
         groups[group]['member_ids'].extend(row['member_ids'])

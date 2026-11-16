@@ -95,7 +95,7 @@ namespace = {'copy': copy, 'json': json, 'os': os, 're': re, 'time': time, 'unic
              'DEFAULT_TEMPLATE': DEFAULT_TEMPLATE, 'VIEW_TEMPLATE': VIEW_TEMPLATE, 'ComboBox': Grid,
              'search_matches': search_matches, 'filter_matches': filter_matches,
              'natural_sort_key': natural_sort_key, 'set_last_profile': lambda name: None,
-             'counted': counted, 'DispatcherTimer': ImmediateTimer}
+             'counted': counted, 'DispatcherTimer': ImmediateTimer, 'NAMING_VERSION': 2}
 exec(compile(classes, SOURCE, 'exec'), namespace)
 ExportMixin, ExportRow = namespace['ExportMixin'], namespace['ExportRow']
 

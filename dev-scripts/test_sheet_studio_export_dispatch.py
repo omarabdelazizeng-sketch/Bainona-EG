@@ -104,7 +104,7 @@ class ExportDispatchTests(unittest.TestCase):
         self.assertEqual(result['a|pdf'], result['b|pdf'])
         self.assertEqual(result['a|dwg']['companion_count'], 1)
         self.assertEqual(result['c|pdf']['reason'], 'Cancelled by user')
-        self.assertEqual(report['summary'], '2 files exported (+1 companion files), 0 failed, 1 skipped')
+        self.assertEqual(report['summary'], '2 files exported (+1 companion file), 0 failed, 1 skipped')
         self.assertEqual(result['a|dwg']['xref_count'], 1)
         self.assertEqual(result['a|dwg']['other_companion_count'], 0)
 
@@ -114,7 +114,7 @@ class ExportDispatchTests(unittest.TestCase):
                                        'errors': ['Full path collision.']}, {'p': ['a|pdf']}, 'C:/Out')
         self.assertEqual(result['a|pdf']['state'], 'failed')
         self.assertEqual(result['a|pdf']['reason'], 'Full path collision.')
-        self.assertEqual(report['summary'], '0 files exported (+0 companion files), 1 failed, 0 skipped')
+        self.assertEqual(report['summary'], '0 files exported, 1 failed, 0 skipped')
 
     def test_csv_has_exactly_one_bom_with_ironpython_repeated_sig_write_behavior(self):
         real_open = io.open
