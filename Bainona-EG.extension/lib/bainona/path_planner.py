@@ -176,6 +176,8 @@ class PlannedFile(object):
         self.action = _text(action)
 
         self.problems = []
+        # Non-blocking notes (e.g. skipped because the file already exists).
+        self.notes = []
         self.has_collision = False
 
     @property
@@ -212,6 +214,7 @@ class PlannedFile(object):
             'expected_companions': self.expected_companions,
             'action': self.action,
             'problems': list(self.problems),
+            'notes': list(self.notes),
             'has_collision': self.has_collision,
         }
 
@@ -284,7 +287,8 @@ def _resolve_stem_for_row(template, row, row_index=0, fallback='unnamed'):
 
 
 def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=None,
-                      max_path_length=DEFAULT_PATH_BUDGET, dwg_headroom=DEFAULT_DWG_HEADROOM):
+                      max_path_length=DEFAULT_PATH_BUDGET, dwg_headroom=DEFAULT_DWG_HEADROOM,
+                      root=''):
     """Build an ExportPlan for a sequence of export file specifications.
 
     Parameters
@@ -306,6 +310,9 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
         Maximum permitted path length (default 240)
     dwg_headroom : int
         Extra characters reserved for DWG/DGN xref companion filenames (default 30)
+    root : str
+        Absolute issue root folder. Its length (plus one separator) counts
+        toward max_path_length, because Windows limits the FULL path.
     """
     if existing_policy not in VALID_POLICIES:
         raise ValueError('Invalid existing_policy {0!r}. Must be one of {1}'.format(
@@ -372,7 +379,7 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
         if _path_exists(cur_path):
             if existing_policy == POLICY_SKIP:
                 pf.action = 'skip'
-                pf.add_problem("File already exists on disk (skipped by policy): '{0}'.".format(cur_path))
+                pf.notes.append(u"File already exists on disk (skipped by policy): '{0}'.".format(cur_path))
             elif existing_policy == POLICY_SUFFIX:
                 base_stem = pf.stem
                 counter = 2
@@ -409,9 +416,11 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
                     .format(m.full_path)
                 )
 
-    # Fourth pass: path-length budget check
+    # Fourth pass: path-length budget check on the absolute path
+    root_text = _text(root).rstrip('\/')
+    root_len = len(root_text) + 1 if root_text else 0
     for pf in planned:
-        path_len = len(pf.full_path)
+        path_len = root_len + len(pf.full_path)
         is_dwg_type = pf.format in ('dwg', 'dgn')
         headroom = dwg_headroom if is_dwg_type else 0
         budget = max_path_length - headroom

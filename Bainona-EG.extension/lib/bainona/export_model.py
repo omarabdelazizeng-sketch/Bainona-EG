@@ -384,5 +384,5 @@ def load_manifest(path):
     """Load and parse manifest from JSON file, returning dict."""
     with open(path, 'rb') as fp:
         raw_bytes = fp.read()
-    text = raw_bytes.decode('utf-8')
+    text = raw_bytes.decode('utf-8-sig')  # tolerate a BOM (Notepad / Excel saves)
     return json.loads(text)

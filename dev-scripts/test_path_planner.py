@@ -135,7 +135,8 @@ class ExistingFilePolicyTests(unittest.TestCase):
         items = [{'row': sample_row(1, 'A-101'), 'format': 'pdf', 'folder': 'PDF'}]
         plan = plan_export_files(items, existing_policy=POLICY_SKIP, existing_files=existing)
         self.assertEqual(plan.planned_files[0].action, 'skip')
-        self.assertIn('skipped by policy', plan.planned_files[0].problems[0])
+        self.assertIn('skipped by policy', plan.planned_files[0].notes[0])
+        self.assertTrue(plan.is_valid)  # a skip is not a blocking problem
 
     def test_policy_suffix_deterministic(self):
         # When A-101.pdf exists on disk, suffix policy names it A-101 (2).pdf
@@ -172,6 +173,14 @@ class PathBudgetTests(unittest.TestCase):
         self.assertFalse(plan_dwg.is_valid)
         self.assertIn('reserved for DWG companions', plan_dwg.planned_files[0].problems[0])
 
+
+    def test_root_counts_toward_path_budget(self):
+        items = [{'row': {'id': 1, 'Sheet Number': 'A-101'}, 'format': 'pdf',
+                  'name_template': 'x' * 100, 'folder': '02 PDF'}]
+        self.assertTrue(plan_export_files(items, max_path_length=240).is_valid)
+        plan = plan_export_files(items, max_path_length=240, root='D:/Issues/' + 'y' * 140)
+        self.assertFalse(plan.is_valid)
+        self.assertIn('Path length', plan.planned_files[0].problems[0])
 
 if __name__ == '__main__':
     unittest.main()
