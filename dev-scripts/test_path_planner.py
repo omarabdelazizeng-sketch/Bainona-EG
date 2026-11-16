@@ -164,8 +164,9 @@ class PathBudgetTests(unittest.TestCase):
         items_pdf = [{'row': sample_row(1, stem), 'format': 'pdf', 'folder': ''}]
         items_dwg = [{'row': sample_row(2, stem), 'format': 'dwg', 'folder': ''}]
 
-        plan_pdf = plan_export_files(items_pdf, max_path_length=240)
-        plan_dwg = plan_export_files(items_dwg, max_path_length=240)
+        plan_pdf = plan_export_files(items_pdf, max_path_length=240, dwg_headroom=90)
+        plan_dwg = plan_export_files(items_dwg, max_path_length=240, dwg_headroom=90)
+        self.assertTrue(plan_export_files(items_dwg, max_path_length=240).is_valid)  # default 0
 
         # PDF is 164 chars <= 240: passes
         self.assertTrue(plan_pdf.is_valid)
