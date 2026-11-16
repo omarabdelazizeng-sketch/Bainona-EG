@@ -366,6 +366,60 @@
       "HasClash": false
     },
     {
+      "IsSelected": false,
+      "ExpanderGlyph": "",
+      "Number": "A-105",
+      "Name": "MEZZANINE PLAN",
+      "Format": "PDF",
+      "Folder": "02 PDF",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-105-PLAN_C02.pdf",
+      "Status": "Duplicate name",
+      "HasClash": true,
+      "ClashTooltip": "Same file name as A-105M (MEZZANINE PLAN (COPY))"
+    },
+    {
+      "IsSelected": false,
+      "ExpanderGlyph": "",
+      "Number": "A-105M",
+      "Name": "MEZZANINE PLAN (COPY)",
+      "Format": "PDF",
+      "Folder": "02 PDF",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-A-105-PLAN_C02.pdf",
+      "Status": "Duplicate name",
+      "HasClash": true,
+      "ClashTooltip": "Same file name as A-105 (MEZZANINE PLAN)"
+    },
+    {
+      "IsSelected": true,
+      "ExpanderGlyph": "",
+      "Number": "S-101",
+      "Name": "FOUNDATION PLAN",
+      "Format": "PDF",
+      "Folder": "02 PDF",
+      "Paper": "A0",
+      "Orientation": "Landscape",
+      "FileName": "P2401-S-101-Foundation Plan_C02.pdf",
+      "Status": "Exported",
+      "HasClash": false
+    },
+    {
+      "IsSelected": true,
+      "ExpanderGlyph": "",
+      "Number": "E-101",
+      "Name": "LIGHTING LEVEL 1",
+      "Format": "PDF",
+      "Folder": "02 PDF",
+      "Paper": "A1",
+      "Orientation": "Landscape",
+      "FileName": "P2401-E-101-Lighting Level 1_C02.pdf",
+      "Status": "Failed",
+      "HasClash": false
+    },
+    {
       "IsSelected": true,
       "ExpanderGlyph": "",
       "Number": "A-102",
@@ -527,19 +581,6 @@
     },
     {
       "IsSelected": true,
-      "ExpanderGlyph": "",
-      "Number": "S-101",
-      "Name": "FOUNDATION PLAN",
-      "Format": "PDF",
-      "Folder": "02 PDF",
-      "Paper": "A0",
-      "Orientation": "Landscape",
-      "FileName": "P2401-S-101-Foundation Plan_C02.pdf",
-      "Status": "Exported",
-      "HasClash": false
-    },
-    {
-      "IsSelected": true,
       "ExpanderGlyph": "▸",
       "CompanionTooltip": "1 primary DWG + 3 external reference files (xrefs)",
       "Number": "S-101",
@@ -594,19 +635,6 @@
     {
       "IsSelected": true,
       "ExpanderGlyph": "",
-      "Number": "E-101",
-      "Name": "LIGHTING LEVEL 1",
-      "Format": "PDF",
-      "Folder": "02 PDF",
-      "Paper": "A1",
-      "Orientation": "Landscape",
-      "FileName": "P2401-E-101-Lighting Level 1_C02.pdf",
-      "Status": "Failed",
-      "HasClash": false
-    },
-    {
-      "IsSelected": true,
-      "ExpanderGlyph": "",
       "Number": "E-102",
       "Name": "POWER LEVEL 1",
       "Format": "PDF",
@@ -655,32 +683,6 @@
       "FileName": "P2401-3D-Coordination.nwc",
       "Status": "Ready",
       "HasClash": false
-    },
-    {
-      "IsSelected": false,
-      "ExpanderGlyph": "",
-      "Number": "A-105",
-      "Name": "MEZZANINE PLAN",
-      "Format": "PDF",
-      "Folder": "02 PDF",
-      "Paper": "A1",
-      "Orientation": "Landscape",
-      "FileName": "P2401-A-105-PLAN_C02.pdf",
-      "Status": "Duplicate name",
-      "HasClash": true
-    },
-    {
-      "IsSelected": false,
-      "ExpanderGlyph": "",
-      "Number": "A-105M",
-      "Name": "MEZZANINE PLAN (COPY)",
-      "Format": "PDF",
-      "Folder": "02 PDF",
-      "Paper": "A1",
-      "Orientation": "Landscape",
-      "FileName": "P2401-A-105-PLAN_C02.pdf",
-      "Status": "Duplicate name",
-      "HasClash": true
     }
   ],
   "UI_template_list": [
@@ -901,7 +903,7 @@
   ],
   "UI_export_progress_grid": [
     {
-      "StatusIcon": "✓",
+      "StatusIcon": "\uE73E",
       "Status": "Exported",
       "Number": "A-101",
       "Name": "GROUND FLOOR PLAN",
@@ -910,7 +912,7 @@
       "SizeTime": "4.2 MB · 18s"
     },
     {
-      "StatusIcon": "✓",
+      "StatusIcon": "\uE73E",
       "Status": "Exported",
       "Number": "A-101",
       "Name": "GROUND FLOOR PLAN",
@@ -919,7 +921,7 @@
       "SizeTime": "1.8 MB · 12s"
     },
     {
-      "StatusIcon": "✗",
+      "StatusIcon": "\uE711",
       "Status": "Failed",
       "Number": "E-101",
       "Name": "LIGHTING LEVEL 1",
@@ -928,7 +930,7 @@
       "SizeTime": "File in use · 0s"
     },
     {
-      "StatusIcon": "⟳",
+      "StatusIcon": "\uE895",
       "Status": "Exporting",
       "Number": "A-102",
       "Name": "FIRST FLOOR PLAN",
@@ -937,7 +939,7 @@
       "SizeTime": "In progress… · 8s"
     },
     {
-      "StatusIcon": "⏱",
+      "StatusIcon": "\uE823",
       "Status": "Queued",
       "Number": "A-102",
       "Name": "FIRST FLOOR PLAN",
@@ -946,7 +948,7 @@
       "SizeTime": "Pending"
     },
     {
-      "StatusIcon": "⏱",
+      "StatusIcon": "\uE823",
       "Status": "Queued",
       "Number": "A-103",
       "Name": "SECOND FLOOR PLAN",
@@ -955,7 +957,7 @@
       "SizeTime": "Pending"
     },
     {
-      "StatusIcon": "⏱",
+      "StatusIcon": "\uE823",
       "Status": "Queued",
       "Number": "A-103",
       "Name": "SECOND FLOOR PLAN",
