@@ -691,8 +691,10 @@ def read_workbook(file_or_path, zip_backend=None):
                 rid = rel.attrib.get('Id')
                 target = rel.attrib.get('Target', '')
                 if target:
-                    # Target may be relative to xl/
-                    if not target.startswith('xl/'):
+                    # Root-prefixed targets resolve from package root; relative targets resolve against xl/
+                    if target.startswith('/'):
+                        target = target.lstrip('/')
+                    elif not target.startswith('xl/'):
                         target = 'xl/' + target.lstrip('/')
                     rid_to_target[rid] = target
 

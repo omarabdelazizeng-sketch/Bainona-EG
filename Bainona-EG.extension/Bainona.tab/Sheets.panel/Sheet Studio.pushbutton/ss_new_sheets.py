@@ -27,7 +27,7 @@ except (ImportError, Exception):
         pass
 
 from bainona.ids import id_int
-from bainona.new_sheets import plan_new_sheets
+from bainona.new_sheets import plan_new_sheets, validate_planned_rows
 from bainona.sheet_studio_logic import natural_sort_key, visible_text
 
 HERE = os.path.dirname(__file__)
@@ -436,7 +436,12 @@ class OA_NewSheetsWindow(OABaseWindow):
         self.UI_pending_grid.ItemsSource = obs
 
         valid_count = sum(1 for r in self._current_planned if not r.HasProblems)
-        self.UI_pending_status.Text = u'{0} sheets ready to create'.format(valid_count)
+        if tab_idx == 0 and bool(self.UI_template_by_levels.IsChecked) and not any(lvl.IsSelected for lvl in self._level_items):
+            self.UI_pending_status.Text = u'No levels selected. Tick one or more levels to plan sheets.'
+        elif not self._current_planned:
+            self.UI_pending_status.Text = u'No sheets planned.'
+        else:
+            self.UI_pending_status.Text = u'{0} sheets ready to create'.format(valid_count)
         btn_label = u'Create {0} Sheets'.format(valid_count) if valid_count != 1 else u'Create 1 Sheet'
         self.UI_btn_create_sheets.Content = btn_label
         self.UI_btn_create_sheets.IsEnabled = (valid_count > 0)
@@ -615,10 +620,48 @@ class OA_NewSheetsWindow(OABaseWindow):
             from pyrevit import forms
             forms.alert('Saved blank template:\n' + dlg.FileName, title='New Sheets')
 
+    def _revalidate_planned(self):
+        has_collections = bool(self._snapshot.get('has_collections', False))
+        rows_data = [r.to_dict() for r in self._current_planned]
+        validate_planned_rows(rows_data, existing_rows=self._all_sheets, has_collections=has_collections)
+        for r, d in zip(self._current_planned, rows_data):
+            r.Problems = list(d.get('problems') or [])
+            r.HasProblems = bool(r.Problems)
+            r.ProblemsTooltip = u'\n'.join(r.Problems) if r.Problems else u'Ready to create'
+            r.Tooltip = r.ProblemsTooltip
+            r.StatusText = r.Problems[0] if r.Problems else (u'Placeholder' if r.Placeholder else u'Ready')
+        if hasattr(self, 'UI_pending_grid') and self.UI_pending_grid is not None:
+            try:
+                self.UI_pending_grid.Items.Refresh()
+            except Exception:
+                pass
+        valid_count = sum(1 for r in self._current_planned if not r.HasProblems)
+        self.UI_pending_status.Text = u'{0} sheets ready to create'.format(valid_count)
+        btn_label = u'Create {0} Sheets'.format(valid_count) if valid_count != 1 else u'Create 1 Sheet'
+        self.UI_btn_create_sheets.Content = btn_label
+        self.UI_btn_create_sheets.IsEnabled = (valid_count > 0)
+
     @_guard
     def UIe_pending_cell_edit_ending(self, sender, e):
-        # After editing cell in UI_pending_grid, re-validate
-        pass
+        # After editing cell in UI_pending_grid, commit edit and re-validate
+        if hasattr(e, 'EditAction'):
+            from System.Windows.Controls import DataGridEditAction, TextBox
+            if e.EditAction == DataGridEditAction.Commit:
+                row = e.Row.Item
+                header = str(e.Column.Header) if e.Column else ''
+                if isinstance(e.EditingElement, TextBox):
+                    new_val = e.EditingElement.Text
+                    if header == 'Number':
+                        row.Number = new_val
+                    elif header == 'Name':
+                        row.Name = new_val
+                self._revalidate_planned()
+                if hasattr(self, 'Dispatcher'):
+                    from System import Action
+                    from System.Windows.Threading import DispatcherPriority
+                    self.Dispatcher.BeginInvoke(Action(self._revalidate_planned), DispatcherPriority.Background)
+        else:
+            self._revalidate_planned()
 
     @_guard
     def UIe_btn_create_sheets(self, sender, e):
@@ -632,6 +675,7 @@ class OA_NewSheetsWindow(OABaseWindow):
             'keep_schedules': bool(self.UI_template_schedules.IsChecked),
             'copy_template_extras': bool(self.UI_template_legends.IsChecked or self.UI_template_schedules.IsChecked),
             'duplicate_views': bool(self.UI_template_views.IsChecked),
+            'copy_tb_params': bool(self.UI_template_tb_params.IsChecked),
         }
 
         self.result_action = 'new_sheets'

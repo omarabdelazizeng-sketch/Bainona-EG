@@ -340,7 +340,7 @@ def main():
     picked = stored.get('selected', []) if isinstance(stored, dict) else []
     picked = picked if isinstance(picked, list) else []
     picked = [key for key in picked if isinstance(key, string_types)]
-    last_report, pending_edits = None, []
+    last_report, pending_edits, pending_revision_changes = None, [], {}
     while True:
         # Staged-only hidden columns must remain loaded across a modal reopen.
         pending_keys = [edit['key'] for edit in pending_edits if ':' in edit['key']]
@@ -383,7 +383,8 @@ def main():
         window = OA_SheetStudioWindow(snapshot, state, __revit__.MainWindowHandle,  # noqa: F821
                                       parameter_loader=parameter_loader,
                                       view_loader=view_loader,
-                                      last_report=last_report, pending_edits=pending_edits)
+                                      last_report=last_report, pending_edits=pending_edits,
+                                      pending_revision_changes=pending_revision_changes)
         if DEBUG:
             _diagnostic('Window construction (excluding Show): {0:.1f} ms'.format((time.time()-started)*1000))
         window.ShowDialog()
@@ -391,6 +392,7 @@ def main():
         action, payload = window.result_action, window.result_payload
         picked = list(window._selected_columns)
         pending_edits = list(window.pending_edits)
+        pending_revision_changes = dict(window.pending_revision_changes)
         if action == 'refresh':
             picked = payload.get('selected_columns', window._selected_columns)
             # Dispatch seam for later phases: execute here, then reopen with state.
@@ -470,7 +472,15 @@ def main():
                     issued_by=payload.get('issued_by', '')
                 )
                 rev = doc.GetElement(make_id(new_id))
-                label = getattr(rev, 'RevisionNumber', '') or str(new_id)
+                label = str(new_id)
+                if rev is not None:
+                    try:
+                        label = rev.RevisionNumber or str(new_id)
+                    except Exception:
+                        try:
+                            label = str(getattr(rev, 'SequenceNumber', new_id))
+                        except Exception:
+                            label = str(new_id)
                 last_report = {
                     'summary': u'Created revision {0} ({1})'.format(
                         label, payload.get('description', '') or 'no description'),
@@ -486,7 +496,13 @@ def main():
         elif action == 'apply_revisions':
             state['tab'] = 2
             from bainona.revisions_engine import apply_revision_changes
-            last_report = apply_revision_changes(doc, payload.get('changes', {}))
+            submitted = payload.get('changes', pending_revision_changes)
+            last_report = apply_revision_changes(doc, submitted)
+            applied_sheets = set(last_report.get('applied_edits', []))
+            pending_revision_changes = dict(
+                (k, v) for k, v in submitted.items()
+                if (k[0] if isinstance(k, tuple) else k) not in applied_sheets
+            )
         elif action == 'save_set':
             try:
                 from bainona.sheet_sets import save_set

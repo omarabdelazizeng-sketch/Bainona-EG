@@ -218,34 +218,62 @@ def read_sheet_workbook(path, snapshot):
         summary['problems_count'] = len(problems)
         return {'edits': [], 'problems': problems, 'summary': summary}
 
-    # 4. Resolve column keys from _meta (source of truth)
+    # 4. Resolve column keys from _meta and workbook _keys row
     raw_col_keys = meta_dict.get('column_keys') or meta_dict.get('columns')
     meta_keys = _parse_column_keys(raw_col_keys) if raw_col_keys else None
 
     # Check for hidden _keys row in sheet matrix
     data_rows = sheet_matrix[1:] if len(sheet_matrix) > 1 else []
+    row_keys = None
     if data_rows and len(data_rows[0]) > 0:
-        first_cell = _text(data_rows[0][0]).strip().lower()
-        if first_cell in (u'_keys', u'__keys__'):
-            row_keys = [_text(c).strip() for c in data_rows[0]]
+        if any(_text(c).strip().lower() in (u'_keys', u'__keys__') for c in data_rows[0]):
+            raw_row = [_text(c).strip() for c in data_rows[0]]
             data_rows = data_rows[1:]
-            if not meta_keys:
-                meta_keys = row_keys
+            row_keys = []
+            for c in raw_row:
+                if c.lower() in (u'_keys', u'__keys__'):
+                    row_keys.append('unique_id')
+                else:
+                    row_keys.append(c)
 
     edit_keys = snapshot.get('edit_keys') or {}
     number_key = edit_keys.get('number', 'builtin:number')
     name_key = edit_keys.get('name', 'builtin:name')
     tb_key = edit_keys.get('title_block', 'title_block_type')
 
-    if not meta_keys:
-        meta_keys = ['unique_id', number_key, name_key, tb_key]
+    # Resolve each column's parameter from actual _keys row of workbook
+    if row_keys:
+        col_keys = list(row_keys)
+    elif meta_keys:
+        col_keys = list(meta_keys)
+    else:
+        col_keys = ['unique_id', number_key, name_key, tb_key]
 
-    col_keys = list(meta_keys)
+    # Validate missing and duplicate keys against _meta
+    if meta_keys:
+        for k in meta_keys:
+            if k and k not in col_keys:
+                problems.append(u'Column "{0}" from original export is missing from workbook.'.format(k))
+
+    seen_keys = set()
+    dup_keys = []
+    for k in col_keys:
+        if not k:
+            continue
+        if k in seen_keys:
+            if k not in dup_keys:
+                dup_keys.append(k)
+        else:
+            seen_keys.add(k)
+    for k in dup_keys:
+        problems.append(u'Duplicate column "{0}" found in workbook.'.format(k))
+
     summary['total_rows'] = len(data_rows)
 
     # 5. Check for extra columns
     max_cols = max(len(r) for r in sheet_matrix) if sheet_matrix else 0
-    if max_cols > len(col_keys):
+    expected_col_count = len(meta_keys) if meta_keys else len(col_keys)
+    if max_cols > expected_col_count or len(col_keys) > expected_col_count:
         problems.append(u'Extra columns found in workbook were ignored.')
 
     # 6. Build lookup maps
@@ -356,7 +384,9 @@ def read_sheet_workbook(path, snapshot):
                             })
 
             else:
-                spec = params_by_key.get(key, {})
+                if key not in params_by_key:
+                    continue
+                spec = params_by_key[key]
                 param_label = spec.get('label') or spec.get('name') or key
                 orig_val = _text(s_row.get('params', {}).get(key, ''))
                 new_val = cell_val
@@ -411,3 +441,34 @@ def read_sheet_workbook(path, snapshot):
         'problems': problems,
         'summary': summary,
     }
+
+
+def get_sheet_workbook_keys(path):
+    """Peek at a sheet workbook and return its column keys."""
+    data = read_workbook(path)
+    sheet_names_lower = dict((s.lower(), s) for s in data)
+    if 'sheets' in sheet_names_lower:
+        sheet_matrix = data[sheet_names_lower['sheets']]
+        data_rows = sheet_matrix[1:] if len(sheet_matrix) > 1 else []
+        if data_rows and len(data_rows[0]) > 0:
+            if any(_text(c).strip().lower() in (u'_keys', u'__keys__') for c in data_rows[0]):
+                keys = []
+                for c in data_rows[0]:
+                    txt = _text(c).strip()
+                    if txt.lower() in (u'_keys', u'__keys__'):
+                        keys.append('unique_id')
+                    elif txt:
+                        keys.append(txt)
+                return keys
+    if '_meta' in data:
+        meta_dict = {}
+        for r in data['_meta']:
+            if len(r) >= 2:
+                meta_dict[_text(r[0]).strip()] = _text(r[1]).strip()
+        raw_col_keys = meta_dict.get('column_keys') or meta_dict.get('columns')
+        if raw_col_keys:
+            parsed = _parse_column_keys(raw_col_keys)
+            if parsed:
+                return parsed
+    return []
+

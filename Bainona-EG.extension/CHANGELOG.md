@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.48.3]
+### Fixed (`pending test`)
+- **Sheet Studio Sheets, New Sheets, Revisions and Excel (code audit).** Excel import maps each
+  column by the workbook's `_keys` row (reordered columns no longer write into the wrong
+  parameter), reads root-prefixed worksheet paths, and loads the workbook's parameter columns
+  before comparing. Failed revision-grid edits stay staged after Apply. Creating a revision under
+  per-sheet numbering no longer reports a false failure. Duplicate works for placeholders.
+  New Sheets from a template now applies "Views (duplicates)" and "Title block parameters"
+  (without copying the template's Sheet Number), revalidates edited preview rows, plans nothing
+  when no level is ticked, and flags name token errors.
+
 ## [1.48.2]
 ### Fixed (`pending test`)
 - **Sheet Studio export engine (code audit).** A companion file (image, xref) no longer overwrites
