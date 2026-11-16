@@ -460,11 +460,15 @@ class TestIdsCheck(unittest.TestCase):
             "pset = ifcopenshell.api.run('pset.add_pset', model, product=wall1, name='Pset_WallCommon')\n"
             "ifcopenshell.api.run('pset.edit_pset', model, pset=pset, properties={'FireRating': '2HR'})\n"
             "wall2 = ifcopenshell.api.run('root.create_entity', model, ifc_class='IfcWall', name='WallFail')\n"
-            "model.write(r'{0}')\n"
-        ).format(ifc_path)
+            "model.write(r'IFC_PATH')\n"
+            "print('WALL_FAIL_GID=' + wall2.GlobalId)\n"
+        ).replace('IFC_PATH', ifc_path)
 
-        res = _execute_process([runtime['python'], '-c', build_ifc_script], timeout_s=15)
+        res = _execute_process([runtime['python'], '-c', build_ifc_script], timeout_s=60)
         self.assertTrue(res['ok'], "Failed to create test IFC model: {0}".format(res.get('output')))
+        out_text = res.get('output') or ''
+        fail_gid = out_text.split('WALL_FAIL_GID=')[1].split()[0] if 'WALL_FAIL_GID=' in out_text else None
+        self.assertTrue(fail_gid, "Test IFC builder did not print the failing wall's GlobalId: {0}".format(out_text))
 
         # Write small IDS 1.0 XML file requiring Pset_WallCommon.FireRating = '2HR'
         ids_xml = (
@@ -500,8 +504,11 @@ class TestIdsCheck(unittest.TestCase):
         # Wall2 failed, so spec status is 'fail'
         self.assertEqual(spec['status'], 'fail')
         failures = spec.get('failures', [])
-        self.assertGreaterEqual(len(failures), 1)
-        self.assertTrue(any('Wall' in f.get('entity_type', '') for f in failures))
+        # Exactly one wall fails (the one without the Pset); the other passes.
+        self.assertEqual(len(failures), 1, failures)
+        self.assertEqual(failures[0].get('global_id'), fail_gid)
+        self.assertIn('Wall', failures[0].get('entity_type', ''))
+        self.assertTrue(failures[0].get('step_id', '').startswith('#'))
 
         # Write report and verify with read_workbook
         report_path = os.path.join(self.tmp_dir, 'RealTestReport.xlsx')

@@ -105,13 +105,20 @@ def _get_spec_requirements(spec):
 
 
 def _get_facet_description(facet):
-    desc = getattr(facet, 'description', None)  # VERIFY-API
+    # ifctester 0.9: Facet.to_string('requirement') renders the human sentence (facet.py:126).
+    try:
+        text = facet.to_string('requirement')
+        if text:
+            return text_type(text)
+    except Exception:
+        pass
+    desc = getattr(facet, 'description', None)
     if desc:
         return text_type(desc)
     name = getattr(facet, 'name', None)  # VERIFY-API
     if name:
         return text_type(name)
-    cls_name = getattr(facet, '__class__.__name__', 'Facet')  # VERIFY-API
+    cls_name = type(facet).__name__
     return text_type(cls_name)
 
 
@@ -142,7 +149,10 @@ def _get_facet_value(facet):
 
 
 def _get_failure_element(failure):
-    elem = getattr(failure, 'element', None)  # VERIFY-API
+    # ifctester 0.9: facet.failures is a list of FacetFailure TypedDicts {'element', 'reason'} (facet.py:79).
+    if isinstance(failure, dict):
+        return failure.get('element')
+    elem = getattr(failure, 'element', None)
     if elem is None:
         elem = getattr(failure, 'failed_element', None)  # VERIFY-API
     if elem is None and isinstance(failure, (tuple, list)) and len(failure) > 0:
@@ -151,7 +161,10 @@ def _get_failure_element(failure):
 
 
 def _get_failure_reason(failure):
-    reason = getattr(failure, 'reason', None)  # VERIFY-API
+    if isinstance(failure, dict):
+        reason = failure.get('reason')
+        return text_type(reason) if reason is not None else u''
+    reason = getattr(failure, 'reason', None)
     if reason is None:
         reason = getattr(failure, 'message', None)  # VERIFY-API
     if reason is None and isinstance(failure, (tuple, list)) and len(failure) > 1:
@@ -202,7 +215,7 @@ def _get_element_type(elem):
                 pass
         else:
             return text_type(is_a)
-    cls_name = getattr(elem, '__class__.__name__', '')  # VERIFY-API
+    cls_name = type(elem).__name__ if elem is not None else ''
     return text_type(cls_name)
 
 
@@ -451,7 +464,10 @@ def run_worker(ifc_path, ids_path, out_path):
             continue
 
         raw_status = _get_spec_status(spec)
-        if raw_status is True:
+        if raw_status is True and not getattr(spec, 'applicable_entities', [None]):
+            # ifctester 0.9 passes an optional spec that matched nothing (ids.py:321); report that honestly.
+            status = 'not-applicable'
+        elif raw_status is True:
             status = 'pass'
         elif raw_status is False:
             status = 'fail'
