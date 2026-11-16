@@ -17,9 +17,9 @@
    <TextBlock x:Name="UI_error" TextWrapping="Wrap" Foreground="{DynamicResource BrandCaution}" Margin="0,8,0,0"/>
   </StackPanel>
   <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,8">
-   <Button x:Name="UI_cancel" Height="32" MinWidth="85" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel"><TextBlock Text="Cancel"/></Button>
+   <Button x:Name="UI_cancel" IsCancel="True" Height="32" MinWidth="85" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel"><TextBlock Text="Cancel"/></Button>
    <Button x:Name="UI_discard" Height="32" MinWidth="85" Margin="0,0,8,0" Visibility="Collapsed" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_discard"><TextBlock Text="Discard"/></Button>
-   <Button x:Name="UI_ok" Height="32" MinWidth="90" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_ok"><TextBlock x:Name="UI_ok_text" Text="Save"/></Button>
+   <Button x:Name="UI_ok" IsDefault="True" Height="32" MinWidth="90" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_ok"><TextBlock x:Name="UI_ok_text" Text="Save"/></Button>
   </StackPanel>
  </Grid></Border>
 </Window>
