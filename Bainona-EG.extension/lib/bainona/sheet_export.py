@@ -123,6 +123,72 @@ class ExportFatalError(Exception):
     pass
 
 
+def _autocad_post_process(job, records, final_dir, should_cancel, progress):
+    """Run the optional AutoCAD clean-up for one exported DWG job.
+
+    `records` are this job's output record dicts (mutated in place: the primary
+    gets 'post_process', size and a reason note). Returns the primary record, or
+    None when nothing ran. A clean-up failure never fails the export.
+    """
+    clean_vps = bool(job.options.get('clean_viewport_frames', False))
+    clean_tb = bool(job.options.get('clean_outside_titleblock', False))
+    if not (clean_vps or clean_tb):
+        return None
+    primary = None
+    companions = []
+    for rec in records:
+        if rec.get('is_primary') and primary is None:
+            primary = rec
+        elif not rec.get('is_primary'):
+            companions.append(os.path.join(final_dir, rec.get('filename')))
+    if primary is None:
+        return None
+    primary_dwg_path = os.path.join(final_dir, primary.get('filename'))
+    progress(primary.get('filename'))
+
+    operations = {
+        'viewport_frames': clean_vps,
+        'outside_titleblock': clean_tb,
+        'title_block_rect': job.options.get('title_block_rect'),
+        'expected_insunits': job.options.get('expected_insunits'),
+    }
+    acc_path = job.options.get('acc_path')
+    if not acc_path:
+        try:
+            from bainona.autocad_post import find_autocad
+            found = find_autocad()
+            acc_path = found[0]['path'] if found else None
+        except Exception:
+            acc_path = None
+
+    from bainona.autocad_post import process_group
+    post_res = process_group(primary_dwg=primary_dwg_path, companions=companions,
+                             operations=operations, acc_path=acc_path,
+                             timeout_s=job.options.get('autocad_timeout_s', 120),
+                             should_cancel=should_cancel)
+    primary['post_process'] = post_res
+    if post_res.get('ok'):
+        if os.path.isfile(primary_dwg_path):
+            primary['size_bytes'] = os.path.getsize(primary_dwg_path)
+        ops = post_res.get('operations') or {}
+        parts = []
+        if clean_vps:
+            parts.append("{0} viewports moved".format(ops.get('viewports_moved', 0)))
+        if clean_tb:
+            parts.append("{0} entities deleted".format(ops.get('entities_deleted', 0)))
+            if ops.get('outside_skipped'):
+                parts.append("outside-title-block step skipped: {0}".format(ops.get('outside_skipped')))
+        rel = (ops.get('paths_relative', 0) or 0) + (ops.get('companion_paths_relative', 0) or 0)
+        if rel:
+            parts.append("{0} xref/image paths made relative".format(rel))
+        note = "AutoCAD clean-up: " + (", ".join(parts) if parts else "ok")
+    else:
+        primary['state'] = STATE_EXPORTED
+        note = "clean-up failed: {0}".format(post_res.get('reason') or 'unknown error')
+    primary['reason'] = (primary['reason'] + u" \u00b7 " + note) if primary.get('reason') else note
+    return primary
+
+
 def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                existing_policy=POLICY_OVERWRITE, manifest_path=None, user='',
                document_info=None, profile_name=''):
@@ -461,8 +527,10 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
                 sorted_staged = list(staged_paths)
                 sorted_staged.sort(key=_primary_first_key)
-                companion_targets = set(os.path.normpath(os.path.join(final_dir, os.path.basename(p))).lower()
-                                        for p in sorted_staged if _primary_first_key(p)[0] != 0)
+                companion_targets = set()
+                for p in sorted_staged:
+                    if _primary_first_key(p)[0] != 0:
+                        companion_targets.add(os.path.normpath(os.path.join(final_dir, os.path.basename(p))).lower())
 
                 for staged_p in sorted_staged:
                     if not os.path.isabs(staged_p):
@@ -572,87 +640,19 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     if is_primary:
                         job_state = file_state
 
-            # AutoCAD Core Console clean-up (P11)
+            # AutoCAD Core Console clean-up (P11). Kept in its own function: inline,
+            # it made IronPython 2.7 miscompile run_export ("SystemError: Sequence
+            # contains no elements" on an unrelated generator expression -- seen live).
             primary_rec_dict = None
             if job_state == STATE_EXPORTED and job.format.lower() == 'dwg':
-                clean_vps = bool(job.options.get('clean_viewport_frames', False))
-                clean_tb = bool(job.options.get('clean_outside_titleblock', False))
-                if clean_vps or clean_tb:
-                    primary_rec_dict = next((r for r in output_file_dicts[job_record_start:] if r.get('is_primary')), None)
-                    if primary_rec_dict is not None:
-                        primary_fname = primary_rec_dict.get('filename')
-                        primary_dwg_path = os.path.join(final_dir, primary_fname)
-                        comp_paths = [os.path.join(final_dir, r.get('filename'))
-                                      for r in output_file_dicts[job_record_start:] if not r.get('is_primary')]
-
-                        if on_progress:
-                            elapsed = time.time() - run_start_time
-                            on_progress({
-                                'index': index_1based,
-                                'total': total_jobs,
-                                'job_id': job.job_id,
-                                'stem': job.primary_stem,
-                                'format': job.format,
-                                'state': STATE_EXPORTED,
-                                'elapsed_s': elapsed,
-                                'eta_s': eta_s,
-                                'message': "AutoCAD clean-up: {0}".format(primary_fname),
-                            })
-
-                        operations = {
-                            'viewport_frames': clean_vps,
-                            'outside_titleblock': clean_tb,
-                            'title_block_rect': job.options.get('title_block_rect'),
-                            'expected_insunits': job.options.get('expected_insunits'),
-                        }
-
-                        acc_path = job.options.get('acc_path')
-                        if not acc_path:
-                            try:
-                                from bainona.autocad_post import find_autocad
-                                acad_list = find_autocad()
-                                acc_path = acad_list[0]['path'] if acad_list else None
-                            except Exception:
-                                acc_path = None
-
-                        from bainona.autocad_post import process_group
-                        post_timeout = job.options.get('autocad_timeout_s', 120)
-                        post_res = process_group(
-                            primary_dwg=primary_dwg_path,
-                            companions=comp_paths,
-                            operations=operations,
-                            acc_path=acc_path,
-                            timeout_s=post_timeout,
-                            should_cancel=should_cancel
-                        )
-
-                        primary_rec_dict['post_process'] = post_res
-                        if post_res.get('ok'):
-                            if os.path.isfile(primary_dwg_path):
-                                primary_rec_dict['size_bytes'] = os.path.getsize(primary_dwg_path)
-                            ops_data = post_res.get('operations') or {}
-                            msg_parts = []
-                            if clean_vps:
-                                msg_parts.append("{0} viewports moved".format(ops_data.get('viewports_moved', 0)))
-                            if clean_tb:
-                                msg_parts.append("{0} entities deleted".format(ops_data.get('entities_deleted', 0)))
-                            rel = (ops_data.get('paths_relative', 0) or 0) + (ops_data.get('companion_paths_relative', 0) or 0)
-                            if rel:
-                                msg_parts.append("{0} xref/image paths made relative".format(rel))
-                            note = "AutoCAD clean-up: " + (", ".join(msg_parts) if msg_parts else "ok")
-                            if primary_rec_dict.get('reason'):
-                                primary_rec_dict['reason'] += " · " + note
-                            else:
-                                primary_rec_dict['reason'] = note
-                        else:
-                            # a clean-up failure marks the file "exported (clean-up failed: <reason>)", never failed export
-                            fail_reason = post_res.get('reason') or 'unknown error'
-                            primary_rec_dict['state'] = STATE_EXPORTED
-                            clean_fail_note = "clean-up failed: {0}".format(fail_reason)
-                            if primary_rec_dict.get('reason'):
-                                primary_rec_dict['reason'] += " · " + clean_fail_note
-                            else:
-                                primary_rec_dict['reason'] = clean_fail_note
+                def _cleanup_progress(file_name):
+                    if on_progress:
+                        on_progress({'index': index_1based, 'total': total_jobs, 'job_id': job.job_id,
+                                     'stem': job.primary_stem, 'format': job.format,
+                                     'state': STATE_EXPORTED, 'elapsed_s': time.time() - run_start_time,
+                                     'eta_s': eta_s, 'message': 'AutoCAD clean-up: ' + file_name})
+                primary_rec_dict = _autocad_post_process(
+                    job, output_file_dicts[job_record_start:], final_dir, should_cancel, _cleanup_progress)
 
             # Emit progress event AFTER exporting this job
             elapsed_after = time.time() - run_start_time
