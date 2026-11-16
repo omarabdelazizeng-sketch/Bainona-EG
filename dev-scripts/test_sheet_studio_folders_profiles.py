@@ -188,7 +188,7 @@ class ProfileWorkflowTests(unittest.TestCase):
 class ExportFolderDispatchTests(unittest.TestCase):
     """Prove disk creation happens only in the post-dialog export dispatcher."""
     def test_empty_directories_exist_before_adapter_and_bad_paths_stop_the_batch(self):
-        path = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
+        path = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                             'Sheet Studio.pushbutton', 'script.py')
         with open(path, encoding='utf-8') as stream:
             parsed = ast.parse(stream.read())

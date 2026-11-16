@@ -16,7 +16,7 @@ import revit_stubs
 revit_stubs.install()
 
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
-BUNDLE_DIR = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'Sheet Studio.pushbutton')
+BUNDLE_DIR = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack', 'Sheet Studio.pushbutton')
 sys.path.insert(0, BUNDLE_DIR)
 
 from ss_new_sheets import (

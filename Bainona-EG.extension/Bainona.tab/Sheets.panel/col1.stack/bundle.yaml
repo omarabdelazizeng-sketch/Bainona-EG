@@ -1,0 +1,4 @@
+# Explicit order (pyRevit otherwise uses os.listdir order).
+layout:
+  - Sheet Studio
+  - Sheet Layout

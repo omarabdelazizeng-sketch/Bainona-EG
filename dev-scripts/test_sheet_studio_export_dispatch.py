@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace as NS
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPT = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
+SCRIPT = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                       'Sheet Studio.pushbutton', 'script.py')
 with open(SCRIPT, encoding='utf-8') as stream:
     parsed = ast.parse(stream.read(), SCRIPT)
