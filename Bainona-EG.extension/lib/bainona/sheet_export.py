@@ -195,6 +195,87 @@ def _autocad_post_process(job, records, final_dir, should_cancel, progress):
     return primary
 
 
+def _ids_post_process(job, records, final_dir, should_cancel, progress, runtime=None):
+    """Run the optional IDS validation check for one exported IFC job.
+
+    `records` are this job's output record dicts (mutated in place: the primary
+    gets 'ids_check' and a reason note). Returns the companion OutputFileRecord dict
+    for the generated Excel report, or None when nothing ran.
+    A check failure or crash never fails the export.
+    """
+    if not bool(job.options.get('ids_check', False)):
+        return None
+    primary = None
+    for rec in records:
+        if rec.get('is_primary') and primary is None:
+            primary = rec
+            break
+    if primary is None:
+        return None
+
+    primary_ifc_path = os.path.join(final_dir, primary.get('filename'))
+    ids_path = job.options.get('ids_path', '')
+    stem = primary.get('stem') or job.primary_stem
+    report_filename = u'{0} IDS report.xlsx'.format(stem)
+    report_path = os.path.join(final_dir, report_filename)
+    rel_path = (job.target_folder + '/' + report_filename) if job.target_folder else report_filename
+    rel_path = rel_path.replace('\\', '/')
+
+    progress(primary.get('filename'))
+
+    try:
+        from bainona.ids_check import run_check, summarize
+        check_res = run_check(
+            ifc_path=primary_ifc_path,
+            ids_path=ids_path,
+            runtime=runtime or job.options.get('ids_runtime'),
+            timeout_s=job.options.get('ids_timeout_s', 120),
+            should_cancel=should_cancel
+        )
+    except Exception as ex:
+        from bainona.ids_check import summarize
+        check_res = {
+            'ok': False,
+            'status': 'error',
+            'reason': u'{0}: {1}'.format(type(ex).__name__, _text(ex)),
+            'seconds': 0.0,
+            'specifications': [],
+            'ifc_path': primary_ifc_path,
+            'ids_path': ids_path,
+        }
+
+    report_written = False
+    try:
+        from bainona.ids_check import write_ids_report
+        write_ids_report(check_res, report_path)
+        report_written = os.path.isfile(report_path)
+    except Exception:
+        report_written = False
+
+    summary_note = summarize(check_res)
+    # The manifest keeps a summary only; the Excel report holds every failure.
+    primary['ids_check'] = dict((k, check_res.get(k)) for k in
+                                ('ok', 'status', 'reason', 'seconds', 'ids_path', 'ids_invalid', 'ids_sha256', 'ifc_sha256'))
+    primary['reason'] = (primary['reason'] + u" \u00b7 " + summary_note) if primary.get('reason') else summary_note
+
+    from bainona.export_model import OutputFileRecord
+    companion_rec = OutputFileRecord(
+        job_id=job.job_id,
+        is_primary=False,
+        stem=u'{0} IDS report'.format(stem),
+        filename=report_filename,
+        relative_path=rel_path,
+        fmt='xlsx',
+        state=STATE_EXPORTED if report_written else STATE_FAILED,
+        reason=summary_note,
+        attempt_id=primary.get('attempt_id', ''),
+        size_bytes=os.path.getsize(report_path) if report_written else None,
+    )
+    rec_dict = companion_rec.to_dict()
+    rec_dict['duration_s'] = round(check_res.get('seconds', 0.0), 2)
+    return rec_dict
+
+
 def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                existing_policy=POLICY_OVERWRITE, manifest_path=None, user='',
                document_info=None, profile_name=''):
@@ -660,6 +741,23 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 primary_rec_dict = _autocad_post_process(
                     job, output_file_dicts[job_record_start:], final_dir, should_cancel, _cleanup_progress)
 
+            # IDS Check (P10). Kept in its own function.
+            companion_ids_rec = None
+            if job_state == STATE_EXPORTED and job.format.lower() == 'ifc':
+                def _ids_progress(file_name):
+                    if on_progress:
+                        on_progress({'index': index_1based, 'total': total_jobs, 'job_id': job.job_id,
+                                     'stem': job.primary_stem, 'format': job.format,
+                                     'state': STATE_EXPORTED, 'elapsed_s': time.time() - run_start_time,
+                                     'eta_s': eta_s, 'message': 'Checking ' + file_name + ' against IDS…'})
+                try:
+                    companion_ids_rec = _ids_post_process(
+                        job, output_file_dicts[job_record_start:], final_dir, should_cancel, _ids_progress)
+                    if companion_ids_rec:
+                        output_file_dicts.append(companion_ids_rec)
+                except Exception:
+                    pass
+
             # Emit progress event AFTER exporting this job
             elapsed_after = time.time() - run_start_time
             avg_duration = sum(job_durations) / float(len(job_durations))
@@ -673,6 +771,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 msg = "Skipped {0}".format(job.primary_stem)
             elif primary_rec_dict and primary_rec_dict.get('post_process') and not primary_rec_dict['post_process'].get('ok'):
                 msg = "Exported {0} (clean-up failed: {1})".format(job.primary_stem, primary_rec_dict['post_process'].get('reason', ''))
+            elif companion_ids_rec and companion_ids_rec.get('reason'):
+                msg = "Exported {0} ({1})".format(job.primary_stem, companion_ids_rec['reason'])
 
             if on_progress:
                 on_progress({

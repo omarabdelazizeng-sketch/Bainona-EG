@@ -75,3 +75,6 @@ desktop.ini
 
 # Test render output
 .render-output/
+
+# AutoCAD crash reports from testing
+ErrorReports/

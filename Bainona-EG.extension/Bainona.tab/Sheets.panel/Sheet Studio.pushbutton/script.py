@@ -19,6 +19,7 @@ PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [16.11.2026] pending test -- IFC export check against IDS specifications (P10) with external runtime and Excel report.
 - [16.11.2026] pending test -- AutoCAD clean-up for DWG exports (viewport layer, outside title block, relative paths).
 - [16.11.2026] pending test -- New Sheets, placeholders, revisions matrix, sheet sets.
 - [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
