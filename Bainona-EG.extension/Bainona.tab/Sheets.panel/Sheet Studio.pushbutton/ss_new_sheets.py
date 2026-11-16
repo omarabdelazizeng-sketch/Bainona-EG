@@ -159,6 +159,8 @@ class TemplateSheetItem(object):
         tb = sheet_row.get('title_block', '')
         views = sheet_row.get('views', 0)
         self.Detail = u'{0} · {1} views'.format(tb or u'No title block', views)
+        blocks = sheet_row.get('title_blocks') or []
+        self.TitleBlockTypeId = blocks[0].get('type_id') if blocks else None
 
 
 class UnplacedViewItem(object):
@@ -252,8 +254,21 @@ class OA_NewSheetsWindow(OABaseWindow):
         self._template_timer.Tick += self._on_template_timer_tick
 
         self._ready = True
+        self._sync_template_title_block()
         self._refresh_number_previews()
         self._refresh_planned()
+
+    def _sync_template_title_block(self):
+        """New sheets copied from a template default to the template's own
+        title block (it defaulted to the first type in the list -- seen live)."""
+        item = self.UI_template_list.SelectedItem
+        type_id = getattr(item, 'TitleBlockTypeId', None)
+        if type_id is None:
+            return
+        for index, block in enumerate(self._title_blocks):
+            if block.get('id') == type_id:
+                self.UI_template_title_block.SelectedIndex = index
+                return
 
     def _build_levels_checkboxes(self):
         panel = self.UI_template_levels_list
@@ -458,6 +473,7 @@ class OA_NewSheetsWindow(OABaseWindow):
     @_guard
     def UIe_template_selected(self, sender, e):
         if self._ready:
+            self._sync_template_title_block()
             self._refresh_planned()
 
     @_guard

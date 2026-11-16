@@ -363,6 +363,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self._errors = {}
         self._matrix_edits = {}
         self._base_matrix = {}
+        self._matrix_rev_columns = {}
         self._revisions_by_id = dict((r['id'], r) for r in snapshot.get('revisions', []))
         self._column_fields = {}
         self._editing = None
@@ -895,7 +896,8 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             col.Width = DataGridLength(65)
             col.IsReadOnly = True
             col.CanUserSort = False
-            col.Tag = rid
+            # DataGridColumn has no Tag (not a FrameworkElement) -- crashed live.
+            self._matrix_rev_columns[col] = rid
             col.CellStyle = self._cell_style('rev_' + key)
 
             root = FrameworkElementFactory(TextBlock)
@@ -957,10 +959,12 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         return [row for row in (self._placeholders or []) if row is not None and getattr(row, 'Id', None) in self._ticked_ids]
 
     def _update_status(self):
-        ticked = len(self._ticked_ids)
+        # Each tab counts its own rows: sheets and placeholders share one tick set
+        # ("0 placeholders · 2 ticked" was seen live).
+        ticked = len([r for r in (self._sheets or []) if r is not None and getattr(r, 'Id', None) in self._ticked_ids])
         self.UI_ticked.Text = '{0} ticked'.format(ticked)
         ticked_pl = len(self._ticked_placeholders())
-        self.UI_placeholder_status.Text = u'{0} · {1} ticked'.format(counted(len(self._placeholders), 'placeholder'), ticked)
+        self.UI_placeholder_status.Text = u'{0} · {1} ticked'.format(counted(len(self._placeholders), 'placeholder'), ticked_pl)
         self.UI_status.Text = u'Showing {0} of {1} · {2} ticked'.format(len(self._visible), counted(len(self._sheets), 'sheet'), ticked)
         if self._edits:
             self.UI_status.Text += u' · ' + counted(len(self._edits), 'staged edit')
@@ -1550,10 +1554,9 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if dep is None:
             return
         cell = dep
-        col = cell.Column
-        if not col or not hasattr(col, 'Tag') or col.Tag is None:
+        rid = self._matrix_rev_columns.get(cell.Column)
+        if rid is None:
             return
-        rid = col.Tag
         row = cell.DataContext
         if not isinstance(row, SheetRow):
             return

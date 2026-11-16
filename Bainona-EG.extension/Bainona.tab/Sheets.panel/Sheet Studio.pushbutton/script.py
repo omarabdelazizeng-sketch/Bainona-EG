@@ -420,9 +420,17 @@ def main():
                     if sheet is not None:
                         state['ticks'][str(sid)] = sheet.UniqueId
         elif action == 'new_sheets':
-            state['tab'] = 0
+            planned = payload.get('planned', [])
+            only_placeholders = bool(planned) and all(p.get('placeholder') for p in planned)
+            state['tab'] = 1 if only_placeholders else 0
             from bainona.new_sheets import create_sheets
-            last_report = create_sheets(doc, payload.get('planned', []), payload.get('options', {}))
+            last_report = create_sheets(doc, planned, payload.get('options', {}))
+            if only_placeholders:
+                last_report['summary'] = last_report['summary'].replace('sheets created', 'placeholders created').replace(
+                    'sheet created', 'placeholder created')
+            elif last_report.get('new_ids') and (state.get('search') or any(state.get('filters', {}).values())):
+                # New sheets are ticked but may be hidden by the current search/filters.
+                last_report['summary'] += u' · ticked; Reset all filters to see them'
             for sid in last_report.get('new_ids', []):
                 sheet = doc.GetElement(make_id(sid))
                 if sheet is not None:

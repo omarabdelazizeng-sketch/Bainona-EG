@@ -163,6 +163,27 @@ class TestNewSheetsPlanner(unittest.TestCase):
         self.assertEqual(planned[1]['views'], [102])
         self.assertEqual(planned[1]['problems'], [])
 
+    def test_existing_rows_from_studio_snapshot_carry_view_count(self):
+        # Sheet Studio rows: 'views' is a count, placed views are in placed_contents.
+        existing = [{'id': 1, 'number': 'A-101', 'views': 2,
+                     'placed_contents': [{'id': 101, 'kind': 'View'}]}]
+        spec = {'source': 'views', 'views': [{'id': 101, 'name': 'L1'}, {'id': 102, 'name': 'L2'}],
+                'number_pattern': 'A-{#}', 'start': 101, 'step': 1, 'pad': 3,
+                'title_block_type_id': 5001}
+        planned = plan_new_sheets(spec, existing_rows=existing)
+        self.assertTrue(planned[0]['problems'])   # A-101 taken and view 101 already placed
+        self.assertEqual(planned[1]['problems'], [])
+
+    def test_existing_number_without_collection_collides_when_collections_exist(self):
+        # Revit 2025: existing sheet outside any collection has collection_id -1,
+        # the spec has no collection (None) -- they must share one scope.
+        existing = [{'id': 1, 'number': 'A-101', 'collection_id': -1, 'views': 0}]
+        spec = {'source': 'placeholders', 'count': 2, 'number_pattern': 'A-{#}',
+                'start': 101, 'step': 1, 'pad': 3}
+        planned = plan_new_sheets(spec, existing_rows=existing, has_collections=True)
+        self.assertTrue(any('Duplicate sheet number' in p for p in planned[0]['problems']))
+        self.assertEqual(planned[1]['problems'], [])
+
     def test_plan_views_groups(self):
         spec = {
             'source': 'views',

@@ -399,7 +399,8 @@ class WindowBehaviorTests(unittest.TestCase):
             setattr(win, field, self.Text())
         win._update_status()
         self.assertEqual(win.UI_status.Text, 'Showing 3 of 46 sheets \u00b7 3 ticked')
-        self.assertTrue(win.UI_placeholder_status.Text.endswith('3 ticked'))
+        # Placeholders count only ticked placeholder rows (none here).
+        self.assertTrue(win.UI_placeholder_status.Text.endswith('0 ticked'))
         self.assertEqual(win.UI_ticked.Text, '3 ticked')
 
     def test_unvisited_tab_layout_survives_lazy_construction(self):
