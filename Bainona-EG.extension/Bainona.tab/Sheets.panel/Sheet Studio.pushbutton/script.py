@@ -19,14 +19,7 @@ PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
-- [16.11.2026] pending test -- IFC export check against IDS specifications (P10) with external runtime and Excel report.
-- [16.11.2026] pending test -- AutoCAD clean-up for DWG exports (viewport layer, outside title block, relative paths).
-- [16.11.2026] pending test -- New Sheets, placeholders, revisions matrix, sheet sets.
-- [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
-- [16.11.2026] pending test -- P3b folder tree and export profiles.
-- [15.11.2026] pending test -- P1b editing
-- [15.11.2026] pending test -- P1a read-only workspace and saved session.
-- [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
+- [16.11.2026] 1.0.0.0 -- first release, verified live in Revit 2025: Sheets editing, New Sheets, Placeholders, Revisions, Export (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, IFC + IDS check, Schedules to Excel), issue register.
 """
 import os
 import traceback

@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.2]
+### Changed
+- **Sheet Studio is released as 1.0.0.0** (was `pending test`). Verified live in Revit 2025 from
+  the ribbon: sheet editing, New Sheets, placeholders, revisions, and export of PDF, DWG with AutoCAD
+  clean-up, DGN, DWF, images, IFC with the IDS check and Schedules to Excel, with the issue register.
+  Not yet live-tested: NWC (exporter not installed) and the revision grid on a workshared model.
+
 ## [1.49.1]
 ### Fixed (`pending test`)
 - **Sheet Studio: "Could not save Sheet Studio preferences" on close after an export.** IronPython's
