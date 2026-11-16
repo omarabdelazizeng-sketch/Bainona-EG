@@ -723,6 +723,33 @@ def _duplicate_views(doc, source, target, mode):
         DB.Viewport.Create(doc, target.Id, duplicate_id, viewport.GetBoxCenter())
 
 
+def _copy_sheet_instance_params(source, target):
+    """Copy writable instance parameters from source sheet to target sheet."""
+    for p in source.Parameters:
+        try:
+            if p.IsReadOnly:
+                continue
+            name = p.Definition.Name
+            if not name or name in ('Sheet Number', 'Sheet Name'):
+                continue
+            q = target.LookupParameter(name)
+            if q is None or q.IsReadOnly:
+                continue
+            st = p.StorageType
+            if st == DB.StorageType.String:
+                v = p.AsString()
+                if v is not None:
+                    q.Set(v)
+            elif st == DB.StorageType.Integer:
+                q.Set(p.AsInteger())
+            elif st == DB.StorageType.Double:
+                q.Set(p.AsDouble())
+            elif st == DB.StorageType.ElementId:
+                q.Set(p.AsElementId())
+        except Exception:
+            pass
+
+
 def duplicate_sheets(doc, ids, options):
     import bec_sheet_engine
     report = _report()
@@ -734,18 +761,21 @@ def duplicate_sheets(doc, ids, options):
     sources = []
     for sid in sorted(set(int(sid) for sid in ids)):
         source = doc.GetElement(make_id(sid))
-        if not isinstance(source, DB.ViewSheet) or source.IsPlaceholder:
+        if not isinstance(source, DB.ViewSheet):
             _skip(report, sid, 'Sheet id {0}'.format(sid), 'real source sheet no longer exists')
             continue
         try:
-            touched = [source] + _blocks(doc, source)
-            touched.extend(doc.GetElement(eid) for eid in source.GetAllPlacedViews())
-            # AsDependent changes the source's dependent-view relationship;
-            # shared legends/schedules may acquire placement state.
-            if options.get('keep_schedules'):
-                for inst in DB.FilteredElementCollector(doc, source.Id).OfClass(DB.ScheduleSheetInstance):
-                    if not inst.IsTitleblockRevisionSchedule:
-                        touched.append(doc.GetElement(inst.ScheduleId))
+            if source.IsPlaceholder:
+                touched = [source]
+            else:
+                touched = [source] + _blocks(doc, source)
+                touched.extend(doc.GetElement(eid) for eid in source.GetAllPlacedViews())
+                # AsDependent changes the source's dependent-view relationship;
+                # shared legends/schedules may acquire placement state.
+                if options.get('keep_schedules'):
+                    for inst in DB.FilteredElementCollector(doc, source.Id).OfClass(DB.ScheduleSheetInstance):
+                        if not inst.IsTitleblockRevisionSchedule:
+                            touched.append(doc.GetElement(inst.ScheduleId))
             reason = _editable(doc, touched)
         except Exception as ex:
             reason = 'could not verify editability: ' + text_type(ex)
@@ -769,31 +799,53 @@ def duplicate_sheets(doc, ids, options):
                 previous_taken = set(taken)
                 try:
                     sub.Start()
-                    target, errors = bec_sheet_engine.duplicate_sheet(doc, source, opts, taken)
-                    if errors:
-                        raise ValueError('; '.join(errors))
-                    source_blocks = _blocks(doc, source)
-                    copy_notes = []
-                    if len(source_blocks) > 1 and not options.get('copy_titleblock_params'):
-                        copy_notes.append('{0}: source has {1} title blocks; engine duplicates the first type only'
-                                          .format(_tag(source), len(source_blocks)))
-                    if hasattr(source, 'SheetCollectionId') and id_int(source.SheetCollectionId) not in (None, -1):
-                        target.SheetCollectionId = source.SheetCollectionId
-                    _duplicate_views(doc, source, target, mode)
-                    expected_tb = []
-                    if options.get('copy_titleblock_params'):
+                    if source.IsPlaceholder:
+                        target = DB.ViewSheet.CreatePlaceholder(doc)
+                        num = source.SheetNumber
+                        guard = 0
+                        while num in taken and guard < 200:
+                            num += u'*'
+                            guard += 1
+                        target.SheetNumber = num
+                        taken.add(num)
+                        target.Name = source.Name
+                        if hasattr(source, 'SheetCollectionId') and id_int(source.SheetCollectionId) not in (None, -1):
+                            target.SheetCollectionId = source.SheetCollectionId
+                        _copy_sheet_instance_params(source, target)
                         doc.Regenerate()
-                        expected_tb = _copy_tb_params(doc, source, target)
-                    doc.Regenerate()
-                    _verify_tb_copy(doc, expected_tb)
-                    if doc.GetElement(target.Id) is None:
-                        raise ValueError('duplicate read-back failed')
-                    new_id = id_int(target.Id)
-                    _commit(sub)
-                    new_ids.append(new_id)
-                    copied_tb_values.extend(expected_tb)
-                    copy_notes.append('Created {0} from {1}'.format(_tag(target), _tag(source)))
-                    copied_notes.extend(copy_notes)
+                        if doc.GetElement(target.Id) is None:
+                            raise ValueError('duplicate placeholder read-back failed')
+                        new_id = id_int(target.Id)
+                        _commit(sub)
+                        new_ids.append(new_id)
+                        copy_notes = ['Created placeholder {0} from {1}'.format(_tag(target), _tag(source))]
+                        copied_notes.extend(copy_notes)
+                    else:
+                        target, errors = bec_sheet_engine.duplicate_sheet(doc, source, opts, taken)
+                        if errors:
+                            raise ValueError('; '.join(errors))
+                        source_blocks = _blocks(doc, source)
+                        copy_notes = []
+                        if len(source_blocks) > 1 and not options.get('copy_titleblock_params'):
+                            copy_notes.append('{0}: source has {1} title blocks; engine duplicates the first type only'
+                                              .format(_tag(source), len(source_blocks)))
+                        if hasattr(source, 'SheetCollectionId') and id_int(source.SheetCollectionId) not in (None, -1):
+                            target.SheetCollectionId = source.SheetCollectionId
+                        _duplicate_views(doc, source, target, mode)
+                        expected_tb = []
+                        if options.get('copy_titleblock_params'):
+                            doc.Regenerate()
+                            expected_tb = _copy_tb_params(doc, source, target)
+                        doc.Regenerate()
+                        _verify_tb_copy(doc, expected_tb)
+                        if doc.GetElement(target.Id) is None:
+                            raise ValueError('duplicate read-back failed')
+                        new_id = id_int(target.Id)
+                        _commit(sub)
+                        new_ids.append(new_id)
+                        copied_tb_values.extend(expected_tb)
+                        copy_notes.append('Created {0} from {1}'.format(_tag(target), _tag(source)))
+                        copied_notes.extend(copy_notes)
                 except UnresolvedTransaction:
                     raise
                 except Exception as ex:

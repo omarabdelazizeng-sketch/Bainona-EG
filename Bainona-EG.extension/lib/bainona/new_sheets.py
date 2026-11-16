@@ -374,14 +374,18 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                         'view_meta': {'id': v, 'name': text_type(v)},
                     })
     elif source == 'template':
-        levels = spec.get('levels')
-        if levels:
-            for lvl in levels:
-                raw_items.append({
-                    'level': lvl,
-                    'level_id': lvl.get('id'),
-                    'views': [],
-                })
+        if 'levels' in spec:
+            levels = spec.get('levels') or []
+            if levels:
+                for lvl in levels:
+                    raw_items.append({
+                        'level': lvl,
+                        'level_id': lvl.get('id'),
+                        'views': [],
+                    })
+            else:
+                # Explicit empty level selection: zero rows planned
+                pass
         else:
             count = max(1, int(spec.get('count', 1)))
             for _ in range(count):
@@ -473,22 +477,26 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
         row_context = {'token_values': token_values}
 
         # Resolve number
+        num_token_err = None
         if item.get('number') is not None:
             num = text_type(item['number']).strip()
         else:
             try:
                 num = render_tokens(default_num_pattern, row_context, index=index, start=start, step=step, pad=pad).strip()
-            except Exception:
+            except Exception as ex:
                 num = u''
+                num_token_err = u'Sheet number token error: {0}'.format(ex)
 
         # Resolve name
+        name_token_err = None
         if item.get('name') is not None:
             name = text_type(item['name']).strip()
         elif default_name_pattern:
             try:
                 name = render_tokens(default_name_pattern, row_context, index=index, start=start, step=step, pad=pad).strip()
-            except Exception:
+            except Exception as ex:
                 name = u''
+                name_token_err = u'Sheet name token error: {0}'.format(ex)
         else:
             if level:
                 name = text_type(level.get('name', u''))
@@ -500,6 +508,10 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                 name = u'Sheet {0}'.format(index + 1)
 
         problems = []
+        if num_token_err:
+            problems.append(num_token_err)
+        if name_token_err:
+            problems.append(name_token_err)
 
         # 1. Revit name validity
         num_err = revit_name_error(num, allow_blank=False, field='Sheet number')
@@ -578,6 +590,97 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
             'problems': problems,
         })
 
+    return planned
+
+
+def validate_planned_rows(planned, existing_rows=None, has_collections=False):
+    """Revalidate planned sheet rows for name/number validity and collisions.
+
+    Collection-aware: sheets in different Sheet Collections may share numbers
+    when has_collections is True.
+    """
+    existing_numbers = set()
+    existing_placed_views = set()
+    view_types = {}
+    for erow in (existing_rows or []):
+        enum = erow.get('number')
+        ecoll = erow.get('collection_id')
+        if enum:
+            scope = _collection_scope(ecoll) if has_collections else None
+            existing_numbers.add((scope, enum))
+        for pv in erow.get('placed_views', []):
+            existing_placed_views.add(id_int(pv))
+        for content in erow.get('placed_contents', []):
+            if content.get('id'):
+                cid = id_int(content['id'])
+                existing_placed_views.add(cid)
+                if content.get('kind'):
+                    view_types[cid] = content['kind']
+
+    batch_numbers = set()
+    batch_placed_views = set()
+
+    for item in planned:
+        num = text_type(item.get('number', '')).strip()
+        name = text_type(item.get('name', '')).strip()
+        collection_id = item.get('collection_id')
+        row_views = item.get('views') or []
+
+        # Keep existing non-collision problems (e.g. token rendering or view lookup errors)
+        old_problems = item.get('problems') or []
+        problems = [p for p in old_problems
+                    if not (p.startswith('Sheet number') or p.startswith('Sheet name')
+                            or 'Duplicate sheet number' in p or 'already placed' in p or 'multiple sheets in this batch' in p)]
+
+        # 1. Revit name validity
+        num_err = revit_name_error(num, allow_blank=False, field='Sheet number')
+        if num_err:
+            problems.append(num_err)
+
+        name_err = revit_name_error(name, allow_blank=True, field='Sheet name')
+        if name_err:
+            problems.append(name_err)
+
+        # 2. Hidden characters
+        hidden_num = hidden_characters(num)
+        if hidden_num:
+            problems.append(u'Sheet number contains hidden characters: {0}'.format(
+                u', '.join(u'U+{0:04X}'.format(ord(c)) for c in hidden_num)))
+
+        hidden_nm = hidden_characters(name)
+        if hidden_nm:
+            problems.append(u'Sheet name contains hidden characters: {0}'.format(
+                u', '.join(u'U+{0:04X}'.format(ord(c)) for c in hidden_nm)))
+
+        # 3. Collection-aware collision
+        scope = _collection_scope(collection_id) if has_collections else None
+        if num:
+            scope_key = (scope, num)
+            if scope_key in existing_numbers:
+                scope_label = 'this Sheet Collection' if has_collections and scope not in (None, -1) else 'the document'
+                problems.append(u'Duplicate sheet number "{0}" in {1}.'.format(num, scope_label))
+            elif scope_key in batch_numbers:
+                scope_label = 'this Sheet Collection' if has_collections and scope not in (None, -1) else 'the batch'
+                problems.append(u'Duplicate sheet number "{0}" in {1}.'.format(num, scope_label))
+            else:
+                batch_numbers.add(scope_key)
+
+        # 4. View placement rules
+        for v in row_views:
+            vid = id_int(v)
+            if vid is None:
+                continue
+            v_kind = text_type(view_types.get(vid, '')).lower()
+            is_repeatable = ('legend' in v_kind or 'schedule' in v_kind)
+            if not is_repeatable:
+                if vid in existing_placed_views:
+                    problems.append(u'View {0} is already placed on another sheet.'.format(vid))
+                elif vid in batch_placed_views:
+                    problems.append(u'View {0} is placed on multiple sheets in this batch.'.format(vid))
+                else:
+                    batch_placed_views.add(vid)
+
+        item['problems'] = problems
     return planned
 
 
@@ -666,27 +769,39 @@ def create_sheets(doc, planned, options=None):
                 # View placement
                 views = row.get('views') or []
                 tmpl_id = row.get('template_sheet_id')
+                tmpl = doc.GetElement(make_id(tmpl_id)) if tmpl_id else None
                 if views:
                     slots = None
-                    if tmpl_id:
-                        tmpl = doc.GetElement(make_id(tmpl_id))
-                        if tmpl is not None:
-                            layout = bec_sheet_engine.get_sheet_layout(doc, tmpl)
-                            slots = layout.get('slots')
+                    if tmpl is not None:
+                        layout = bec_sheet_engine.get_sheet_layout(doc, tmpl)
+                        slots = layout.get('slots')
                     placed, v_errs = bec_sheet_engine.place_views_on_sheet(doc, sheet, views, slots=slots)
                     if v_errs:
                         report['details'].extend(v_errs)
+                elif tmpl is not None and options.get('duplicate_views'):
+                    c_errs = bec_sheet_engine.copy_sheet_contents(doc, tmpl, sheet, {'duplicate_views': True})
+                    if c_errs:
+                        report['details'].extend(c_errs)
 
                 # Template extras (legends & schedules)
-                if tmpl_id and (options.get('copy_template_extras') or options.get('keep_legends') or options.get('keep_schedules')):
-                    tmpl = doc.GetElement(make_id(tmpl_id))
-                    if tmpl is not None:
-                        layout = bec_sheet_engine.get_sheet_layout(doc, tmpl)
-                        keep_leg = options.get('keep_legends', options.get('copy_template_extras', True))
-                        keep_sch = options.get('keep_schedules', options.get('copy_template_extras', True))
-                        _, extra_errs = bec_sheet_engine.place_template_extras(doc, sheet, layout, keep_leg, keep_sch)
-                        if extra_errs:
-                            report['details'].extend(extra_errs)
+                if tmpl is not None and (options.get('copy_template_extras') or options.get('keep_legends') or options.get('keep_schedules')):
+                    layout = bec_sheet_engine.get_sheet_layout(doc, tmpl)
+                    keep_leg = options.get('keep_legends', options.get('copy_template_extras', True))
+                    keep_sch = options.get('keep_schedules', options.get('copy_template_extras', True))
+                    _, extra_errs = bec_sheet_engine.place_template_extras(doc, sheet, layout, keep_leg, keep_sch)
+                    if extra_errs:
+                        report['details'].extend(extra_errs)
+
+                # Title block parameters
+                if tmpl is not None and options.get('copy_tb_params'):
+                    doc.Regenerate()
+                    src_tbs = bec_sheet_engine._sheet_title_block_instances(doc, tmpl)
+                    dst_tbs = bec_sheet_engine._sheet_title_block_instances(doc, sheet)
+                    if src_tbs and dst_tbs:
+                        tb_errs = []
+                        bec_sheet_engine._copy_instance_params(src_tbs[0], dst_tbs[0], tb_errs)
+                        if tb_errs:
+                            report['details'].extend(tb_errs)
 
                 doc.Regenerate()
                 _commit(sub)

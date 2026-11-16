@@ -341,7 +341,8 @@ class OA_ColumnsWindow(OABaseWindow):
 @guard_ui_handlers
 class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def __init__(self, snapshot, session_state=None, owner_handle=None,
-                 parameter_loader=None, last_report=None, pending_edits=None, view_loader=None):
+                 parameter_loader=None, last_report=None, pending_edits=None,
+                 view_loader=None, pending_revision_changes=None):
         started = time.time()
         self.timings = {}
         self._ready = False
@@ -361,7 +362,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self._edit_originals = {}
         self._stale_errors = {}
         self._errors = {}
-        self._matrix_edits = {}
+        self._matrix_edits = dict(pending_revision_changes) if pending_revision_changes else {}
         self._base_matrix = {}
         self._matrix_rev_columns = {}
         self._revisions_by_id = dict((r['id'], r) for r in snapshot.get('revisions', []))
@@ -633,6 +634,10 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def pending_edits(self):
         return self._payload_edits()
 
+    @property
+    def pending_revision_changes(self):
+        return dict(self._matrix_edits)
+
     def _stage_cell(self, row, key, value, refresh=True):
         if not key:
             return
@@ -693,8 +698,12 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if self._parameter_loader is None:
             raise RuntimeError('Parameter loader is unavailable; Refresh the model and retry.')
         loaded = self._parameter_loader(missing)
+        snap_rows = dict((r['id'], r) for r in self._snapshot.get('rows', []))
         for sid, values in loaded.items():
             row = self._row_by_id.get(sid)
+            snap_r = snap_rows.get(sid)
+            if snap_r:
+                snap_r.setdefault('params', {}).update(values)
             if row:
                 for key, value in values.items():
                     self._baseline[sid]['params'][key] = value
@@ -1242,7 +1251,14 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         dlg.Filter = 'Excel Workbooks (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
         if dlg.ShowDialog() != DialogResult.OK:
             return
-        from bainona.sheet_xlsx import read_sheet_workbook
+        from bainona.sheet_xlsx import get_sheet_workbook_keys, read_sheet_workbook
+        try:
+            wb_keys = get_sheet_workbook_keys(dlg.FileName)
+            param_keys = [k for k in wb_keys if k in self._by_key]
+            if param_keys and self._parameter_loader is not None:
+                self._load_parameters(param_keys)
+        except Exception:
+            pass
         read_res = read_sheet_workbook(dlg.FileName, self._snapshot)
         edits = read_res.get('edits', [])
         problems = read_res.get('problems', [])
