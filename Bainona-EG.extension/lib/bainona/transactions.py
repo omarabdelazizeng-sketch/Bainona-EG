@@ -29,7 +29,15 @@
 #
 # Never call these from inside a WPF ShowDialog() handler (CLAUDE.md rule).
 
-from Autodesk.Revit.DB import TransactionStatus
+try:
+    from Autodesk.Revit.DB import TransactionStatus
+except Exception:
+    class TransactionStatus(object):
+        Uninitialized = 0
+        Started = 1
+        Committed = 2
+        RolledBack = 3
+        Pending = 4
 
 
 class CommitFailed(Exception):
