@@ -4,9 +4,11 @@
 Two layers:
 1. Pure run loop (offline-testable, no Revit imports at module top):
    - run_export(...)
+   - longest_companion_path(...)
    - ExportFatalError
 2. RevitExportAdapter (imports Autodesk.Revit.DB lazily inside methods):
    - export(job, staging_dir)
+   - expected_companions(job)
    - list_dwg_setups(doc)
 """
 import copy
@@ -72,6 +74,30 @@ def _safe_move(src, dst):
         except OSError:
             pass
     shutil.move(src, dst)
+
+
+def longest_companion_path(staging_dir, stem, labels):
+    """Estimate the longest companion DWG path length in characters.
+
+    Parameters
+    ----------
+    staging_dir : str
+        Staging directory path.
+    stem : str
+        Primary file stem.
+    labels : list of str
+        List of view labels in format "<view-type label> - <view name>".
+
+    Returns
+    -------
+    int
+        Longest estimated path length in characters. Returns 0 if labels is empty.
+    """
+    if not labels:
+        return 0
+    clean_dir = _text(staging_dir).rstrip('\\/')
+    max_label_len = max(len(_text(l)) for l in labels)
+    return len(clean_dir) + 1 + len(_text(stem)) + 1 + max_label_len + 4
 
 
 class ExportFatalError(Exception):
@@ -199,8 +225,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
         save_manifest(manifest, manifest_path)
         return manifest
 
-    # Staging directory for this attempt
-    staging_dir = os.path.join(root, '.bainona_staging', attempt_id)
+    # Staging directory for this attempt: short staging folder ~stg-<first 6 hex>
+    staging_dir = os.path.join(root, '~stg-{0}'.format(attempt_id[:6]))
     if not os.path.exists(staging_dir):
         os.makedirs(staging_dir)
 
@@ -369,16 +395,49 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 output_file_dicts.append(rec_dict)
 
             else:
-                # Succeeded: move files from staging_dir to final directory
+                # Succeeded export call: check expected xref companions for DWG
+                expected_xref_count = 0
+                exp_hook = getattr(adapter, 'expected_companions', None)
+                if exp_hook is not None:
+                    try:
+                        if callable(exp_hook):
+                            exp_res = exp_hook(job)
+                        else:
+                            exp_res = exp_hook
+                        if isinstance(exp_res, integer_types):
+                            expected_xref_count = exp_res
+                        elif isinstance(exp_res, (list, tuple, set)):
+                            expected_xref_count = len(exp_res)
+                    except Exception:
+                        expected_xref_count = 0
+
+                written_xrefs = 0
+                for sp in staged_paths:
+                    b = os.path.basename(sp)
+                    s, e = os.path.splitext(b)
+                    if e.lower() == '.dwg' and s.lower() != job.primary_stem.lower():
+                        written_xrefs += 1
+
+                missing_xref_error = None
+                if job.format.lower() == 'dwg' and expected_xref_count > 0:
+                    if written_xrefs < expected_xref_count:
+                        missing_count = expected_xref_count - written_xrefs
+                        missing_xref_error = "{0} of {1} xref files were not written (path too long or file in use)".format(
+                            missing_count, expected_xref_count)
+
+                # Move files from staging_dir to final directory
                 final_dir = os.path.join(root, job.target_folder) if job.target_folder else root
                 if not os.path.exists(final_dir):
                     os.makedirs(final_dir)
 
+                expected_ext = format_extension(job.format).lower()
+
                 # Sort staged paths so primary file is evaluated first
                 def _primary_first_key(p):
                     b = os.path.basename(p)
-                    s, _ = os.path.splitext(b)
-                    return (0 if s.lower() == job.primary_stem.lower() else 1, b)
+                    s, e = os.path.splitext(b)
+                    is_p = (s.lower() == job.primary_stem.lower() and e.lower() == expected_ext)
+                    return (0 if is_p else 1, b)
 
                 sorted_staged = list(staged_paths)
                 sorted_staged.sort(key=_primary_first_key)
@@ -389,7 +448,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
                     orig_filename = os.path.basename(staged_p)
                     orig_stem, ext = os.path.splitext(orig_filename)
-                    is_primary = (orig_stem.lower() == job.primary_stem.lower())
+                    is_primary = (orig_stem.lower() == job.primary_stem.lower() and ext.lower() == expected_ext)
 
                     target_stem = orig_stem
                     target_filename = orig_filename
@@ -438,10 +497,15 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     rel_path = (job.target_folder + '/' + target_filename) if job.target_folder else target_filename
                     rel_path = rel_path.replace('\\', '/')
 
-                    # Include any adapter note (e.g. DWG setup fallback)
-                    adapter_note = job.options.get('file_note')
-                    if adapter_note and not file_reason:
-                        file_reason = adapter_note
+                    # Attach adapter note (e.g. DWG setup fallback) to primary record only
+                    if is_primary:
+                        if missing_xref_error:
+                            file_state = STATE_FAILED
+                            file_reason = missing_xref_error
+                        else:
+                            adapter_note = job.options.get('file_note')
+                            if adapter_note and not file_reason:
+                                file_reason = adapter_note
 
                     rec = OutputFileRecord(
                         job_id=job.job_id,
@@ -469,7 +533,9 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             eta_after = round(avg_duration * remaining_count, 2)
 
             msg = job_error_msg or ("Exported {0}".format(job.primary_stem))
-            if job_state == STATE_SKIPPED:
+            if job_state == STATE_FAILED:
+                msg = job_error_msg or missing_xref_error or ("Failed {0}".format(job.primary_stem))
+            elif job_state == STATE_SKIPPED:
                 msg = "Skipped {0}".format(job.primary_stem)
 
             if on_progress:
@@ -496,12 +562,6 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
         try:
             if os.path.exists(staging_dir):
                 shutil.rmtree(staging_dir, ignore_errors=True)
-            staging_parent = os.path.dirname(staging_dir)
-            if os.path.exists(staging_parent) and not os.listdir(staging_parent):
-                try:
-                    os.rmdir(staging_parent)
-                except Exception:
-                    pass
         except Exception:
             pass
 
@@ -533,15 +593,90 @@ def list_dwg_setups(doc):
 class RevitExportAdapter(object):
     """Adapter bridging Sheet Studio jobs to Revit Document.Export calls."""
 
-    def __init__(self, doc, options=None):
+    def __init__(self, doc, options=None, uiapp=None):
         self.doc = doc
-        self.options = dict(options or {})
+        if options is not None and (hasattr(options, 'DialogBoxShowing') or hasattr(options, 'Application')):
+            self.uiapp = options
+            self.options = {}
+        else:
+            self.options = dict(options or {})
+            self.uiapp = uiapp
+
+    def _get_placed_view_labels(self, job):
+        """Return list of "<view-type label> - <view name>" strings for placed views on the sheet(s)."""
+        try:
+            import clr
+            clr.AddReference('RevitAPI')
+            import Autodesk.Revit.DB as DB
+            from bainona.ids import make_id
+        except Exception:
+            return []
+
+        skip_types = set()
+        if hasattr(DB, 'ViewType'):
+            for t_name in ('Schedule', 'Legend', 'PanelSchedule', 'DrawingSheet'):
+                if hasattr(DB.ViewType, t_name):
+                    skip_types.add(getattr(DB.ViewType, t_name))
+
+        labels = []
+        for mid in job.member_ids:
+            try:
+                sheet = self.doc.GetElement(make_id(mid, DB.ElementId))
+                if sheet is None or not hasattr(sheet, 'GetAllPlacedViews'):
+                    continue
+                placed_ids = sheet.GetAllPlacedViews()
+                if not placed_ids:
+                    continue
+                for vid in placed_ids:
+                    view = self.doc.GetElement(vid)
+                    if view is None:
+                        continue
+                    vtype = getattr(view, 'ViewType', None)
+                    if vtype is not None and vtype in skip_types:
+                        continue
+                    if hasattr(sheet, 'Id') and view.Id == sheet.Id:
+                        continue
+
+                    # View-type label: ViewFamilyType name if available (doc.GetElement(view.GetTypeId()).Name)
+                    type_label = u""
+                    try:
+                        type_id = view.GetTypeId()
+                        if type_id and (not hasattr(DB.ElementId, 'InvalidElementId') or type_id != DB.ElementId.InvalidElementId):
+                            type_elem = self.doc.GetElement(type_id)
+                            if type_elem is not None and hasattr(type_elem, 'Name'):
+                                type_label = _text(type_elem.Name)
+                    except Exception:
+                        pass
+                    if not type_label:
+                        v_enum = getattr(view, 'ViewType', None)
+                        type_label = _text(v_enum) if v_enum is not None else u""
+
+                    v_name = _text(getattr(view, 'Name', ''))
+                    if type_label and v_name:
+                        label = u"{0} - {1}".format(type_label, v_name)
+                    elif v_name:
+                        label = v_name
+                    else:
+                        label = type_label
+                    labels.append(label)
+            except Exception:
+                continue
+        return labels
+
+    def expected_companions(self, job):
+        """Return expected number of xref companion DWGs for this job."""
+        if str(job.format).lower() != 'dwg':
+            return 0
+        export_xrefs = bool(job.options.get('export_xrefs', self.options.get('export_xrefs', True)))
+        if not export_xrefs:
+            return 0
+        return len(self._get_placed_view_labels(job))
 
     def export(self, job, staging_dir):
         """Export a job into staging_dir and return list of created file paths.
 
         Raises ExportFatalError if doc.IsModifiable or doc.IsReadOnly.
-        Raises RuntimeError if export returns False or writes no files.
+        Raises RuntimeError if export returns False, writes no files, or dialog was auto-cancelled.
         """
         # Document state checks
         if getattr(self.doc, 'IsModifiable', False):
@@ -551,8 +686,17 @@ class RevitExportAdapter(object):
 
         import clr
         clr.AddReference('RevitAPI')
+        clr.AddReference('RevitAPIUI')
         import Autodesk.Revit.DB as DB
-        from System.Collections.Generic import List
+        try:
+            from System.Collections.Generic import List
+        except Exception:
+            class List(list):
+                def __class_getitem__(cls, item):
+                    return cls
+
+                def Add(self, item):
+                    self.append(item)
         from bainona.ids import make_id
 
         if not os.path.exists(staging_dir):
@@ -603,8 +747,6 @@ class RevitExportAdapter(object):
             opts.HideUnreferencedViewTags = bool(job.options.get(
                 'hide_unreferenced_view_tags', self.options.get('hide_unreferenced_view_tags', True)))
 
-            res = self.doc.Export(staging_dir, element_ids, opts)
-
         elif fmt == 'dwg':
             setup_name = job.options.get(
                 'dwg_setup_name', job.options.get(
@@ -631,10 +773,69 @@ class RevitExportAdapter(object):
             export_xrefs = bool(job.options.get('export_xrefs', self.options.get('export_xrefs', True)))
             opts.MergedViews = not export_xrefs
 
-            res = self.doc.Export(staging_dir, job.primary_stem, element_ids, opts)
+            if export_xrefs:
+                labels = self._get_placed_view_labels(job)
+                if labels:
+                    longest = longest_companion_path(staging_dir, job.primary_stem, labels)
+                    if longest > 259:
+                        raise RuntimeError(
+                            "Xref file names would exceed the Windows 260-character path limit "
+                            "(longest {0} chars). Use a shorter output folder or turn off "
+                            "'Export views on sheets as xrefs'.".format(longest)
+                        )
 
         else:
             raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
+
+        # Dialog interception: never hang on Revit dialogs
+        captured_dialogs = []
+        dialog_handler = None
+        if self.uiapp is not None and hasattr(self.uiapp, 'DialogBoxShowing'):
+            def _handle_dialog(sender, args):
+                try:
+                    msg = u""
+                    if hasattr(args, 'Message') and args.Message:
+                        msg = _text(args.Message)
+                    elif hasattr(args, 'DialogId') and args.DialogId:
+                        msg = _text(args.DialogId)
+                    else:
+                        msg = u"Dialog"
+                    captured_dialogs.append(msg)
+                except Exception:
+                    pass
+                try:
+                    # 2 = IDCANCEL for Win32 MessageBox, TaskDialogResult.Cancel for TaskDialog
+                    args.OverrideResult(2)
+                except Exception:
+                    pass
+
+            dialog_handler = _handle_dialog
+            try:
+                self.uiapp.DialogBoxShowing += dialog_handler
+            except Exception:
+                dialog_handler = None
+
+        try:
+            try:
+                if fmt == 'pdf':
+                    res = self.doc.Export(staging_dir, element_ids, opts)
+                elif fmt == 'dwg':
+                    res = self.doc.Export(staging_dir, job.primary_stem, element_ids, opts)
+            finally:
+                if dialog_handler is not None:
+                    try:
+                        self.uiapp.DialogBoxShowing -= dialog_handler
+                    except Exception:
+                        pass
+        except Exception:
+            if captured_dialogs:
+                first_msg = _text(captured_dialogs[0]).strip()[:200]
+                raise RuntimeError("Revit asked: {0}".format(first_msg))
+            raise
+
+        if captured_dialogs:
+            first_msg = _text(captured_dialogs[0]).strip()[:200]
+            raise RuntimeError("Revit asked: {0}".format(first_msg))
 
         after_files = set(os.listdir(staging_dir))
         new_files = [os.path.join(staging_dir, f) for f in after_files if f not in before_files]

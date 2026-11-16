@@ -159,19 +159,20 @@ class PathBudgetTests(unittest.TestCase):
         self.assertTrue(any('exceeds budget' in p for p in plan.planned_files[0].problems))
 
     def test_dwg_headroom_reduces_effective_budget(self):
-        # A 220-char path passes a 240 budget for PDF, but fails for DWG because of 30-char headroom (budget 210)
-        stem = 'D' * 210
+        # A 164-char path passes a 240 budget for PDF, but fails for DWG because of 90-char headroom (budget 150)
+        stem = 'D' * 160
         items_pdf = [{'row': sample_row(1, stem), 'format': 'pdf', 'folder': ''}]
         items_dwg = [{'row': sample_row(2, stem), 'format': 'dwg', 'folder': ''}]
 
-        plan_pdf = plan_export_files(items_pdf, max_path_length=240, dwg_headroom=30)
-        plan_dwg = plan_export_files(items_dwg, max_path_length=240, dwg_headroom=30)
+        plan_pdf = plan_export_files(items_pdf, max_path_length=240)
+        plan_dwg = plan_export_files(items_dwg, max_path_length=240)
 
-        # PDF is 214 chars <= 240: passes
+        # PDF is 164 chars <= 240: passes
         self.assertTrue(plan_pdf.is_valid)
-        # DWG is 214 chars > 210 (240 - 30): fails with headroom message
+        # DWG is 164 chars > 150 (240 - 90): fails with headroom message
         self.assertFalse(plan_dwg.is_valid)
         self.assertIn('reserved for DWG companions', plan_dwg.planned_files[0].problems[0])
+        self.assertIn('90 chars reserved', plan_dwg.planned_files[0].problems[0])
 
 
     def test_root_counts_toward_path_budget(self):
