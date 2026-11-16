@@ -47,13 +47,14 @@ class RoutingTests(unittest.TestCase):
 
     def test_queue_resolves_tokens_per_file_and_reports_empty_error(self):
         self.tree.format_defaults['pdf'] = '{yyyy}-{MM}-{dd} {Purpose}/{Sheet Group}/PDF'
-        context = {'yyyy': '2026', 'MM': '11', 'dd': '16', 'Purpose': 'Tender'}
+        today = datetime.datetime.now()  # date tokens always come from the clock
+        context = {'Purpose': 'Tender'}
         with tempfile.TemporaryDirectory() as root:
             rows = build_export_rows([source(group='Architecture'), source('two', 2)], ['pdf'],
                                      DEFAULT_TEMPLATE, {}, root, folder_tree=self.tree,
                                      context_tokens=context)
-            self.assertEqual(rows[0]['folder'], '2026-11-16 Tender/Architecture/PDF')
-            self.assertEqual(rows[1]['folder'], '2026-11-16 Tender/PDF')
+            self.assertEqual(rows[0]['folder'], today.strftime('%Y-%m-%d') + ' Tender/Architecture/PDF')
+            self.assertEqual(rows[1]['folder'], today.strftime('%Y-%m-%d') + ' Tender/PDF')
             self.tree.empty_value_rule = F.EMPTY_RULE_ERROR
             row = build_export_rows([source()], ['pdf'], DEFAULT_TEMPLATE, {}, root,
                                     folder_tree=self.tree, context_tokens=context)[0]

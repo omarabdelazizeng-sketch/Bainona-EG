@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.5]
+### Fixed (`pending test`)
+- **Sheet Studio: exports of views whose names contain braces failed** (Revit's default 3D view
+  is "{3D}"). The run-time pre-flight re-read the finished file name as a naming template and
+  stopped with "Unknown token {3D}"; the name is now passed as a value. Found while recording the
+  IFC + IDS tutorial.
+
 ## [1.49.4]
 ### Changed
 - **Sheets panel: Sheet Studio and Sheet Layout share one stacked column** (`Sheets.panel/col1.stack`,

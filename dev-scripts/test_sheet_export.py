@@ -305,6 +305,14 @@ class SheetExportRunnerTests(unittest.TestCase):
         with open(os.path.join(folder, 'shared-image.png'), 'rb') as stream:
             self.assertEqual(stream.read(), b'OLDER RUN')
 
+    def test_braces_in_a_view_name_are_not_read_as_tokens(self):
+        # Revit's default 3D view is "{3D}"; the run-time pre-flight re-rendered the finished
+        # stem as a template and failed with "Unknown token {3D}" (seen live on an IFC export).
+        manifest = run_export([ExportJob('pdf', [7], 'ThreeD - {3D}')], self.test_root, FakeAdapter({}))
+        self.assertEqual(manifest['states'][STATE_EXPORTED], 1)
+        self.assertEqual(manifest['states'][STATE_FAILED], 0)
+        self.assertTrue(os.path.exists(os.path.join(self.test_root, 'ThreeD - {3D}.pdf')))
+
     def test_failure_in_job_2_of_3_does_not_stop_job_3(self):
         adapter = FakeAdapter({
             'A-102': RuntimeError("Network timeout exporting A-102"),
