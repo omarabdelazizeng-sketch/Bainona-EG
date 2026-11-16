@@ -156,6 +156,8 @@ class ProfileWorkflowTests(unittest.TestCase):
             self.assertEqual(P.profile_caption('Tender', settings, saved), 'Tender *', key)
         for key, subkey, value in [('pdf_options', 'color_depth', 'Grayscale'),
                                     ('dwg_options', 'export_xrefs', False),
+                                    ('dwg_options', 'clean_viewport_frames', True),
+                                    ('dwg_options', 'clean_outside_titleblock', True),
                                     ('name_templates', 'views', '{View Name}'),
                                     ('folder_tree', 'source_overrides', {'one|pdf': ''})]:
             settings = copy.deepcopy(saved)

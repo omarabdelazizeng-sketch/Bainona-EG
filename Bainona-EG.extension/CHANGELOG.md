@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.47.0]
+### Added (`pending test`)
+- **Sheet Studio: AutoCAD clean-up for DWG exports (P11a-b).** Needs full AutoCAD (not LT),
+  found automatically; the options are greyed with the reason when it is missing. Runs
+  AutoCAD's core console on a scratch copy of each sheet's DWG group, reopens the result to
+  verify it, and only then replaces the files. A clean-up failure never fails the export.
+  - **Viewport frames to a non-plot layer:** paper-space viewports go to `G-ANNO-NPLT`
+    (Plot = No, Off). Other layers are never changed.
+  - **Delete entities wholly outside the title block** (paper space): uses the title-block
+    outline Revit reports; anything crossing or of unknown size is kept. Refuses to delete
+    when the drawing units differ from the outline, or when more than 10% would go.
+  - Whenever the clean-up runs, xref and image paths are made relative (`.\<file>`):
+    Revit writes them pointing into the temporary export folder, which is deleted.
+- **Tested by Claude in Revit 2025.4** (AutoCAD 2027): A-110 exported with both options from
+  Sheet Studio; viewport layer off/no-plot, 0 entities deleted (correct: everything lies inside
+  the title block), 2 xrefs + 4 images relative, verified by reopening in AutoCAD; about 16 s
+  per sheet. Not tested: a drawing with real content outside the title block, cancel during
+  clean-up, desktop image embedding (P11c, not built).
+
+### Fixed (found in review and live testing)
+- IronPython stopped the export with "Sequence contains no elements" (a compiler fault
+  triggered by the new code inside the export runner) and then with "no attribute
+  TimeoutExpired" (IronPython not detected); both fixed, and clean-up errors can no longer stop
+  an export.
+- An issue was recorded even when no file was exported.
+
 ## [1.46.0]
 ### Added (`pending test`)
 - **Sheet Studio: New Sheets, placeholders, revisions matrix and View/Sheet sets.** Tool

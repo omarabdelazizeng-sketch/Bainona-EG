@@ -322,6 +322,15 @@ class OA_NewSheetsWindow(OABaseWindow):
                                   self.UI_placeholder_count.Text)
         self.UI_placeholder_num_preview.Text = p
 
+    def _view_name_map(self):
+        """Excel 'Views' cells name views: map names of views not yet on a sheet
+        to ids. Names used by more than one view are left out (ambiguous), so the
+        planner reports them instead of guessing (names were never resolved before)."""
+        counts = {}
+        for v in self._unplaced_views:
+            counts[v.Name] = counts.get(v.Name, 0) + 1
+        return dict((v.Name, v.Id) for v in self._unplaced_views if counts[v.Name] == 1)
+
     def _selected_tb_id(self, combo):
         idx = combo.SelectedIndex
         if idx >= 0 and idx < len(self._title_blocks):
@@ -386,6 +395,7 @@ class OA_NewSheetsWindow(OABaseWindow):
                     'source': 'excel',
                     'path': excel_path,
                     'title_block_name_to_id': self._tb_name_to_id,
+                    'view_names_to_ids': self._view_name_map(),
                 }
             else:
                 spec = {'source': 'excel', 'rows': []}
@@ -581,6 +591,7 @@ class OA_NewSheetsWindow(OABaseWindow):
             rows = _parse_excel_source({
                 'path': dlg.FileName,
                 'title_block_name_to_id': self._tb_name_to_id,
+                'view_names_to_ids': self._view_name_map(),
             })
             self.UI_import_status.Text = u'Loaded {0} rows from {1}'.format(len(rows), os.path.basename(dlg.FileName))
             # Populate UI_import_preview_grid

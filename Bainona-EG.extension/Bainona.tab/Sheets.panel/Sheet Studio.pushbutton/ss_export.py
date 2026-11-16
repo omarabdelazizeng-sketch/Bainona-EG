@@ -154,6 +154,41 @@ class ExportMixin(object):
         self.UI_dwg_setup.ItemsSource = setups
         self.UI_dwg_setup.SelectedIndex = setups.index(setup) if setup in setups else 0
         self.UI_dwg_xrefs.IsChecked = dwg.get('export_xrefs', True)
+        try:
+            from bainona.autocad_post import find_autocad
+            if not hasattr(self, '_autocad_installations'):
+                self._autocad_installations = find_autocad()
+            acad_list = self._autocad_installations
+        except Exception:
+            acad_list = []
+
+        if getattr(self, 'UI_dwg_clean_viewport_frames', None) is not None:
+            if not acad_list:
+                self.UI_dwg_clean_viewport_frames.IsEnabled = False
+                self.UI_dwg_clean_viewport_frames.IsChecked = False
+                self.UI_dwg_clean_viewport_frames.ToolTip = (
+                    "Full AutoCAD (accoreconsole.exe) was not found in registry "
+                    "(HKLM\\SOFTWARE\\Autodesk\\AutoCAD\\R*\\ACAD-*)")
+            else:
+                self.UI_dwg_clean_viewport_frames.IsEnabled = True
+                self.UI_dwg_clean_viewport_frames.IsChecked = bool(dwg.get('clean_viewport_frames', False))
+                self.UI_dwg_clean_viewport_frames.ToolTip = (
+                    "Move paper-space viewports to non-plot layer G-ANNO-NPLT via "
+                    "{0} ({1})".format(acad_list[0]['product'], acad_list[0]['path']))
+
+        if getattr(self, 'UI_dwg_clean_outside_titleblock', None) is not None:
+            if not acad_list:
+                self.UI_dwg_clean_outside_titleblock.IsEnabled = False
+                self.UI_dwg_clean_outside_titleblock.IsChecked = False
+                self.UI_dwg_clean_outside_titleblock.ToolTip = (
+                    "Full AutoCAD (accoreconsole.exe) was not found in registry "
+                    "(HKLM\\SOFTWARE\\Autodesk\\AutoCAD\\R*\\ACAD-*)")
+            else:
+                self.UI_dwg_clean_outside_titleblock.IsEnabled = True
+                self.UI_dwg_clean_outside_titleblock.IsChecked = bool(dwg.get('clean_outside_titleblock', False))
+                self.UI_dwg_clean_outside_titleblock.ToolTip = (
+                    "Delete paper-space entities wholly outside the sheet title block via "
+                    "{0} ({1})".format(acad_list[0]['product'], acad_list[0]['path']))
         if getattr(self, 'UI_dgn_setup', None) is not None:
             dgn_setups = list(self._snapshot.get('dgn_setups', ['<Revit default>']))
             dgn_setup = dgn.get('dgn_setup_name', '')
@@ -229,8 +264,12 @@ class ExportMixin(object):
         for key in ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags'):
             pdf[key] = bool(getattr(self, 'UI_' + key).IsChecked)
         setup = unicode(self.UI_dwg_setup.SelectedItem or '')
+        clean_vps = bool(self.UI_dwg_clean_viewport_frames.IsChecked) if getattr(self, 'UI_dwg_clean_viewport_frames', None) is not None else self._export_setting.get('dwg_options', {}).get('clean_viewport_frames', False)
+        clean_tb = bool(self.UI_dwg_clean_outside_titleblock.IsChecked) if getattr(self, 'UI_dwg_clean_outside_titleblock', None) is not None else self._export_setting.get('dwg_options', {}).get('clean_outside_titleblock', False)
         dwg = {'dwg_setup_name': '' if setup == '<Revit default>' else setup,
-               'export_xrefs': bool(self.UI_dwg_xrefs.IsChecked)}
+               'export_xrefs': bool(self.UI_dwg_xrefs.IsChecked),
+               'clean_viewport_frames': clean_vps,
+               'clean_outside_titleblock': clean_tb}
         dgn_setup = unicode(self.UI_dgn_setup.SelectedItem or '') if getattr(self, 'UI_dgn_setup', None) is not None else self._export_setting.get('dgn_options', {}).get('dgn_setup_name', '')
         dgn_xrefs = bool(self.UI_dgn_xrefs.IsChecked) if getattr(self, 'UI_dgn_xrefs', None) is not None else self._export_setting.get('dgn_options', {}).get('export_xrefs', True)
         dgn = {'dgn_setup_name': '' if dgn_setup == '<Revit default>' else dgn_setup,

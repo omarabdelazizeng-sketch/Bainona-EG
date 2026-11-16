@@ -614,12 +614,15 @@ class SheetExportRunnerTests(unittest.TestCase):
 
 class RevitExportAdapterOfflineTests(unittest.TestCase):
     def setUp(self):
+        self.test_root = tempfile.mkdtemp(prefix='test_revit_adapter_')
         self._orig_modules = {}
         for mod_name in ('clr', 'Autodesk', 'Autodesk.Revit', 'Autodesk.Revit.DB', 'Autodesk.Revit.UI'):
             if mod_name in sys.modules:
                 self._orig_modules[mod_name] = sys.modules[mod_name]
 
     def tearDown(self):
+        if hasattr(self, 'test_root') and os.path.isdir(self.test_root):
+            shutil.rmtree(self.test_root, ignore_errors=True)
         for mod_name in ('clr', 'Autodesk', 'Autodesk.Revit', 'Autodesk.Revit.DB', 'Autodesk.Revit.UI'):
             if mod_name in self._orig_modules:
                 sys.modules[mod_name] = self._orig_modules[mod_name]
@@ -975,6 +978,123 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
         # export_xrefs=False returns 0
         job_no_xrefs = ExportJob('dwg', [101], 'A-101', options={'export_xrefs': False})
         self.assertEqual(adapter.expected_companions(job_no_xrefs), 0)
+
+    def test_dwg_post_process_success_in_run_export(self):
+        """Successful AutoCAD post-processing records operations and updates reason/manifest."""
+        import bainona.autocad_post as post_mod
+        orig_pg = post_mod.process_group
+
+        def mock_pg(primary_dwg, companions, operations, acc_path, timeout_s=120, should_cancel=None):
+            return {
+                'ok': True,
+                'operations': {'status': 'DONE', 'viewports_moved': 2, 'entities_deleted': 5},
+                'seconds': 1.8,
+                'reason': None
+            }
+
+        post_mod.process_group = mock_pg
+        try:
+            job = ExportJob('dwg', [101], 'A-101', options={
+                'clean_viewport_frames': True,
+                'clean_outside_titleblock': True,
+                'acc_path': r'C:\Fake\accoreconsole.exe'
+            })
+            adapter = FakeAdapter()
+            manifest = run_export([job], self.test_root, adapter)
+
+            primaries = [f for f in manifest['files'] if f['is_primary']]
+            self.assertEqual(len(primaries), 1)
+            f_rec = primaries[0]
+            self.assertEqual(f_rec['state'], STATE_EXPORTED)
+            self.assertIsNotNone(f_rec.get('post_process'))
+            self.assertTrue(f_rec['post_process']['ok'])
+            self.assertIn('AutoCAD clean-up: 2 viewports moved, 5 entities deleted', f_rec['reason'])
+            self.assertEqual(manifest['states'][STATE_EXPORTED], 3)
+        finally:
+            post_mod.process_group = orig_pg
+
+    def test_dwg_post_process_failure_never_fails_export(self):
+        """Failed AutoCAD post-processing marks file exported (clean-up failed), never failed."""
+        import bainona.autocad_post as post_mod
+        orig_pg = post_mod.process_group
+
+        def mock_pg(primary_dwg, companions, operations, acc_path, timeout_s=120, should_cancel=None):
+            return {
+                'ok': False,
+                'operations': {},
+                'seconds': 0.8,
+                'reason': 'Process execution timed out'
+            }
+
+        post_mod.process_group = mock_pg
+        try:
+            job = ExportJob('dwg', [101], 'A-101', options={
+                'clean_viewport_frames': True,
+                'acc_path': r'C:\Fake\accoreconsole.exe'
+            })
+            adapter = FakeAdapter()
+            manifest = run_export([job], self.test_root, adapter)
+
+            primaries = [f for f in manifest['files'] if f['is_primary']]
+            self.assertEqual(len(primaries), 1)
+            f_rec = primaries[0]
+            # State must remain EXPORTED, NEVER FAILED
+            self.assertEqual(f_rec['state'], STATE_EXPORTED)
+            self.assertIsNotNone(f_rec.get('post_process'))
+            self.assertFalse(f_rec['post_process']['ok'])
+            self.assertIn('clean-up failed: Process execution timed out', f_rec['reason'])
+            self.assertEqual(manifest['states'][STATE_EXPORTED], 3)
+            self.assertEqual(manifest['states'].get(STATE_FAILED, 0), 0)
+        finally:
+            post_mod.process_group = orig_pg
+
+    def test_compute_sheet_title_block_rect(self):
+        """Test sheet title block bounding box conversion to DWG units."""
+        from bainona.sheet_export import compute_sheet_title_block_rect
+
+        class Pt(object):
+            def __init__(self, x, y):
+                self.X = x
+                self.Y = y
+
+        class BBox(object):
+            def __init__(self, min_pt, max_pt):
+                self.Min = min_pt
+                self.Max = max_pt
+
+        class MockInst(object):
+            def get_BoundingBox(self, view):
+                # 3.9009 ft x 2.75918 ft (A0 sheet in feet)
+                return BBox(Pt(0.0, 0.0), Pt(3.9009186, 2.759186))
+
+        class MockCollector(object):
+            def __init__(self, items):
+                self.items = items
+            def OfCategory(self, cat):
+                return self
+            def WhereElementIsNotElementType(self):
+                return iter(self.items)
+
+        class MockDB(object):
+            class BuiltInCategory:
+                OST_TitleBlocks = 'OST_TitleBlocks'
+            class FilteredElementCollector(object):
+                def __init__(self, doc, sid):
+                    self.collector = MockCollector([MockInst()])
+                def OfCategory(self, cat):
+                    return self.collector
+
+        class MockSheet(object):
+            Id = 101
+
+        rect = compute_sheet_title_block_rect(object(), MockSheet(), target_unit=None, DB=MockDB())
+        self.assertIsNotNone(rect)
+        self.assertEqual(len(rect), 4)
+        # 3.9009186 * 304.8 = ~1189.0, 2.759186 * 304.8 = ~841.0
+        self.assertAlmostEqual(rect[0], 0.0, places=1)
+        self.assertAlmostEqual(rect[1], 0.0, places=1)
+        self.assertAlmostEqual(rect[2], 1189.0, places=1)
+        self.assertAlmostEqual(rect[3], 841.0, places=1)
 
 
 if __name__ == '__main__':

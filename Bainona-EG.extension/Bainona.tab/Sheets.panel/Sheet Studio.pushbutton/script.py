@@ -19,6 +19,7 @@ PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [16.11.2026] pending test -- AutoCAD clean-up for DWG exports (viewport layer, outside title block, relative paths).
 - [16.11.2026] pending test -- New Sheets, placeholders, revisions matrix, sheet sets.
 - [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
 - [16.11.2026] pending test -- P3b folder tree and export profiles.
@@ -285,7 +286,12 @@ def _do_export(doc, uiapp, payload, state):
     results, report = _manifest_result(manifest, job_rows, actual_root, preview_signatures)
     state.setdefault('export_results', {}).update(results)
 
-    if record_issue_flag and issue is not None:
+    exported_any = any(f.get('state') == 'exported' and f.get('is_primary', True)
+                       for f in (manifest or {}).get('files', []))
+    if record_issue_flag and issue is not None and not exported_any:
+        # An issue with no files would be a false record (seen live after a failed run).
+        report['summary'] += u" · No files exported, so no issue was recorded"
+    elif record_issue_flag and issue is not None:
         try:
             from bainona.issue_register import record_issue, regenerate_register
             members = payload.get('members', [])

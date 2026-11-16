@@ -78,3 +78,16 @@ CPython tests did not catch them. Briefs for Codex / Antigravity include this fi
 - "No Sheet Collection" is `-1` in snapshots but `None` in specs: normalise before comparing.
 - Set records from `list_sets` use `member_ids` (alias `views`), never `view_ids`.
 - Sheets and placeholders share one tick set: each tab counts only its own rows.
+
+## IronPython / AutoCAD (P11)
+- IronPython 2.7 can miscompile a very large function: an unrelated generator expression failed
+  with "SystemError: Sequence contains no elements" after code was added to `run_export`.
+  Keep new blocks in their own functions; prefer plain loops in long functions.
+- Detect IronPython with `sys.platform == 'cli'`; pyRevit's `sys.version` may not say "IronPython".
+- AutoLISP: `0` is TRUE (only `nil` is false) - never emit 0 as "no value" into a condition.
+- Core console: no ActiveX/VLA, no Express Tools; `-XREF _Path` and `entmod` on IMAGEDEF work.
+- Git Bash rewrites `/i` style switches as paths: run accoreconsole with `MSYS_NO_PATHCONV=1`.
+- Revit DWG export writes xref/image paths as absolute paths into wherever it exported (our
+  staging folder): make them relative when AutoCAD is available.
+- Never let a delegate modify test fixtures in place - copy them first, then check the original.
+

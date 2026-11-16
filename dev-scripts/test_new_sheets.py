@@ -184,6 +184,17 @@ class TestNewSheetsPlanner(unittest.TestCase):
         self.assertTrue(any('Duplicate sheet number' in p for p in planned[0]['problems']))
         self.assertEqual(planned[1]['problems'], [])
 
+    def test_excel_view_names_resolve_and_unknown_names_are_problems(self):
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), 'new.xlsx')
+        write_workbook(path, [WorksheetSpec('Sheets', headers=['Number', 'Name', 'Title Block', 'Views'],
+                                            rows=[['X-1', 'One', '', 'Level 1, Plan|Nope']])])
+        planned = plan_new_sheets({'source': 'excel', 'path': path,
+                                   'view_names_to_ids': {'Level 1, Plan': 101}})
+        # A comma is part of a view name; only "|" separates views.
+        self.assertEqual(planned[0]['views'], [101])
+        self.assertTrue(any('"Nope" was not found' in p for p in planned[0]['problems']))
+
     def test_plan_views_groups(self):
         spec = {
             'source': 'views',

@@ -123,6 +123,78 @@ class ExportFatalError(Exception):
     pass
 
 
+def _autocad_post_process(job, records, final_dir, should_cancel, progress):
+    """Run the optional AutoCAD clean-up for one exported DWG job.
+
+    `records` are this job's output record dicts (mutated in place: the primary
+    gets 'post_process', size and a reason note). Returns the primary record, or
+    None when nothing ran. A clean-up failure never fails the export.
+    """
+    clean_vps = bool(job.options.get('clean_viewport_frames', False))
+    clean_tb = bool(job.options.get('clean_outside_titleblock', False))
+    if not (clean_vps or clean_tb):
+        return None
+    primary = None
+    companions = []
+    for rec in records:
+        if rec.get('is_primary') and primary is None:
+            primary = rec
+        elif not rec.get('is_primary'):
+            companions.append(os.path.join(final_dir, rec.get('filename')))
+    if primary is None:
+        return None
+    primary_dwg_path = os.path.join(final_dir, primary.get('filename'))
+    progress(primary.get('filename'))
+
+    operations = {
+        'viewport_frames': clean_vps,
+        'outside_titleblock': clean_tb,
+        'title_block_rect': job.options.get('title_block_rect'),
+        'expected_insunits': job.options.get('expected_insunits'),
+    }
+    acc_path = job.options.get('acc_path')
+    if not acc_path:
+        try:
+            from bainona.autocad_post import find_autocad
+            found = find_autocad()
+            acc_path = found[0]['path'] if found else None
+        except Exception:
+            acc_path = None
+
+    try:
+        from bainona.autocad_post import process_group
+        post_res = process_group(primary_dwg=primary_dwg_path, companions=companions,
+                                 operations=operations, acc_path=acc_path,
+                                 timeout_s=job.options.get('autocad_timeout_s', 120),
+                                 should_cancel=should_cancel)
+    except Exception as ex:
+        # Never let the optional clean-up stop the export (an AttributeError here
+        # once ended the whole batch -- seen live).
+        post_res = {'ok': False, 'operations': {}, 'seconds': 0.0,
+                    'reason': u'{0}: {1}'.format(type(ex).__name__, _text(ex))}
+    primary['post_process'] = post_res
+    if post_res.get('ok'):
+        if os.path.isfile(primary_dwg_path):
+            primary['size_bytes'] = os.path.getsize(primary_dwg_path)
+        ops = post_res.get('operations') or {}
+        parts = []
+        if clean_vps:
+            parts.append("{0} viewports moved".format(ops.get('viewports_moved', 0)))
+        if clean_tb:
+            parts.append("{0} entities deleted".format(ops.get('entities_deleted', 0)))
+            if ops.get('outside_skipped'):
+                parts.append("outside-title-block step skipped: {0}".format(ops.get('outside_skipped')))
+        rel = (ops.get('paths_relative', 0) or 0) + (ops.get('companion_paths_relative', 0) or 0)
+        if rel:
+            parts.append("{0} xref/image paths made relative".format(rel))
+        note = "AutoCAD clean-up: " + (", ".join(parts) if parts else "ok")
+    else:
+        primary['state'] = STATE_EXPORTED
+        note = "clean-up failed: {0}".format(post_res.get('reason') or 'unknown error')
+    primary['reason'] = (primary['reason'] + u" \u00b7 " + note) if primary.get('reason') else note
+    return primary
+
+
 def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                existing_policy=POLICY_OVERWRITE, manifest_path=None, user='',
                document_info=None, profile_name=''):
@@ -461,8 +533,10 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
                 sorted_staged = list(staged_paths)
                 sorted_staged.sort(key=_primary_first_key)
-                companion_targets = set(os.path.normpath(os.path.join(final_dir, os.path.basename(p))).lower()
-                                        for p in sorted_staged if _primary_first_key(p)[0] != 0)
+                companion_targets = set()
+                for p in sorted_staged:
+                    if _primary_first_key(p)[0] != 0:
+                        companion_targets.add(os.path.normpath(os.path.join(final_dir, os.path.basename(p))).lower())
 
                 for staged_p in sorted_staged:
                     if not os.path.isabs(staged_p):
@@ -572,6 +646,20 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     if is_primary:
                         job_state = file_state
 
+            # AutoCAD Core Console clean-up (P11). Kept in its own function: inline,
+            # it made IronPython 2.7 miscompile run_export ("SystemError: Sequence
+            # contains no elements" on an unrelated generator expression -- seen live).
+            primary_rec_dict = None
+            if job_state == STATE_EXPORTED and job.format.lower() == 'dwg':
+                def _cleanup_progress(file_name):
+                    if on_progress:
+                        on_progress({'index': index_1based, 'total': total_jobs, 'job_id': job.job_id,
+                                     'stem': job.primary_stem, 'format': job.format,
+                                     'state': STATE_EXPORTED, 'elapsed_s': time.time() - run_start_time,
+                                     'eta_s': eta_s, 'message': 'AutoCAD clean-up: ' + file_name})
+                primary_rec_dict = _autocad_post_process(
+                    job, output_file_dicts[job_record_start:], final_dir, should_cancel, _cleanup_progress)
+
             # Emit progress event AFTER exporting this job
             elapsed_after = time.time() - run_start_time
             avg_duration = sum(job_durations) / float(len(job_durations))
@@ -583,6 +671,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 msg = job_error_msg or missing_xref_error or ("Failed {0}".format(job.primary_stem))
             elif job_state == STATE_SKIPPED:
                 msg = "Skipped {0}".format(job.primary_stem)
+            elif primary_rec_dict and primary_rec_dict.get('post_process') and not primary_rec_dict['post_process'].get('ok'):
+                msg = "Exported {0} (clean-up failed: {1})".format(job.primary_stem, primary_rec_dict['post_process'].get('reason', ''))
 
             if on_progress:
                 on_progress({
@@ -726,6 +816,71 @@ def get_placed_view_labels(doc, job, DB=None):
     return labels
 
 
+def expected_insunits(target_unit, DB=None):
+    """AutoCAD INSUNITS matching the scale compute_sheet_title_block_rect used
+    (Default is treated as millimetres there). The clean-up script refuses to
+    delete anything when the DWG says otherwise."""
+    names = {'Meter': 6, 'Centimeter': 5, 'Inch': 1, 'Foot': 2, 'Millimeter': 4}
+    export_unit = getattr(DB, 'ExportUnit', None) if DB is not None else None
+    for name, code in names.items():
+        if export_unit is not None and target_unit == getattr(export_unit, name, object()):
+            return code
+    return 4
+
+
+def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
+    """Compute sheet title block boundary [min_x, min_y, max_x, max_y] in DWG units."""
+    if doc is None or sheet is None:
+        return None
+    if DB is None:
+        try:
+            import Autodesk.Revit.DB as DB
+        except Exception:
+            DB = sys.modules.get('Autodesk.Revit.DB')
+            if DB is None:
+                return None
+
+    try:
+        scale = 304.8
+        if target_unit is not None and hasattr(DB, 'ExportUnit'):
+            if target_unit == getattr(DB.ExportUnit, 'Meter', None):
+                scale = 0.3048
+            elif target_unit == getattr(DB.ExportUnit, 'Centimeter', None):
+                scale = 30.48
+            elif target_unit == getattr(DB.ExportUnit, 'Inch', None):
+                scale = 12.0
+            elif target_unit == getattr(DB.ExportUnit, 'Foot', None):
+                scale = 1.0
+
+        tb_cat = getattr(getattr(DB, 'BuiltInCategory', None), 'OST_TitleBlocks', None)
+        if tb_cat is None:
+            return None
+
+        collector = DB.FilteredElementCollector(doc, sheet.Id).OfCategory(tb_cat).WhereElementIsNotElementType()
+        for inst in collector:
+            bbox = None
+            try:
+                bbox = inst.get_BoundingBox(sheet)
+            except Exception:
+                pass
+            if bbox is None:
+                try:
+                    bbox = inst.get_BoundingBox(None)
+                except Exception:
+                    pass
+            if bbox is not None:
+                p_min = bbox.Min
+                p_max = bbox.Max
+                min_x = min(p_min.X, p_max.X) * scale
+                min_y = min(p_min.Y, p_max.Y) * scale
+                max_x = max(p_min.X, p_max.X) * scale
+                max_y = max(p_min.Y, p_max.Y) * scale
+                return [round(min_x, 4), round(min_y, 4), round(max_x, 4), round(max_y, 4)]
+    except Exception:
+        pass
+    return None
+
+
 class RevitExportAdapter(object):
     """Adapter bridging Sheet Studio jobs to Revit Document.Export calls."""
 
@@ -853,6 +1008,17 @@ class RevitExportAdapter(object):
 
             if note:
                 job.options['file_note'] = note
+
+            if job.member_ids and DB is not None:
+                try:
+                    sheet_elem = self.doc.GetElement(make_id(job.member_ids[0], DB.ElementId))
+                    t_unit = getattr(opts, 'TargetUnit', None)
+                    tb_rect = compute_sheet_title_block_rect(self.doc, sheet_elem, target_unit=t_unit, DB=DB)
+                    if tb_rect:
+                        job.options['title_block_rect'] = tb_rect
+                        job.options['expected_insunits'] = expected_insunits(t_unit, DB)
+                except Exception:
+                    pass
 
             export_xrefs = bool(job.options.get('export_xrefs', self.options.get('export_xrefs', True)))
             opts.MergedViews = not export_xrefs
