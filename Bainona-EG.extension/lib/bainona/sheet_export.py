@@ -16,6 +16,7 @@ import datetime
 import os
 import hashlib
 import shutil
+import re
 import sys
 import time
 import uuid
@@ -638,6 +639,20 @@ def list_dwg_setups(doc):
         return []
 
 
+def _element_name(elem, DB):
+    """Element name that also works for ElementTypes, whose `.Name` raises in
+    IronPython for some classes (the label then fell back to the shorter enum
+    and the xref path pre-check under-counted -- seen live with an Area Plan)."""
+    try:
+        return _text(elem.Name)
+    except Exception:
+        pass
+    try:
+        return _text(DB.Element.Name.GetValue(elem))
+    except Exception:
+        return u""
+
+
 def get_placed_view_labels(doc, job, DB=None):
     """Return list of "<view-type label> - <view name>" strings for placed views on the sheet(s)."""
     if DB is None:
@@ -676,19 +691,27 @@ def get_placed_view_labels(doc, job, DB=None):
                 if hasattr(sheet, 'Id') and view.Id == sheet.Id:
                     continue
 
-                # View-type label: ViewFamilyType name if available (doc.GetElement(view.GetTypeId()).Name)
-                type_label = u""
+                # View-type label. Revit names xrefs "<stem>-<type label> - <view>",
+                # where the label is e.g. "Floor Plan" or "Area Plan (<scheme>)";
+                # take the LONGEST plausible label so the path check never
+                # under-counts.
+                candidates = []
+                v_enum = getattr(view, 'ViewType', None)
+                if v_enum is not None:
+                    spaced = re.sub(r'([a-z])([A-Z])', r'\1 \2', _text(v_enum))
+                    candidates.append(spaced)
+                    scheme = getattr(view, 'AreaScheme', None)
+                    if scheme is not None:
+                        candidates.append(u"{0} ({1})".format(spaced, _element_name(scheme, DB)))
                 try:
                     type_id = view.GetTypeId()
                     if type_id and (not hasattr(DB.ElementId, 'InvalidElementId') or type_id != DB.ElementId.InvalidElementId):
                         type_elem = doc.GetElement(type_id)
-                        if type_elem is not None and hasattr(type_elem, 'Name'):
-                            type_label = _text(type_elem.Name)
+                        if type_elem is not None:
+                            candidates.append(_element_name(type_elem, DB))
                 except Exception:
                     pass
-                if not type_label:
-                    v_enum = getattr(view, 'ViewType', None)
-                    type_label = _text(v_enum) if v_enum is not None else u""
+                type_label = max(candidates, key=len) if candidates else u""
 
                 v_name = _text(getattr(view, 'Name', ''))
                 if type_label and v_name:

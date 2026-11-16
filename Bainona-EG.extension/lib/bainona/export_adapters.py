@@ -39,6 +39,39 @@ def _make_element_id_collection(member_ids, DB):
     return ids
 
 
+def _default_dgn_seed(doc, member_elems, DB):
+    """Revit's own seed file (ACADInterop next to Revit.exe): V8, metric or
+    imperial from the project units, 3D only when a 3D view is exported."""
+    try:
+        from System.Diagnostics import Process
+        revit_dir = os.path.dirname(Process.GetCurrentProcess().MainModule.FileName)
+    except Exception:
+        return ''
+    metric = True
+    try:
+        metric = doc.DisplayUnitSystem == DB.DisplayUnit.METRIC
+    except Exception:
+        pass
+    three_d = any(isinstance(e, DB.View3D) for e in member_elems if e is not None)
+    name = 'V8-{0}-Seed{1}.dgn'.format('Metric' if metric else 'Imperial', '3D' if three_d else '2D')
+    path = os.path.join(revit_dir, 'ACADInterop', name)
+    return path if os.path.isfile(path) else ''
+
+
+def _ensure_dgn_seed(doc, opts, job, DB):
+    """A DGNExportOptions without a seed file makes Export() return False
+    (seen live in Revit 2025); fall back to Revit's bundled seed."""
+    if not hasattr(opts, 'SeedName'):
+        return
+    current = opts.SeedName or ''
+    if current and os.path.isfile(current):
+        return
+    elems = [doc.GetElement(make_id(mid, DB.ElementId)) for mid in job.member_ids]
+    seed = _default_dgn_seed(doc, elems, DB)
+    if seed:
+        opts.SeedName = seed
+
+
 def export_dgn(doc, job, staging_dir, DB):
     """Export sheets or views to DGN format.
 
@@ -72,6 +105,7 @@ def export_dgn(doc, job, staging_dir, DB):
         opts = DB.DGNExportOptions()
         note = "No DGN setup specified; fell back to default DGNExportOptions."
 
+    _ensure_dgn_seed(doc, opts, job, DB)
     if note:
         job.options['file_note'] = note
 
@@ -144,7 +178,16 @@ def export_dwf(doc, job, staging_dir, DB):
             "No valid views or sheets found to export to DWF for job '{0}'.".format(
                 job.primary_stem))
 
-    res = doc.Export(staging_dir, job.primary_stem, view_set, opts)
+    # Revit refuses DWF export from a read-only document state ("requires that
+    # document is modifiable", seen live): export inside a transaction that is
+    # always rolled back, like IFC.
+    from bainona.transactions import safe_rollback
+    tx = DB.Transaction(doc, 'Export DWF')
+    tx.Start()
+    try:
+        res = doc.Export(staging_dir, job.primary_stem, view_set, opts)
+    finally:
+        safe_rollback(tx)
     return res
 
 

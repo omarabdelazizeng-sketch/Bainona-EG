@@ -1082,13 +1082,26 @@ class ExportMixin(object):
         by_key = dict((r['key'], r) for r in selected)
         for job in jobs:
             job['preview_signature'] = by_key[job['key']]['preview_signature']
+        # Issue members = the sheets actually in this export (not the Sheets-tab
+        # ticks, which left the register's Members sheet empty -- seen live).
+        exported_ids = set()
+        for r in selected:
+            for mid in r.get('member_ids', []):
+                try:
+                    exported_ids.add(int(mid))
+                except (TypeError, ValueError):
+                    pass
         members = []
         for s in self._sheets:
             sid = getattr(s, 'Id', None) if not isinstance(s, dict) else s.get('id')
             sdata = getattr(s, 'data', s) if not isinstance(s, dict) else s
             if sid is None and isinstance(sdata, dict):
                 sid = sdata.get('id')
-            if sid in self._ticked_ids:
+            try:
+                in_export = int(sid) in exported_ids
+            except (TypeError, ValueError):
+                in_export = False
+            if in_export:
                 members.append({'sheet_id': sid,
                                 'unique_id': sdata.get('unique_id', ''),
                                 'number': sdata.get('number', ''),
