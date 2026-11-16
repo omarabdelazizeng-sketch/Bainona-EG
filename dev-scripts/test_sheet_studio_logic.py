@@ -546,6 +546,19 @@ class StateTests(unittest.TestCase):
                 stream.write('{invalid')
             self.assertEqual(L.load_json(path, {}), {})
 
+    def test_latin1_text_is_written_as_utf8_not_ascii_escapes(self):
+        # IronPython's ensure_ascii=True encoder fails on "·" (seen live when closing
+        # Sheet Studio after an export with AutoCAD clean-up notes). Keep UTF-8 output.
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'state.json')
+            value = {'reason': 'Exported · AutoCAD clean-up', 'unit': 'Area m²'}
+            self.assertEqual(L.save_json(path, value), '')
+            with io.open(path, encoding='utf-8') as stream:
+                raw = stream.read()
+            self.assertIn('·', raw)
+            self.assertNotIn('\\u00b7', raw)
+            self.assertEqual(L.load_json(path), value)
+
     def test_save_failure_is_visible_and_preserves_previous_on_serialize_error(self):
         with tempfile.TemporaryDirectory() as root:
             path = os.path.join(root, 'state.json')

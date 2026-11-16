@@ -285,7 +285,10 @@ def save_json(path, value):
         if not os.path.isdir(folder):
             os.makedirs(folder)
         # Serialize before touching the previous file.
-        content = json.dumps(value, ensure_ascii=True, indent=2)
+        # ensure_ascii=True fails on IronPython for Latin-1 range characters such as
+        # "·", "²", "°" (its encoder decodes them with the 'unknown' codec): the "·"
+        # in export notes blocked saving preferences (seen live). Written as UTF-8.
+        content = json.dumps(value, ensure_ascii=False, indent=2)
         temporary = path + '.' + uuid.uuid4().hex + '.tmp'
         with io.open(temporary, 'w', encoding='utf-8') as stream:
             stream.write(text_type(content))

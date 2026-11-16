@@ -147,7 +147,7 @@ def build_sheet_workbook(snapshot, column_keys, path, now=None):
         'model_title': model_title,
         'model_id': doc_key,
         'export_time': export_time,
-        'column_keys': json.dumps(all_col_keys),
+        'column_keys': json.dumps(all_col_keys, ensure_ascii=False),  # IronPython: ASCII mode fails on keys with Latin-1 characters (m2 superscript, degree sign)
     }
 
     write_workbook(path, [sheet_spec], meta=meta)
