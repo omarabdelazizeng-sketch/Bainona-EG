@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.1]
+### Fixed (`pending test`)
+- **Sheet Studio: "Could not save Sheet Studio preferences" on close after an export.** IronPython's
+  JSON encoder in ASCII mode fails on Latin-1 characters such as the · in export notes (AutoCAD
+  clean-up, IDS). Preferences, and the Excel round-trip column keys, are now written as UTF-8.
+
 ## [1.49.0]
 ### Removed
 - **Sheet Creator and Sheet Manager are retired; Sheet Studio replaces both.** Their folders are
