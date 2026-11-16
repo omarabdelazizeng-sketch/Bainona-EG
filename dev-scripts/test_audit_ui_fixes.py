@@ -17,7 +17,7 @@ import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
-STUDIO_DIR = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'Sheet Studio.pushbutton')
+STUDIO_DIR = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack', 'Sheet Studio.pushbutton')
 if STUDIO_DIR not in sys.path:
     sys.path.insert(0, STUDIO_DIR)
 

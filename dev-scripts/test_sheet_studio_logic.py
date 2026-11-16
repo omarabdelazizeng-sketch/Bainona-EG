@@ -141,7 +141,7 @@ class WindowBehaviorTests(unittest.TestCase):
     """
     @classmethod
     def setUpClass(cls):
-        path = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
+        path = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                             'Sheet Studio.pushbutton', 'ss_window.py')
         with open(path, encoding='utf-8') as stream:
             tree = ast.parse(stream.read())

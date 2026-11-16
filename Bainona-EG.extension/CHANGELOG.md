@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.4]
+### Changed
+- **Sheets panel: Sheet Studio and Sheet Layout share one stacked column** (`Sheets.panel/col1.stack`,
+  order Sheet Studio, Sheet Layout). Test paths updated.
+
 ## [1.49.3]
 ### Fixed
 - **Empty Electrical panel and missing Sheet Layout on the ribbon.** Removing Phase Balancer and

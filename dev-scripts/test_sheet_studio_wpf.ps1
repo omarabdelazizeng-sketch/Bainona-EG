@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
 $repo = Split-Path -Parent $PSScriptRoot
 $lib = Join-Path $repo 'Bainona-EG.extension/lib'
-$bundle = Join-Path $repo 'Bainona-EG.extension/Bainona.tab/Sheets.panel/Sheet Studio.pushbutton'
+$bundle = Join-Path $repo 'Bainona-EG.extension/Bainona.tab/Sheets.panel/col1.stack/Sheet Studio.pushbutton'
 
 function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
 function Dictionary([string]$path) {

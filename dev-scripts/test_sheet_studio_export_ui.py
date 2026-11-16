@@ -25,7 +25,7 @@ from bainona.folder_tree import FolderTreeProfile, get_folders_to_create, creati
 from bainona.name_tokens import TOKEN_PATTERN, build_token_values
 from bainona.sheet_studio_logic import natural_sort_key, search_matches, filter_matches, counted
 
-SOURCE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
+SOURCE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                       'Sheet Studio.pushbutton', 'ss_export.py')
 
 
