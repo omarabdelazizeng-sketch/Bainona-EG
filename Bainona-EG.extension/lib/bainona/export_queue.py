@@ -378,7 +378,7 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
 
 def group_schedules_rows(rows, root='', existing_policy='overwrite', folder_by_format=None,
                          model_title='', now=None):
-    """Combine schedule rows into one primary workbook row '<model> Schedules <date>.xlsx'."""
+    """Combine the resolved schedule selection, with one workbook per folder."""
     sched_rows = [r for r in rows if r.get('format') == 'schedules' and not r.get('unsuitable')]
     other_rows = [r for r in rows if r.get('format') != 'schedules' or r.get('unsuitable')]
     if not sched_rows:
@@ -387,37 +387,39 @@ def group_schedules_rows(rows, root='', existing_policy='overwrite', folder_by_f
     date_str = now.strftime('%Y-%m-%d')
     clean_title = sanitize_stem(model_title or 'Model')
     stem = sanitize_stem(u"{0} Schedules {1}".format(clean_title, date_str))
-    folder = (folder_by_format or {}).get('schedules', '06 Schedules')
-    combined_ids = []
-    combined_keys = []
-    selected_any = False
-    for r in sched_rows:
-        combined_ids.extend(r.get('member_ids', []))
-        combined_keys.extend(r.get('row_keys', [r['key']]))
-        if r.get('is_selected'):
-            selected_any = True
-    combined_row = {
-        'key': 'schedules:combined',
-        'row_keys': combined_keys,
-        'source_id': combined_ids[0] if combined_ids else 0,
-        'unique_id': 'schedules:combined',
-        'member_ids': combined_ids,
-        'format': 'schedules',
-        'number': '',
-        'name': u'Schedules ({0})'.format(len(combined_ids)),
-        'stem': stem,
-        'folder': folder,
-        'folder_template': folder,
-        'folder_rule': 'Format default',
-        'paper': '',
-        'orientation': '',
-        'is_selected': selected_any,
-        'source_ticked': True,
-        'options': {},
-        'override': False,
-        '_token_problems': [],
-    }
-    planned = _plan_rows([combined_row], root, existing_policy)
+    selected = [r for r in sched_rows if r.get('is_selected')]
+    # With no ticks, retain an unticked preview; never invent a source tick.
+    sched_rows = selected or sched_rows
+    default_folder = (folder_by_format or {}).get('schedules', '06 Schedules')
+    default_key = ntpath.normpath(default_folder).lower()
+    groups, order = {}, []
+    for row in sched_rows:
+        folder_key = ntpath.normpath(row['folder']).lower()
+        if folder_key not in groups:
+            order.append(folder_key)
+            key = 'schedules:combined'
+            if folder_key != default_key:
+                key += ':' + folder_key
+            combined = copy.deepcopy(row)
+            combined.update({'key': key, 'unique_id': key, 'row_keys': [],
+                             'member_ids': [], 'number': '', 'stem': stem,
+                             'paper': '', 'orientation': '', 'is_selected': False,
+                             'source_ticked': False, 'override': False,
+                             '_token_problems': [], '_tree_folders': []})
+            groups[folder_key] = combined
+        combined = groups[folder_key]
+        combined['member_ids'].extend(row.get('member_ids', []))
+        combined['row_keys'].extend(row.get('row_keys', [row['key']]))
+        combined['is_selected'] = combined['is_selected'] or bool(row.get('is_selected'))
+        combined['source_ticked'] = combined['is_selected']
+        for field in ('_token_problems', '_tree_folders'):
+            for value in row.get(field, []):
+                if value not in combined[field]:
+                    combined[field].append(value)
+    output = [groups[key] for key in order]
+    for row in output:
+        row['name'] = u'Schedules ({0})'.format(len(row['member_ids']))
+    planned = _plan_rows(output, root, existing_policy)
     return other_rows + planned
 
 

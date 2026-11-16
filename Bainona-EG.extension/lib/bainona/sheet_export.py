@@ -65,17 +65,26 @@ def _iso_now():
 
 
 def _safe_move(src, dst):
-    """Move src to dst, replacing dst if it exists (atomic/safe cross-platform)."""
+    """Move src to dst, restoring an existing deliverable if the move fails."""
     dst = os.path.abspath(dst)
     dst_dir = os.path.dirname(dst)
     if not os.path.exists(dst_dir):
         os.makedirs(dst_dir)
+    backup = None
     if os.path.exists(dst):
-        try:
-            os.remove(dst)
-        except OSError:
-            pass
-    shutil.move(src, dst)
+        backup = dst + '.bak-' + uuid.uuid4().hex
+        os.rename(dst, backup)
+    try:
+        shutil.move(src, dst)
+    except Exception:
+        if backup is not None:
+            # A cross-volume copy may have left an incomplete destination.
+            if os.path.exists(dst):
+                os.remove(dst)
+            os.rename(backup, dst)
+        raise
+    if backup is not None:
+        os.remove(backup)
 
 
 def _same_file_content(first, second):
@@ -642,16 +651,18 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     if not is_primary:
                         # Revit's primary DWG embeds these exact names. Suffixing
                         # a raster, PCP or xref silently breaks its references.
-                        if already_produced and dest_exists:
-                            first_job = produced_paths_in_run[target_norm]
-                            if _same_file_content(staged_p, target_path):
+                        if already_produced:
+                            owner = produced_paths_in_run[target_norm]
+                            if (not owner['is_primary'] and dest_exists
+                                    and _same_file_content(staged_p, target_path)):
                                 os.remove(staged_p)
-                                file_reason = 'shared with {0}'.format(first_job)
+                                file_reason = 'shared with {0}'.format(owner['stem'])
+                                file_size = os.path.getsize(target_path)
                             else:
-                                _safe_move(staged_p, target_path)
-                                file_reason = 'replaced a same-named companion from {0}'.format(first_job)
-                                produced_paths_in_run[target_norm] = job.primary_stem
-                            file_size = os.path.getsize(target_path)
+                                file_state = STATE_FAILED
+                                file_reason = 'name collides with {0} from this run (job {1})'.format(
+                                    owner['filename'], owner['job_id'])
+                                os.remove(staged_p)
                         elif dest_exists and existing_policy != POLICY_OVERWRITE:
                             # Suffix policy protects older companions by skipping;
                             # only primary files may receive an automatic suffix.
@@ -660,7 +671,6 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                             os.remove(staged_p)
                         else:
                             _safe_move(staged_p, target_path)
-                            produced_paths_in_run[target_norm] = job.primary_stem
                             file_size = os.path.getsize(target_path)
                     elif already_produced or (dest_exists and existing_policy != POLICY_OVERWRITE):
                         if already_produced or existing_policy == POLICY_SUFFIX:
@@ -680,7 +690,6 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                     break
                                 counter += 1
                             _safe_move(staged_p, target_path)
-                            produced_paths_in_run[target_norm] = job.primary_stem
                             file_size = os.path.getsize(target_path)
                         elif existing_policy == POLICY_SKIP:
                             file_state = STATE_SKIPPED
@@ -692,8 +701,12 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     else:
                         # Overwrite or fresh file
                         _safe_move(staged_p, target_path)
-                        produced_paths_in_run[target_norm] = job.primary_stem
                         file_size = os.path.getsize(target_path)
+
+                    if file_state == STATE_EXPORTED and target_norm not in produced_paths_in_run:
+                        produced_paths_in_run[target_norm] = {
+                            'job_id': job.job_id, 'stem': job.primary_stem,
+                            'filename': target_filename, 'is_primary': is_primary}
 
                     rel_path = (job.target_folder + '/' + target_filename) if job.target_folder else target_filename
                     rel_path = rel_path.replace('\\', '/')
@@ -724,7 +737,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     rec_dict['duration_s'] = round(job_duration, 2)
                     output_file_dicts.append(rec_dict)
 
-                    if is_primary:
+                    if is_primary or file_state == STATE_FAILED:
                         job_state = file_state
 
             # AutoCAD Core Console clean-up (P11). Kept in its own function: inline,

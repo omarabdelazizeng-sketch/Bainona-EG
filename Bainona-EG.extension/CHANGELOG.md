@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.48.2]
+### Fixed (`pending test`)
+- **Sheet Studio export engine (code audit).** A companion file (image, xref) no longer overwrites
+  another export's file from the same run; it is marked failed with the reason. Replacing an
+  existing export keeps a backup until the new file is in place. AutoCAD clean-up measures MTEXT
+  by its real height and keeps anything it cannot measure. Unticked schedules no longer reach the
+  schedules workbook, schedules keep their Folder Tree folder (one workbook per folder), and
+  "Export schedules placed on ticked sheets" now works when unticked.
+
 ## [1.48.1]
 ### Removed
 - **Panel Phase Balancer is off the Electrical ribbon.** It was never run in Revit (`pending test`

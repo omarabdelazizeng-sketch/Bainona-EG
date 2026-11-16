@@ -282,15 +282,17 @@ class SheetExportRunnerTests(unittest.TestCase):
                 self.assertEqual(companions[1]['size_bytes'], 6)
                 self.assertEqual(sorted(os.listdir(destination)), ['A-1.dwg', 'A-2.dwg', 'shared-image.png'])
 
-    def test_different_companions_replace_same_name_even_when_size_matches(self):
+    def test_different_companions_with_same_name_keep_the_first_and_fail_the_second(self):
+        # Replacing would leave job A-1's DWG pointing at A-2's image (audit A-01).
         for content in (b'OTHER!', b'LONGER RASTER'):
             with self.subTest(content=content):
                 manifest = self._shared_companion_run({'A-1': b'RASTER', 'A-2': content})
                 companions = [r for r in manifest['files'] if not r['is_primary']]
                 self.assertEqual(companions[1]['filename'], 'shared-image.png')
-                self.assertEqual(companions[1]['reason'], 'replaced a same-named companion from A-1')
+                self.assertEqual(companions[1]['state'], STATE_FAILED)
+                self.assertIn('name collides with shared-image.png', companions[1]['reason'])
                 with open(os.path.join(self.test_root, 'DWG', 'shared-image.png'), 'rb') as stream:
-                    self.assertEqual(stream.read(), content)
+                    self.assertEqual(stream.read(), b'RASTER')
 
     def test_old_companion_is_skipped_without_suffix_under_suffix_policy(self):
         folder = os.path.join(self.test_root, 'DWG')

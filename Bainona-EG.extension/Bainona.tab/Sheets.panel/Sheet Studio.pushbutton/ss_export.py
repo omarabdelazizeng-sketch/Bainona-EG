@@ -521,7 +521,8 @@ class ExportMixin(object):
                                      subfolder_per_format=settings['subfolder_per_format'],
                                      context_tokens=self._folder_context())
             rows = [r for r in rows if not (r.get('format') == 'schedules' and r.get('unsuitable'))]
-            if not views and 'schedules' in settings['formats'] and settings.get('schedules_options', {}).get('placed_on_sheets', True):
+            sched = settings.get('schedules_options', {})
+            if not views and 'schedules' in settings['formats'] and sched.get('placed_schedules', sched.get('placed_on_sheets', True)):
                 placed_sched_ids = {}
                 # `sources` is already "ticked sheets, else every visible sheet";
                 # requiring a tick here dropped all schedules when nothing was
@@ -565,6 +566,16 @@ class ExportMixin(object):
                                       settings['existing_policy'], self._export_overrides, group_label)
 
             if 'schedules' in settings['formats']:
+                # Resolve individual schedule ticks before their identities are
+                # collapsed into workbook rows. Other formats cannot tick them.
+                schedule_rows = [r for r in rows if r['format'] == 'schedules']
+                schedule_previous = [dict(r, is_selected=self._export_file_ticks[r['key']])
+                                     for r in schedule_rows if r['key'] in self._export_file_ticks]
+                schedule_previous.extend(dict(r.data, is_selected=r.IsSelected)
+                                         for r in self._export_previous_rows.get(kind, [])
+                                         if r.data['format'] == 'schedules')
+                reconcile_file_selection(schedule_rows, schedule_previous, self._export_unchecked,
+                                         require_ticks=views)
                 rows = group_schedules_rows(rows, root, settings['existing_policy'],
                                             settings['folder_by_format'],
                                             self._snapshot.get('title', ''))
@@ -579,9 +590,11 @@ class ExportMixin(object):
             # Schedules -> Excel was added after other formats (seen live).
             previous_keys = set(r['key'] for r in previous)
             for r in rows:
-                if (r['key'] == 'schedules:combined' and r['key'] not in previous_keys
-                        and r['key'] not in self._export_unchecked and not views):
-                    r['is_selected'] = True
+                if r['format'] == 'schedules':
+                    if views:
+                        r['is_selected'] = r['source_ticked'] and r['key'] not in self._export_unchecked
+                    elif r['key'] not in previous_keys and r['key'] not in self._export_unchecked:
+                        r['is_selected'] = True
             self._export_rows = []
             for data in rows:
                 source = next((s for s in sources if s['id'] in data.get('member_ids', [])), {})
@@ -769,7 +782,21 @@ class ExportMixin(object):
             self._view_ticks.add(sender.Tag)
         else:
             self._view_ticks.discard(sender.Tag)
+        schedule_source = any(s['unique_id'] == sender.Tag and is_format_supported(s, 'schedules')
+                              for s in self._export_views or [])
+        if schedule_source:
+            # A source tick edits workbook membership, not the whole workbook.
+            # Materialise the current source choices before inheriting group ticks.
+            for source in self._export_views or []:
+                if is_format_supported(source, 'schedules'):
+                    key = source['unique_id'] + '|schedules'
+                    self._export_file_ticks[key] = source['unique_id'] in self._view_ticks
+                    self._export_unchecked.discard(key)
+            self._export_unchecked = set(key for key in self._export_unchecked
+                                         if not key.startswith('schedules:combined'))
         for row in self._export_previous_rows.get('views', []):
+            if schedule_source and row.data['format'] == 'schedules':
+                continue
             if any(key.startswith(sender.Tag + '|') for key in row.data['row_keys']):
                 row.IsSelected = bool(sender.IsChecked)
                 if row.IsSelected:
@@ -848,6 +875,10 @@ class ExportMixin(object):
         self._export_file_selection = True
         row = sender.DataContext
         row.IsSelected = bool(sender.IsChecked)
+        if row.data['format'] == 'schedules':
+            for key in row.data['row_keys']:
+                self._export_file_ticks[key] = row.IsSelected
+                self._export_unchecked.discard(key)
         if row.IsSelected:
             self._export_unchecked.discard(row.Key)
         else:
