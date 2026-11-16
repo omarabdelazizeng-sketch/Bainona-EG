@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+### Added (`pending test`)
+- **Sheet Studio: AutoCAD Core Console DWG post-processing (P11).**
+  - **AutoCAD clean-up** options in Export tab under DWG:
+    - Viewport frames to a non-plot layer: paper-space viewports (except sheet overall viewport id 1) moved to layer `G-ANNO-NPLT` (created if missing, Plot = No, Off).
+    - Delete entities wholly outside the title block: paper-space entities whose bounding extents fall completely outside the title block bounding box computed from Revit in sheet units are deleted; viewports, crossing entities, and entities with undetermined extents are kept and counted.
+    - Options auto-detected via registry (`HKLM\SOFTWARE\Autodesk\AutoCAD\R*\ACAD-*`) excluding AutoCAD LT; checkboxes greyed with tooltip reason when AutoCAD is not installed.
+  - Core console runner: executes `accoreconsole.exe` headlessly using pure AutoLISP (no ActiveX/VLA or Express Tools), decodes UTF-16 stdout, handles cancellation/timeouts, verifies execution via structured DONE marker, and re-verifies DWG integrity via reopen script.
+  - Atomic group processing: scratch copies entire DWG group (primary + xrefs + images + .pcp), runs clean-up, and performs atomic per-file replacement with `.bak` rollback on any failure.
+  - Export runner integration: clean-up runs post-export without blocking Revit transactions; clean-up failures mark the file as "exported (clean-up failed: <reason>)" without failing export; records structured metrics in manifest `post_process` and run CSV.
+
 ## [1.46.0]
 ### Added (`pending test`)
 - **Sheet Studio: New Sheets, placeholders, revisions matrix and View/Sheet sets.** Tool

@@ -61,7 +61,9 @@ class ProfileTests(unittest.TestCase):
     def test_bad_field_types_and_versions_do_not_reach_controls(self):
         for settings in ({'formats': ['exe']}, {'root': []}, {'pdf_options': None},
                          {'pdf_options': {'hide_crop_boundaries': 'false'}},
-                         {'existing_policy': 'DELETE'}, {'pdf_options': {'mode': 'all'}}):
+                         {'existing_policy': 'DELETE'}, {'pdf_options': {'mode': 'all'}},
+                         {'dwg_options': {'clean_viewport_frames': 'yes'}},
+                         {'dwg_options': {'clean_outside_titleblock': 'true'}}):
             with io.open(os.path.join(self.directory, 'Bad.json'), 'w', encoding='utf-8') as stream:
                 stream.write(json.dumps({'version': 1, 'settings': settings}))
             loaded, message = P.load_profile('Bad', self.directory)

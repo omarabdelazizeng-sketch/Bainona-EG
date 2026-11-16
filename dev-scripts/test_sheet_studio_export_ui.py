@@ -535,10 +535,12 @@ class ExportUiTests(unittest.TestCase):
                                         'color_depth': 'Grayscale', 'raster_quality': 'Low',
                                         'hide_crop_boundaries': False, 'hide_scope_boxes': False,
                                         'hide_reference_plane': False, 'hide_unreferenced_view_tags': False})
-        settings['dwg_options'] = {'dwg_setup_name': 'Office setup', 'export_xrefs': False}
+        settings['dwg_options'] = {'dwg_setup_name': 'Office setup', 'export_xrefs': False,
+                                   'clean_viewport_frames': True, 'clean_outside_titleblock': True}
         settings['folder_tree']['source_overrides']['uid-1|pdf'] = 'Custom'
         names = ['UI_format_pdf', 'UI_format_dwg', 'UI_pdf_per_sheet', 'UI_pdf_combined', 'UI_pdf_grouped',
-                 'UI_dwg_xrefs', 'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
+                 'UI_dwg_xrefs', 'UI_dwg_clean_viewport_frames', 'UI_dwg_clean_outside_titleblock',
+                 'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
                  'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
                  'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
                  'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy',
@@ -550,6 +552,7 @@ class ExportUiTests(unittest.TestCase):
                  'UI_issue_issued_to', 'UI_issue_folder_preview', 'UI_issue_pending_box']
         for name in names:
             setattr(self.ui, name, NS())
+        self.ui._autocad_installations = [{'version': '2027', 'path': r'C:\AutoCAD\accoreconsole.exe', 'product': 'AutoCAD 2027'}]
         ExportMixin._set_export_settings(self.ui, settings)
         # WPF supplies this SelectedIndex -> SelectedItem behaviour automatically.
         for name in names:
@@ -558,6 +561,32 @@ class ExportUiTests(unittest.TestCase):
                 control.SelectedItem = control.ItemsSource[control.SelectedIndex]
         actual = ExportMixin._get_export_settings(self.ui)
         self.assertEqual(normalize_profile(actual)[0], normalize_profile(settings)[0])
+
+    def test_autocad_absent_greys_checkboxes_with_reason(self):
+        names = ['UI_format_pdf', 'UI_format_dwg', 'UI_pdf_per_sheet', 'UI_pdf_combined', 'UI_pdf_grouped',
+                 'UI_dwg_xrefs', 'UI_dwg_clean_viewport_frames', 'UI_dwg_clean_outside_titleblock',
+                 'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
+                 'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
+                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
+                 'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy',
+                 'UI_format_dgn', 'UI_format_dwf', 'UI_format_image', 'UI_format_nwc',
+                 'UI_format_ifc', 'UI_format_schedules', 'UI_dgn_setup', 'UI_dgn_xrefs',
+                 'UI_dwf_quality', 'UI_image_format', 'UI_image_resolution', 'UI_nwc_links',
+                 'UI_nwc_coordinates', 'UI_ifc_version', 'UI_ifc_base_quantities',
+                 'UI_export_placed_schedules', 'UI_issue_record', 'UI_issue_purpose',
+                 'UI_issue_issued_to', 'UI_issue_folder_preview', 'UI_issue_pending_box']
+        for name in names:
+            setattr(self.ui, name, NS())
+        self.ui._snapshot = {'dwg_setups': ['<Revit default>']}
+        self.ui._autocad_installations = []
+        settings = default_profile()
+        settings['dwg_options']['clean_viewport_frames'] = True
+        ExportMixin._set_export_settings(self.ui, settings)
+        self.assertFalse(self.ui.UI_dwg_clean_viewport_frames.IsEnabled)
+        self.assertFalse(self.ui.UI_dwg_clean_viewport_frames.IsChecked)
+        self.assertIn('accoreconsole.exe', self.ui.UI_dwg_clean_viewport_frames.ToolTip)
+        self.assertFalse(self.ui.UI_dwg_clean_outside_titleblock.IsEnabled)
+        self.assertFalse(self.ui.UI_dwg_clean_outside_titleblock.IsChecked)
 
 
 if __name__ == '__main__':

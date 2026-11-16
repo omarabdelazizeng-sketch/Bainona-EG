@@ -162,7 +162,8 @@ class OutputFileRecord(object):
     def __init__(self, file_id=None, job_id='', is_primary=True, stem='',
                  filename='', relative_path='', fmt='', state=STATE_PLANNED,
                  reason=None, attempt_id='', companion_status='none',
-                 size_bytes=None, hash_sha256=None, created_at=None):
+                 size_bytes=None, hash_sha256=None, created_at=None,
+                 post_process=None):
         self.file_id = _text(file_id) if file_id else uuid.uuid4().hex
         self.job_id = _text(job_id)
         self.is_primary = bool(is_primary)
@@ -179,6 +180,7 @@ class OutputFileRecord(object):
         self.size_bytes = int(size_bytes) if size_bytes is not None else None
         self.hash_sha256 = _text(hash_sha256) if hash_sha256 else None
         self.created_at = _text(created_at) if created_at else _iso_now()
+        self.post_process = copy.deepcopy(post_process) if post_process is not None else None
 
     def set_state(self, new_state, reason=None):
         """Transition file to a new state if allowed, otherwise raise ValueError."""
@@ -204,6 +206,7 @@ class OutputFileRecord(object):
             'size_bytes': self.size_bytes,
             'hash_sha256': self.hash_sha256,
             'created_at': self.created_at,
+            'post_process': copy.deepcopy(self.post_process) if self.post_process is not None else None,
         }
 
     @classmethod
@@ -223,6 +226,7 @@ class OutputFileRecord(object):
             size_bytes=data.get('size_bytes'),
             hash_sha256=data.get('hash_sha256'),
             created_at=data.get('created_at'),
+            post_process=data.get('post_process'),
         )
 
 

@@ -572,6 +572,84 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     if is_primary:
                         job_state = file_state
 
+            # AutoCAD Core Console clean-up (P11)
+            primary_rec_dict = None
+            if job_state == STATE_EXPORTED and job.format.lower() == 'dwg':
+                clean_vps = bool(job.options.get('clean_viewport_frames', False))
+                clean_tb = bool(job.options.get('clean_outside_titleblock', False))
+                if clean_vps or clean_tb:
+                    primary_rec_dict = next((r for r in output_file_dicts[job_record_start:] if r.get('is_primary')), None)
+                    if primary_rec_dict is not None:
+                        primary_fname = primary_rec_dict.get('filename')
+                        primary_dwg_path = os.path.join(final_dir, primary_fname)
+                        comp_paths = [os.path.join(final_dir, r.get('filename'))
+                                      for r in output_file_dicts[job_record_start:] if not r.get('is_primary')]
+
+                        if on_progress:
+                            elapsed = time.time() - run_start_time
+                            on_progress({
+                                'index': index_1based,
+                                'total': total_jobs,
+                                'job_id': job.job_id,
+                                'stem': job.primary_stem,
+                                'format': job.format,
+                                'state': STATE_EXPORTED,
+                                'elapsed_s': elapsed,
+                                'eta_s': eta_s,
+                                'message': "AutoCAD clean-up: {0}".format(primary_fname),
+                            })
+
+                        operations = {
+                            'viewport_frames': clean_vps,
+                            'outside_titleblock': clean_tb,
+                            'title_block_rect': job.options.get('title_block_rect'),
+                        }
+
+                        acc_path = job.options.get('acc_path')
+                        if not acc_path:
+                            try:
+                                from bainona.autocad_post import find_autocad
+                                acad_list = find_autocad()
+                                acc_path = acad_list[0]['path'] if acad_list else None
+                            except Exception:
+                                acc_path = None
+
+                        from bainona.autocad_post import process_group
+                        post_timeout = job.options.get('autocad_timeout_s', 120)
+                        post_res = process_group(
+                            primary_dwg=primary_dwg_path,
+                            companions=comp_paths,
+                            operations=operations,
+                            acc_path=acc_path,
+                            timeout_s=post_timeout,
+                            should_cancel=should_cancel
+                        )
+
+                        primary_rec_dict['post_process'] = post_res
+                        if post_res.get('ok'):
+                            if os.path.isfile(primary_dwg_path):
+                                primary_rec_dict['size_bytes'] = os.path.getsize(primary_dwg_path)
+                            ops_data = post_res.get('operations') or {}
+                            msg_parts = []
+                            if clean_vps:
+                                msg_parts.append("{0} viewports moved".format(ops_data.get('viewports_moved', 0)))
+                            if clean_tb:
+                                msg_parts.append("{0} entities deleted".format(ops_data.get('entities_deleted', 0)))
+                            note = "AutoCAD clean-up: " + (", ".join(msg_parts) if msg_parts else "ok")
+                            if primary_rec_dict.get('reason'):
+                                primary_rec_dict['reason'] += " · " + note
+                            else:
+                                primary_rec_dict['reason'] = note
+                        else:
+                            # a clean-up failure marks the file "exported (clean-up failed: <reason>)", never failed export
+                            fail_reason = post_res.get('reason') or 'unknown error'
+                            primary_rec_dict['state'] = STATE_EXPORTED
+                            clean_fail_note = "clean-up failed: {0}".format(fail_reason)
+                            if primary_rec_dict.get('reason'):
+                                primary_rec_dict['reason'] += " · " + clean_fail_note
+                            else:
+                                primary_rec_dict['reason'] = clean_fail_note
+
             # Emit progress event AFTER exporting this job
             elapsed_after = time.time() - run_start_time
             avg_duration = sum(job_durations) / float(len(job_durations))
@@ -583,6 +661,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 msg = job_error_msg or missing_xref_error or ("Failed {0}".format(job.primary_stem))
             elif job_state == STATE_SKIPPED:
                 msg = "Skipped {0}".format(job.primary_stem)
+            elif primary_rec_dict and primary_rec_dict.get('post_process') and not primary_rec_dict['post_process'].get('ok'):
+                msg = "Exported {0} (clean-up failed: {1})".format(job.primary_stem, primary_rec_dict['post_process'].get('reason', ''))
 
             if on_progress:
                 on_progress({
@@ -726,6 +806,59 @@ def get_placed_view_labels(doc, job, DB=None):
     return labels
 
 
+def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
+    """Compute sheet title block boundary [min_x, min_y, max_x, max_y] in DWG units."""
+    if doc is None or sheet is None:
+        return None
+    if DB is None:
+        try:
+            import Autodesk.Revit.DB as DB
+        except Exception:
+            DB = sys.modules.get('Autodesk.Revit.DB')
+            if DB is None:
+                return None
+
+    try:
+        scale = 304.8
+        if target_unit is not None and hasattr(DB, 'ExportUnit'):
+            if target_unit == getattr(DB.ExportUnit, 'Meter', None):
+                scale = 0.3048
+            elif target_unit == getattr(DB.ExportUnit, 'Centimeter', None):
+                scale = 30.48
+            elif target_unit == getattr(DB.ExportUnit, 'Inch', None):
+                scale = 12.0
+            elif target_unit == getattr(DB.ExportUnit, 'Foot', None):
+                scale = 1.0
+
+        tb_cat = getattr(getattr(DB, 'BuiltInCategory', None), 'OST_TitleBlocks', None)
+        if tb_cat is None:
+            return None
+
+        collector = DB.FilteredElementCollector(doc, sheet.Id).OfCategory(tb_cat).WhereElementIsNotElementType()
+        for inst in collector:
+            bbox = None
+            try:
+                bbox = inst.get_BoundingBox(sheet)
+            except Exception:
+                pass
+            if bbox is None:
+                try:
+                    bbox = inst.get_BoundingBox(None)
+                except Exception:
+                    pass
+            if bbox is not None:
+                p_min = bbox.Min
+                p_max = bbox.Max
+                min_x = min(p_min.X, p_max.X) * scale
+                min_y = min(p_min.Y, p_max.Y) * scale
+                max_x = max(p_min.X, p_max.X) * scale
+                max_y = max(p_min.Y, p_max.Y) * scale
+                return [round(min_x, 4), round(min_y, 4), round(max_x, 4), round(max_y, 4)]
+    except Exception:
+        pass
+    return None
+
+
 class RevitExportAdapter(object):
     """Adapter bridging Sheet Studio jobs to Revit Document.Export calls."""
 
@@ -853,6 +986,16 @@ class RevitExportAdapter(object):
 
             if note:
                 job.options['file_note'] = note
+
+            if job.member_ids and DB is not None:
+                try:
+                    sheet_elem = self.doc.GetElement(make_id(job.member_ids[0], DB.ElementId))
+                    t_unit = getattr(opts, 'TargetUnit', None)
+                    tb_rect = compute_sheet_title_block_rect(self.doc, sheet_elem, target_unit=t_unit, DB=DB)
+                    if tb_rect:
+                        job.options['title_block_rect'] = tb_rect
+                except Exception:
+                    pass
 
             export_xrefs = bool(job.options.get('export_xrefs', self.options.get('export_xrefs', True)))
             opts.MergedViews = not export_xrefs
