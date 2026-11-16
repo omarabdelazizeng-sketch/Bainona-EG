@@ -59,7 +59,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('defaults restored', message)
 
     def test_bad_field_types_and_versions_do_not_reach_controls(self):
-        for settings in ({'formats': ['ifc']}, {'root': []}, {'pdf_options': None},
+        for settings in ({'formats': ['exe']}, {'root': []}, {'pdf_options': None},
                          {'pdf_options': {'hide_crop_boundaries': 'false'}},
                          {'existing_policy': 'DELETE'}, {'pdf_options': {'mode': 'all'}}):
             with io.open(os.path.join(self.directory, 'Bad.json'), 'w', encoding='utf-8') as stream:
@@ -94,6 +94,24 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(message, '')
             P.save_profile('BW', settings, self.directory)
             self.assertEqual(P.load_profile('BW', self.directory)[0]['pdf_options']['color_depth'], 'Blackline')
+
+    def test_all_formats_are_valid_and_old_trees_gain_new_format_folders(self):
+        settings = P.default_profile()
+        settings['formats'] = ['dgn', 'dwf', 'image', 'schedules']
+        # A tree saved before the new formats existed (P3b: PDF and DWG only).
+        settings['folder_tree']['format_defaults'] = {'pdf': '02 PDF', 'dwg': '01 CAD'}
+        settings['folder_tree']['folder_templates'] = ['01 CAD', '02 PDF']
+        normalized, message = P.normalize_profile(settings)
+        self.assertEqual(message, '')
+        self.assertEqual(normalized['formats'], ['dgn', 'dwf', 'image', 'schedules'])
+        tree = normalized['folder_tree']
+        self.assertEqual(tree['format_defaults']['dwf'], '03 DWF')
+        self.assertEqual(tree['format_defaults']['pdf'], '02 PDF')
+        self.assertIn('04 Images', tree['folder_templates'])
+        self.assertFalse(P.profile_is_dirty(normalized, normalized))
+        bad = P.default_profile()
+        bad['formats'] = ['pdf', 'exe']
+        self.assertNotEqual(P.normalize_profile(bad)[1], '')
 
     def test_session_normalizer_reports_corrupt_nested_settings(self):
         for raw in (None, [], {'pdf_options': []}, {'formats': {'pdf': True}},

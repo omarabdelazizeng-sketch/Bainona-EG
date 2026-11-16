@@ -95,6 +95,17 @@ def _normalise(settings):
             # Validate raw types before the schema constructor can coerce them.
             tree_data = copy.deepcopy(default)
             tree_data.update(copy.deepcopy(value))
+            # Trees saved before a format existed lack its default folder;
+            # add the missing ones so new formats do not land in the root.
+            if isinstance(tree_data.get('format_defaults'), dict):
+                merged = dict(DEFAULT_FOLDER_BY_FORMAT)
+                merged.update(tree_data['format_defaults'])
+                templates = tree_data.get('folder_templates')
+                if isinstance(templates, list):
+                    for fmt in sorted(DEFAULT_FOLDER_BY_FORMAT):
+                        if fmt not in tree_data['format_defaults'] and merged[fmt] not in templates:
+                            templates.append(merged[fmt])
+                tree_data['format_defaults'] = merged
             problems = validate_profile(tree_data)
             if problems:
                 raise ValueError('\n'.join(problems))
@@ -120,8 +131,8 @@ def _normalise(settings):
                 raise ValueError('Profile field {0} must be text.'.format(key))
             result[key] = value
         elif key == 'formats':
-            if not isinstance(value, list) or any(fmt not in ('pdf', 'dwg') for fmt in value):
-                raise ValueError('Profile formats must contain PDF and/or DWG.')
+            if not isinstance(value, list) or any(fmt not in DEFAULT_FOLDER_BY_FORMAT for fmt in value):
+                raise ValueError('Profile formats contain an unknown format.')
             result[key] = []
             for fmt in value:
                 if fmt not in result[key]:

@@ -39,15 +39,18 @@ ALL_FORMATS = ('pdf', 'dwg', 'dgn', 'dwf', 'image', 'nwc', 'ifc', 'schedules')
 
 
 class ExportRow(object):
+    # Short chip labels that fit the Format column.
+    _FORMAT_CHIPS = {'image': 'IMG', 'schedules': 'XLSX'}
+
     def __init__(self, data, selected=True):
         self.data = data
         self.Key = data['key']
         self.IsSelected = selected
         self.Number = data.get('number', '')
         self.Name = data.get('name', '')
-        self.Format = data['format'].upper()
+        self.Format = self._FORMAT_CHIPS.get(data['format'], data['format'].upper())
         self.FileName = data.get('filename', data['stem'] + '.' + data['format'])
-        self.Folder = data.get('folder', '') or '.'
+        self.Folder = data.get('folder', '') or '(root)'
         self.Paper = data.get('paper', data.get('size', 'Auto'))
         self.Orientation = data.get('orientation', 'Auto')
         self.Status = data['status']
@@ -293,7 +296,7 @@ class ExportMixin(object):
         if self.UI_issue_record.IsChecked:
             purpose = unicode(self.UI_issue_purpose.Text or self.UI_issue_purpose.SelectedItem or '').strip() or 'Information'
             date_str = time.strftime('%Y-%m-%d')
-            preview = issue_folder_name(date_str, purpose, '<issue id>')
+            preview = issue_folder_name(date_str, purpose, 'id set on export')
             self.UI_issue_folder_preview.Text = u"Issue folder: {0}".format(preview)
             self.UI_issue_folder_preview.Visibility = Visibility.Visible
         else:
@@ -593,7 +596,17 @@ class ExportMixin(object):
                 if key in self._by_key:
                     self._load_parameters([key])
             if sender in (self.UI_issue_record, self.UI_issue_purpose, self.UI_issue_issued_to):
+                # Issue fields change no file rows: rebuilding the list on each
+                # keystroke dropped typed characters (seen live).
                 self._update_issue_preview()
+                if sender != self.UI_issue_record:
+                    self._refresh_profile_names()
+                    return
+            if sender in (self.UI_output_folder, self.UI_name_template):
+                if sender == self.UI_output_folder:
+                    self._check_issue_pending()
+                self._debounced_export_rebuild()
+                return
             if sender == self.UI_output_folder:
                 self._check_issue_pending()
             if sender == self.UI_format_schedules and self.UI_source_views.IsChecked:
@@ -665,6 +678,21 @@ class ExportMixin(object):
                 else:
                     self._export_unchecked.add(row.Key)
         self._rebuild_export()
+
+    def _debounced_export_rebuild(self):
+        timer = getattr(self, '_export_setting_timer', None)
+        if timer is None:
+            timer = DispatcherTimer()
+            timer.Interval = TimeSpan.FromMilliseconds(250)
+            timer.Tick += self._export_setting_tick
+            self._export_setting_timer = timer
+        timer.Stop()
+        timer.Start()
+
+    def _export_setting_tick(self, sender, e):
+        sender.Stop()
+        if self._ready and not self._export_rebuilding:
+            self._rebuild_export()
 
     def UIe_export_sidebar_search(self, sender, e):
         if not self._ready or self._export_rebuilding:
