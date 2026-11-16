@@ -70,6 +70,10 @@ class FakeViewSet(object):
     def __len__(self):
         return len(self._views)
 
+    @property
+    def IsEmpty(self):
+        return not self._views
+
 
 class FakeViewSheetSet(FakeElement):
     def __init__(self, sid, name='Set', views=None):
@@ -90,6 +94,10 @@ class FakeViewSheetSetting(object):
         self.doc = doc
         self.CurrentViewSheetSet = FakeCurrentViewSheetSet('In-Session')
         self.InSession = self.CurrentViewSheetSet
+
+    def Save(self):
+        if not isinstance(self.CurrentViewSheetSet, FakeViewSheetSet):
+            raise RuntimeError('Save needs a named set')
 
     def SaveAs(self, name):
         if name == 'THROW':
@@ -122,6 +130,9 @@ class FakeTransaction(object):
 
     def Start(self):
         self.state = TransactionStatus.Started
+        # Revit rolls document data (incl. print settings) back on RollBack.
+        pm = getattr(self.doc, 'PrintManager', None)
+        self._range = pm.PrintRange if pm is not None else None
         return TransactionStatus.Started
 
     def Commit(self):
@@ -130,6 +141,9 @@ class FakeTransaction(object):
 
     def RollBack(self):
         self.state = TransactionStatus.RolledBack
+        pm = getattr(self.doc, 'PrintManager', None)
+        if pm is not None:
+            pm.PrintRange = self._range
         return TransactionStatus.RolledBack
 
     def GetStatus(self):
@@ -287,11 +301,13 @@ class TestSheetSetsRevitActions(unittest.TestCase):
             save_set(self.doc, 'Existing Set', [101], overwrite=False)
         self.assertIn('already exists', str(ctx.exception))
 
-        # With overwrite=True: replaces the set
-        new_id = save_set(self.doc, 'Existing Set', [101], overwrite=True)
-        self.assertIsNotNone(new_id)
-        # Old set 501 was deleted, new set created
-        self.assertNotIn(501, self.doc.elements)
+        # With overwrite=True: the existing set is updated in place (same id)
+        v2 = FakeView(102)
+        self.doc.elements[102] = v2
+        new_id = save_set(self.doc, 'Existing Set', [101, 102], overwrite=True)
+        self.assertEqual(new_id, 501)
+        self.assertEqual([v.Id.Value for v in s1.Views], [101, 102])
+        self.assertEqual(self.doc.PrintManager.PrintRange, 'Current')
 
     def test_save_set_restore_on_exception(self):
         self.doc.PrintManager.PrintRange = 'Current'

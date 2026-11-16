@@ -320,6 +320,19 @@ def preview_current_revisions(matrix, revisions, staged_changes=None):
 # 2. REVIT ACTIONS & READ HELPERS
 # =============================================================================
 
+def _id_list(ids):
+    """ICollection[ElementId] for the Revit API (a Python list does not convert)."""
+    try:
+        from System.Collections.Generic import List
+        from Autodesk.Revit.DB import ElementId
+    except ImportError:  # offline tests
+        return list(ids)
+    out = List[ElementId]()
+    for i in ids:
+        out.Add(i)
+    return out
+
+
 def get_sheet_cloud_revision_ids(doc, sheet):
     """Get set of revision IDs (int) that appear in revision clouds on a sheet.
 
@@ -483,7 +496,8 @@ def apply_revision_changes(doc, changes):
 
                 new_adds = (current_adds | valid_adds) - valid_removes
 
-                sheet.SetAdditionalRevisionIds([make_id(x) for x in sorted(new_adds)])
+                id_list = _id_list([make_id(x) for x in sorted(new_adds)])
+                sheet.SetAdditionalRevisionIds(id_list)
                 doc.Regenerate()
 
                 # Read-back verification

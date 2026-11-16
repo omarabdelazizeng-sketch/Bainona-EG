@@ -144,66 +144,59 @@ def save_set(doc, name, view_ids, overwrite=False):
     if print_mgr is None:
         raise RuntimeError('Document has no PrintManager')
 
-    orig_range = None
-    orig_set_name = None
+    view_set = DB.ViewSet()
+    for vid in view_ids:
+        v = doc.GetElement(make_id(vid))
+        if v is not None:
+            view_set.Insert(v)
+    if view_set.IsEmpty:
+        raise ValueError('No views or sheets to save in the set.')
 
-    # 1. Snapshot CURRENT print setting
+    # Print settings are document data: snapshot, change and restore them all
+    # inside ONE transaction (a restore after commit would itself need one).
+    saved_id = None
+    tx = DB.Transaction(doc, 'Sheet Studio: Save View/Sheet Set')
+    tx.Start()
     try:
         orig_range = print_mgr.PrintRange
-    except Exception:
-        pass
+        print_mgr.PrintRange = DB.PrintRange.Select
+        vss = print_mgr.ViewSheetSetting
+        orig_current = vss.CurrentViewSheetSet
+        orig_set_id = None
+        if isinstance(orig_current, DB.ViewSheetSet):
+            orig_set_id = orig_current.Id
+        in_session = vss.InSession
+        orig_session_views = DB.ViewSet()
+        for v in in_session.Views:
+            orig_session_views.Insert(v)
 
-    try:
-        if orig_range == DB.PrintRange.Select:
-            vss = print_mgr.ViewSheetSetting
-            cur = vss.CurrentViewSheetSet
-            if cur is not None and hasattr(cur, 'Name'):
-                orig_set_name = cur.Name
-    except Exception:
-        pass
-
-    saved_id = None
-    try:
-        tx = DB.Transaction(doc, 'Sheet Studio: Save View/Sheet Set')
-        tx.Start()
-        try:
-            if matching_existing is not None and overwrite:
-                doc.Delete(matching_existing.Id)
-
-            print_mgr.PrintRange = DB.PrintRange.Select
-            vss = print_mgr.ViewSheetSetting
-
-            view_set = DB.ViewSet()
-            for vid in view_ids:
-                v = doc.GetElement(make_id(vid))
-                if v is not None:
-                    view_set.Insert(v)
-
+        if matching_existing is not None:
+            vss.CurrentViewSheetSet = matching_existing
+            vss.CurrentViewSheetSet.Views = view_set
+            vss.Save()
+            saved_id = id_int(matching_existing.Id)
+        else:
+            vss.CurrentViewSheetSet = in_session
             vss.CurrentViewSheetSet.Views = view_set
             vss.SaveAs(name_str)
-            commit(tx)
-
             for s in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheetSet):
                 if s.Name == name_str:
                     saved_id = id_int(s.Id)
                     break
-        except Exception:
-            safe_rollback(tx)
-            raise
-    finally:
-        # 2. RESTORE snapshot
-        try:
-            if orig_range is not None:
-                print_mgr.PrintRange = DB.PrintRange.Select
-                vss = print_mgr.ViewSheetSetting
-                if orig_set_name:
-                    for s in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheetSet):
-                        if s.Name == orig_set_name:
-                            vss.CurrentViewSheetSet = s
-                            break
-                print_mgr.PrintRange = orig_range
-        except Exception:
-            pass
+
+        # Restore what the user had selected in the Print dialog.
+        in_session = vss.InSession
+        vss.CurrentViewSheetSet = in_session
+        in_session.Views = orig_session_views
+        if orig_set_id is not None:
+            orig_set = doc.GetElement(orig_set_id)
+            if orig_set is not None:
+                vss.CurrentViewSheetSet = orig_set
+        print_mgr.PrintRange = orig_range
+        commit(tx)
+    except Exception:
+        safe_rollback(tx)
+        raise
 
     return saved_id
 

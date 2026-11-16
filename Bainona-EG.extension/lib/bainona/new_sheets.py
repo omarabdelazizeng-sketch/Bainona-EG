@@ -728,8 +728,31 @@ def convert_placeholders(doc, sheet_ids, title_block_type_id, template_sheet_id=
         group = _group(doc, 'Sheet Studio: Convert placeholders')
         tx = _start(doc, 'Sheet Studio: Convert placeholders batch', report['details'])
 
+        native = hasattr(DB.ViewSheet, 'ConvertToRealSheet')
+        taken = None
+        if not native:
+            taken = set(s.SheetNumber for s in
+                        DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet))
+
         for sheet in sources:
             sid = id_int(sheet.Id)
+            if not native:
+                # Older Revit: no API conversion -- recreate the sheet
+                # (number, name and parameters restored; the element id changes).
+                label = u'{0} — {1}'.format(sheet.SheetNumber, sheet.Name)
+                try:
+                    new_sheet, c_errs = bec_sheet_engine.convert_placeholder(
+                        doc, sheet, title_block_type_id, template_sheet_id, options, taken)
+                    report['details'].extend(c_errs)
+                    converted.append(id_int(new_sheet.Id))
+                    conv_notes.append(u'Converted placeholder {0} [new id {1}]'.format(
+                        label, id_int(new_sheet.Id)))
+                except UnresolvedTransaction:
+                    raise
+                except Exception as ex:
+                    report['skipped'][sid] = text_type(ex)
+                    report['details'].append(u'{0} [id {1}]: {2}'.format(label, sid, text_type(ex)))
+                continue
             sub = DB.SubTransaction(doc)
             try:
                 sub.Start()
