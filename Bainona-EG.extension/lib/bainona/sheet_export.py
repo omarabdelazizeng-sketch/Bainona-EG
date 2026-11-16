@@ -253,7 +253,9 @@ def _ids_post_process(job, records, final_dir, should_cancel, progress, runtime=
         report_written = False
 
     summary_note = summarize(check_res)
-    primary['ids_check'] = check_res
+    # The manifest keeps a summary only; the Excel report holds every failure.
+    primary['ids_check'] = dict((k, check_res.get(k)) for k in
+                                ('ok', 'status', 'reason', 'seconds', 'ids_path', 'ids_invalid', 'ids_sha256', 'ifc_sha256'))
     primary['reason'] = (primary['reason'] + u" \u00b7 " + summary_note) if primary.get('reason') else summary_note
 
     from bainona.export_model import OutputFileRecord

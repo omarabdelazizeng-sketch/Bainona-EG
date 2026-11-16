@@ -696,6 +696,11 @@ class ExportMixin(object):
                 if sender != self.UI_issue_record:
                     self._refresh_profile_names()
                     return
+            if sender in (getattr(self, 'UI_ifc_ids_check', None), getattr(self, 'UI_ifc_ids_path', None)):
+                # IDS options change no file rows; a rebuild per keystroke drops typed characters.
+                self._capture_export_state()
+                self._refresh_profile_names()
+                return
             if sender in (self.UI_output_folder, self.UI_name_template):
                 if sender == self.UI_output_folder:
                     self._check_issue_pending()
