@@ -35,7 +35,13 @@ CPython tests did not catch them. Briefs for Codex / Antigravity include this fi
 - Revit shows MODAL message boxes during export (e.g. path too long / file in use) — subscribe
   `UIApplication.DialogBoxShowing` and answer them, or the batch hangs.
 - Windows path limit (260) applies to xref companions; check real names per sheet.
-- Export never runs with a transaction open (except IFC, rolled back).
+- Export never runs with a transaction open, EXCEPT IFC and DWF: DWF throws "requires that
+  document is modifiable" without one. Both run inside a transaction that is always rolled back.
+- `DGNExportOptions()` has an EMPTY `SeedName` and `Export()` then returns False with no file.
+  Use Revit's seed (`<Revit dir>\ACADInterop\V8-Metric|Imperial-Seed2D|3D.dgn`). DGN xrefs are
+  named like DWG ones: `<stem>-<view type label> - <view>.dgn`.
+- The xref type label is Revit's display label ("Floor Plan", "Area Plan (<area scheme>)"), not
+  the ViewFamilyType name. Estimate path length with the LONGEST plausible label.
 - MCP `run_query` blocks file export; test exports through the ExternalEvent harness / real button.
 
 ## Data
@@ -43,3 +49,23 @@ CPython tests did not catch them. Briefs for Codex / Antigravity include this fi
   UniqueId, never by number.
 - Parameters are keyed by built-in id or shared GUID, never by display name.
 - Results/preview caches must be invalidated when naming rules change (`NAMING_VERSION`).
+- "Nothing ticked = every visible row" fallback: EVERY derived list (schedules on sheets, issue
+  members) must use the same resolved source list, never re-check `ticked` itself.
+- A combined row whose members are other element kinds (schedules workbook) never matches
+  inherited sheet ticks: decide its tick explicitly.
+
+## Revit API (IronPython)
+- `ElementType.Name` raises AttributeError for some classes (view family types): use
+  `DB.Element.Name.GetValue(elem)` as the fallback.
+- `SetFailuresPreprocessor` needs a class deriving from `DB.IFailuresPreprocessor`; define it
+  lazily inside a function so the module still imports under CPython.
+- Pass `List[ElementId]` to methods taking `ICollection<ElementId>`; a Python list does not convert.
+- Print settings (`PrintManager.PrintRange`, `ViewSheetSetting`) are document data: change AND
+  restore them inside one transaction.
+- `System.Guid`, not `DB.Guid`.
+
+## WPF
+- A TextBox whose TextChanged rebuilds a heavy list drops typed characters: rebuild only for
+  fields that change rows, and debounce (250 ms) the rest.
+- When adding a new option value (e.g. a format), update every validator that whitelists values
+  (profiles rejected all new formats), and merge new defaults into older saved settings.
