@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.0]
+### Removed
+- **Sheet Creator and Sheet Manager are retired; Sheet Studio replaces both.** Their folders are
+  removed from `Sheets.panel/col1.stack` (Sheet Layout stays there). Sheet Studio covers creating
+  sheets (New Sheets: from a template, views, Excel or placeholders), editing them (staged grid,
+  Modify Names, Title Block, Duplicate, Delete, Excel round trip), placeholders, revisions and
+  export. The shared `bec_sheet_engine.py` / `bec_sheet_csv.py` libraries stay because Sheet
+  Studio uses them. Restore either button from git history before 1.49.0 if needed. The docs-site
+  pages for the old buttons stay until the docs redesign.
+
 ## [1.48.3]
 ### Fixed (`pending test`)
 - **Sheet Studio Sheets, New Sheets, Revisions and Excel (code audit).** Excel import maps each
