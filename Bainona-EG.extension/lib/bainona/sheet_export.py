@@ -151,6 +151,11 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
     plan = plan_export_files(items, existing_policy=POLICY_OVERWRITE, root=root)
 
+    # Export under the planned (Windows-sanitised) stem, so a name the plan
+    # accepted is exactly the name Revit is asked to write.
+    for pf, job in zip(plan.planned_files, jobs):
+        job.primary_stem = pf.stem
+
     # Refuse to start if plan has blocking problems or collisions
     if not plan.is_valid:
         errors = list(plan.problems)

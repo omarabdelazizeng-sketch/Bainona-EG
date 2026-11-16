@@ -115,6 +115,16 @@ class SheetExportRunnerTests(unittest.TestCase):
         staging_root = os.path.join(self.test_root, '.bainona_staging')
         self.assertFalse(os.path.exists(staging_root))
 
+    def test_unsafe_stem_is_exported_under_sanitised_name(self):
+        adapter = FakeAdapter()
+        jobs = [ExportJob('pdf', [101], 'A-101: PLAN / LEVEL 1', target_folder='02 PDF')]
+        manifest = run_export(jobs, self.test_root, adapter)
+        self.assertEqual(manifest['states'][STATE_EXPORTED], 1)
+        exported_stem = adapter.call_history[0][1]
+        self.assertNotIn(':', exported_stem)
+        self.assertNotIn('/', exported_stem)
+        self.assertTrue(os.path.exists(os.path.join(self.test_root, '02 PDF', exported_stem + '.pdf')))
+
     def test_dwg_companions_recorded_and_moved(self):
         adapter = FakeAdapter()
         jobs = [
