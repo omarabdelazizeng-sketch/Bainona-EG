@@ -48,6 +48,7 @@ from System.Windows.Interop import HwndSource, WindowInteropHelper
 from System.Drawing import Graphics
 
 from bainona.wpf import OABaseWindow
+from ss_export import ExportMixin
 from bainona.sheet_studio_logic import (natural_sort_key, search_matches, filter_matches,
                                         normalise_state, save_json, preference_path,
                                         visible_text, hidden_characters, hidden_character_tip,
@@ -160,6 +161,10 @@ def report_ui_error(window, handler):
         target.UI_status.Text = message
         target.UI_status.ToolTip = details
         target.UI_status.SetResourceReference(TextBlock.ForegroundProperty, 'BrandWarning')
+        if hasattr(target, 'UI_result_strip'):
+            target.UI_result_strip.Visibility = Visibility.Visible
+            target.UI_result_summary.Text = message
+            target.UI_result_details.Text = details
     if hasattr(window, 'UI_error'):
         window.UI_error.Text = message
         window.UI_error.ToolTip = details
@@ -301,9 +306,9 @@ class OA_ColumnsWindow(OABaseWindow):
 
 
 @guard_ui_handlers
-class OA_SheetStudioWindow(OABaseWindow):
+class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def __init__(self, snapshot, session_state=None, owner_handle=None,
-                 parameter_loader=None, last_report=None, pending_edits=None):
+                 parameter_loader=None, last_report=None, pending_edits=None, view_loader=None):
         started = time.time()
         self.timings = {}
         self._ready = False
@@ -346,6 +351,7 @@ class OA_SheetStudioWindow(OABaseWindow):
         self._ticked_ids = set(r.Id for r in self._rows if r.IsSelected)
         self._sheets = [r for r in self._rows if not r.data['is_placeholder']]
         self._placeholders = [r for r in self._rows if r.data['is_placeholder']]
+        self._visible = []
         step = time.time()
         wpf.LoadComponent(self, os.path.join(HERE, 'SheetStudioUI.xaml'))
         self.timings['xaml_load_ms'] = (time.time()-step)*1000
@@ -379,6 +385,7 @@ class OA_SheetStudioWindow(OABaseWindow):
         self.UI_group_by.ItemsSource = [label for key, label in self._group_options]
         self.UI_group_by.SelectedIndex = keys.index(self._group_key)
         self.UI_sheets_search.Text = self.session_state['search']
+        self._init_export(view_loader)
         self._selected_columns = snapshot.get('selected_columns', [])
         self._extra_columns = {}
         for row in self._rows:
@@ -411,6 +418,8 @@ class OA_SheetStudioWindow(OABaseWindow):
         self._restore_layout()
         self.timings['layout_restore_ms'] = (time.time()-step)*1000
         self._show_report(last_report)
+        if self._export_profile_message and not last_report:
+            self._show_report({'summary': self._export_profile_message, 'details': [], 'unresolved': False})
         self.Loaded += self.UIe_loaded
         self.UI_tabs.SelectionChanged += self.UIe_tab_changed
         self.Closing += self.UIe_closing
@@ -675,37 +684,42 @@ class OA_SheetStudioWindow(OABaseWindow):
                                   ('revision', row.CurrentRev or u'(None)'), ('title_block', row.TitleBlock)):
                 counts[group][value] = counts[group].get(value, 0) + 1
         for group, values in counts.items():
-            panel = getattr(self, 'UI_filter_' + group)
-            panel.Children.Clear()
-            # Prune removed sets / values on refresh instead of trapping users in an empty filter.
-            self._filters[group] = [v for v in self._filters[group] if v in values]
-            if not values:
-                text = TextBlock()
-                text.Text = 'None available'
-                text.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
-                panel.Children.Add(text)
-            for value in sorted(values, key=natural_sort_key):
-                dock = DockPanel()
-                dock.Margin = Thickness(0, 0, 0, 8)
-                count = TextBlock()
-                count.Text = str(values[value])
-                count.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
-                DockPanel.SetDock(count, Dock.Right)
-                dock.Children.Add(count)
-                box = CheckBox()
-                box.Content = content_text('Hidden characters ({0})'.format(values[value]) if group == 'checks' else value)
-                box.ToolTip = value
-                box.Tag = (group, value)
-                box.IsChecked = value in self._filters[group]
-                box.Click += self.UIe_filter_clicked
-                dock.Children.Add(box)
-                panel.Children.Add(dock)
+            for prefix in ('UI_filter_', 'UI_export_filter_'):
+                if prefix == 'UI_export_filter_' and self.UI_source_views.IsChecked:
+                    continue
+                panel = getattr(self, prefix + group)
+                panel.Children.Clear()
+                # Prune removed sets / values on refresh instead of trapping users in an empty filter.
+                self._filters[group] = [v for v in self._filters[group] if v in values]
+                if not values:
+                    text = TextBlock()
+                    text.Text = 'None available'
+                    text.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                    panel.Children.Add(text)
+                for value in sorted(values, key=natural_sort_key):
+                    dock = DockPanel()
+                    dock.Margin = Thickness(0, 0, 0, 8)
+                    count = TextBlock()
+                    count.Text = str(values[value])
+                    count.SetResourceReference(TextBlock.ForegroundProperty, 'TextMuted')
+                    DockPanel.SetDock(count, Dock.Right)
+                    dock.Children.Add(count)
+                    box = CheckBox()
+                    box.Content = content_text('Hidden characters ({0})'.format(values[value]) if group == 'checks' else value)
+                    box.ToolTip = value
+                    box.Tag = (group, value)
+                    box.IsChecked = value in self._filters[group]
+                    box.Click += self.UIe_filter_clicked
+                    dock.Children.Add(box)
+                    panel.Children.Add(dock)
         self._ready = True
 
     def _ensure_tab(self, refresh=True):
         index = self.UI_tabs.SelectedIndex
         if index == 3:
-            self.UI_export_preview.ContentTemplate = self.Resources['ExportPreview']
+            if self.UI_source_views.IsChecked and self._export_views is None:
+                self.UIe_export_source(None, None)
+            self._rebuild_export()
             return
         if index not in (1, 2):
             return
@@ -859,6 +873,11 @@ class OA_SheetStudioWindow(OABaseWindow):
         active = sum(len(v) for v in self._filters.values()) + bool(self.UI_sheets_search.Text.strip())
         self.UI_filters_active.Visibility = Visibility.Visible if active else Visibility.Collapsed
         self.UI_filters_active_text.Text = u'Filters active ({0}) · '.format(active)
+        self.UI_export_filter_count.Text = self.UI_filter_count.Text
+        self.UI_export_filters_active.Visibility = self.UI_filters_active.Visibility
+        self.UI_export_filters_active_text.Text = self.UI_filters_active_text.Text
+        if not self.UI_source_views.IsChecked and self.UI_export_sidebar_search.Text != self.UI_sheets_search.Text:
+            self.UI_export_sidebar_search.Text = self.UI_sheets_search.Text
         self._update_status()
 
     def _update_status(self):
@@ -873,7 +892,11 @@ class OA_SheetStudioWindow(OABaseWindow):
         self.UI_edit_actions.Visibility = (Visibility.Visible if self._edits and self.UI_tabs.SelectedIndex != 3
                                           else Visibility.Collapsed)
         self.UI_export_pending.Visibility = Visibility.Visible if self._edits else Visibility.Collapsed
-        self.UI_export_pending_text.Text = counted(len(self._edits), 'staged edit') + '. '
+        self.UI_export_pending_text.Text = u'{0} sheet edits are not applied yet'.format(len(self._edits))
+        exporting = self.UI_tabs.SelectedIndex == 3
+        self.UI_export_button.Visibility = Visibility.Visible if exporting else Visibility.Collapsed
+        self.UI_export_footer.Visibility = Visibility.Visible if exporting else Visibility.Collapsed
+        self.UI_status.Visibility = Visibility.Collapsed if exporting else Visibility.Visible
         self.UI_apply.IsEnabled = bool(self._edits) and not self._errors
         actionable = len([r for r in self._sheets if r.Id in self._ticked_ids])
         self.UI_delete_label.Text = 'Delete ({0})'.format(actionable) if actionable else 'Delete'
@@ -888,6 +911,8 @@ class OA_SheetStudioWindow(OABaseWindow):
             self.UI_status.SetResourceReference(TextBlock.ForegroundProperty, 'BrandWarning')
         count = sum(r.IsSelected for r in self._visible)
         self.UI_tick_all.IsChecked = True if self._visible and count == len(self._visible) else None if count else False
+        if exporting:
+            self._rebuild_export()
 
     def UIe_filter_clicked(self, sender, e):
         group, value = sender.Tag
@@ -896,6 +921,7 @@ class OA_SheetStudioWindow(OABaseWindow):
             selected.append(value)
         elif not sender.IsChecked and value in selected:
             selected.remove(value)
+        self._build_filters()
         self._refresh_rows()
 
     def UIe_group_changed(self, sender, e):
@@ -907,6 +933,7 @@ class OA_SheetStudioWindow(OABaseWindow):
             if self._group_key in self._by_key and self._group_key not in self._snapshot.get('loaded_parameters', []):
                 self._load_parameters([self._group_key])
             self._build_filters()
+            self.UI_export_group_by.SelectedIndex = self.UI_group_by.SelectedIndex
             self._refresh_rows()
 
     def UIe_sheets_search_changed(self, sender, e):
@@ -1050,6 +1077,11 @@ class OA_SheetStudioWindow(OABaseWindow):
             if not grid.CommitEdit(DataGridEditingUnit.Cell, True):
                 return False
             if not grid.CommitEdit(DataGridEditingUnit.Row, True):
+                return False
+        if getattr(self, '_export_editing', False):
+            if not self.UI_export_grid.CommitEdit(DataGridEditingUnit.Cell, True):
+                return False
+            if not self.UI_export_grid.CommitEdit(DataGridEditingUnit.Row, True):
                 return False
         return True
 
@@ -1371,6 +1403,12 @@ class OA_SheetStudioWindow(OABaseWindow):
 
     def UIe_key_down(self, sender, e):
         if e.Key == Key.Escape:
+            if getattr(self, '_export_editing', False):
+                self.UI_export_grid.CancelEdit(DataGridEditingUnit.Cell)
+                self.UI_export_grid.CancelEdit(DataGridEditingUnit.Row)
+                self._export_editing = False
+                e.Handled = True
+                return
             if self._editing is not None:
                 self.UI_sheets_grid.CancelEdit(DataGridEditingUnit.Cell)
                 self.UI_sheets_grid.CancelEdit(DataGridEditingUnit.Row)
@@ -1380,9 +1418,13 @@ class OA_SheetStudioWindow(OABaseWindow):
             self.Close()
             e.Handled = True
         elif e.Key == Key.F and (Keyboard.Modifiers & ModifierKeys.Control):
-            self.UI_tabs.SelectedIndex = 0
-            self.UI_sheets_search.Focus()
-            self.UI_sheets_search.SelectAll()
+            if self.UI_tabs.SelectedIndex == 3:
+                control = self.UI_export_sidebar_search
+            else:
+                self.UI_tabs.SelectedIndex = 0
+                control = self.UI_sheets_search
+            control.Focus()
+            control.SelectAll()
             e.Handled = True
 
     def _column_key(self, col):
@@ -1510,6 +1552,7 @@ class OA_SheetStudioWindow(OABaseWindow):
                 return
             self._edits.clear()
         state = self.session_state
+        self._capture_export_state()
         state.update({'document_key': self._snapshot['document_key'], 'tab': self.UI_tabs.SelectedIndex,
                       'search': self.UI_sheets_search.Text, 'group_by': self._group_key,
                       'filters': self._filters, 'sort': self._sort, 'columns': self._capture_layout(),

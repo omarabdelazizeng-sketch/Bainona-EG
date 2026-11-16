@@ -161,7 +161,8 @@ def normalise_state(value):
     src = value if isinstance(value, dict) else {}
     out = {'version': 1, 'tab': int(_number(src.get('tab'), 0, 0, 3)),
            'search': '', 'group_by': '', 'document_key': '', 'filters': {},
-           'ticks': {}, 'sort': {}, 'columns': {}, 'anchors': {}, 'scroll': {}}
+           'ticks': {}, 'sort': {}, 'columns': {}, 'anchors': {}, 'scroll': {},
+           'export': {}, 'export_results': {}}
     for key in ('search', 'group_by', 'document_key'):
         if isinstance(src.get(key), string_types):
             out[key] = src[key]
@@ -196,6 +197,68 @@ def normalise_state(value):
     scroll = src.get('scroll', {})
     if isinstance(scroll, dict):
         out['scroll'] = dict((text_type(k), _number(v, 0, 0, 1000000)) for k, v in scroll.items())
+    export = src.get('export', {})
+    if isinstance(export, dict):
+        clean_export = out['export']
+        for key in ('profile', 'message', 'view_search'):
+            if isinstance(export.get(key), string_types):
+                clean_export[key] = text_type(export[key])
+        if 'source' in export:
+            clean_export['source'] = 'views' if export['source'] == 'views' else 'sheets'
+        if isinstance(export.get('file_selection'), bool):
+            clean_export['file_selection'] = export['file_selection']
+        file_ticks = export.get('file_ticks')
+        if isinstance(file_ticks, dict):
+            clean_export['file_ticks'] = dict((text_type(key), value) for key, value in file_ticks.items()
+                                              if isinstance(key, string_types) and isinstance(value, bool))
+        view_filters = export.get('view_filters')
+        if isinstance(view_filters, dict):
+            clean_export['view_filters'] = {}
+            for key in ('sets', 'view_type', 'placement'):
+                values = view_filters.get(key, [])
+                clean_export['view_filters'][key] = [text_type(v) for v in values if isinstance(v, string_types)] if isinstance(values, list) else []
+        for key in ('unchecked', 'view_ticks'):
+            values = export.get(key)
+            if isinstance(values, list):
+                clean_export[key] = [text_type(value) for value in values
+                                     if isinstance(value, string_types)]
+        overrides = export.get('overrides')
+        if isinstance(overrides, dict):
+            clean_export['overrides'] = {}
+            for key, value in overrides.items():
+                if not isinstance(key, string_types):
+                    continue
+                if isinstance(value, dict):
+                    value = value.get('stem')
+                if isinstance(value, string_types):
+                    clean_export['overrides'][text_type(key)] = text_type(value)
+        if 'settings' in export:
+            # Use the same schema at both disk/session boundaries. Unknown
+            # nested keys, CLR objects and malformed types cannot reach WPF.
+            from bainona.export_profiles import normalize_profile
+            clean_export['settings'], message = normalize_profile(export['settings'])
+            if message:
+                clean_export['message'] = message
+    results = src.get('export_results', {})
+    if isinstance(results, dict):
+        states = ('planned', 'exported', 'post_processed', 'checked', 'issued',
+                  'recorded', 'failed', 'skipped', 'cancelled')
+        for key, value in results.items():
+            if not isinstance(key, string_types) or not isinstance(value, dict):
+                continue
+            state = value.get('state')
+            if not isinstance(state, string_types) or state not in states:
+                continue
+            record = {'state': text_type(state)}
+            for field in ('reason', 'relative_path', 'full_path', 'stem', 'preview_signature'):
+                record[field] = text_type(value[field]) if isinstance(value.get(field), string_types) else ''
+            record['companion_count'] = int(_number(value.get('companion_count'), 0, 0, 1000000))
+            record['xref_count'] = int(_number(value.get('xref_count'), 0, 0, record['companion_count']))
+            record['other_companion_count'] = record['companion_count'] - record['xref_count']
+            for field in ('size_bytes', 'duration_s'):
+                record[field] = (_number(value[field], None, 0, 1e18)
+                                 if value.get(field) is not None else None)
+            out['export_results'][text_type(key)] = record
     return out
 
 

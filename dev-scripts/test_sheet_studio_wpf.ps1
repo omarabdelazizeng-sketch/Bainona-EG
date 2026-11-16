@@ -38,7 +38,7 @@ function Save-Png($visual, [string]$path) {
 if ($OutDir) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($OutDir)) }
 $checks = 0
 foreach ($theme in @('light', 'dark')) {
-    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'SheetStudioUI.xaml')) {
+    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml')) {
         $text = [IO.File]::ReadAllText((Join-Path $bundle $file))
         $text = [regex]::Replace($text, '\s+[A-Za-z]+="UIe_[^"]*"', '')
         $win = [Windows.Markup.XamlReader]::Parse($text)
@@ -47,6 +47,16 @@ foreach ($theme in @('light', 'dark')) {
             if ($theme -eq 'dark') { $win.Resources.MergedDictionaries.Add((Dictionary (Join-Path $lib 'themes/OAColors.Dark.xaml'))) }
             $win.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'TextPrimary')
             $win.SetResourceReference([Windows.Controls.Control]::FontFamilyProperty, 'FontBody')
+            $logo = $win.FindName('UI_brand_logo')
+            if ($logo) {
+                $logoName = if ($theme -eq 'dark') { 'logo-white.png' } else { 'logo-blue.png' }
+                $bitmap = New-Object Windows.Media.Imaging.BitmapImage
+                $bitmap.BeginInit()
+                $bitmap.UriSource = [Uri](Join-Path $lib "assets/$logoName")
+                $bitmap.CacheOption = [Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+                $bitmap.EndInit()
+                $logo.Source = $bitmap
+            }
             $win.WindowStartupLocation = 'Manual'
             $win.Left = -30000; $win.Top = -30000
             $win.ShowInTaskbar = $false; $win.ShowActivated = $false
@@ -82,6 +92,158 @@ foreach ($theme in @('light', 'dark')) {
                 Pump
                 Assert ($win.FindName('UI_result_details').IsVisible) "Details content is hidden ($theme)"
                 $checks += 2
+                $expander.IsExpanded = $false
+                $win.FindName('UI_result_strip').Visibility = 'Collapsed'
+                $win.FindName('UI_tabs').SelectedIndex = 3
+                $win.FindName('UI_export_pending').Visibility = 'Visible'
+                # Python toggles these in _update_status; this is a XAML-only
+                # harness with event handlers removed.
+                $win.FindName('UI_export_button').Visibility = 'Visible'
+                $win.FindName('UI_export_footer').Visibility = 'Visible'
+                $win.FindName('UI_status').Visibility = 'Collapsed'
+                # This fixture exercises real template bindings, including the
+                # format chip, filename editor and red problem row. It is never
+                # included in the production window or its source snapshot.
+                $arabic = [regex]::Unescape('\u0645\u062e\u0637\u0637 \u0627\u0644\u062f\u0648\u0631 \u0627\u0644\u0623\u0631\u0636\u064a')
+                $exportTable = New-Object Data.DataTable
+                foreach ($p in @('Key', 'Number', 'Name', 'Format', 'FileName', 'Folder', 'Paper', 'Orientation', 'Status', 'Problem', 'Companions')) {
+                    [void]$exportTable.Columns.Add($p, [string])
+                }
+                foreach ($p in @('IsSelected', 'HasProblem')) { [void]$exportTable.Columns.Add($p, [bool]) }
+                for ($i = 0; $i -lt 8; $i++) {
+                    $row = $exportTable.NewRow()
+                    $sheet = [int][Math]::Floor($i / 2) + 101
+                    $fmt = if ($i % 2) { 'DWG' } else { 'PDF' }
+                    $title = if ($sheet -eq 101) { $arabic } elseif ($sheet -eq 102) { 'Level 01 - Floor Plan' } else { 'Building Elevations' }
+                    $row.Key = "fixture-$i"; $row.Number = "A-$sheet"; $row.Name = $title
+                    $row.Format = $fmt; $row.FileName = "A-$sheet - $title.$($fmt.ToLower())"
+                    $row.Folder = if ($fmt -eq 'PDF') { '02 PDF' } else { '01 CAD' }
+                    $row.Paper = 'A1'; $row.Orientation = 'Landscape'; $row.Status = 'Ready'
+                    $row.IsSelected = $true; $row.HasProblem = $false; $row.Problem = ''; $row.Companions = ''
+                    if ($i -eq 1) { $row.Status = 'Exported'; $row.Companions = '+2 xrefs, +5 files' }
+                    if ($i -eq 4 -or $i -eq 6) {
+                        $row.FileName = 'Building Elevations.pdf'; $row.Status = 'Duplicate name'; $row.HasProblem = $true
+                        $row.Problem = 'Two output files share the destination 02 PDF/Building Elevations.pdf. Rename one file before exporting.'
+                    }
+                    [void]$exportTable.Rows.Add($row)
+                }
+                $exportGrid = $win.FindName('UI_export_grid')
+                $exportGrid.ItemsSource = $exportTable.DefaultView
+                $win.FindName('UI_export_empty').Visibility = 'Collapsed'
+                $win.FindName('UI_export_scope').Text = '8 files from 4 ticked sheets'
+                $win.FindName('UI_export_footer').Text = '8 files ready to export - 2 name clashes - Resolve duplicate names before exporting'
+                $win.FindName('UI_export_button_label').Text = 'Export 8 files'
+                $win.FindName('UI_export_pending_text').Text = '3 sheet edits are not applied yet'
+                $win.FindName('UI_export_filter_count').Text = '4 of 46 sheets'
+                $win.FindName('UI_source_sheets_label').Text = 'Sheets (46)'
+                $win.FindName('UI_source_views_label').Text = 'Views (112)'
+                $win.FindName('UI_name_preview').Text = "A-101 - $arabic.pdf"
+                $win.FindName('UI_output_folder').Text = 'D:\Issues\{yyyy}-{MM}-{dd} Tender'
+                foreach ($entry in @(
+                    @('UI_pdf_group', 'Current Revision'), @('UI_pdf_colour', 'Color'),
+                    @('UI_pdf_quality', 'High (300 DPI)'), @('UI_dwg_setup', '<Revit default>'),
+                    @('UI_name_separator', ' - '), @('UI_existing_policy', 'Overwrite'),
+                    @('UI_export_profile', 'Office default'), @('UI_export_group_by', 'Discipline'))) {
+                    $combo = $win.FindName($entry[0]); [void]$combo.Items.Add($entry[1]); $combo.SelectedIndex = 0
+                }
+                $win.FindName('UI_format_pdf').IsChecked = $true
+                $win.FindName('UI_format_dwg').IsChecked = $true
+                $win.FindName('UI_profile_delete').IsEnabled = $false
+                foreach ($entry in @(@('UI_export_filter_sets', 'Tender Package A'), @('UI_export_filter_group', 'Architecture'),
+                                     @('UI_export_filter_revision', 'C02'), @('UI_export_filter_title_block', 'Office_A1'))) {
+                    $box = New-Object Windows.Controls.CheckBox; $label = New-Object Windows.Controls.TextBlock
+                    $label.Text = $entry[1]; $box.Content = $label; $box.IsChecked = $true; $box.Margin = '0,0,0,8'
+                    [void]$win.FindName($entry[0]).Children.Add($box)
+                }
+                Pump
+                foreach ($width in @(1250, 1500)) {
+                    $win.Width = $width
+                    $win.Height = $win.MinHeight
+                    Pump
+                    foreach ($name in @('UI_export_grid', 'UI_export_button', 'UI_export_settings_scroll', 'UI_export_pending')) {
+                        $control = $win.FindName($name)
+                        Assert ($null -ne $control) "Missing Export control $name"
+                        Assert ($control.IsVisible -and $control.ActualHeight -gt 0 -and $control.ActualWidth -gt 0) "Export control hidden or collapsed: $name ($theme, width=$width)"
+                        $checks++
+                    }
+                    $button = $win.FindName('UI_export_button')
+                    $point = $button.TranslatePoint((New-Object Windows.Point(($button.ActualWidth/2), ($button.ActualHeight/2))), $win)
+                    $hit = $win.InputHitTest($point)
+                    while ($hit -and $hit -isnot [Windows.Controls.Button]) { $hit = [Windows.Media.VisualTreeHelper]::GetParent($hit) }
+                    Assert ([Object]::ReferenceEquals($hit, $button)) "Export button centre misses ($theme, width=$width)"
+                    Assert ($point.Y -lt $win.ActualHeight) "Export button outside window ($theme, width=$width)"
+                    $checks += 2
+                    if ($OutDir) { Save-Png $win.Content (Join-Path $OutDir ("SheetStudio-Export-$width-$theme.png")) }
+                }
+                # Exercise the actual DataGridTemplateColumn edit template.
+                $filenameColumn = @($exportGrid.Columns | Where-Object { $_.Header -eq 'File Name' })[0]
+                $firstRow = $exportGrid.Items[0]
+                $exportGrid.CurrentCell = New-Object Windows.Controls.DataGridCellInfo($firstRow, $filenameColumn)
+                $exportGrid.ScrollIntoView($firstRow, $filenameColumn); Pump
+                Assert ($exportGrid.BeginEdit()) "Filename template did not enter edit mode ($theme)"
+                Pump
+                $editors = @(Descendants $exportGrid | Where-Object { $_ -is [Windows.Controls.TextBox] -and $_.IsVisible })
+                Assert ($editors.Count -gt 0 -and $editors[0].Text -eq $firstRow.FileName) "Filename editor binding failed ($theme)"
+                [void]$exportGrid.CancelEdit(); Pump
+                $chipTexts = @(Descendants $exportGrid | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.Text -in @('PDF', 'DWG') })
+                Assert ($chipTexts.Count -ge 2) "Format chip template did not render ($theme)"
+                $checks += 3
+                $statusColumn = @($exportGrid.Columns | Where-Object { $_.Header -eq 'Status' })[0]
+                $exportGrid.ScrollIntoView($firstRow, $statusColumn); Pump
+                $statusTexts = @(Descendants $exportGrid | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.Text -eq 'Ready' -and $_.IsVisible })
+                Assert ($statusTexts.Count -gt 0) "Ready status did not render ($theme)"
+                $statusText = $statusTexts[0]
+                $cell = [Windows.Media.VisualTreeHelper]::GetParent($statusText)
+                while ($cell -and $cell -isnot [Windows.Controls.DataGridCell]) { $cell = [Windows.Media.VisualTreeHelper]::GetParent($cell) }
+                $centre = $statusText.TranslatePoint((New-Object Windows.Point(0, ($statusText.ActualHeight / 2))), $cell)
+                Assert ([Math]::Abs($centre.Y - $cell.ActualHeight / 2) -lt 3) "Status label is not vertically centred ($theme)"
+                $orientationTexts = @(Descendants $exportGrid | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.Text -eq 'Landscape' -and $_.IsVisible })
+                Assert ($orientationTexts.Count -gt 0 -and $orientationTexts[0].ActualWidth -ge 65) "Landscape orientation is clipped ($theme)"
+                $checks += 3
+                if ($OutDir) {
+                    $settingsScroll = $win.FindName('UI_export_settings_scroll')
+                    $settingsScroll.ScrollToTop(); $exportGrid.ScrollIntoView($firstRow, $exportGrid.Columns[0]); Pump
+                    $win.FindName('UI_export_button').IsEnabled = $false
+                    Save-Png $win.Content (Join-Path $OutDir ("Export-tab-$theme.png"))
+                    $settingsScroll.ScrollToBottom(); Pump
+                    Save-Png $win.Content (Join-Path $OutDir ("Export-settings-$theme.png"))
+                    $exportGrid.ScrollIntoView($firstRow, $exportGrid.Columns[$exportGrid.Columns.Count - 1]); Pump
+                    Save-Png $win.Content (Join-Path $OutDir ("Export-status-$theme.png"))
+                    $exportGrid.ScrollIntoView($firstRow, $exportGrid.Columns[0]); Pump
+                    $settingsScroll.ScrollToTop(); Pump
+                    $win.FindName('UI_export_button').IsEnabled = $true
+                    # Detached Views fixture; Python filter/selection behavior is
+                    # tested separately, these renders check the actual XAML.
+                    $win.FindName('UI_source_views').IsChecked = $true
+                    $win.FindName('UI_export_sheet_filters').Visibility = 'Collapsed'
+                    $win.FindName('UI_export_view_placement').Visibility = 'Visible'
+                    $win.FindName('UI_export_filter_count').Text = '112 of 112 views'
+                    $win.FindName('UI_export_search_hint').Text = 'Search view name or type'
+                    $win.FindName('UI_export_group_by').Items.Clear()
+                    [void]$win.FindName('UI_export_group_by').Items.Add('View Type')
+                    $win.FindName('UI_export_group_by').SelectedIndex = 0
+                    foreach ($panel in @('UI_export_filter_sets', 'UI_export_filter_group', 'UI_export_filter_placement')) { $win.FindName($panel).Children.Clear() }
+                    foreach ($entry in @(@('UI_export_filter_sets', 'Tender Views'), @('UI_export_filter_group', 'FloorPlan'), @('UI_export_filter_group', 'CeilingPlan'), @('UI_export_filter_placement', 'Placed on a sheet'), @('UI_export_filter_placement', 'Not placed'))) {
+                        $box = New-Object Windows.Controls.CheckBox; $label = New-Object Windows.Controls.TextBlock
+                        $label.Text = $entry[1]; $box.Content = $label; $box.Margin = '0,0,0,8'
+                        [void]$win.FindName($entry[0]).Children.Add($box)
+                    }
+                    $exportTable.Rows.Clear()
+                    foreach ($viewType in @('FloorPlan', 'CeilingPlan')) {
+                        $r = $exportTable.NewRow(); $r.Key = $viewType; $r.Number = ''; $r.Name = '00 - Zero Level'
+                        $r.Format = 'PDF'; $r.FileName = "$viewType - 00 - Zero Level.pdf"; $r.Folder = '02 PDF'
+                        $r.Paper = 'Auto'; $r.Orientation = 'Auto'; $r.Status = 'Ready'; $r.Problem = ''; $r.Companions = ''
+                        $r.IsSelected = $false; $r.HasProblem = $false; [void]$exportTable.Rows.Add($r)
+                    }
+                    $win.FindName('UI_name_template').Text = '{View Type} - {View Name}'
+                    $win.FindName('UI_name_preview').Text = 'FloorPlan - 00 - Zero Level.pdf'
+                    $win.FindName('UI_export_scope').Text = 'Tick views to export'
+                    $win.FindName('UI_export_footer').Text = '0 files ready to export - 0 name clashes'
+                    $win.FindName('UI_export_button_label').Text = 'Export 0 files'
+                    $win.FindName('UI_export_button').IsEnabled = $false
+                    Pump
+                    Save-Png $win.Content (Join-Path $OutDir ("Export-views-$theme.png"))
+                }
             } else {
                 # Hit-test centres, including after changing size/focus. These
                 # are layout tests; native button press/release remains live QA.
@@ -103,4 +265,4 @@ foreach ($theme in @('light', 'dark')) {
         } finally { $win.Close() }
     }
 }
-Write-Output "PASS Sheet Studio WPF: $checks button hit/layout and Details checks, both themes"
+Write-Output "PASS Sheet Studio WPF: $checks button hit/layout, Export and Details checks, both themes"

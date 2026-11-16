@@ -184,7 +184,8 @@ class WindowBehaviorTests(unittest.TestCase):
                 self.Path = NS(Path=path)
 
         cls.Text, cls.Columns, cls.Column, cls.Bind = Text, Columns, Column, Bind
-        cls.ns = dict(vars(L), OABaseWindow=object, Dictionary=GenericDict, String=str,
+        cls.ns = dict(vars(L), OABaseWindow=object, ExportMixin=type('ExportMixin', (), {}),
+                      Dictionary=GenericDict, String=str,
                       Object=object, unicode=str, TextBlock=Text, io=io, time=time,
                       traceback=traceback, copy=copy, wraps=wraps, DataGridTextColumn=Column,
                       DataGridLength=lambda value: value, Binding=Bind,
@@ -206,8 +207,9 @@ class WindowBehaviorTests(unittest.TestCase):
         win.UI_tabs = NS(SelectedIndex=0)
         for field in ('UI_edit_actions', 'UI_apply', 'UI_delete_label',
                       'UI_duplicate_label', 'UI_delete', 'UI_duplicate', 'UI_export_pending',
-                      'UI_export_pending_text'):
+                      'UI_export_pending_text', 'UI_export_button', 'UI_export_footer'):
             setattr(win, field, self.Text())
+        win._rebuild_export = lambda: None
         return win
 
     def staging_window(self, count=2):
@@ -448,6 +450,60 @@ class WindowBehaviorTests(unittest.TestCase):
 
 
 class StateTests(unittest.TestCase):
+    def test_export_grouped_results_overrides_and_settings_roundtrip(self):
+        from bainona.export_profiles import default_profile
+        settings = default_profile()
+        settings['pdf_options'].update({'mode': 'grouped', 'group_parameter': 'guid:discipline',
+                                         'color_depth': 'Blackline'})
+        settings['root'] = 'C:/Issue/{yyyy}-{MM}-{dd}'
+        result = {'state': 'exported', 'reason': '', 'relative_path': '02 PDF/Architecture.pdf',
+                  'full_path': 'C:/Issue/02 PDF/Architecture.pdf', 'stem': 'Architecture',
+                  'companion_count': 7, 'xref_count': 2, 'other_companion_count': 5,
+                  'size_bytes': 15000, 'duration_s': 3.5,
+                  'preview_signature': 'suffix-preview-before-export'}
+        state = {'tab': 3, 'export': {'settings': settings, 'profile': 'Tender',
+                 'overrides': {'uid-1|pdf': '\u0645\u062e\u0637\u0637',
+                               'group:Architecture|pdf': 'Architecture'},
+                 'unchecked': ['uid-2|dwg'], 'view_ticks': ['uid-view'], 'source': 'views',
+                 'file_selection': True, 'file_ticks': {'uid-view|pdf': True, 'uid-view|dwg': False},
+                 'view_search': 'Plan', 'view_filters': {'sets': ['Tender'], 'view_type': ['FloorPlan'], 'placement': ['Not placed']}},
+                 'export_results': {'uid-1|pdf': result, 'group:Architecture|pdf': result}}
+        normalized = L.normalise_state(state)
+        self.assertEqual(L.decode_state(json.dumps(normalized)), normalized)
+        self.assertEqual(normalized['export'], state['export'])
+        self.assertEqual(normalized['export_results'], state['export_results'])
+        self.assertEqual(normalized['export_results']['group:Architecture|pdf']['preview_signature'],
+                         'suffix-preview-before-export')
+        normalized['export']['settings']['formats'].append('dwg')
+        normalized['export']['overrides']['uid-1|pdf'] = 'Changed'
+        normalized['export_results']['uid-1|pdf']['reason'] = 'Changed'
+        self.assertEqual(settings['formats'], ['pdf'])
+        self.assertEqual(state['export']['overrides']['uid-1|pdf'], '\u0645\u062e\u0637\u0637')
+        self.assertEqual(result['reason'], '')
+
+    def test_corrupt_export_nested_fields_are_safe_json_and_visible_defaults(self):
+        state = L.normalise_state({'export': {'settings': {'pdf_options': object()},
+            'overrides': {'okay|pdf': 'Manual', 'bad|pdf': object(), 4: 'Wrong key'},
+            'unchecked': ['okay|pdf', object(), {}], 'view_ticks': {},
+            'source': object(), 'unknown': object()},
+            'export_results': {'good|dwg': {'state': 'failed', 'reason': object(),
+                 'companion_count': float('inf'), 'duration_s': float('nan'), 'size_bytes': object(),
+                 'full_path': [], 'unknown': object()},
+                 'bad': object(), 'bad-state': {'state': object()}}})
+        self.assertEqual(state['export']['overrides'], {'okay|pdf': 'Manual'})
+        self.assertEqual(state['export']['unchecked'], ['okay|pdf'])
+        self.assertNotIn('view_ticks', state['export'])
+        self.assertNotIn('unknown', state['export'])
+        self.assertIn('defaults restored', state['export']['message'])
+        self.assertEqual(state['export']['source'], 'sheets')
+        self.assertEqual(set(state['export_results']), {'good|dwg'})
+        record = state['export_results']['good|dwg']
+        self.assertEqual(record['reason'], '')
+        self.assertEqual(record['companion_count'], 0)
+        self.assertIsNone(record['duration_s'])
+        self.assertIsNone(record['size_bytes'])
+        json.dumps(state, allow_nan=False)
+
     def test_full_detached_round_trip(self):
         state = {'tab': 2, 'search': '\u0645\u062e\u0637\u0637', 'group_by': 'guid:abc', 'document_key': 'model-a',
                  'ticks': {'12345678901': 'unique-id'}, 'filters': {'sets': ['Issued'], 'group': ['Architecture']},

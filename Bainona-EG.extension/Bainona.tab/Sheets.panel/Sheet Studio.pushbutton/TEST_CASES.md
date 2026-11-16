@@ -1,5 +1,54 @@
 # Sheet Studio acceptance
 
+## E — Export P2b (pending test)
+
+Restart Revit completely for new shared `lib/bainona/` modules. Use a disposable
+project and a new scratch issue folder. The existing runner's prior Revit 2025
+verification does not establish acceptance of these new handlers. Record Revit
+build, source count, format count, exported files, timing and screenshots. All
+live cases in this section remain **not run** by the implementer.
+
+| ID | Steps and expected result |
+|---|---|
+| E-X1 — Shared scope and pending edits | On Sheets choose a set, group, revision, title block and search. Switch to Export: same filter state and count. Change filters there and return: Sheets agrees. Tick two visible sheets and one hidden sheet: Export uses the two visible ticks; clear visible ticks and it uses all visible sources. Header names the scope and file count. Stage a sheet edit: amber bar shows the count, Apply/Clear stay hidden in the footer, clicking Export only draws attention to the bar. Apply edits first closes and applies before reopening; Discard restores source values. No export occurs within ShowDialog. |
+| E-X2 — Formats and unavailable features | Enable PDF and DWG separately and together: source × format rows and Export count update. Uncheck both: empty state and disabled Export. DGN, DWF, Images, NWC, IFC, Schedules → Excel, Issue Register and Folder Tree are disabled; hover each disabled control to read Arrives in a later phase. |
+| E-X3 — Queue and names | Inspect tick, number/name, format, filename, relative folder, paper, orientation and status. Double-click File Name and type a replacement, including the first typed character; Enter commits, Esc cancels. Reset name from the row context menu restores token naming. Switch tabs, Apply/reopen and return: override remains keyed by UniqueId and format even with duplicate sheet numbers. Make two sources produce the same destination: both rows turn red, planner sentence appears in tooltip, footer explains the clash and Export disables. Resolve the clash and export: primary states and DWG companion counts agree with files on disk; failed/skipped reasons remain available. |
+| E-X4 — Path and Unicode preflight | Use Arabic and mixed-language names and verify readable preview and real filenames. Use a long issue root so PDF and DWG paths exceed planner limits; rows explain Too long and Export is blocked before any files are made. Check reserved/forbidden Windows characters are sanitized, and that PDF uses 02 PDF and DWG uses 01 CAD with subfolders on, root with subfolders off. Repeat collision test under all three existing-file policies. |
+| E-X5 — Printable views | First toggle to Views loads once and shows printable non-template views, excluding sheets and schedules. Search, tick one printable plan and one 3D view, then export PDF and DWG. Test placed and unplaced views with View Name, View Type and Sheet Number tokens; a placed view resolves its sheet and an unplaced view gives an empty sheet token. Return to Sheets without losing filters/ticks. Opening/toggling/loading changes no model values. |
+| E-X6 — Tokens and output | Remove/add/reorder available naming tokens and change separator: filename and first-row sample update. Test Current Revision, Revision Date, Project Number/Name, a loaded identity-specific sheet parameter and yyyy/MM/dd tokens. Browse an output folder, then use a dated root: the root resolves when Export is clicked. Check Overwrite, Skip existing and Add (2) suffix against existing files; manifest/report names reflect actual paths. Enable report/open-folder: UTF-8 CSV under _bainona contains file/state/size/seconds/reason, and output folder opens after completion. Repeat with both options off and with an inaccessible root: clear failure, no false exported state. |
+| E-X7 — PDF and DWG options | Export two sheets of different paper sizes with One file per sheet, One combined file and Combined, grouped by a populated parameter. Inspect PDF page order, paper/orientation and grouped filename; only one PDF job/file exists per selected group, with ordered member IDs. Test a blank group value and duplicate sanitized group names. Exercise colour/grayscale/blackline, raster quality and all four Hide options. Select a named DWG setup and Revit default; toggle xrefs and inspect primary DWG, companion count and relative references. Missing/deleted setup is reported by the runner. |
+| E-X8 — Profiles | Office default is available and cannot be deleted. Save As an Arabic-named profile, change all formats/options/naming/root/folder/policy/report/open flags, Save, close/reopen: last-used profile and settings restore. Switch profiles and delete a custom profile. Corrupt one JSON or last-used marker: defaults load with a visible status message. Test unwritable profile storage and an interrupted temp write: no partial replacement or silent successful save. |
+| E-X9 — Run, cancel and regression | Start with two light sheets, then include a heavy A0 sheet. Main window closes before exporting; progress is owned by Revit, shows current file/count, elapsed/ETA and rows, and says Cancel stops after the current file. Finished files are kept. Click Cancel during a job: current file completes, remaining jobs are skipped/cancelled with reasons; no truncated output. Reopen on Export with summary, non-exported details and statuses. Force one failed file, retry and check the remaining outputs survive. Verify Sheets/Placeholders/Revisions, inline typing, Modify Names, Apply, Clear, Delete, Duplicate, discard prompt, Ctrl+D, paste, range ticks, keyboard shortcuts, saved geometry and light/dark minimum-size layout still work. No Save/Sync occurs. |
+
+### Export Round 2 — live findings U1–V3 (fixes pending live retest)
+
+Claude's supplied Revit 2025 test on a 46-sheet copy confirmed tab launch,
+shared sheet filters, absolute-root guard, per-file progress, two sheets exported
+as PDF+DWG, manifests/CSV, restored results, and lazy loading of 112 views.
+These are supplied acceptance results; the fixes below need a new full restart
+and live retest. No Save/Sync is required.
+
+| ID | Steps and expected result |
+|---|---|
+| U1 | Filter to six sheets with PDF enabled, leave only two PDF file rows ticked, then enable DWG. Only those sources' two new DWG rows are ticked. Header reads `4 files from 2 ticked sheets`; footer and Export button also count four. Repeat with ticks on DWG only, no file ticks (Sheets visible fallback), hidden source ticks, combined/grouped PDFs, and disable/re-enable a format. |
+| U2 | Wheel over blank settings space, labels and each closed ComboBox: one notch scrolls 48 DIPs and never changes the ComboBox selection. Open a ComboBox: its list retains its wheel behavior. Test high-resolution partial deltas, both directions and top/bottom bounds in both themes. |
+| F1 | Export at least two files with CSV enabled. Inspect raw bytes: exactly one `EF BB BF` at byte zero; no U+FEFF before later headers/fields/lines. Arabic, commas, quotes and multiline reasons round-trip through a CSV reader and Excel. Offline regression simulates IronPython's repeated utf-8-sig preamble. |
+| F2 | Export two sheets sharing raster images to one CAD folder. Every companion keeps its exact staged filename. Matching size+SHA-256 reuses the existing output with `shared with <first job stem>`. Different content (including same-size different bytes) replaces the same-run file with `replaced a same-named companion from <job stem>`. Earlier-run companions overwrite only under Overwrite; Skip and Add (2) suffix retain them without renaming. Only primaries can be suffixed; reserved companion names are excluded from primary suffix candidates. Inspect raster/xref links in the resulting DWGs. |
+| F3 | Export two sheets as PDF+DWG producing 14 companions. Summary: `4 files exported (+14 companion files), 0 failed, 0 skipped`. A DWG with two xref DWGs plus five PCP/images reports `+2 xrefs, +5 files`. Reopen twice: counts survive state normalization. Companion failure makes its job failed without inflating primary totals. |
+| F4 | Inspect ready/exported/error Status cells: single-line labels are vertically centred, companion second line appears only when nonempty. Landscape/Portrait fit Orient. and retain a tooltip. Completed progress row shows primary size and seconds (e.g. `655 KB · 5.0 s`); failed/skipped rows do not invent a size. Check light/dark at minimum and default sizes. |
+| V1 | With sheet set/group/revision/title-block/search filters selected, switch to Views: count is `N of 112 views`; available controls are view search, views' own View/Sheet Set membership, View Type and Placed on a sheet / Not placed. Sheet-only groups are hidden and do not constrain views. A set containing only a placed view's sheet must not imply that view belongs to the set. View Reset all clears view filters only. Return to Sheets: all sheet filters/search/group choices are intact. Reopen and compare both sources' saved filter states. |
+| V2 | Switch Sheets/Views repeatedly after editing each naming pattern. Sheets default to `{Sheet Number} - {Sheet Name}`; views to `{View Type} - {View Name}`. Save/reload a profile and reopen: both templates survive independently; old profiles migrate the old pattern to Sheets only. A floor/ceiling plan named `00 - Zero Level` gets distinct filenames. Blank first/middle/last/consecutive tokens drop adjacent separators; intentional separators inside view names remain. Modify Names retains its original behavior. |
+| V3 | First switch to Views with both formats: 224 rows, none ticked, header `Tick views to export`, Export disabled. Tick one file or source: only its intended files enable. Export/reopen and switch source repeatedly: explicit per-file choices survive. Sheets retains ticked-else-visible source scope. |
+
+Offline checks cover queue construction, Arabic paths, collisions, overrides,
+long roots, folders, source scope and profile storage. Real WPF checks cover
+layout in both themes. They do not execute IronPython handlers or validate
+native Revit PDF/DWG output, progress cancellation latency or combined page order.
+Standalone view PDF paper/orientation currently uses the existing runner's Revit
+Default setting (shown as Auto); check its actual page size and scale before
+accepting view export. Cancellation is pumped between native export calls, so a
+click during a heavy file is processed after that call returns.
+
 ## P1b (pending test)
 
 Tool **1.0.0.0**, extension **1.43.0**. Restart Revit completely to load shared

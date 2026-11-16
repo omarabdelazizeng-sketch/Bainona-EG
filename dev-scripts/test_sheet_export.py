@@ -223,10 +223,8 @@ class SheetExportRunnerTests(unittest.TestCase):
         self.assertEqual(f_rec['filename'], 'A-101 (3).pdf')
         self.assertTrue(os.path.exists(os.path.join(dest_dir, 'A-101 (3).pdf')))
 
-    def test_never_overwrite_file_produced_in_same_run(self):
-        # Two DWG companions or files in the same folder with collision
+    def test_primary_suffix_reserves_original_companion_name(self):
         adapter = FakeAdapter()
-        # Even if existing_policy is overwrite, a file produced in this run is never overwritten
         dest_dir = os.path.join(self.test_root, 'DWG')
         os.makedirs(dest_dir)
 
@@ -249,11 +247,61 @@ class SheetExportRunnerTests(unittest.TestCase):
 
         manifest = run_export(jobs, self.test_root, adapter, existing_policy=POLICY_SUFFIX)
 
-        # p1 took A-101 (2), so p2 should take A-101 (2) (2) or A-101 (3)
+        # The primary skips (2), reserved by the companion embedded in its DWG.
         files = manifest['files']
         self.assertEqual(len(files), 2)
         filenames = [f['filename'] for f in files]
-        self.assertEqual(len(set(filenames)), 2, "No files in the same run should overwrite each other")
+        self.assertEqual(set(filenames), {'A-101 (3).dwg', 'A-101 (2).dwg'})
+        companion = next(f for f in files if not f['is_primary'])
+        self.assertEqual(companion['filename'], 'A-101 (2).dwg')
+
+    def _shared_companion_run(self, contents, policy=POLICY_OVERWRITE):
+        adapter = FakeAdapter()
+        def export(job, staging_dir):
+            paths = [os.path.join(staging_dir, job.primary_stem + '.dwg'),
+                     os.path.join(staging_dir, 'shared-image.png')]
+            for path, content in zip(paths, [b'PRIMARY', contents[job.primary_stem]]):
+                with open(path, 'wb') as stream:
+                    stream.write(content)
+            return paths
+        adapter.behavior_map = dict((stem, export) for stem in contents)
+        jobs = [ExportJob('dwg', [i + 1], stem, 'DWG') for i, stem in enumerate(sorted(contents))]
+        return run_export(jobs, self.test_root, adapter, existing_policy=policy)
+
+    def test_identical_companions_share_original_path_for_every_policy(self):
+        for policy in (POLICY_OVERWRITE, POLICY_SKIP, POLICY_SUFFIX):
+            with self.subTest(policy=policy):
+                destination = os.path.join(self.test_root, 'DWG')
+                if os.path.isdir(destination):
+                    shutil.rmtree(destination)
+                manifest = self._shared_companion_run({'A-1': b'RASTER', 'A-2': b'RASTER'}, policy)
+                companions = [r for r in manifest['files'] if not r['is_primary']]
+                self.assertEqual([r['filename'] for r in companions], ['shared-image.png'] * 2)
+                self.assertTrue(all(r['state'] == STATE_EXPORTED for r in companions))
+                self.assertEqual(companions[1]['reason'], 'shared with A-1')
+                self.assertEqual(companions[1]['size_bytes'], 6)
+                self.assertEqual(sorted(os.listdir(destination)), ['A-1.dwg', 'A-2.dwg', 'shared-image.png'])
+
+    def test_different_companions_replace_same_name_even_when_size_matches(self):
+        for content in (b'OTHER!', b'LONGER RASTER'):
+            with self.subTest(content=content):
+                manifest = self._shared_companion_run({'A-1': b'RASTER', 'A-2': content})
+                companions = [r for r in manifest['files'] if not r['is_primary']]
+                self.assertEqual(companions[1]['filename'], 'shared-image.png')
+                self.assertEqual(companions[1]['reason'], 'replaced a same-named companion from A-1')
+                with open(os.path.join(self.test_root, 'DWG', 'shared-image.png'), 'rb') as stream:
+                    self.assertEqual(stream.read(), content)
+
+    def test_old_companion_is_skipped_without_suffix_under_suffix_policy(self):
+        folder = os.path.join(self.test_root, 'DWG')
+        os.makedirs(folder)
+        with open(os.path.join(folder, 'shared-image.png'), 'wb') as stream:
+            stream.write(b'OLDER RUN')
+        manifest = self._shared_companion_run({'A-1': b'NEW RASTER'}, POLICY_SUFFIX)
+        companion = next(r for r in manifest['files'] if not r['is_primary'])
+        self.assertEqual((companion['filename'], companion['state']), ('shared-image.png', STATE_SKIPPED))
+        with open(os.path.join(folder, 'shared-image.png'), 'rb') as stream:
+            self.assertEqual(stream.read(), b'OLDER RUN')
 
     def test_failure_in_job_2_of_3_does_not_stop_job_3(self):
         adapter = FakeAdapter({
@@ -424,6 +472,8 @@ class SheetExportRunnerTests(unittest.TestCase):
         # After job 1: eta_s must be a valid float
         self.assertIsInstance(events[1]['eta_s'], float)
         self.assertGreaterEqual(events[1]['eta_s'], 0.0)
+        self.assertEqual(events[1]['size_bytes'], len(b'%PDF-1.4 fake pdf data'))
+        self.assertGreaterEqual(events[1]['duration_s'], 0)
 
     def test_primary_vs_pcp_companion(self):
         # Primary is only the file where stem == primary_stem and ext == format_extension(job.format).

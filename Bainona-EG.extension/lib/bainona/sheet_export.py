@@ -14,6 +14,7 @@ Two layers:
 import copy
 import datetime
 import os
+import hashlib
 import shutil
 import sys
 import time
@@ -74,6 +75,22 @@ def _safe_move(src, dst):
         except OSError:
             pass
     shutil.move(src, dst)
+
+
+def _same_file_content(first, second):
+    """Size first, then streamed SHA-256; never load raster companions in memory."""
+    if os.path.getsize(first) != os.path.getsize(second):
+        return False
+    def digest(path):
+        result = hashlib.sha256()
+        with open(path, 'rb') as stream:
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                result.update(chunk)
+        return result.digest()
+    return digest(first) == digest(second)
 
 
 def longest_companion_path(staging_dir, stem, labels):
@@ -232,7 +249,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
     output_file_dicts = []
     manifest_errors = []
-    produced_paths_in_run = set()
+    produced_paths_in_run = {}
     job_durations = []
     total_jobs = len(jobs)
     batch_fatal_stopped = False
@@ -351,6 +368,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 })
 
             job_start_time = time.time()
+            job_record_start = len(output_file_dicts)
             job_state = STATE_EXPORTED
             job_error_msg = None
             staged_paths = []
@@ -441,6 +459,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
                 sorted_staged = list(staged_paths)
                 sorted_staged.sort(key=_primary_first_key)
+                companion_targets = set(os.path.normpath(os.path.join(final_dir, os.path.basename(p))).lower()
+                                        for p in sorted_staged if _primary_first_key(p)[0] != 0)
 
                 for staged_p in sorted_staged:
                     if not os.path.isabs(staged_p):
@@ -462,7 +482,30 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     dest_exists = os.path.exists(target_path)
                     already_produced = (target_norm in produced_paths_in_run)
 
-                    if already_produced or (dest_exists and existing_policy != POLICY_OVERWRITE):
+                    if not is_primary:
+                        # Revit's primary DWG embeds these exact names. Suffixing
+                        # a raster, PCP or xref silently breaks its references.
+                        if already_produced and dest_exists:
+                            first_job = produced_paths_in_run[target_norm]
+                            if _same_file_content(staged_p, target_path):
+                                os.remove(staged_p)
+                                file_reason = 'shared with {0}'.format(first_job)
+                            else:
+                                _safe_move(staged_p, target_path)
+                                file_reason = 'replaced a same-named companion from {0}'.format(first_job)
+                                produced_paths_in_run[target_norm] = job.primary_stem
+                            file_size = os.path.getsize(target_path)
+                        elif dest_exists and existing_policy != POLICY_OVERWRITE:
+                            # Suffix policy protects older companions by skipping;
+                            # only primary files may receive an automatic suffix.
+                            file_state = STATE_SKIPPED
+                            file_reason = "Companion already exists on disk (kept by policy): '{0}'".format(orig_filename)
+                            os.remove(staged_p)
+                        else:
+                            _safe_move(staged_p, target_path)
+                            produced_paths_in_run[target_norm] = job.primary_stem
+                            file_size = os.path.getsize(target_path)
+                    elif already_produced or (dest_exists and existing_policy != POLICY_OVERWRITE):
                         if already_produced or existing_policy == POLICY_SUFFIX:
                             # Suffix policy (or never overwrite a file produced in this same run)
                             counter = 2
@@ -471,7 +514,8 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                 cand_filename = "{0}{1}".format(cand_stem, ext)
                                 cand_path = os.path.join(final_dir, cand_filename)
                                 cand_norm = os.path.normpath(cand_path).lower()
-                                if not os.path.exists(cand_path) and cand_norm not in produced_paths_in_run:
+                                if (not os.path.exists(cand_path) and cand_norm not in produced_paths_in_run
+                                        and cand_norm not in companion_targets):
                                     target_stem = cand_stem
                                     target_filename = cand_filename
                                     target_path = cand_path
@@ -479,7 +523,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                     break
                                 counter += 1
                             _safe_move(staged_p, target_path)
-                            produced_paths_in_run.add(target_norm)
+                            produced_paths_in_run[target_norm] = job.primary_stem
                             file_size = os.path.getsize(target_path)
                         elif existing_policy == POLICY_SKIP:
                             file_state = STATE_SKIPPED
@@ -491,7 +535,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     else:
                         # Overwrite or fresh file
                         _safe_move(staged_p, target_path)
-                        produced_paths_in_run.add(target_norm)
+                        produced_paths_in_run[target_norm] = job.primary_stem
                         file_size = os.path.getsize(target_path)
 
                     rel_path = (job.target_folder + '/' + target_filename) if job.target_folder else target_filename
@@ -548,6 +592,9 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     'state': job_state,
                     'elapsed_s': elapsed_after,
                     'eta_s': eta_after,
+                    'duration_s': job_duration,
+                    'size_bytes': next((r.get('size_bytes') for r in output_file_dicts[job_record_start:]
+                                        if r.get('is_primary')), None),
                     'message': msg,
                 })
 
