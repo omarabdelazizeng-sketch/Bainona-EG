@@ -38,6 +38,7 @@ CHECKS = (
     ('test_new_sheets.py', os.path.join('dev-scripts', 'test_new_sheets.py')),
     ('test_revisions_engine.py', os.path.join('dev-scripts', 'test_revisions_engine.py')),
     ('test_sheet_sets.py', os.path.join('dev-scripts', 'test_sheet_sets.py')),
+    ('test_sheet_studio_p5_p7.py', os.path.join('dev-scripts', 'test_sheet_studio_p5_p7.py')),
     ('test_sheet_studio_phase_wires.py', os.path.join('dev-scripts', 'test_sheet_studio_phase_wires.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1')

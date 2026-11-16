@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.45.0]
 ### Added (`pending test`)
+- **Sheet Studio P5 — New Sheets and Placeholders:**
+  - New Sheets dialog (`NewSheetsUI.xaml`) supporting 4 sources: Template sheet (with optional "One sheet per level" and token numbering), Views (views not on sheets, debounced search, 1 sheet/view), Excel (import .xlsx and blank template creation), and Placeholders (count + token pattern). Live preview grid with error reporting and tooltips; detached creation via `create_sheets`.
+  - Placeholders tab enhancements: enabled "Add…" (opens New Sheets dialog on Placeholders source), "Delete" (ticked placeholders), and "Convert Ticked to Sheets…" (`ConvertPlaceholdersUI.xaml` with title block selection and optional template sheet extras).
+- **Sheet Studio P6 — Revisions list and matrix:**
+  - Revisions tab left list showing sequence, number, date, description, and issued status from `collect_revisions`. "New Revision…" dialog (`NewRevisionUI.xaml`) for creating new revisions.
+  - Revisions matrix (right) mapping sheets to revisions with cloud ("●"), additional ("✓"), and blank states. Interactive cell toggling via `stage_toggle`, locked issued revisions, batch Add/Remove for ticked sheets, `BrandAccentSoft` staged tinting, live Current Rev column, and Apply / Clear / Discard workflows.
+- **Sheet Studio P7 — View/Sheet Sets:**
+  - "Sets ▾" toolbar menu on Sheets tab: "Save ticked as new set…" (`SaveSetUI.xaml` with live name validation), "Add ticked to set…" and "Remove ticked from set…" (`PickSetUI.xaml`), and "Delete set…". Detached dispatch to `sheet_sets.py` API with live sidebar set filter refresh.
 - **Sheet Studio W1 — Excel round trip:** "Export Excel" saves a .xlsx workbook of
   visible (filtered) sheets and displayed parameter columns with model metadata;
   "Import Excel" verifies model match and stages changes with cell tinting,

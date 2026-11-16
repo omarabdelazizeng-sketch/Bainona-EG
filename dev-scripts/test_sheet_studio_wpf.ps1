@@ -38,7 +38,7 @@ function Save-Png($visual, [string]$path) {
 if ($OutDir) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($OutDir)) }
 $checks = 0
 foreach ($theme in @('light', 'dark')) {
-    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'ImportSummaryUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml', 'FolderTreeUI.xaml', 'ExportProfileUI.xaml')) {
+    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'ImportSummaryUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml', 'FolderTreeUI.xaml', 'ExportProfileUI.xaml', 'NewSheetsUI.xaml', 'ConvertPlaceholdersUI.xaml', 'NewRevisionUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml')) {
         $text = [IO.File]::ReadAllText((Join-Path $bundle $file))
         $text = [regex]::Replace($text, '\s+[A-Za-z]+="UIe_[^"]*"', '')
         $win = [Windows.Markup.XamlReader]::Parse($text)
@@ -133,6 +133,30 @@ foreach ($theme in @('light', 'dark')) {
             if ($file -eq 'ExportProfileUI.xaml') {
                 $win.FindName('UI_name').Text = 'Tender_BIM_A'
                 $win.FindName('UI_title').Text = 'Save export profile as'
+            }
+            if ($file -eq 'NewSheetsUI.xaml') {
+                $win.FindName('UI_btn_create_sheets').IsEnabled = $true
+                $win.FindName('UI_btn_create_sheets').Content = 'Create 4 Sheets'
+                $table = New-Object Data.DataTable
+                foreach ($p in @('Number', 'Name', 'TitleBlock', 'Views', 'Problems', 'Tooltip')) { [void]$table.Columns.Add($p, [string]) }
+                [void]$table.Columns.Add('HasProblems', [bool])
+                for ($i = 1; $i -le 4; $i++) {
+                    $r = $table.NewRow()
+                    $r.Number = "A-10$i"; $r.Name = "Floor Plan $i"; $r.TitleBlock = "Office_A1"; $r.Views = "Level $i"
+                    $r.Problems = ""; $r.Tooltip = ""; $r.HasProblems = $false
+                    [void]$table.Rows.Add($r)
+                }
+                $win.FindName('UI_pending_grid').ItemsSource = $table.DefaultView
+            }
+            if ($file -eq 'ConvertPlaceholdersUI.xaml') {
+                $win.FindName('UI_btn_convert').IsEnabled = $true
+            }
+            if ($file -eq 'SaveSetUI.xaml') {
+                $win.FindName('UI_set_name').Text = 'Package A'
+                $win.FindName('UI_btn_save').IsEnabled = $true
+            }
+            if ($file -eq 'PickSetUI.xaml') {
+                $win.FindName('UI_btn_action').IsEnabled = $true
             }
             $win.Show(); Pump
             if ($file -eq 'SheetStudioUI.xaml') {

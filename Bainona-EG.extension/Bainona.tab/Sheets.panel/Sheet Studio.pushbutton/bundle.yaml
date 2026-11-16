@@ -8,12 +8,17 @@ tooltip: |
   choose parameters. Edit Number, Name or writable parameter cells, then Apply.
   Clear Edits discards staged values. Modify Names stages a live preview.
   Delete and Duplicate work on ticked sheets after edits are applied or cleared.
+  New Sheets plans sheets from Template, Views, Excel, or Placeholders.
+  In Placeholders, tick to duplicate, delete, or convert to real sheets.
+  In Revisions, stage revision inclusions/removals across sheets in a matrix.
+  Use Sets to save, add, remove, or delete View/Sheet Sets.
   In Sheets, Export/Import Excel for round-trip parameter editing.
   Refresh rereads the model and remembers your place. In Export, choose
   PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
   or record as an issue. Save named profiles to reuse all settings.
 
   Last Updates:
+  - [16.11.2026] pending test -- New Sheets, placeholders, revisions matrix, sheet sets.
   - [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
   - [16.11.2026] pending test -- P3b folder tree and export profiles.
   - [15.11.2026] pending test -- P1b editing
