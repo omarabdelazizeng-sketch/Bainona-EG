@@ -13,6 +13,8 @@ import re
 from bainona.name_tokens import build_token_values, render_tokens
 from bainona.path_planner import plan_export_files, sanitize_stem
 from bainona.sheet_studio_logic import counted
+from bainona.folder_tree import (FolderTreeProfile, resolve_folder_for_source,
+                                 folder_assignment, get_folders_to_create)
 
 try:
     text_type = unicode
@@ -20,13 +22,39 @@ except NameError:
     text_type = str
 
 
-LIVE_FORMATS = ('pdf', 'dwg')
+LIVE_FORMATS = ('pdf', 'dwg', 'dgn', 'dwf', 'image', 'nwc', 'ifc', 'schedules')
 DEFAULT_TEMPLATE = '{Sheet Number} - {Sheet Name}'
 VIEW_TEMPLATE = '{View Type} - {View Name}'
 
 
 def _text(value):
     return u'' if value is None else text_type(value)
+
+
+def is_format_supported(source, fmt):
+    """Check if the given source (sheet or view) is supported by the format.
+
+    Rules:
+    - Images/DWF/DGN accept sheets and views.
+    - NWC and IFC accept 3D views only.
+    - Standalone schedule views only accept 'schedules'.
+    - Regular sheets and 2D/3D views do not directly accept standalone 'schedules'.
+    """
+    fmt = _text(fmt).lower().strip()
+    is_sched = bool(source.get('is_schedule') or source.get('view_type') == 'Schedule')
+    vtype = _text(source.get('view_type', '')).strip()
+    is_3d = (source.get('source') == 'view' and vtype in ('ThreeD', '3D', 'ThreeDView'))
+
+    if is_sched:
+        return fmt == 'schedules'
+
+    if fmt in ('nwc', 'ifc'):
+        return is_3d
+
+    if fmt == 'schedules':
+        return False
+
+    return True
 
 
 def source_key(source, fmt):
@@ -52,6 +80,9 @@ def reconcile_file_selection(rows, previous, unchecked=None, require_ticks=False
     chosen = set(mid for row in previous.values() if row.get('is_selected')
                  for mid in row['member_ids'] if mid in visible_ids)
     for row in rows:
+        if row.get('unsuitable'):
+            row['is_selected'] = False
+            continue
         if row['key'] in previous:
             selected = previous[row['key']].get('is_selected', False)
         elif chosen:
@@ -111,13 +142,14 @@ def resolve_root(root, now=None):
     return value
 
 
-def _token_row(source, specs, now):
+def _token_row(source, specs, now, context_tokens=None):
     row = copy.deepcopy(source)
-    values = build_token_values(row, specs or [])
+    values = dict(context_tokens or {})
+    values.update(build_token_values(row, specs or []))
     values.update({'Current Revision': _text(row.get('current_revision')),
                    'Revision Date': _text(row.get('revision_date')),
-                   'Project Number': _text(row.get('project_number')),
-                   'Project Name': _text(row.get('project_name')),
+                   'Project Number': _text(row.get('project_number', values.get('Project Number'))),
+                   'Project Name': _text(row.get('project_name', values.get('Project Name'))),
                    'View Name': _text(row.get('view_name', row.get('name'))),
                    'View Type': _text(row.get('view_type')),
                    'yyyy': now.strftime('%Y'), 'MM': now.strftime('%m'),
@@ -146,6 +178,11 @@ def _override(overrides, source, fmt):
 def _plan_rows(rows, root, existing_policy):
     """Replan literal stems, retaining token errors and all within-run clashes."""
     root = resolve_root(root)
+    folders = set()
+    for row in rows:
+        folders.update(p.lower() for p in row.get('_tree_folders', []))
+        parts = row['folder'].replace('\\', '/').split('/')
+        folders.update('/'.join(parts[:i]).lower() for i in range(1, len(parts) + 1) if parts[0])
     items = []
     for row in rows:
         items.append({'row': {'id': row['source_id'],
@@ -159,10 +196,22 @@ def _plan_rows(rows, root, existing_policy):
                              existing_files=lambda relative: os.path.isfile(
                                  os.path.join(root, relative.replace('/', os.sep))))
     for row, planned, original in zip(rows, plan.planned_files, baseline.planned_files):
+        if row.get('unsuitable'):
+            row.update({'stem': planned.stem, 'filename': planned.filename,
+                        'folder': planned.folder, 'relative_path': planned.full_path,
+                        'full_path': os.path.join(root, planned.full_path.replace('/', os.sep)),
+                        'has_collision': False, 'problems': [],
+                        'problem': 'Not supported for this format',
+                        'notes': list(planned.notes), 'action': 'skip',
+                        'status': 'Not supported for this format',
+                        'is_selected': False})
+            continue
         problems = list(row.get('_token_problems', []))
         for problem in original.problems + planned.problems:
             if problem not in problems:
                 problems.append(problem)
+        if planned.full_path.lower() in folders:
+            problems.append('An output file and folder share a path: ' + planned.full_path)
         collision = original.has_collision or planned.has_collision
         row.update({'stem': planned.stem, 'filename': planned.filename,
                     'folder': planned.folder, 'relative_path': planned.full_path,
@@ -179,7 +228,8 @@ def _plan_rows(rows, root, existing_policy):
 
 def build_export_rows(sources, formats, name_template, folder_by_format, root,
                       overrides=None, token_specs=None, existing_policy='overwrite',
-                      select_sources=True):
+                      select_sources=True, folder_tree=None, subfolder_per_format=True,
+                      context_tokens=None):
     """Build source x checked-format rows using shared tokens and path planner.
 
     ``sources`` is the currently visible source list. An optional ``ticked``
@@ -194,9 +244,12 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
             selected_formats.append(fmt)
     now = datetime.datetime.now()
     rows = []
+    tree = (FolderTreeProfile.from_dict(folder_tree) if isinstance(folder_tree, dict)
+            else folder_tree)
     for source_index, source in enumerate(sources):
-        token_row = _token_row(source, token_specs, now)
+        token_row = _token_row(source, token_specs, now, context_tokens)
         for fmt in selected_formats:
+            unsuitable = not is_format_supported(source, fmt)
             errors = []
             override = _override(overrides, source, fmt)
             try:
@@ -207,17 +260,44 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
                 stem = sanitize_stem(source.get('number') or source.get('name') or 'unnamed')
                 errors.append(_text(ex))
             key = source_key(source, fmt)
-            rows.append({'key': key, 'row_keys': [key], 'source_id': int(source['id']),
+            folder = (folder_by_format or {}).get(fmt, '') if subfolder_per_format else ''
+            template, rule = folder, 'Format default' if folder else 'Root'
+            if tree is not None:
+                try:
+                    template, rule = folder_assignment(tree, source, fmt, subfolder_per_format)
+                    folder = resolve_folder_for_source(tree, token_row, fmt, context_tokens,
+                                                       subfolder_per_format)
+                except (ValueError, TypeError) as ex:
+                    folder = ''
+                    errors.append(_text(ex))
+            row_dict = {'key': key, 'row_keys': [key], 'source_id': int(source['id']),
                          'unique_id': _text(source.get('unique_id', source['id'])),
                          'member_ids': [int(source['id'])], 'format': fmt,
                          'number': _text(source.get('number')),
                          'name': _text(source.get('name')), 'stem': stem,
-                         'folder': (folder_by_format or {}).get(fmt, ''),
+                         'folder': folder, 'folder_template': template, 'folder_rule': rule,
                          'paper': _text(source.get('size', source.get('paper', ''))),
                          'orientation': _text(source.get('orientation', '')),
-                         'is_selected': True, 'source_ticked': bool(source.get('ticked')),
+                         'is_selected': not unsuitable, 'source_ticked': bool(source.get('ticked')),
                          'options': {},
-                         'override': override is not None, '_token_problems': errors})
+                         'override': override is not None, '_token_problems': errors}
+            if unsuitable:
+                row_dict['unsuitable'] = True
+                row_dict['status'] = 'Not supported for this format'
+                row_dict['problem'] = 'Not supported for this format'
+                row_dict['problems'] = []
+                row_dict['is_selected'] = False
+                row_dict['source_ticked'] = False
+            rows.append(row_dict)
+    if tree is not None:
+        try:
+            folders = get_folders_to_create(tree, context_tokens, [r['folder'] for r in rows])
+        except ValueError as ex:
+            folders = []
+            for row in rows:
+                row['_token_problems'].append(_text(ex))
+        for row in rows:
+            row['_tree_folders'] = folders
     return _plan_rows(rows, root, existing_policy)
 
 
@@ -268,9 +348,17 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
                              'stem': sanitize_stem(u'{0} {1}'.format(prefix, group)
                                                    if mode == 'grouped' and prefix and _text(value).strip()
                                                    else group),
-                             '_token_problems': [],
+                             '_token_problems': list(row.get('_token_problems', [])),
                              'paper': '', 'orientation': ''})
             groups[group] = combined
+        else:
+            combined = groups[group]
+            for problem in row.get('_token_problems', []):
+                if problem not in combined['_token_problems']:
+                    combined['_token_problems'].append(problem)
+            if row['folder'].lower() != combined['folder'].lower():
+                combined['_token_problems'].append(
+                    'Members of one combined PDF have different folders. Use per-sheet PDF or assign them to the same folder.')
         groups[group]['member_ids'].extend(row['member_ids'])
         groups[group]['row_keys'].extend(row.get('row_keys', [row['key']]))
     output = [groups[key] for key in order]
@@ -288,6 +376,51 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
     return _plan_rows(output, root, existing_policy)
 
 
+def group_schedules_rows(rows, root='', existing_policy='overwrite', folder_by_format=None,
+                         model_title='', now=None):
+    """Combine schedule rows into one primary workbook row '<model> Schedules <date>.xlsx'."""
+    sched_rows = [r for r in rows if r.get('format') == 'schedules' and not r.get('unsuitable')]
+    other_rows = [r for r in rows if r.get('format') != 'schedules' or r.get('unsuitable')]
+    if not sched_rows:
+        return rows
+    now = now or datetime.datetime.now()
+    date_str = now.strftime('%Y-%m-%d')
+    clean_title = sanitize_stem(model_title or 'Model')
+    stem = sanitize_stem(u"{0} Schedules {1}".format(clean_title, date_str))
+    folder = (folder_by_format or {}).get('schedules', '06 Schedules')
+    combined_ids = []
+    combined_keys = []
+    selected_any = False
+    for r in sched_rows:
+        combined_ids.extend(r.get('member_ids', []))
+        combined_keys.extend(r.get('row_keys', [r['key']]))
+        if r.get('is_selected'):
+            selected_any = True
+    combined_row = {
+        'key': 'schedules:combined',
+        'row_keys': combined_keys,
+        'source_id': combined_ids[0] if combined_ids else 0,
+        'unique_id': 'schedules:combined',
+        'member_ids': combined_ids,
+        'format': 'schedules',
+        'number': '',
+        'name': u'Schedules ({0})'.format(len(combined_ids)),
+        'stem': stem,
+        'folder': folder,
+        'folder_template': folder,
+        'folder_rule': 'Format default',
+        'paper': '',
+        'orientation': '',
+        'is_selected': selected_any,
+        'source_ticked': True,
+        'options': {},
+        'override': False,
+        '_token_problems': [],
+    }
+    planned = _plan_rows([combined_row], root, existing_policy)
+    return other_rows + planned
+
+
 def queue_to_jobs(rows, options=None):
     """Serialize selected planned rows into ExportJob-compatible job payloads."""
     jobs = []
@@ -297,12 +430,13 @@ def queue_to_jobs(rows, options=None):
         if row.get('problems'):
             raise ValueError(row.get('problem') or 'Export List contains an invalid path.')
         fmt = row['format']
-        flat_options = copy.deepcopy((options or {}).get(fmt, {}))
+        job_fmt = 'xlsx' if fmt == 'schedules' else fmt
+        flat_options = copy.deepcopy((options or {}).get(fmt, (options or {}).get(job_fmt, {})))
         flat_options.update(row.get('options', {}))
         row_keys = list(row.get('row_keys', [row['key']]))
         if row['key'] not in row_keys:
             row_keys.append(row['key'])
-        jobs.append({'format': fmt, 'member_ids': list(row['member_ids']),
+        jobs.append({'format': job_fmt, 'member_ids': list(row['member_ids']),
                      'primary_stem': row['stem'], 'target_folder': row['folder'],
                      'options': flat_options, 'job_id': row['key'], 'key': row['key'],
                      'row_keys': row_keys})

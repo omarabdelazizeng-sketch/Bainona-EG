@@ -2,17 +2,23 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 1.0.0.0
-Stage and safely apply sheet numbers, names, parameters and title block edits.
+Stage sheet edits, modify names, swap title blocks, delete and duplicate sheets.
 
 How-To:
-Open Sheet Studio, search or combine the sidebar filters, and tick sheets.
-Use Columns... to choose parameters; Refresh rereads the model and keeps your place.
-Use Modify Names for bulk changes; Apply commits staged cells to the model.
+Search or combine sidebar filters. Tick sheets and use Columns... to
+choose parameters. Edit Number, Name or writable parameter cells, then Apply.
+Clear Edits discards staged values. Modify Names stages a live preview.
 Delete and Duplicate work on ticked sheets after edits are applied or cleared.
+In Sheets, Export/Import Excel for round-trip parameter editing.
+Refresh rereads the model and remembers your place. In Export, choose
+PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
+or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
+- [16.11.2026] pending test -- P3b folder tree and export profiles.
 - [15.11.2026] pending test -- P1b editing
-- [15.11.2026] pending test -- P1a read-only workspace, filters and saved session.
+- [15.11.2026] pending test -- P1a read-only workspace and saved session.
 - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
 """
 import os
@@ -41,7 +47,7 @@ def _project_tokens(doc):
     return {'Project Number': info.Number or '', 'Project Name': info.Name or ''}
 
 
-def _collect_printable_views(doc, snapshot):
+def _collect_printable_views(doc, snapshot, include_schedules=False):
     """Lazy, read-only collector. Its result contains no Revit API objects."""
     from Autodesk.Revit import DB
     from bainona.ids import id_int
@@ -52,7 +58,7 @@ def _collect_printable_views(doc, snapshot):
             continue
         sheet_numbers[sheet['id']] = sheet['number']
         for content in sheet.get('placed_contents', []):
-            if content.get('kind') == 'View':
+            if content.get('kind') in ('View', 'Schedule'):
                 placement_sheets.setdefault(content['id'], []).append(sheet['id'])
     memberships = {}
     for saved in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheetSet):
@@ -79,6 +85,33 @@ def _collect_printable_views(doc, snapshot):
                      'sheet_ids': sheet_ids, 'sets': sorted(memberships.get(vid, [])),
                      'size': 'Auto', 'orientation': 'Auto', 'params': {},
                      'token_values': tokens})
+    if include_schedules:
+        for sched in DB.FilteredElementCollector(doc).OfClass(DB.ViewSchedule):
+            if sched.IsTemplate:
+                continue
+            if getattr(sched, 'IsTitleblockRevisionSchedule', False):
+                continue
+            type_name = sched.__class__.__name__
+            if (type_name == 'PanelScheduleView' or
+                    getattr(sched, 'IsPanelSchedule', False) or
+                    'PanelSchedule' in type_name or
+                    'PanelSchedule' in str(getattr(sched, 'ViewType', ''))):
+                continue
+            vid = id_int(sched.Id)
+            try:
+                name = sched.Name
+            except AttributeError:
+                name = DB.Element.Name.GetValue(sched)
+            sheet_ids = sorted(set(placement_sheets.get(vid, [])))
+            number = u', '.join(sorted(set(sheet_numbers[sid] for sid in sheet_ids), key=natural_sort_key))
+            view_type = 'Schedule'
+            tokens = dict(project_tokens)
+            tokens.update({'View Name': name, 'View Type': view_type, 'Sheet Number': number})
+            rows.append({'id': vid, 'unique_id': sched.UniqueId, 'number': number,
+                         'name': name, 'view_type': view_type, 'source': 'view',
+                         'sheet_ids': sheet_ids, 'sets': sorted(memberships.get(vid, [])),
+                         'size': 'Auto', 'orientation': 'Auto', 'params': {},
+                         'token_values': tokens, 'is_schedule': True})
     return sorted(rows, key=lambda row: (natural_sort_key(row['name']), row['id']))
 
 
@@ -164,6 +197,24 @@ def _do_export(doc, uiapp, payload, state):
     root = payload.get('root', '')
     if not root or not os.path.isabs(root):
         return {'summary': 'Choose an absolute export folder.', 'details': [], 'unresolved': False}
+
+    issue_info = payload.get('issue', {})
+    record_issue_flag = bool(issue_info.get('record'))
+    issue = None
+    if record_issue_flag:
+        from bainona.issue_register import new_issue
+        issue_root = root
+        purpose = issue_info.get('purpose', 'Tender')
+        issued_to = issue_info.get('issued_to', '')
+        user_name = getattr(getattr(uiapp, 'Application', None), 'Username', 'User')
+        issue = new_issue(issue_root, purpose, issued_to,
+                          user=user_name,
+                          model_title=doc.Title,
+                          model_key=getattr(doc, 'PathName', None) or doc.Title)
+        actual_root = issue['folder']
+    else:
+        actual_root = root
+
     jobs, job_rows, preview_signatures = [], {}, {}
     shared_options = payload.get('options', {})
     for item in payload.get('jobs', []):
@@ -185,15 +236,26 @@ def _do_export(doc, uiapp, payload, state):
     progress = OA_ExportProgressWindow(jobs, doc.Title, uiapp.MainWindowHandle)
     now = datetime.datetime.now()
     stamp = now.strftime('%Y%m%d-%H%M%S-') + str(now.microsecond).zfill(6)
-    manifest_path = os.path.join(root, '_bainona', 'export-' + stamp + '.json')
+    manifest_path = os.path.join(actual_root, '_bainona', 'export-' + stamp + '.json')
     try:
         progress.Show()
         progress.pump()
-        manifest = run_export(jobs, root, RevitExportAdapter(doc, uiapp=uiapp),
+        from bainona.folder_tree import creation_paths
+        relative_folders = payload.get('folders_to_create', [])
+        relative_files = [(j.target_folder + '/' if j.target_folder else '') +
+                          j.primary_stem + '.' + j.format for j in jobs]
+        # Validate the complete list before creating anything; recheck each path
+        # immediately before mkdir in case an existing junction has changed.
+        creation_paths(actual_root, relative_folders, relative_files)
+        for relative in relative_folders:
+            full = creation_paths(actual_root, [relative], relative_files)[0]
+            if not os.path.isdir(full):
+                os.makedirs(full)
+        manifest = run_export(jobs, actual_root, RevitExportAdapter(doc, uiapp=uiapp),
                               on_progress=progress.update_progress, should_cancel=progress.should_cancel,
                               existing_policy=payload.get('policy', 'overwrite'), manifest_path=manifest_path,
-                              user=uiapp.Application.Username,
-                              document_info={'title': doc.Title, 'path': doc.PathName},
+                              user=getattr(getattr(uiapp, 'Application', None), 'Username', 'User'),
+                              document_info={'title': doc.Title, 'path': getattr(doc, 'PathName', '')},
                               profile_name=payload.get('profile', 'Office default'))
     except Exception as ex:
         # A failed output directory or manifest write must still reopen the editor.
@@ -209,23 +271,39 @@ def _do_export(doc, uiapp, payload, state):
                     recovered.setdefault('errors', []).append(reason)
             except Exception as recovery_error:
                 recovery_details.append('Could not reread export manifest: ' + str(recovery_error))
-        results, report = _manifest_result(recovered, job_rows, root, preview_signatures)
+        results, report = _manifest_result(recovered, job_rows, actual_root, preview_signatures)
         state.setdefault('export_results', {}).update(results)
         return {'summary': 'Export stopped: ' + reason,
                 'details': report['details'] + recovery_details + [traceback.format_exc()], 'unresolved': False}
     finally:
         progress.finish()
-    results, report = _manifest_result(manifest, job_rows, root, preview_signatures)
+    results, report = _manifest_result(manifest, job_rows, actual_root, preview_signatures)
     state.setdefault('export_results', {}).update(results)
+
+    if record_issue_flag and issue is not None:
+        try:
+            from bainona.issue_register import record_issue, regenerate_register
+            members = payload.get('members', [])
+            record_issue(issue, manifest, members)
+            reg_result = regenerate_register(issue_root)
+            if reg_result.get('status') == 'update_pending':
+                report['details'].append(u"Issue Register.xlsx is open in Excel — it will update on the next issue")
+                report['summary'] += u" · Issue {0} recorded (Register update pending)".format(issue['issue_id'])
+                state['issue_update_pending'] = True
+            else:
+                report['summary'] += u" · Issue {0} recorded".format(issue['issue_id'])
+        except Exception as issue_err:
+            report['details'].append("Issue recording error: " + str(issue_err))
+
     if payload.get('report_csv'):
         try:
-            _write_export_csv(os.path.join(root, '_bainona', 'export-' + stamp + '.csv'), manifest)
+            _write_export_csv(os.path.join(actual_root, '_bainona', 'export-' + stamp + '.csv'), manifest)
         except Exception as ex:
             report['details'].append('Could not write CSV export report: ' + str(ex))
             report['summary'] += ' (CSV report failed)'
     if payload.get('open_folder'):
         try:
-            os.startfile(root)
+            os.startfile(actual_root)
         except Exception as ex:
             report['details'].append('Could not open export folder: ' + str(ex))
     return report
@@ -255,12 +333,23 @@ def main():
         # Staged-only hidden columns must remain loaded across a modal reopen.
         pending_keys = [edit['key'] for edit in pending_edits if ':' in edit['key']]
         snapshot = collect_snapshot(doc, list(set(picked + pending_keys)), state['group_by'])
+        snapshot['project_number'] = doc.ProjectInformation.Number or ''
+        snapshot['project_name'] = doc.ProjectInformation.Name or ''
         valid_keys = set(spec['key'] for spec in snapshot['parameters'])
         picked = [key for key in picked if key in valid_keys]
         snapshot['selected_columns'] = picked
-        # Only setup names are read now; printable views remain lazy.
-        from bainona.sheet_export import list_dwg_setups
+        # Setup names and exporter readiness
+        from bainona.sheet_export import list_dwg_setups, RevitExportAdapter
         snapshot['dwg_setups'] = ['<Revit default>'] + list_dwg_setups(doc)
+        snapshot['dgn_setups'] = ['<Revit default>'] + RevitExportAdapter.list_setups(doc, 'dgn')
+        try:
+            from Autodesk.Revit import DB
+            if hasattr(DB, 'OptionalFunctionalityUtils') and hasattr(DB.OptionalFunctionalityUtils, 'IsNavisworksExporterAvailable'):
+                snapshot['nwc_available'] = bool(DB.OptionalFunctionalityUtils.IsNavisworksExporterAvailable())
+            else:
+                snapshot['nwc_available'] = hasattr(DB, 'NavisworksExportOptions')
+        except Exception:
+            snapshot['nwc_available'] = False
         snapshot['project_tokens'] = _project_tokens(doc)
         snapshot['project_number'] = snapshot['project_tokens']['Project Number']
         snapshot['project_name'] = snapshot['project_tokens']['Project Name']
@@ -273,8 +362,8 @@ def main():
             # plain values and never opens any transaction or changes the model.
             return load_parameter_values(doc, sheet_ids, keys)
 
-        def view_loader():
-            return _collect_printable_views(doc, snapshot)
+        def view_loader(include_schedules=False):
+            return _collect_printable_views(doc, snapshot, include_schedules=include_schedules)
 
         if DEBUG:
             _diagnostic('Snapshot timings (ms): {0}'.format(snapshot['timings']))

@@ -16,6 +16,7 @@ import datetime
 import os
 import hashlib
 import shutil
+import re
 import sys
 import time
 import uuid
@@ -190,6 +191,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             'name_template': job.primary_stem,
             'folder': job.target_folder,
             'is_primary': True,
+            'options': job.options,
         })
 
     plan = plan_export_files(items, existing_policy=POLICY_OVERWRITE, root=root)
@@ -276,7 +278,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             if should_cancel is not None and should_cancel():
                 for rem_idx in range(job_idx, total_jobs):
                     rem_job = jobs[rem_idx]
-                    ext = format_extension(rem_job.format)
+                    ext = format_extension(rem_job.format, options=rem_job.options)
                     filename = rem_job.primary_stem + ext
                     rel_p = (rem_job.target_folder + '/' + filename) if rem_job.target_folder else filename
                     rec = OutputFileRecord(
@@ -311,7 +313,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
             # If earlier job suffered a fatal error, mark remaining jobs skipped
             if batch_fatal_stopped:
-                ext = format_extension(job.format)
+                ext = format_extension(job.format, options=job.options)
                 filename = job.primary_stem + ext
                 rel_p = (job.target_folder + '/' + filename) if job.target_folder else filename
                 rec = OutputFileRecord(
@@ -394,7 +396,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             job_durations.append(job_duration)
 
             if job_state == STATE_FAILED:
-                ext = format_extension(job.format)
+                ext = format_extension(job.format, options=job.options)
                 filename = job.primary_stem + ext
                 rel_p = (job.target_folder + '/' + filename) if job.target_folder else filename
                 rec = OutputFileRecord(
@@ -433,11 +435,11 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 for sp in staged_paths:
                     b = os.path.basename(sp)
                     s, e = os.path.splitext(b)
-                    if e.lower() == '.dwg' and s.lower() != job.primary_stem.lower():
+                    if e.lower() in ('.dwg', '.dgn') and s.lower() != job.primary_stem.lower():
                         written_xrefs += 1
 
                 missing_xref_error = None
-                if job.format.lower() == 'dwg' and expected_xref_count > 0:
+                if job.format.lower() in ('dwg', 'dgn') and expected_xref_count > 0:
                     if written_xrefs < expected_xref_count:
                         missing_count = expected_xref_count - written_xrefs
                         missing_xref_error = "{0} of {1} xref files were not written (path too long or file in use)".format(
@@ -448,7 +450,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 if not os.path.exists(final_dir):
                     os.makedirs(final_dir)
 
-                expected_ext = format_extension(job.format).lower()
+                expected_ext = format_extension(job.format, options=job.options).lower()
 
                 # Sort staged paths so primary file is evaluated first
                 def _primary_first_key(p):
@@ -637,6 +639,93 @@ def list_dwg_setups(doc):
         return []
 
 
+def _element_name(elem, DB):
+    """Element name that also works for ElementTypes, whose `.Name` raises in
+    IronPython for some classes (the label then fell back to the shorter enum
+    and the xref path pre-check under-counted -- seen live with an Area Plan)."""
+    try:
+        return _text(elem.Name)
+    except Exception:
+        pass
+    try:
+        return _text(DB.Element.Name.GetValue(elem))
+    except Exception:
+        return u""
+
+
+def get_placed_view_labels(doc, job, DB=None):
+    """Return list of "<view-type label> - <view name>" strings for placed views on the sheet(s)."""
+    if DB is None:
+        try:
+            import clr
+            clr.AddReference('RevitAPI')
+            import Autodesk.Revit.DB as DB
+        except Exception:
+            DB = sys.modules.get('Autodesk.Revit.DB')
+            if DB is None:
+                return []
+    from bainona.ids import make_id
+
+    skip_types = set()
+    if hasattr(DB, 'ViewType'):
+        for t_name in ('Schedule', 'Legend', 'PanelSchedule', 'DrawingSheet'):
+            if hasattr(DB.ViewType, t_name):
+                skip_types.add(getattr(DB.ViewType, t_name))
+
+    labels = []
+    for mid in job.member_ids:
+        try:
+            sheet = doc.GetElement(make_id(mid, DB.ElementId))
+            if sheet is None or not hasattr(sheet, 'GetAllPlacedViews'):
+                continue
+            placed_ids = sheet.GetAllPlacedViews()
+            if not placed_ids:
+                continue
+            for vid in placed_ids:
+                view = doc.GetElement(vid)
+                if view is None:
+                    continue
+                vtype = getattr(view, 'ViewType', None)
+                if vtype is not None and vtype in skip_types:
+                    continue
+                if hasattr(sheet, 'Id') and view.Id == sheet.Id:
+                    continue
+
+                # View-type label. Revit names xrefs "<stem>-<type label> - <view>",
+                # where the label is e.g. "Floor Plan" or "Area Plan (<scheme>)";
+                # take the LONGEST plausible label so the path check never
+                # under-counts.
+                candidates = []
+                v_enum = getattr(view, 'ViewType', None)
+                if v_enum is not None:
+                    spaced = re.sub(r'([a-z])([A-Z])', r'\1 \2', _text(v_enum))
+                    candidates.append(spaced)
+                    scheme = getattr(view, 'AreaScheme', None)
+                    if scheme is not None:
+                        candidates.append(u"{0} ({1})".format(spaced, _element_name(scheme, DB)))
+                try:
+                    type_id = view.GetTypeId()
+                    if type_id and (not hasattr(DB.ElementId, 'InvalidElementId') or type_id != DB.ElementId.InvalidElementId):
+                        type_elem = doc.GetElement(type_id)
+                        if type_elem is not None:
+                            candidates.append(_element_name(type_elem, DB))
+                except Exception:
+                    pass
+                type_label = max(candidates, key=len) if candidates else u""
+
+                v_name = _text(getattr(view, 'Name', ''))
+                if type_label and v_name:
+                    label = u"{0} - {1}".format(type_label, v_name)
+                elif v_name:
+                    label = v_name
+                else:
+                    label = type_label
+                labels.append(label)
+        except Exception:
+            continue
+    return labels
+
+
 class RevitExportAdapter(object):
     """Adapter bridging Sheet Studio jobs to Revit Document.Export calls."""
 
@@ -651,68 +740,11 @@ class RevitExportAdapter(object):
 
     def _get_placed_view_labels(self, job):
         """Return list of "<view-type label> - <view name>" strings for placed views on the sheet(s)."""
-        try:
-            import clr
-            clr.AddReference('RevitAPI')
-            import Autodesk.Revit.DB as DB
-            from bainona.ids import make_id
-        except Exception:
-            return []
-
-        skip_types = set()
-        if hasattr(DB, 'ViewType'):
-            for t_name in ('Schedule', 'Legend', 'PanelSchedule', 'DrawingSheet'):
-                if hasattr(DB.ViewType, t_name):
-                    skip_types.add(getattr(DB.ViewType, t_name))
-
-        labels = []
-        for mid in job.member_ids:
-            try:
-                sheet = self.doc.GetElement(make_id(mid, DB.ElementId))
-                if sheet is None or not hasattr(sheet, 'GetAllPlacedViews'):
-                    continue
-                placed_ids = sheet.GetAllPlacedViews()
-                if not placed_ids:
-                    continue
-                for vid in placed_ids:
-                    view = self.doc.GetElement(vid)
-                    if view is None:
-                        continue
-                    vtype = getattr(view, 'ViewType', None)
-                    if vtype is not None and vtype in skip_types:
-                        continue
-                    if hasattr(sheet, 'Id') and view.Id == sheet.Id:
-                        continue
-
-                    # View-type label: ViewFamilyType name if available (doc.GetElement(view.GetTypeId()).Name)
-                    type_label = u""
-                    try:
-                        type_id = view.GetTypeId()
-                        if type_id and (not hasattr(DB.ElementId, 'InvalidElementId') or type_id != DB.ElementId.InvalidElementId):
-                            type_elem = self.doc.GetElement(type_id)
-                            if type_elem is not None and hasattr(type_elem, 'Name'):
-                                type_label = _text(type_elem.Name)
-                    except Exception:
-                        pass
-                    if not type_label:
-                        v_enum = getattr(view, 'ViewType', None)
-                        type_label = _text(v_enum) if v_enum is not None else u""
-
-                    v_name = _text(getattr(view, 'Name', ''))
-                    if type_label and v_name:
-                        label = u"{0} - {1}".format(type_label, v_name)
-                    elif v_name:
-                        label = v_name
-                    else:
-                        label = type_label
-                    labels.append(label)
-            except Exception:
-                continue
-        return labels
+        return get_placed_view_labels(self.doc, job)
 
     def expected_companions(self, job):
-        """Return expected number of xref companion DWGs for this job."""
-        if str(job.format).lower() != 'dwg':
+        """Return expected number of xref companion DWGs/DGNs for this job."""
+        if str(job.format).lower() not in ('dwg', 'dgn'):
             return 0
         export_xrefs = bool(job.options.get('export_xrefs', self.options.get('export_xrefs', True)))
         if not export_xrefs:
@@ -731,10 +763,15 @@ class RevitExportAdapter(object):
         if getattr(self.doc, 'IsReadOnly', False):
             raise ExportFatalError("Cannot export: document is read-only (doc.IsReadOnly is True).")
 
-        import clr
-        clr.AddReference('RevitAPI')
-        clr.AddReference('RevitAPIUI')
-        import Autodesk.Revit.DB as DB
+        try:
+            import clr
+            clr.AddReference('RevitAPI')
+            clr.AddReference('RevitAPIUI')
+            import Autodesk.Revit.DB as DB
+        except Exception:
+            DB = sys.modules.get('Autodesk.Revit.DB')
+            if DB is None:
+                raise
         try:
             from System.Collections.Generic import List
         except Exception:
@@ -831,6 +868,8 @@ class RevitExportAdapter(object):
                             "'Export views on sheets as xrefs'.".format(longest)
                         )
 
+        elif fmt in ('dgn', 'dwf', 'image', 'nwc', 'ifc', 'xlsx', 'schedules'):
+            opts = None
         else:
             raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
 
@@ -868,6 +907,35 @@ class RevitExportAdapter(object):
                     res = self.doc.Export(staging_dir, element_ids, opts)
                 elif fmt == 'dwg':
                     res = self.doc.Export(staging_dir, job.primary_stem, element_ids, opts)
+                elif fmt == 'dgn':
+                    from bainona.export_adapters import export_dgn
+                    res = export_dgn(self.doc, job, staging_dir, DB)
+                elif fmt == 'dwf':
+                    from bainona.export_adapters import export_dwf
+                    res = export_dwf(self.doc, job, staging_dir, DB)
+                elif fmt == 'image':
+                    from bainona.export_adapters import export_image
+                    res = export_image(self.doc, job, staging_dir, DB)
+                elif fmt == 'nwc':
+                    from bainona.export_adapters import export_nwc
+                    res = export_nwc(self.doc, job, staging_dir, DB)
+                elif fmt == 'ifc':
+                    from bainona.export_adapters import export_ifc
+                    res = export_ifc(self.doc, job, staging_dir, DB)
+                elif fmt in ('xlsx', 'schedules'):
+                    from bainona.schedule_xlsx import read_schedule, write_schedules_workbook
+                    grids = []
+                    for mid in job.member_ids:
+                        elem = self.doc.GetElement(make_id(mid, DB.ElementId))
+                        if elem is not None:
+                            grids.append(read_schedule(self.doc, elem))
+                    if not grids:
+                        raise RuntimeError("No schedules found or readable for job '{0}'.".format(job.primary_stem))
+                    target_path = os.path.join(staging_dir, job.primary_stem + '.xlsx')
+                    write_schedules_workbook(grids, target_path)
+                    res = True
+                else:
+                    raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
             finally:
                 if dialog_handler is not None:
                     try:
@@ -898,3 +966,9 @@ class RevitExportAdapter(object):
     def list_dwg_setups(doc):
         """Return list of predefined DWG export setup names."""
         return list_dwg_setups(doc)
+
+    @staticmethod
+    def list_setups(doc, fmt):
+        """Return list of predefined export setup names for the given format."""
+        from bainona.export_adapters import list_setups
+        return list_setups(doc, fmt)

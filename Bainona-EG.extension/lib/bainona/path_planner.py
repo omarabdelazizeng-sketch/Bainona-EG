@@ -52,6 +52,7 @@ FORMAT_EXTENSIONS = {
     'nwc': '.nwc',
     'ifc': '.ifc',
     'xlsx': '.xlsx',
+    'schedules': '.xlsx',
 }
 
 
@@ -148,14 +149,30 @@ def sanitize_stem(value, replacement='_', fallback='unnamed'):
     return clean
 
 
-def format_extension(fmt, custom_extension=None):
+def format_extension(fmt, custom_extension=None, options=None):
     """Return standard lowercase file extension including dot for a format."""
+    fmt_str = _text(fmt).lower()
+    if isinstance(custom_extension, dict) and options is None:
+        options = custom_extension
+        custom_extension = None
+
     if custom_extension:
         ext = _text(custom_extension).strip()
         if ext and not ext.startswith('.'):
             ext = '.' + ext
         return ext.lower()
-    return FORMAT_EXTENSIONS.get(_text(fmt).lower(), '.' + _text(fmt).lower())
+
+    if options and isinstance(options, dict):
+        if fmt_str == 'image':
+            img_type = str(options.get('file_type', options.get('image_type', options.get('format', '')))).strip().lower()
+            if img_type in ('jpg', 'jpeg'):
+                return '.jpg'
+            elif img_type in ('tif', 'tiff'):
+                return '.tif'
+            elif img_type == 'png':
+                return '.png'
+
+    return FORMAT_EXTENSIONS.get(fmt_str, '.' + fmt_str)
 
 
 class PlannedFile(object):
@@ -339,7 +356,7 @@ def plan_export_files(items, existing_policy=POLICY_OVERWRITE, existing_files=No
         fmt = _text(item.get('format', 'pdf')).lower()
         name_tpl = item.get('name_template', '{Sheet Number}')
         raw_folder = item.get('folder', '')
-        ext = format_extension(fmt, item.get('extension'))
+        ext = format_extension(fmt, item.get('extension'), options=item.get('options'))
         is_primary = item.get('is_primary', True)
         comp_status = item.get('expected_companions',
                                'companions pending' if fmt in ('dwg', 'dgn') else 'none')

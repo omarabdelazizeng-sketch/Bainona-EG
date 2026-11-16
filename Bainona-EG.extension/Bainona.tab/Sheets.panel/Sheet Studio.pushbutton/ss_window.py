@@ -43,7 +43,7 @@ from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 from System.Windows.Input import Key, Keyboard, ModifierKeys, Mouse, MouseButtonState, MouseButtonEventHandler
 from System.Windows.Media import VisualTreeHelper, FontFamily
 from System.Windows.Threading import DispatcherPriority
-from System.Windows.Forms import Screen
+from System.Windows.Forms import Screen, OpenFileDialog, SaveFileDialog, DialogResult
 from System.Windows.Interop import HwndSource, WindowInteropHelper
 from System.Drawing import Graphics
 
@@ -1068,6 +1068,70 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self.result_action = 'refresh'
         self.result_payload = {'reason': 'user'}
         self.Close()
+
+    def UIe_sheets_export_excel(self, sender, e):
+        if not self._commit_active():
+            return
+        visible_rows = [row.data for row in self._collections['UI_sheets_grid']]
+        if not visible_rows:
+            self._alert('No sheets match the current filters.')
+            return
+        from bainona.name_tokens import sanitize_filename
+        model_title = self._snapshot.get('title') or self._snapshot.get('model_title') or self._snapshot.get('project_name') or 'Model'
+        clean_title = sanitize_filename(model_title, replacement='_')
+        today_str = time.strftime('%Y-%m-%d')
+        dlg = SaveFileDialog()
+        dlg.Title = 'Export Sheets to Excel'
+        dlg.Filter = 'Excel Workbooks (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+        dlg.FileName = u"{0} Sheets {1}.xlsx".format(clean_title, today_str)
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        from bainona.sheet_xlsx import build_sheet_workbook
+        export_snapshot = dict(self._snapshot)
+        export_snapshot['rows'] = visible_rows
+        export_snapshot['model_title'] = model_title
+        build_sheet_workbook(export_snapshot, list(self._selected_columns), dlg.FileName)
+        from ss_dialogs import OA_ExcelSummaryWindow
+        summary = u'Exported {0} to "{1}".'.format(counted(len(visible_rows), 'sheet'), os.path.basename(dlg.FileName))
+        dialog = OA_ExcelSummaryWindow('Export Excel', summary, file_path=dlg.FileName, owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_open:
+            try:
+                os.startfile(dlg.FileName)
+            except Exception:
+                pass
+
+    def UIe_sheets_import_excel(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        dlg = OpenFileDialog()
+        dlg.Title = 'Import Sheets from Excel'
+        dlg.Filter = 'Excel Workbooks (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+        if dlg.ShowDialog() != DialogResult.OK:
+            return
+        from bainona.sheet_xlsx import read_sheet_workbook
+        read_res = read_sheet_workbook(dlg.FileName, self._snapshot)
+        edits = read_res.get('edits', [])
+        problems = read_res.get('problems', [])
+        summary_info = read_res.get('summary', {})
+        if any('Cannot import into current document' in p for p in problems):
+            from ss_dialogs import OA_ExcelSummaryWindow
+            summary = u'Import blocked: this workbook belongs to another model ("{0}").'.format(summary_info.get('model_title', ''))
+            dialog = OA_ExcelSummaryWindow('Import Blocked', summary, problems=problems, owner=self)
+            show_sheet_dialog(dialog)
+            return
+        staged_count = 0
+        for edit in edits:
+            row = self._row_by_id.get(edit.get('id'))
+            if row:
+                self._stage_cell(row, edit['key'], edit['value'], refresh=False)
+                staged_count += 1
+        if staged_count > 0:
+            self._validate_edits()
+        from ss_dialogs import OA_ExcelSummaryWindow
+        summary = u'{0} staged from "{1}".'.format(counted(staged_count, 'edit'), os.path.basename(dlg.FileName))
+        dialog = OA_ExcelSummaryWindow('Import Excel', summary, problems=problems, owner=self)
+        show_sheet_dialog(dialog)
 
     def _commit_active(self):
         # CellEditEnding stages synchronously; the delayed repaint below never

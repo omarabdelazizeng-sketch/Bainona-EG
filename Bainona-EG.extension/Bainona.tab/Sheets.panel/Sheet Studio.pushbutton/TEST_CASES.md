@@ -1,5 +1,18 @@
 # Sheet Studio acceptance
 
+## W1–W4 — Excel Round Trip, Formats, Issue Register, Schedules → Excel (pending test)
+
+Restart Revit completely to load updated modules. Test in a disposable project.
+Record Revit build, sheet count, format choices, export results, and screenshots.
+All live cases in this section remain **not run** by the implementer.
+
+| ID | Steps and expected result |
+|---|---|
+| W1 — Sheets Excel Round Trip | On Sheets tab, filter sheets and show custom parameter columns. Click "Export Excel": SaveFileDialog prompts with default `<model> Sheets <yyyy-MM-dd>.xlsx`. Only visible (filtered) rows and displayed parameter columns are exported. Themed completion dialog offers to open the workbook. Open workbook in Excel and edit writable parameter values (e.g. Sheet Name, comments). Save workbook. Return to Sheet Studio and click "Import Excel": OpenFileDialog opens. Select modified workbook: edits are staged with cell tint and count updated; validation runs; Apply/Clear buttons appear. Edits are NOT directly applied to the model. A themed summary dialog reports staged count and lists any problems. If attempting to import a workbook from another model, a blocking dialog reports model mismatch. |
+| W2 — Formats & Options | On Export tab, enable DGN, DWF, Images, NWC, IFC checkboxes. Verify compact option block appears for each: DGN setup combo (from list_setups) and xrefs; DWF image quality; Images format (PNG/JPG/TIFF) and resolution (150/300/600 DPI); NWC links and coordinates (disabled with explanation tooltip if exporter is not installed); IFC version (IFC4 / IFC2x3 CV2) and base quantities. Format suitability: 3D views accept NWC/IFC; sheets and 2D views show status "Not supported for this format" and stay unticked without failing other rows. Default folders: DGN `01 CAD`, DWF `03 DWF`, Images `04 Images`, NWC `05 Models`, IFC `05 Models`. Verify options persist across profile save and reload. |
+| W3 — Schedules to Excel | On Export tab, check "Schedules → Excel". Switch to Views source: schedules (ViewSchedule, excluding revision/panel schedules and templates) appear in the source picker and grid. On Sheets source, verify "schedules placed on ticked sheets" option appears; ticking it collects schedules placed on selected sheets. Export executes: one workbook `<model> Schedules <yyyy-MM-dd>.xlsx` (one worksheet per schedule) is written into `06 Schedules` using `read_schedule` and `write_schedules_workbook` in the post-dialog export phase. Progress window displays one job; result row shows Exported or Failed. |
+| W4 — Issue Register | On Export tab, check "Record this export as an issue". Choose or type Purpose (Tender, Construction, Information, Coordination, For approval) and enter Issued to. Issue folder preview updates live under issue root (`<yyyy-MM-dd> <Purpose> (<issue_id>)`). Export runs: files land in the issue subfolder; `record_issue` writes immutable manifest under `_register/issues/<issue_id>.json`; `regenerate_register` creates or updates `Issue Register.xlsx` with Files and Members sheets (only exported files counted as issued; members = ticked sheets with number/name/collection/revision). Result strip reports `Issue <id> recorded`. If `Issue Register.xlsx` is open in Excel, amber banner notes `Issue Register.xlsx is open in Excel — it will update on the next issue` and `pending_state` is preserved. |
+
 ## E — Export P2b (pending test)
 
 Restart Revit completely for new shared `lib/bainona/` modules. Use a disposable
@@ -203,3 +216,32 @@ names, conservative unique candidate selection, details-only/dismiss behavior,
 and transactional deletion fixtures (opt-in/off, other placements, ownership,
 active view, approved/unapproved cascades and outer rollback). These fixtures do
 not establish native Revit behavior or the original B1 cause.
+
+## P3b - Folder Tree and profiles (`pending test`)
+
+**Setup:** Fully close and restart Revit (shared lib modules changed). Open a
+disposable project with two printable sheets and one printable view. Give one
+sheet a Sheet Group value and leave the other blank. Use a fresh writable issue
+root, e.g. a scratch folder with `{yyyy}-{MM}-{dd}` in its name. Apply or discard
+any staged sheet edits before export. These cases do not require Save or Sync.
+Record Revit version, theme and actual output folder for acceptance.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| F1-01 | Open Sheet Studio > Export. Enable PDF and DWG, per-sheet PDF. Enter the issue root. Click Folder Tree. Resize to minimum, move the dialog, select each tree node; repeat in Light and Dark themes. | Button enabled; root node shows the date-resolved absolute root. Right list contains only current Export List files assigned to the selected template. Buttons, captions and footer fit; no white tree selection in Dark. |
+| F1-02 | Select root > New Folder > `03 Reports`. Select it > New Folder > `Archive`. Rename `Archive` to `Record_Copy`. Try adding `Record_Copy` and `record_copy` again, then `..`, `C:\outside`, `/outside`, `a/b`, `bad:name`, `CON`, a trailing dot/space and a blank name. | Valid names and underscores display literally; duplicate/invalid names are blocked in the themed name dialog. Root cannot be renamed/deleted. No disk folders are created while editing. |
+| F1-03 | Set PDF default to `02 PDF` and DWG default to `01 CAD`. Enable Show all files. Tick only sheet 1 PDF, select `03 Reports`, click Put selected here. Untick that file. Highlight sheet 2 DWG and drag it onto `03 Reports/Record_Copy`. | Only the selected source-format pairs move; PDF and DWG assignments stay independent. Rule reads Override. Unticked files are not silently assigned by Put selected here. Dragging highlighted rows uses the same assignment. |
+| F1-04 | Change a default, rename a referenced parent and delete a referenced child (confirm). Cancel the dialog. Reopen and compare. Repeat changes and Save Tree. With Office default, cancel Save As once, then repeat and save as `P3b_A`. | Cancel/header close discard every tree edit. Rename updates descendant assignments; confirmed configuration delete sends affected assignments to root without deleting disk folders. Save Tree refreshes Export List Folder and saves the named profile. Cancelling Office-default Save As preserves the old tree. |
+| F2-01 | In `P3b_A`, PDF defaults to `02 PDF`, DWG to `01 CAD`; retain a PDF override to `03 Reports`. Turn Subfolder per format off, inspect rows; turn it on again. Assign one other PDF explicitly to the root in Folder Tree. | Off: default-routed files use root, explicit overrides survive. On: format defaults return. An explicit root override remains at root. No cross-format override leakage. |
+| F2-02 | Add `{yyyy}-{MM}-{dd} {Purpose}` and a child `{Sheet Group}`. Make that child the PDF default. Test Omit empty segment, Use fallback (`Unassigned`), and Report an error. Save Tree after each change; inspect both sheet rows. | Date resolves. Purpose is empty until issue context supplies it. Named Sheet Group resolves per file; blank values omit their segment, use the fallback, or show a row problem that blocks export. A missing/unloaded group parameter is loaded before routing; ambiguous same-name tokens report a problem. |
+| F2-03 | Add empty `03 Reports/Record_Copy`, save the tree. Export only one small PDF. Inspect the root and manifest/report. Repeat with an existing file occupying the empty folder path. | Empty listed folders exist before export; the primary goes to the previewed relative path. Everything is below the resolved root. A file occupying a folder path stops the batch with a visible reason and no adapter call. |
+| F2-04 | Create a folder whose path equals a previewed PDF filename (including `.pdf`). Then use combined PDF while two member sources have different folder overrides. | File/folder clashes appear on rows. Combined PDF with differing destinations blocks and explains the ambiguity. Resolve by assigning members to one folder or switching to per-sheet PDF. No arbitrary first-member routing. |
+| F3-01 | With Office default selected, inspect Save/Delete. Save As `P3b_A`; enter blank, `CON`, `bad:name`, then an existing name with different casing. Cancel overwrite; repeat and confirm overwrite. | Save/Delete disabled for Office default. Invalid names blocked; existing names require explicit overwrite confirmation, case-insensitively. Cancelling keeps both profiles/settings intact. |
+| F3-02 | Save `P3b_A` with PDF+DWG, grouped PDF/colour/quality/hide options, DWG setup/xrefs, sheet pattern, view pattern, separator, tree/defaults/overrides, root, policy and report/open flags. Save distinct settings as `P3b_B`. Switch between A/B and between Sheets/Views. | Every setting restores, including the two independent name patterns and folder tree. Merely switching Sheets/Views does not dirty a saved profile. An unavailable model-specific group/setup is retained visibly rather than silently replaced. |
+| F3-03 | Change one saved setting: observe `*`. Change it back: observe marker clears. Change again and switch profiles; separately choose Cancel, Discard, then Save. From edited Office default choose Save, then cancel its Save As dialog. | Cancel keeps current profile/settings. Discard applies target saved profile. Save persists the source before switching. Cancelled Save As cancels the switch. Marker reflects actual saved settings, not source tab, file ticks or selection. |
+| F3-04 | On a custom profile click Delete, cancel; repeat and confirm. Close/reopen Sheet Studio, then fully restart Revit and reopen. | Cancel preserves profile. Confirm removes its JSON, selects Office default and restores its settings. Last-profile restore and persisted tree survive a full restart. Office default cannot be removed. |
+
+Offline evidence: `test_sheet_studio_folders_profiles.py`, expanded Export UI
+fixtures, and `test_sheet_studio_wpf.ps1` cover pure routing/persistence, dispatch
+boundaries and both-theme layout. Native IronPython binding, mouse drag/drop,
+dialog capture and real PDF/DWG output remain live acceptance items.

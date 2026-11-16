@@ -8,6 +8,7 @@ import tempfile
 
 from bainona.name_tokens import sanitize_filename
 from bainona.export_queue import DEFAULT_TEMPLATE, VIEW_TEMPLATE
+from bainona.folder_tree import FolderTreeProfile, validate_profile
 
 try:
     text_type = unicode
@@ -20,19 +21,39 @@ except NameError:
 OFFICE_DEFAULT = 'Office default'
 SCHEMA_VERSION = 1
 
+DEFAULT_FOLDER_BY_FORMAT = {
+    'pdf': '02 PDF',
+    'dwg': '01 CAD',
+    'dgn': '01 CAD',
+    'dwf': '03 DWF',
+    'image': '04 Images',
+    'nwc': '05 Models',
+    'ifc': '05 Models',
+    'schedules': '06 Schedules',
+}
+
 
 def default_profile():
     return {'formats': ['pdf'],
-            'pdf_options': {'mode': 'per_sheet', 'group_parameter': '',
+            'pdf_options': {'mode': 'per_sheet', 'group_parameter': 'current_revision',
                             'color_depth': 'Color', 'raster_quality': 'High',
                             'hide_crop_boundaries': True, 'hide_scope_boxes': True,
                             'hide_reference_plane': True,
                             'hide_unreferenced_view_tags': True},
             'dwg_options': {'dwg_setup_name': '', 'export_xrefs': True},
+            'dgn_options': {'dgn_setup_name': '', 'export_xrefs': True},
+            'dwf_options': {'dwf_image_quality': 'High', 'export_object_data': True},
+            'image_options': {'image_type': 'PNG', 'image_resolution': 'DPI_300'},
+            'nwc_options': {'export_links': True, 'coordinates': 'Shared'},
+            'ifc_options': {'ifc_version': 'IFC4', 'export_base_quantities': False},
+            'schedules_options': {'placed_schedules': True},
+            'issue_options': {'record': False, 'purpose': 'Tender', 'issued_to': ''},
             'name_template': DEFAULT_TEMPLATE,
             'name_templates': {'sheets': DEFAULT_TEMPLATE, 'views': VIEW_TEMPLATE},
             'separator': ' - ',
-            'folder_by_format': {'pdf': '02 PDF', 'dwg': '01 CAD'},
+            'folder_by_format': dict(DEFAULT_FOLDER_BY_FORMAT),
+            'folder_tree': FolderTreeProfile(folder_templates=['01 CAD', '02 PDF', '03 DWF', '04 Images', '05 Models', '06 Schedules'],
+                                              format_defaults=dict(DEFAULT_FOLDER_BY_FORMAT)).to_dict(),
             'subfolder_per_format': True, 'root': '', 'existing_policy': 'overwrite',
             'report_csv': True, 'open_folder': False}
 
@@ -68,6 +89,28 @@ def _normalise(settings):
         if key not in settings:
             continue
         value = settings[key]
+        if key == 'folder_tree':
+            if not isinstance(value, dict):
+                raise ValueError('Profile folder tree must be an object.')
+            # Validate raw types before the schema constructor can coerce them.
+            tree_data = copy.deepcopy(default)
+            tree_data.update(copy.deepcopy(value))
+            # Trees saved before a format existed lack its default folder;
+            # add the missing ones so new formats do not land in the root.
+            if isinstance(tree_data.get('format_defaults'), dict):
+                merged = dict(DEFAULT_FOLDER_BY_FORMAT)
+                merged.update(tree_data['format_defaults'])
+                templates = tree_data.get('folder_templates')
+                if isinstance(templates, list):
+                    for fmt in sorted(DEFAULT_FOLDER_BY_FORMAT):
+                        if fmt not in tree_data['format_defaults'] and merged[fmt] not in templates:
+                            templates.append(merged[fmt])
+                tree_data['format_defaults'] = merged
+            problems = validate_profile(tree_data)
+            if problems:
+                raise ValueError('\n'.join(problems))
+            result[key] = FolderTreeProfile.from_dict(tree_data).to_dict()
+            continue
         if isinstance(default, dict):
             if not isinstance(value, dict):
                 raise ValueError('Profile field {0} must be an object.'.format(key))
@@ -88,16 +131,26 @@ def _normalise(settings):
                 raise ValueError('Profile field {0} must be text.'.format(key))
             result[key] = value
         elif key == 'formats':
-            if not isinstance(value, list) or any(fmt not in ('pdf', 'dwg') for fmt in value):
-                raise ValueError('Profile formats must contain PDF and/or DWG.')
+            if not isinstance(value, list) or any(fmt not in DEFAULT_FOLDER_BY_FORMAT for fmt in value):
+                raise ValueError('Profile formats contain an unknown format.')
             result[key] = []
             for fmt in value:
                 if fmt not in result[key]:
                     result[key].append(fmt)
+    if 'folder_tree' not in settings:
+        folders = result['folder_by_format']
+        result['folder_tree'] = FolderTreeProfile(
+            folder_templates=sorted(set(v for v in folders.values() if v)),
+            format_defaults=folders).to_dict()
+    # This legacy alias always represents sheets; switching the source tab is
+    # presentation state and must not mark a saved profile dirty.
+    result['name_template'] = result['name_templates']['sheets']
     if result['existing_policy'] not in ('overwrite', 'skip', 'suffix'):
         raise ValueError('Profile existing-file policy is invalid.')
     if result['pdf_options']['mode'] not in ('per_sheet', 'combined', 'grouped'):
         raise ValueError('Profile PDF mode is invalid.')
+    if not result['pdf_options']['group_parameter']:
+        result['pdf_options']['group_parameter'] = 'current_revision'
     colour = result['pdf_options']['color_depth'].strip().lower()
     colour_aliases = {'color': 'Color', 'colour': 'Color', 'grayscale': 'Grayscale',
                       'greyscale': 'Grayscale', 'blackline': 'Blackline',
@@ -108,6 +161,26 @@ def _normalise(settings):
     if result['pdf_options']['raster_quality'] not in ('Low', 'Medium', 'High', 'Presentation'):
         raise ValueError('Profile raster quality setting is invalid.')
     return result
+
+
+def profile_is_dirty(settings, saved):
+    """Compare canonical detached settings, ignoring dict order and legacy alias."""
+    return _normalise(settings) != _normalise(saved)
+
+
+def profile_caption(name, settings, saved):
+    return name + (' *' if profile_is_dirty(settings, saved) else '')
+
+
+def save_as_name(name, existing_names, overwrite=False):
+    """Resolve Windows case-insensitive duplicates; explicit overwrite is required."""
+    name = _profile_name(name)
+    if name.lower() == OFFICE_DEFAULT.lower():
+        raise ValueError('Office default is built in. Choose another name.')
+    match = next((old for old in existing_names if old.lower() == name.lower()), None)
+    if match and not overwrite:
+        raise ValueError('A profile with that name already exists.')
+    return match or name
 
 
 def normalize_profile(settings):
@@ -172,6 +245,7 @@ def save_profile(name, settings, base_dir=None):
     name = _profile_name(name)
     if name.lower() == OFFICE_DEFAULT.lower():
         raise ValueError('Office default is built in. Use Save As to create a profile.')
+    name = save_as_name(name, list_profiles(base_dir), overwrite=True)
     settings = _normalise(settings)
     _atomic_json(_path(name, base_dir), {'version': SCHEMA_VERSION, 'name': name,
                                        'settings': settings})

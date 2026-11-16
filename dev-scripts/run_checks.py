@@ -25,11 +25,20 @@ CHECKS = (
     ('test_path_planner.py', os.path.join('dev-scripts', 'test_path_planner.py')),
     ('test_folder_tree.py', os.path.join('dev-scripts', 'test_folder_tree.py')),
     ('test_xlsx_core.py', os.path.join('dev-scripts', 'test_xlsx_core.py')),
+    ('test_sheet_xlsx.py', os.path.join('dev-scripts', 'test_sheet_xlsx.py')),
     ('test_sheet_export.py', os.path.join('dev-scripts', 'test_sheet_export.py')),
+    ('test_export_adapters.py', os.path.join('dev-scripts', 'test_export_adapters.py')),
     ('test_export_queue.py', os.path.join('dev-scripts', 'test_export_queue.py')),
     ('test_export_profiles.py', os.path.join('dev-scripts', 'test_export_profiles.py')),
+    ('test_sheet_studio_folders_profiles.py', os.path.join('dev-scripts', 'test_sheet_studio_folders_profiles.py')),
     ('test_sheet_studio_export_dispatch.py', os.path.join('dev-scripts', 'test_sheet_studio_export_dispatch.py')),
     ('test_sheet_studio_export_ui.py', os.path.join('dev-scripts', 'test_sheet_studio_export_ui.py')),
+    ('test_issue_register.py', os.path.join('dev-scripts', 'test_issue_register.py')),
+    ('test_schedule_xlsx.py', os.path.join('dev-scripts', 'test_schedule_xlsx.py')),
+    ('test_new_sheets.py', os.path.join('dev-scripts', 'test_new_sheets.py')),
+    ('test_revisions_engine.py', os.path.join('dev-scripts', 'test_revisions_engine.py')),
+    ('test_sheet_sets.py', os.path.join('dev-scripts', 'test_sheet_sets.py')),
+    ('test_sheet_studio_phase_wires.py', os.path.join('dev-scripts', 'test_sheet_studio_phase_wires.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1')
 
