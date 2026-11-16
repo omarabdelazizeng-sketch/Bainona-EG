@@ -263,7 +263,8 @@ def _parse_excel_source(spec):
 
         view_items = []
         if views_val:
-            raw_splits = [v.strip() for v in views_val.replace(';', '|').replace(',', '|').split('|') if v.strip()]
+            # Only "|" separates views: real view names contain commas and semicolons.
+            raw_splits = [v.strip() for v in views_val.replace('\n', '|').split('|') if v.strip()]
             for item in raw_splits:
                 if item in view_map:
                     view_items.append(view_map[item])
@@ -534,6 +535,24 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                 batch_numbers.add(scope_key)
 
         # 4. View placement rules
+        # Excel rows name their views; a name that matched no view stays text.
+        # Report it instead of passing it on (id_int would crash, or the sheet
+        # would silently come out empty).
+        resolved_views = []
+        for v in row_views:
+            # int() accepts int, IronPython long (ElementId.Value) and digit strings;
+            # id_int() returns None for long, which rejected real ids (seen live).
+            try:
+                int(v)
+                ok = not isinstance(v, bool)
+            except (TypeError, ValueError):
+                ok = False
+            if ok:
+                resolved_views.append(int(v))
+            else:
+                problems.append(u'View "{0}" was not found, or more than one view has that name '
+                                u'(use the exact name of a view that is not on a sheet yet).'.format(v))
+        row_views = resolved_views
         # Regular views cannot be placed on more than one sheet; legends and schedules may repeat
         for v in row_views:
             vid = id_int(v)
