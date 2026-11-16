@@ -2,16 +2,17 @@
 """Offline tests for the pure-Python phase balancer module (pb_balance.py).
 
 Runs in standard CPython 3 or IronPython 2.7 (no Revit needed):
-    python dev-scripts/test_phase_balancer.py
+    python archive/phase-balancer/test_phase_balancer.py
+
+ARCHIVED: the Phase Balancer button was removed from the ribbon. This test is
+no longer part of dev-scripts/run_checks.py; see README.md in this folder.
 """
 
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BUNDLE = os.path.join(
-    HERE, '..', 'Bainona-EG.extension', 'Bainona.tab', 'Electrical.panel',
-    'col1.stack', 'Panel Phase Balancer.pushbutton')
+BUNDLE = os.path.join(HERE, 'Panel Phase Balancer')
 sys.path.insert(0, os.path.abspath(BUNDLE))
 
 import pb_balance as B  # noqa: E402

@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.48.1]
+### Removed
+- **Panel Phase Balancer is off the Electrical ribbon.** It was never run in Revit (`pending test`
+  since 1.39.0). The code is kept unchanged in `archive/phase-balancer/` (outside the extension,
+  so pyRevit does not load it and `validate.py` does not scan it); the README there has the
+  restore steps. Its offline test left `run_checks.py` and moved into the archive folder.
+  Panel Load Bridge is now the only Electrical button (a one-item stack shows as a plain
+  button). The 1.39.0 entry below stays as history.
+
 ## [1.48.0]
 ### Added (`pending test`)
 - **Sheet Studio: IDS check of exported IFC files (P10).** Check IFC exports against

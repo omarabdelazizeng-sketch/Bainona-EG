@@ -47,7 +47,7 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Dev']['buttons'], ['About', 'Theme', 'Panels'])
         self.assertEqual(by_name['Dev']['count'], 3)
         self.assertEqual(by_name['Help']['buttons'], ['Report Bug', 'View Logs'])
-        self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge', 'Phase Balancer'])
+        self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge'])
         self.assertEqual(by_name['Sheets']['count'], 6)
         self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
         self.assertEqual(by_name['Template']['count'], 20)
