@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.44.1]
+### Fixed (`pending test`)
+- **Sheet Studio export polish** (found by Claude testing 1.44.0 from the real
+  ribbon in Revit 2025; all re-verified live):
+  - **Cancel stopped several files late.** Between files the progress window now
+    drains every queued click before checking Cancel; live, a cancel clicked
+    during file 1 stopped the batch right after it (before: file 2 -> stopped
+    after file 5).
+  - **Grouped PDFs are named after the group parameter:** "Rev 01.pdf" instead
+    of a bare "01.pdf" (blank values stay "Ungrouped"). Results saved under the
+    old naming rules no longer overwrite the preview name.
+  - Wording: "Export 1 file", "1 file exported, 0 failed, 5 skipped" (no
+    "+0 companion files"), and "Mixed" in the Paper column of combined rows.
+
 ## [1.44.0]
 ### Added (`pending test`)
 - **Sheet Studio: PDF and DWG export (P2).** Tool version unchanged until you

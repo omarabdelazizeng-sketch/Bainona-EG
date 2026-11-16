@@ -156,6 +156,15 @@ class ExportQueueTests(unittest.TestCase):
         self.assertEqual(rows[1]['stem'], 'Ungrouped')
         self.assertEqual([row['format'] for row in rows[2:]], ['dwg', 'dwg', 'dwg'])
 
+    def test_grouped_pdf_names_carry_the_parameter_prefix(self):
+        sources = [source(1, 'A-1', params={'group': '01'}), source(2, 'A-2', params={'group': ''})]
+        rows = group_pdf_rows(queue(sources), sources, 'grouped', 'group', 'C:/Issue',
+                              group_label='Current Revision')
+        self.assertEqual([row['stem'] for row in rows], ['Rev 01', 'Ungrouped'])
+        rows = group_pdf_rows(queue(sources), sources, 'grouped', 'group', 'C:/Issue',
+                              group_label='Discipline')
+        self.assertEqual(rows[0]['stem'], 'Discipline 01')
+
     def test_grouped_pdf_sanitized_group_clashes_are_blocked(self):
         sources = [source(1, params={'group': 'A*B'}), source(2, params={'group': 'A:B'})]
         rows = group_pdf_rows(queue(sources), sources, 'grouped', 'group')
