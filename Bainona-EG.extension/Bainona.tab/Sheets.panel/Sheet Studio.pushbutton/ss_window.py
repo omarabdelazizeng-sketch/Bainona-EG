@@ -205,6 +205,8 @@ class SheetRow(object):
         self.Display = Dictionary[String, Object]()
         self.CellState = Dictionary[String, Object]()
         self.CellTips = Dictionary[String, Object]()
+        self.RevText = Dictionary[String, Object]()
+        self.RevTip = Dictionary[String, Object]()
         for key, value in data['params'].items():
             self.Params[key] = value
         for prop, key in DISPLAY_FIELDS.items():
@@ -216,6 +218,37 @@ class SheetRow(object):
         self.NameTip = hidden_character_tip(data['name'])
         self.Warning = u'⚠' if self.HasHidden else ''
         self.HiddenTip = hidden_character_tip(data['number'] + data['name'])
+
+    def build_matrix_cells(self, revisions, base_matrix, matrix_edits, revisions_by_id):
+        sid = self.Id
+        for rev in revisions:
+            rid = rev['id']
+            base_state = base_matrix.get((sid, rid), 'none')
+            is_staged = (sid, rid) in matrix_edits
+            current_state = matrix_edits.get((sid, rid), base_state)
+            is_issued = bool(rev.get('issued', False))
+
+            if current_state == 'cloud':
+                txt = u'●'
+                tip = u'Shown by a revision cloud \u2014 remove the cloud in Revit'
+            elif current_state == 'additional':
+                txt = u'✓'
+                tip = u'Staged: will be included on sheet' if is_staged else (
+                    u'Revision has been issued (locked)' if is_issued else u'Included on sheet'
+                )
+            else:
+                txt = u''
+                tip = u'Staged: will be removed from sheet' if is_staged else (
+                    u'Revision has been issued (locked)' if is_issued else u'Not on sheet (click to include)'
+                )
+
+            key_str = str(rid)
+            self.RevText[key_str] = txt
+            self.RevTip[key_str] = tip
+
+            cell_key = 'rev_' + key_str
+            self.CellState[cell_key] = 'staged' if is_staged else ''
+            self.CellTips[cell_key] = tip
 
     def build_membership(self, revisions):
         data = self.data
@@ -323,10 +356,14 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self._edit_keys = snapshot.get('edit_keys', {'number': 'number', 'name': 'name',
                                                    'title_block': 'title_block_type'})
         self._parameter_loader = parameter_loader
+        self._view_loader = view_loader
         self._edits = {}
         self._edit_originals = {}
         self._stale_errors = {}
         self._errors = {}
+        self._matrix_edits = {}
+        self._base_matrix = {}
+        self._revisions_by_id = dict((r['id'], r) for r in snapshot.get('revisions', []))
         self._column_fields = {}
         self._editing = None
         self._refresh_queued = False
@@ -730,14 +767,24 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if index == 1:
             self._build_placeholder_grid()
             self._apply_columns(('UI_placeholders_grid',))
-        else:
-            for row in self._sheets:
-                row.build_membership(self._snapshot['revisions'])
+        elif index == 2:
             revisions = ObservableCollection[RevisionRow]()
-            for data in self._snapshot['revisions']:
+            for data in self._snapshot.get('revisions', []):
                 revisions.Add(RevisionRow(data))
             self.UI_revisions_grid.ItemsSource = revisions
             self.UI_revisions_grid_empty.Visibility = Visibility.Collapsed if revisions.Count else Visibility.Visible
+
+            self.UI_revision_choice.Items.Clear()
+            from System.Windows.Controls import ComboBoxItem
+            for rev in self._snapshot.get('revisions', []):
+                item = ComboBoxItem()
+                item.Content = rev['number']
+                item.Tag = rev['id']
+                item.ToolTip = u'Seq {0} · {1} · {2}'.format(rev['sequence'], rev['number'], rev['description'])
+                self.UI_revision_choice.Items.Add(item)
+            if self.UI_revision_choice.Items.Count > 0:
+                self.UI_revision_choice.SelectedIndex = self.UI_revision_choice.Items.Count - 1
+
             self._build_matrix()
         self._assign_sort_keys()
         if refresh:
@@ -808,35 +855,61 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def _build_matrix(self):
         grid = self.UI_rev_matrix_grid
         grid.Sorting += self.UIe_grid_sorting
-        for rev in self._snapshot['revisions']:
-            key = str(rev['id'])
+        grid.PreviewMouseLeftButtonUp += self.UIe_matrix_cell_click
+
+        col_tick = DataGridTemplateColumn()
+        col_tick.Width = DataGridLength(34)
+        col_tick.CanUserSort = False
+        root_tick = FrameworkElementFactory(CheckBox)
+        binding_tick = Binding('IsSelected')
+        binding_tick.Mode = BindingMode.TwoWay
+        root_tick.SetBinding(ToggleButton.IsCheckedProperty, binding_tick)
+        root_tick.SetValue(CheckBox.HorizontalAlignmentProperty, HorizontalAlignment.Center)
+        root_tick.SetValue(CheckBox.VerticalAlignmentProperty, VerticalAlignment.Center)
+        tmpl_tick = DataTemplate()
+        tmpl_tick.VisualTree = root_tick
+        col_tick.CellTemplate = tmpl_tick
+        grid.Columns.Insert(0, col_tick)
+        grid.AddHandler(ButtonBase.ClickEvent, RoutedEventHandler(self.UIe_row_check_clicked))
+
+        if not self._base_matrix:
+            from bainona.revisions_engine import build_matrix
+            rows_data = [{'id': r.Id, 'number': r.Number, 'name': r.Name,
+                          'cloud_revision_ids': r.data.get('cloud_revisions', []),
+                          'additional_revision_ids': r.data.get('additional_revisions', [])}
+                         for r in self._sheets]
+            matrix_res = build_matrix(rows_data, self._snapshot.get('revisions', []))
+            self._base_matrix = matrix_res['matrix']
+
+        revisions = self._snapshot.get('revisions', [])
+        for r in self._sheets:
+            r.build_matrix_cells(revisions, self._base_matrix, self._matrix_edits, self._revisions_by_id)
+
+        for rev in revisions:
+            rid = rev['id']
+            key = str(rid)
             col = DataGridTemplateColumn()
             col.Header = content_text(rev['number'])
             col.Header.ToolTip = u'Seq {0} · {1} · {2} · {3}'.format(
                 rev['sequence'], rev['number'], rev['date'], rev['description'])
-            col.Width = DataGridLength(100)
+            col.Width = DataGridLength(65)
             col.IsReadOnly = True
             col.CanUserSort = False
-            root = FrameworkElementFactory(StackPanel)
-            root.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal)
-            root.SetValue(StackPanel.HorizontalAlignmentProperty, HorizontalAlignment.Center)
-            root.SetValue(StackPanel.VerticalAlignmentProperty, VerticalAlignment.Center)
-            root.SetBinding(StackPanel.ToolTipProperty, Binding('RevisionTips[{0}]'.format(key)))
-            check = FrameworkElementFactory(CheckBox)
-            binding = Binding('Membership[{0}]'.format(key))
-            binding.Mode = BindingMode.OneWay
-            check.SetBinding(ToggleButton.IsCheckedProperty, binding)
-            check.SetValue(CheckBox.IsHitTestVisibleProperty, False)
-            check.SetValue(CheckBox.FocusableProperty, False)
-            root.AppendChild(check)
-            lock = FrameworkElementFactory(TextBlock)
-            lock.SetBinding(TextBlock.TextProperty, Binding('Locks[{0}]'.format(key)))
-            lock.SetValue(TextBlock.MarginProperty, Thickness(4, 0, 0, 0))
-            root.AppendChild(lock)
+            col.Tag = rid
+            col.CellStyle = self._cell_style('rev_' + key)
+
+            root = FrameworkElementFactory(TextBlock)
+            root.SetBinding(TextBlock.TextProperty, Binding('RevText[{0}]'.format(key)))
+            root.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center)
+            root.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center)
+            root.SetValue(TextBlock.FontSizeProperty, 13.0)
+            root.SetBinding(TextBlock.ToolTipProperty, Binding('RevTip[{0}]'.format(key)))
+
             template = DataTemplate()
             template.VisualTree = root
             col.CellTemplate = template
-            grid.Columns.Insert(grid.Columns.Count-1, col)
+
+            grid.Columns.Insert(grid.Columns.Count - 1, col)
 
     def _assign_sort_keys(self):
         for name in GRID_NAMES:
@@ -854,7 +927,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         visible = [r for r in self._sheets if search_matches(r.data, self.UI_sheets_search.Text, shown)
                    and filter_matches(r.data, self._filters, self._snapshot['sets'], self._group_key)]
         self._visible = visible
-        for name, rows in ((GRID_NAMES[0], visible), (GRID_NAMES[1], self._placeholders), (GRID_NAMES[2], self._sheets)):
+        for name, rows in ((GRID_NAMES[0], visible), (GRID_NAMES[1], self._placeholders), (GRID_NAMES[2], visible)):
             if name not in self._built_grids:
                 continue
             key = self._sort.get(name + ':key', 'Number')
@@ -880,25 +953,81 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             self.UI_export_sidebar_search.Text = self.UI_sheets_search.Text
         self._update_status()
 
+    def _ticked_placeholders(self):
+        return [row for row in (self._placeholders or []) if row is not None and getattr(row, 'Id', None) in self._ticked_ids]
+
     def _update_status(self):
         ticked = len(self._ticked_ids)
         self.UI_ticked.Text = '{0} ticked'.format(ticked)
+        ticked_pl = len(self._ticked_placeholders())
         self.UI_placeholder_status.Text = u'{0} · {1} ticked'.format(counted(len(self._placeholders), 'placeholder'), ticked)
         self.UI_status.Text = u'Showing {0} of {1} · {2} ticked'.format(len(self._visible), counted(len(self._sheets), 'sheet'), ticked)
         if self._edits:
             self.UI_status.Text += u' · ' + counted(len(self._edits), 'staged edit')
         if self._errors:
             self.UI_status.Text += u' · {0} invalid cells'.format(len(self._errors))
-        self.UI_edit_actions.Visibility = (Visibility.Visible if self._edits and self.UI_tabs.SelectedIndex != 3
-                                          else Visibility.Collapsed)
+
+        # Placeholders tab button labels & states
+        if hasattr(self, 'UI_btn_duplicate_placeholder_label'):
+            self.UI_btn_duplicate_placeholder_label.Text = u'Duplicate ({0})…'.format(ticked_pl) if ticked_pl else u'Duplicate…'
+        if hasattr(self, 'UI_btn_delete_placeholder_label'):
+            self.UI_btn_delete_placeholder_label.Text = u'Delete ({0})'.format(ticked_pl) if ticked_pl else u'Delete'
+        if hasattr(self, 'UI_btn_convert_placeholders_label'):
+            self.UI_btn_convert_placeholders_label.Text = u'Convert ({0})…'.format(ticked_pl) if ticked_pl else u'Convert Ticked to Sheets…'
+        if hasattr(self, 'UI_btn_duplicate_placeholder'):
+            self.UI_btn_duplicate_placeholder.IsEnabled = bool(ticked_pl)
+            self.UI_btn_duplicate_placeholder.ToolTip = 'Tick placeholders first' if not ticked_pl else 'Acts on ticked placeholders'
+        if hasattr(self, 'UI_btn_delete_placeholder'):
+            self.UI_btn_delete_placeholder.IsEnabled = bool(ticked_pl)
+            self.UI_btn_delete_placeholder.ToolTip = 'Tick placeholders first' if not ticked_pl else 'Acts on ticked placeholders'
+        if hasattr(self, 'UI_btn_convert_placeholders'):
+            self.UI_btn_convert_placeholders.IsEnabled = bool(ticked_pl)
+            self.UI_btn_convert_placeholders.ToolTip = 'Tick placeholders first' if not ticked_pl else 'Acts on ticked placeholders'
+
+        actionable = len([r for r in (self._sheets or []) if r is not None and getattr(r, 'Id', None) in self._ticked_ids])
+
+        # Sets button on Sheets tab
+        if hasattr(self, 'UI_btn_sets_label'):
+            self.UI_btn_sets_label.Text = u'Sets ({0}) ▾'.format(actionable) if actionable else u'Sets ▾'
+
+        # Revisions tab buttons
+        if hasattr(self, 'UI_btn_rev_add_label'):
+            self.UI_btn_rev_add_label.Text = u'Add ({0})'.format(actionable) if actionable else u'Add'
+        if hasattr(self, 'UI_btn_rev_remove_label'):
+            self.UI_btn_rev_remove_label.Text = u'Remove ({0})'.format(actionable) if actionable else u'Remove'
+        has_rev_choice = hasattr(self, 'UI_revision_choice') and self.UI_revision_choice.SelectedIndex >= 0
+        if hasattr(self, 'UI_btn_rev_add'):
+            self.UI_btn_rev_add.IsEnabled = bool(actionable) and has_rev_choice
+            self.UI_btn_rev_add.ToolTip = 'Tick sheets first' if not actionable else 'Add/Remove revision for ticked sheets'
+        if hasattr(self, 'UI_btn_rev_remove'):
+            self.UI_btn_rev_remove.IsEnabled = bool(actionable) and has_rev_choice
+            self.UI_btn_rev_remove.ToolTip = 'Tick sheets first' if not actionable else 'Add/Remove revision for ticked sheets'
+
+        # Edit actions bar (Apply / Clear)
+        matrix_edits = getattr(self, '_matrix_edits', {})
+        if self.UI_tabs.SelectedIndex == 2:
+            self.UI_edit_actions.Visibility = Visibility.Visible if matrix_edits else Visibility.Collapsed
+            self.UI_apply.IsEnabled = bool(matrix_edits)
+            count = len(matrix_edits)
+            if hasattr(self.UI_apply, 'Content') and hasattr(self.UI_apply.Content, 'Text'):
+                self.UI_apply.Content.Text = u'Apply ({0})'.format(count) if count else u'Apply'
+            if matrix_edits:
+                self.UI_status.Text += u' · ' + counted(len(matrix_edits), 'staged revision edit')
+        elif self.UI_tabs.SelectedIndex == 0:
+            self.UI_edit_actions.Visibility = Visibility.Visible if self._edits else Visibility.Collapsed
+            self.UI_apply.IsEnabled = bool(self._edits) and not self._errors
+            count = len(self._edits)
+            if hasattr(self.UI_apply, 'Content') and hasattr(self.UI_apply.Content, 'Text'):
+                self.UI_apply.Content.Text = u'Apply ({0})'.format(count) if count else u'Apply'
+        else:
+            self.UI_edit_actions.Visibility = Visibility.Collapsed
+
         self.UI_export_pending.Visibility = Visibility.Visible if self._edits else Visibility.Collapsed
         self.UI_export_pending_text.Text = u'{0} sheet edits are not applied yet'.format(len(self._edits))
         exporting = self.UI_tabs.SelectedIndex == 3
         self.UI_export_button.Visibility = Visibility.Visible if exporting else Visibility.Collapsed
         self.UI_export_footer.Visibility = Visibility.Visible if exporting else Visibility.Collapsed
         self.UI_status.Visibility = Visibility.Collapsed if exporting else Visibility.Visible
-        self.UI_apply.IsEnabled = bool(self._edits) and not self._errors
-        actionable = len([r for r in self._sheets if r.Id in self._ticked_ids])
         self.UI_delete_label.Text = 'Delete ({0})'.format(actionable) if actionable else 'Delete'
         self.UI_duplicate_label.Text = u'Duplicate ({0})…'.format(actionable) if actionable else u'Duplicate…'
         for control in (self.UI_delete, self.UI_duplicate):
@@ -1150,7 +1279,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         return True
 
     def _block_staged(self):
-        if self._edits:
+        if self._edits or self._matrix_edits:
             self._alert('Apply or clear edits first.')
             return True
         return False
@@ -1172,12 +1301,28 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def UIe_apply(self, sender, e):
         if not self._commit_active():
             return
+        if self.UI_tabs.SelectedIndex == 2:
+            if not self._matrix_edits:
+                return
+            self._dispatch('apply_revisions', {'changes': dict(self._matrix_edits)})
+            return
         self._validate_edits()
         if self._edits and not self._errors:
             self._dispatch('apply', {'edits': self._payload_edits()})
 
     def UIe_clear_edits(self, sender, e):
         if not self._commit_active():
+            return
+        if self.UI_tabs.SelectedIndex == 2:
+            self._matrix_edits.clear()
+            from bainona.revisions_engine import preview_current_revisions
+            previews = preview_current_revisions(self._base_matrix, self._snapshot.get('revisions', []), {})
+            for r in self._sheets:
+                r.build_matrix_cells(self._snapshot.get('revisions', []), self._base_matrix, self._matrix_edits, self._revisions_by_id)
+                prev = previews.get(r.Id)
+                r.CurrentRev = prev['number'] if prev else ''
+            self.UI_rev_matrix_grid.Items.Refresh()
+            self._update_status()
             return
         self._edits.clear()
         self._edit_originals.clear()
@@ -1268,6 +1413,283 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if dialog.result_options is not None:
             self._dispatch('duplicate', {'ids': [row.Id for row in rows],
                                          'options': dialog.result_options})
+
+    def UIe_new_sheets(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        from ss_new_sheets import OA_NewSheetsWindow
+        views = self._view_loader(include_schedules=False) if self._view_loader else []
+        unplaced = [v for v in views if not v.get('sheet_ids')]
+        dialog = OA_NewSheetsWindow(self._snapshot, unplaced, owner=self, initial_source=0)
+        show_sheet_dialog(dialog)
+        if dialog.result_payload:
+            self._dispatch('new_sheets', dialog.result_payload)
+
+    def UIe_btn_add_placeholder(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        from ss_new_sheets import OA_NewSheetsWindow
+        views = self._view_loader(include_schedules=False) if self._view_loader else []
+        unplaced = [v for v in views if not v.get('sheet_ids')]
+        dialog = OA_NewSheetsWindow(self._snapshot, unplaced, owner=self, initial_source=3)
+        show_sheet_dialog(dialog)
+        if dialog.result_payload:
+            self._dispatch('new_sheets', dialog.result_payload)
+
+    def UIe_btn_duplicate_placeholder(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        rows = self._ticked_placeholders()
+        if not rows:
+            self._alert('Tick placeholders to duplicate.')
+            return
+        from ss_dialogs import OA_DuplicateWindow
+        dialog = OA_DuplicateWindow(self)
+        show_sheet_dialog(dialog)
+        if dialog.result_options is not None:
+            self._dispatch('duplicate', {'ids': [row.Id for row in rows],
+                                         'options': dialog.result_options})
+
+    def UIe_btn_delete_placeholder(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        rows = self._ticked_placeholders()
+        if not rows:
+            self._alert('Tick placeholders to delete.')
+            return
+        from ss_dialogs import OA_DeleteWindow
+        dialog = OA_DeleteWindow([copy.deepcopy(row.data) for row in rows], self)
+        show_sheet_dialog(dialog)
+        if dialog.result_confirmed:
+            self._dispatch('delete', {'ids': [row.Id for row in rows],
+                                      'delete_view_ids': dialog.result_view_ids})
+
+    def UIe_btn_convert_placeholders(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        rows = self._ticked_placeholders()
+        if not rows:
+            self._alert('Tick placeholders to convert.')
+            return
+        from ss_new_sheets import OA_ConvertPlaceholdersWindow
+        dialog = OA_ConvertPlaceholdersWindow(
+            rows,
+            self._snapshot.get('rows', []),
+            self._snapshot.get('title_block_types', []),
+            owner=self
+        )
+        show_sheet_dialog(dialog)
+        if dialog.result_payload:
+            self._dispatch('convert_placeholders', dialog.result_payload)
+
+    def UIe_btn_new_revision(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        from ss_revisions import OA_NewRevisionWindow
+        dialog = OA_NewRevisionWindow(owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_data:
+            self._dispatch('new_revision', dialog.result_data)
+
+    def UIe_btn_rev_add(self, sender, e):
+        if self.UI_revision_choice.SelectedIndex < 0:
+            return
+        item = self.UI_revision_choice.SelectedItem
+        rid = item.Tag if hasattr(item, 'Tag') else None
+        if rid is None:
+            return
+        from ss_revisions import apply_batch_revision_toggle
+        from bainona.revisions_engine import preview_current_revisions
+        ticked = [r for r in self._sheets if r.Id in self._ticked_ids]
+        if not ticked:
+            return
+        new_edits, applied, skipped = apply_batch_revision_toggle(
+            ticked, rid, 'add', self._base_matrix, self._matrix_edits, self._revisions_by_id
+        )
+        self._matrix_edits = new_edits
+        previews = preview_current_revisions(self._base_matrix, self._snapshot.get('revisions', []), self._matrix_edits)
+        for r in self._sheets:
+            r.build_matrix_cells(self._snapshot.get('revisions', []), self._base_matrix, self._matrix_edits, self._revisions_by_id)
+            prev = previews.get(r.Id)
+            r.CurrentRev = prev['number'] if prev else ''
+        self.UI_rev_matrix_grid.Items.Refresh()
+        self._update_status()
+        if skipped:
+            self.UI_status.Text = u'Added to {0} sheets; {1} sheets skipped (cloud or issued)'.format(applied, skipped)
+
+    def UIe_btn_rev_remove(self, sender, e):
+        if self.UI_revision_choice.SelectedIndex < 0:
+            return
+        item = self.UI_revision_choice.SelectedItem
+        rid = item.Tag if hasattr(item, 'Tag') else None
+        if rid is None:
+            return
+        from ss_revisions import apply_batch_revision_toggle
+        from bainona.revisions_engine import preview_current_revisions
+        ticked = [r for r in self._sheets if r.Id in self._ticked_ids]
+        if not ticked:
+            return
+        new_edits, applied, skipped = apply_batch_revision_toggle(
+            ticked, rid, 'remove', self._base_matrix, self._matrix_edits, self._revisions_by_id
+        )
+        self._matrix_edits = new_edits
+        previews = preview_current_revisions(self._base_matrix, self._snapshot.get('revisions', []), self._matrix_edits)
+        for r in self._sheets:
+            r.build_matrix_cells(self._snapshot.get('revisions', []), self._base_matrix, self._matrix_edits, self._revisions_by_id)
+            prev = previews.get(r.Id)
+            r.CurrentRev = prev['number'] if prev else ''
+        self.UI_rev_matrix_grid.Items.Refresh()
+        self._update_status()
+        if skipped:
+            self.UI_status.Text = u'Removed from {0} sheets; {1} sheets skipped (cloud or issued)'.format(applied, skipped)
+
+    def UIe_matrix_cell_click(self, sender, e):
+        dep = e.OriginalSource
+        while dep is not None and not isinstance(dep, DataGridCell):
+            dep = VisualTreeHelper.GetParent(dep)
+        if dep is None:
+            return
+        cell = dep
+        col = cell.Column
+        if not col or not hasattr(col, 'Tag') or col.Tag is None:
+            return
+        rid = col.Tag
+        row = cell.DataContext
+        if not isinstance(row, SheetRow):
+            return
+
+        sid = row.Id
+        rev = self._revisions_by_id.get(rid)
+        if not rev:
+            return
+
+        base_state = self._base_matrix.get((sid, rid), 'none')
+        current_state = self._matrix_edits.get((sid, rid), base_state)
+
+        from bainona.revisions_engine import stage_toggle, preview_current_revisions
+        result = stage_toggle(current_state, rev, sheet_id=sid, revision_id=rid)
+        if not result['allowed']:
+            self.UI_status.Text = result['reason']
+            self.UI_status.SetResourceReference(TextBlock.ForegroundProperty, 'BrandWarning')
+            return
+
+        new_state = result['state']
+        if new_state == base_state:
+            self._matrix_edits.pop((sid, rid), None)
+        else:
+            self._matrix_edits[(sid, rid)] = new_state
+
+        previews = preview_current_revisions(self._base_matrix, self._snapshot.get('revisions', []), self._matrix_edits)
+        for r in self._sheets:
+            r.build_matrix_cells(self._snapshot.get('revisions', []), self._base_matrix, self._matrix_edits, self._revisions_by_id)
+            prev = previews.get(r.Id)
+            r.CurrentRev = prev['number'] if prev else ''
+
+        self.UI_rev_matrix_grid.Items.Refresh()
+        self._update_status()
+
+    def UIe_btn_sets(self, sender, e):
+        ticked = self._ticked_sheets()
+        ticked_count = len(ticked)
+        sets_list = self._snapshot.get('sets_list', [])
+        has_sets = bool(sets_list)
+
+        menu = ContextMenu()
+
+        item_save = MenuItem()
+        item_save.Header = 'Save ticked as new set…'
+        item_save.IsEnabled = ticked_count > 0
+        item_save.Click += self.UIe_save_set_clicked
+        menu.Items.Add(item_save)
+
+        item_add = MenuItem()
+        item_add.Header = 'Add ticked to set…'
+        item_add.IsEnabled = ticked_count > 0 and has_sets
+        item_add.Click += self.UIe_add_to_set_clicked
+        menu.Items.Add(item_add)
+
+        item_remove = MenuItem()
+        item_remove.Header = 'Remove ticked from set…'
+        item_remove.IsEnabled = ticked_count > 0 and has_sets
+        item_remove.Click += self.UIe_remove_from_set_clicked
+        menu.Items.Add(item_remove)
+
+        item_delete = MenuItem()
+        item_delete.Header = 'Delete set…'
+        item_delete.IsEnabled = has_sets
+        item_delete.Click += self.UIe_delete_set_clicked
+        menu.Items.Add(item_delete)
+
+        menu.PlacementTarget = self.UI_btn_sets
+        menu.IsOpen = True
+
+    def UIe_save_set_clicked(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        ticked = self._ticked_sheets()
+        if not ticked:
+            return
+        from ss_sets import OA_SaveNewSetWindow
+        existing = [s['name'] for s in self._snapshot.get('sets_list', [])]
+        dialog = OA_SaveNewSetWindow(len(ticked), existing_names=existing, owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_name:
+            self._dispatch('save_set', {
+                'name': dialog.result_name,
+                'view_ids': [r.Id for r in ticked],
+                'overwrite': dialog.result_overwrite
+            })
+
+    def UIe_add_to_set_clicked(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        ticked = self._ticked_sheets()
+        if not ticked:
+            return
+        from ss_sets import OA_PickSetWindow
+        dialog = OA_PickSetWindow(self._snapshot.get('sets_list', []), mode='add', ticked_count=len(ticked), owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_set:
+            from bainona.sheet_sets import add_members
+            target = dialog.result_set
+            merged = add_members(target.get('view_ids', []), [r.Id for r in ticked])
+            self._dispatch('save_set', {
+                'name': target['name'],
+                'view_ids': merged,
+                'overwrite': True
+            })
+
+    def UIe_remove_from_set_clicked(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        ticked = self._ticked_sheets()
+        if not ticked:
+            return
+        from ss_sets import OA_PickSetWindow
+        dialog = OA_PickSetWindow(self._snapshot.get('sets_list', []), mode='remove', ticked_count=len(ticked), owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_set:
+            from bainona.sheet_sets import remove_members
+            target = dialog.result_set
+            rem = remove_members(target.get('view_ids', []), [r.Id for r in ticked])
+            self._dispatch('save_set', {
+                'name': target['name'],
+                'view_ids': rem,
+                'overwrite': True
+            })
+
+    def UIe_delete_set_clicked(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        from ss_sets import OA_PickSetWindow
+        dialog = OA_PickSetWindow(self._snapshot.get('sets_list', []), mode='delete', owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_set:
+            target = dialog.result_set
+            self._dispatch('delete_set', {
+                'name': target['name'],
+                'set_id': target.get('id')
+            })
 
     def UIe_beginning_edit(self, sender, e):
         key = self._column_fields.get(e.Column)
@@ -1571,6 +1993,19 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
                 self.UI_tabs.SelectedIndex = self._active_tab
                 self._ready = True
                 return
+            if self._active_tab == 2 and self._matrix_edits:
+                from ss_dialogs import OA_DiscardWindow
+                dialog = OA_DiscardWindow(len(self._matrix_edits), self)
+                show_sheet_dialog(dialog)
+                if not dialog.result_confirmed:
+                    self._ready = False
+                    self.UI_tabs.SelectedIndex = 2
+                    self._ready = True
+                    return
+                self._matrix_edits.clear()
+                for r in self._sheets:
+                    r.build_matrix_cells(self._snapshot.get('revisions', []), self._base_matrix, self._matrix_edits, self._revisions_by_id)
+                self.UI_rev_matrix_grid.Items.Refresh()
             self._active_tab = self.UI_tabs.SelectedIndex
             self._ensure_tab()
             self._update_status()
@@ -1607,14 +2042,16 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if not self._commit_active():
             e.Cancel = True
             return
-        if self._edits and not self._closing_for_action:
+        if (self._edits or self._matrix_edits) and not self._closing_for_action:
             from ss_dialogs import OA_DiscardWindow
-            dialog = OA_DiscardWindow(len(self._edits), self)
+            count = len(self._matrix_edits) if self._matrix_edits else len(self._edits)
+            dialog = OA_DiscardWindow(count, self)
             show_sheet_dialog(dialog)
             if not dialog.result_confirmed:
                 e.Cancel = True
                 return
             self._edits.clear()
+            self._matrix_edits.clear()
         state = self.session_state
         self._capture_export_state()
         state.update({'document_key': self._snapshot['document_key'], 'tab': self.UI_tabs.SelectedIndex,

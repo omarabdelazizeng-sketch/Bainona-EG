@@ -170,6 +170,25 @@ def collect_view_sheet_sets(doc):
     return result
 
 
+def collect_levels(doc):
+    start = time.time()
+    levels = []
+    level_cls = getattr(DB, 'Level', None)
+    if not level_cls or not doc:
+        return levels
+    try:
+        for lvl in DB.FilteredElementCollector(doc).OfClass(level_cls):
+            levels.append({
+                'id': id_int(lvl.Id),
+                'name': _name(lvl),
+                'elevation': getattr(lvl, 'Elevation', 0.0),
+            })
+    except Exception:
+        pass
+    last_timings['levels_ms'] = (time.time()-start)*1000
+    return sorted(levels, key=lambda l: (l['elevation'], natural_sort_key(l['name'])))
+
+
 def _bip(sheet, name):
     bip = getattr(DB.BuiltInParameter, name, None)
     return sheet.get_Parameter(bip) if bip is not None else None
@@ -299,11 +318,22 @@ def collect_snapshot(doc, selected_columns=(), group_by=''):
     wanted = set(selected_columns + [group_by])
     revisions = collect_revisions(doc)
     rows = _collect_rows(doc, sheets, [p for p in specs if p['key'] in wanted], revisions)
-    sets = collect_view_sheet_sets(doc)
+    sets_list = []
+    try:
+        from bainona.sheet_sets import list_sets
+        sets_list = list_sets(doc)
+    except Exception:
+        pass
+    if sets_list:
+        sets = dict((s['name'], set(s['member_ids'])) for s in sets_list)
+    else:
+        sets = collect_view_sheet_sets(doc)
+    levels = collect_levels(doc)
     block_types = title_block_types(doc)
     last_timings['total_ms'] = (time.time()-start)*1000
     return {'title': doc.Title, 'document_key': doc.PathName or doc.Title,
             'rows': rows, 'parameters': specs, 'revisions': revisions, 'sets': sets,
+            'sets_list': sets_list, 'levels': levels,
             'has_collections': has_collections, 'selected_columns': selected_columns,
             'edit_keys': edit_keys(), 'title_block_types': block_types,
             'group_by': group_by, 'loaded_parameters': sorted(wanted & valid),

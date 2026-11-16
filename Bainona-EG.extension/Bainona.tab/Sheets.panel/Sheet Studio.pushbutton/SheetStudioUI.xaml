@@ -137,7 +137,7 @@
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                             <WrapPanel Margin="0,0,0,12">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Height="32" Padding="13,4" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="New Sheets…" TextTrimming="CharacterEllipsis" ToolTip="New Sheets…"/></Button>
+                                    <Button x:Name="UI_new_sheets" Height="32" Padding="13,4" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_new_sheets"><TextBlock Text="New Sheets…" TextTrimming="CharacterEllipsis" ToolTip="Create new sheets from views, templates, Excel or placeholders"/></Button>
                                     <Button x:Name="UI_duplicate" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_duplicate"><TextBlock x:Name="UI_duplicate_label" Text="Duplicate…" TextTrimming="CharacterEllipsis"/></Button>
                                     <Button x:Name="UI_delete" Height="32" Padding="11,4" Style="{DynamicResource BrandDangerButton}" Click="UIe_delete"><TextBlock x:Name="UI_delete_label" Text="Delete" TextTrimming="CharacterEllipsis"/></Button>
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
@@ -148,7 +148,7 @@
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Add to Set…" TextTrimming="CharacterEllipsis" ToolTip="Add to Set…"/></Button>
+                                    <Button x:Name="UI_btn_sets" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_sets"><TextBlock x:Name="UI_btn_sets_label" Text="Sets ▾" TextTrimming="CharacterEllipsis" ToolTip="Save, add to, remove from, or delete View/Sheet Sets"/></Button>
                                     <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_columns"><TextBlock Text="Columns…" TextTrimming="CharacterEllipsis" ToolTip="Columns…"/></Button>
                                     <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_refresh"><TextBlock Text="Refresh" TextTrimming="CharacterEllipsis" ToolTip="Refresh"/></Button>
                                     <Button x:Name="UI_btn_export_excel" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sheets_export_excel"><TextBlock Text="Export Excel" TextTrimming="CharacterEllipsis" ToolTip="Export visible sheets to Excel (.xlsx)"/></Button>
@@ -187,11 +187,11 @@
                     <Grid Margin="24,20">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                            <Button Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Add…" TextTrimming="CharacterEllipsis" ToolTip="Add…"/></Button>
-                            <Button Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Duplicate" TextTrimming="CharacterEllipsis" ToolTip="Duplicate"/></Button>
-                            <Button Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Delete" TextTrimming="CharacterEllipsis" ToolTip="Delete"/></Button>
+                            <Button x:Name="UI_btn_add_placeholder" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_add_placeholder"><TextBlock Text="Add…" TextTrimming="CharacterEllipsis" ToolTip="Create new placeholder sheets"/></Button>
+                            <Button x:Name="UI_btn_duplicate_placeholder" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_duplicate_placeholder"><TextBlock x:Name="UI_btn_duplicate_placeholder_label" Text="Duplicate" TextTrimming="CharacterEllipsis"/></Button>
+                            <Button x:Name="UI_btn_delete_placeholder" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_delete_placeholder"><TextBlock x:Name="UI_btn_delete_placeholder_label" Text="Delete" TextTrimming="CharacterEllipsis"/></Button>
                             <Border Width="1" Height="22" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
-                            <Button Height="32" Style="{DynamicResource BrandAccentButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Convert Ticked to Sheets…" TextTrimming="CharacterEllipsis" ToolTip="Convert Ticked to Sheets…"/></Button>
+                            <Button x:Name="UI_btn_convert_placeholders" Height="32" Style="{DynamicResource BrandAccentButton}" Click="UIe_btn_convert_placeholders"><TextBlock x:Name="UI_btn_convert_placeholders_label" Text="Convert Ticked to Sheets…" TextTrimming="CharacterEllipsis"/></Button>
                         </StackPanel>
                         <Border Grid.Row="1" Background="{DynamicResource BgAlt}" Padding="14,12" Margin="0,0,0,18">
                             <TextBlock Text="Placeholders appear in sheet lists but have no title block. Convert turns them into real sheets." Foreground="{DynamicResource TextMuted}"/>
@@ -219,17 +219,16 @@
                             </DataGrid>
 <TextBlock Grid.Row="1" x:Name="UI_revisions_grid_empty" Text="No revisions in this document." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="24" IsHitTestVisible="False"/>
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
-                                <Button Height="32" Padding="12,4" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="New Revision…" TextTrimming="CharacterEllipsis" ToolTip="New Revision…"/></Button>
-                                <Button Height="32" Padding="12,4" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Revision Manager…" TextTrimming="CharacterEllipsis" ToolTip="Revision Manager…"/></Button>
+                                <Button x:Name="UI_btn_new_revision" Height="32" Padding="12,4" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_new_revision"><TextBlock Text="New Revision…" TextTrimming="CharacterEllipsis" ToolTip="Create a new project revision"/></Button>
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Column="2">
                             <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                                 <TextBlock Text="Tick selected for:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondary}"/>
-                                <ComboBox x:Name="UI_revision_choice" Width="105" Height="30" Margin="0,0,10,0" IsEnabled="False"/>
-                                <Button Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Add" TextTrimming="CharacterEllipsis" ToolTip="Add"/></Button>
-                                <Button Height="30" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Remove" TextTrimming="CharacterEllipsis" ToolTip="Remove"/></Button>
+                                <ComboBox x:Name="UI_revision_choice" Width="105" Height="30" Margin="0,0,10,0"/>
+                                <Button x:Name="UI_btn_rev_add" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rev_add"><TextBlock x:Name="UI_btn_rev_add_label" Text="Add" TextTrimming="CharacterEllipsis"/></Button>
+                                <Button x:Name="UI_btn_rev_remove" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rev_remove"><TextBlock x:Name="UI_btn_rev_remove_label" Text="Remove" TextTrimming="CharacterEllipsis"/></Button>
                             </StackPanel>
                             <DataGrid Grid.Row="1" x:Name="UI_rev_matrix_grid" HorizontalScrollBarVisibility="Auto" PreviewKeyDown="UIe_grid_key_down" SelectionMode="Extended" AutoGenerateColumns="False" IsReadOnly="True" CanUserDeleteRows="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" CanUserAddRows="False" RowHeight="39" ColumnHeaderHeight="36">
                                 <DataGrid.Columns>
@@ -239,7 +238,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
 <TextBlock Grid.Row="1" x:Name="UI_rev_matrix_grid_empty" Text="No sheets to show." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="24" IsHitTestVisible="False"/>
-                            <TextBlock Grid.Row="2" Text="Read-only membership. Locked ticks are inferred from clouds; additional revisions can also have clouds." TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,8"/>
+                            <TextBlock Grid.Row="2" Text="Click a cell to stage revision on/off. Locked '●' indicates revision clouds. Current Rev updates live." TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,8"/>
                         </Grid>
                     </Grid>
                 </TabItem>

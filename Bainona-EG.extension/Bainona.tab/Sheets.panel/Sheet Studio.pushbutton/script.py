@@ -9,12 +9,17 @@ Search or combine sidebar filters. Tick sheets and use Columns... to
 choose parameters. Edit Number, Name or writable parameter cells, then Apply.
 Clear Edits discards staged values. Modify Names stages a live preview.
 Delete and Duplicate work on ticked sheets after edits are applied or cleared.
+New Sheets plans sheets from Template, Views, Excel, or Placeholders.
+In Placeholders, tick to duplicate, delete, or convert to real sheets.
+In Revisions, stage revision inclusions/removals across sheets in a matrix.
+Use Sets to save, add, remove, or delete View/Sheet Sets.
 In Sheets, Export/Import Excel for round-trip parameter editing.
 Refresh rereads the model and remembers your place. In Export, choose
 PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [16.11.2026] pending test -- New Sheets, placeholders, revisions matrix, sheet sets.
 - [16.11.2026] pending test -- Excel round trip, more formats (DGN/DWF/Images/NWC/IFC), issue register, schedules to Excel.
 - [16.11.2026] pending test -- P3b folder tree and export profiles.
 - [15.11.2026] pending test -- P1b editing
@@ -414,6 +419,73 @@ def main():
                     sheet = doc.GetElement(make_id(sid))
                     if sheet is not None:
                         state['ticks'][str(sid)] = sheet.UniqueId
+        elif action == 'new_sheets':
+            state['tab'] = 0
+            from bainona.new_sheets import create_sheets
+            last_report = create_sheets(doc, payload.get('planned', []), payload.get('options', {}))
+            for sid in last_report.get('new_ids', []):
+                sheet = doc.GetElement(make_id(sid))
+                if sheet is not None:
+                    state['ticks'][str(sid)] = sheet.UniqueId
+            if last_report.get('new_ids'):
+                state['scroll_anchor'] = str(last_report['new_ids'][0])
+        elif action == 'convert_placeholders':
+            state['tab'] = 1
+            from bainona.new_sheets import convert_placeholders
+            last_report = convert_placeholders(
+                doc,
+                payload.get('sheet_ids', []),
+                payload.get('title_block_type_id'),
+                payload.get('template_sheet_id'),
+                payload.get('options', {})
+            )
+            for sid in last_report.get('converted_ids', []):
+                sheet = doc.GetElement(make_id(sid))
+                if sheet is not None:
+                    state['ticks'][str(sid)] = sheet.UniqueId
+        elif action == 'new_revision':
+            state['tab'] = 2
+            from bainona.revisions_engine import create_revision
+            new_id = create_revision(
+                doc,
+                description=payload.get('description', ''),
+                date=payload.get('date', ''),
+                issued_to=payload.get('issued_to', ''),
+                issued_by=payload.get('issued_by', '')
+            )
+            last_report = {
+                'summary': 'Created Revision {0}'.format(new_id),
+                'details': ['Created Revision element id {0}'.format(new_id)],
+                'unresolved': False,
+                'new_ids': [new_id],
+            }
+        elif action == 'apply_revisions':
+            state['tab'] = 2
+            from bainona.revisions_engine import apply_revision_changes
+            last_report = apply_revision_changes(doc, payload.get('changes', {}))
+        elif action == 'save_set':
+            from bainona.sheet_sets import save_set
+            from bainona.sheet_studio_logic import counted
+            name = payload.get('name', '')
+            view_ids = payload.get('view_ids', [])
+            overwrite = bool(payload.get('overwrite', False))
+            saved_id = save_set(doc, name, view_ids, overwrite=overwrite)
+            last_report = {
+                'summary': u"Saved View/Sheet Set '{0}' ({1})".format(name, counted(len(view_ids), 'member')),
+                'details': [u"Saved ViewSheetSet '{0}' [id {1}] with {2} members".format(name, saved_id, len(view_ids))],
+                'unresolved': False,
+                'new_ids': [saved_id],
+            }
+        elif action == 'delete_set':
+            from bainona.sheet_sets import delete_set
+            set_id = payload.get('set_id')
+            name = payload.get('name', '')
+            delete_set(doc, set_id)
+            last_report = {
+                'summary': u"Deleted View/Sheet Set '{0}'".format(name),
+                'details': [u"Deleted ViewSheetSet '{0}' [id {1}]".format(name, set_id)],
+                'unresolved': False,
+            }
         else:
             break
         if last_report.get('unresolved'):
