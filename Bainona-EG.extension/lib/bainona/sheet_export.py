@@ -845,7 +845,7 @@ class RevitExportAdapter(object):
                             "'Export views on sheets as xrefs'.".format(longest)
                         )
 
-        elif fmt in ('dgn', 'dwf', 'image', 'nwc', 'ifc'):
+        elif fmt in ('dgn', 'dwf', 'image', 'nwc', 'ifc', 'xlsx', 'schedules'):
             opts = None
         else:
             raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
@@ -899,6 +899,18 @@ class RevitExportAdapter(object):
                 elif fmt == 'ifc':
                     from bainona.export_adapters import export_ifc
                     res = export_ifc(self.doc, job, staging_dir, DB)
+                elif fmt in ('xlsx', 'schedules'):
+                    from bainona.schedule_xlsx import read_schedule, write_schedules_workbook
+                    grids = []
+                    for mid in job.member_ids:
+                        elem = self.doc.GetElement(make_id(mid, DB.ElementId))
+                        if elem is not None:
+                            grids.append(read_schedule(self.doc, elem))
+                    if not grids:
+                        raise RuntimeError("No schedules found or readable for job '{0}'.".format(job.primary_stem))
+                    target_path = os.path.join(staging_dir, job.primary_stem + '.xlsx')
+                    write_schedules_workbook(grids, target_path)
+                    res = True
                 else:
                     raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
             finally:

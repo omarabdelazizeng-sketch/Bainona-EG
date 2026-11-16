@@ -1,5 +1,18 @@
 # Sheet Studio acceptance
 
+## W1–W4 — Excel Round Trip, Formats, Issue Register, Schedules → Excel (pending test)
+
+Restart Revit completely to load updated modules. Test in a disposable project.
+Record Revit build, sheet count, format choices, export results, and screenshots.
+All live cases in this section remain **not run** by the implementer.
+
+| ID | Steps and expected result |
+|---|---|
+| W1 — Sheets Excel Round Trip | On Sheets tab, filter sheets and show custom parameter columns. Click "Export Excel": SaveFileDialog prompts with default `<model> Sheets <yyyy-MM-dd>.xlsx`. Only visible (filtered) rows and displayed parameter columns are exported. Themed completion dialog offers to open the workbook. Open workbook in Excel and edit writable parameter values (e.g. Sheet Name, comments). Save workbook. Return to Sheet Studio and click "Import Excel": OpenFileDialog opens. Select modified workbook: edits are staged with cell tint and count updated; validation runs; Apply/Clear buttons appear. Edits are NOT directly applied to the model. A themed summary dialog reports staged count and lists any problems. If attempting to import a workbook from another model, a blocking dialog reports model mismatch. |
+| W2 — Formats & Options | On Export tab, enable DGN, DWF, Images, NWC, IFC checkboxes. Verify compact option block appears for each: DGN setup combo (from list_setups) and xrefs; DWF image quality; Images format (PNG/JPG/TIFF) and resolution (150/300/600 DPI); NWC links and coordinates (disabled with explanation tooltip if exporter is not installed); IFC version (IFC4 / IFC2x3 CV2) and base quantities. Format suitability: 3D views accept NWC/IFC; sheets and 2D views show status "Not supported for this format" and stay unticked without failing other rows. Default folders: DGN `01 CAD`, DWF `03 DWF`, Images `04 Images`, NWC `05 Models`, IFC `05 Models`. Verify options persist across profile save and reload. |
+| W3 — Schedules to Excel | On Export tab, check "Schedules → Excel". Switch to Views source: schedules (ViewSchedule, excluding revision/panel schedules and templates) appear in the source picker and grid. On Sheets source, verify "schedules placed on ticked sheets" option appears; ticking it collects schedules placed on selected sheets. Export executes: one workbook `<model> Schedules <yyyy-MM-dd>.xlsx` (one worksheet per schedule) is written into `06 Schedules` using `read_schedule` and `write_schedules_workbook` in the post-dialog export phase. Progress window displays one job; result row shows Exported or Failed. |
+| W4 — Issue Register | On Export tab, check "Record this export as an issue". Choose or type Purpose (Tender, Construction, Information, Coordination, For approval) and enter Issued to. Issue folder preview updates live under issue root (`<yyyy-MM-dd> <Purpose> (<issue_id>)`). Export runs: files land in the issue subfolder; `record_issue` writes immutable manifest under `_register/issues/<issue_id>.json`; `regenerate_register` creates or updates `Issue Register.xlsx` with Files and Members sheets (only exported files counted as issued; members = ticked sheets with number/name/collection/revision). Result strip reports `Issue <id> recorded`. If `Issue Register.xlsx` is open in Excel, amber banner notes `Issue Register.xlsx is open in Excel — it will update on the next issue` and `pending_state` is preserved. |
+
 ## E — Export P2b (pending test)
 
 Restart Revit completely for new shared `lib/bainona/` modules. Use a disposable

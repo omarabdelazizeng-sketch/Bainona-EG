@@ -203,3 +203,33 @@ class OA_DiscardWindow(OABaseWindow):
 
     def UIe_cancel(self, sender, e):
         self.Close()
+
+
+@guard_ui_handlers
+class OA_ExcelSummaryWindow(OABaseWindow):
+    def __init__(self, title, summary, problems=None, file_path=None, owner=None):
+        self.result_open = False
+        self.file_path = file_path
+        wpf.LoadComponent(self, os.path.join(HERE, 'ImportSummaryUI.xaml'))
+        super(OA_ExcelSummaryWindow, self).__init__()
+        if owner is not None:
+            initialise_dialog(self, owner)
+        self.UI_title.Text = title or 'Excel'
+        self.UI_summary.Text = summary or ''
+        if problems:
+            from System.Windows import Visibility
+            self.UI_details_label.Visibility = Visibility.Visible
+            self.UI_problems.Visibility = Visibility.Visible
+            self.UI_problems.Text = u'\n'.join(unicode(p) for p in problems)
+            self.Height = 360
+        if file_path:
+            from System.Windows import Visibility
+            self.UI_open_file.Visibility = Visibility.Visible
+
+    def UIe_open_file(self, sender, e):
+        self.result_open = True
+        self.Close()
+
+    def UIe_close(self, sender, e):
+        self.Close()
+

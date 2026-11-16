@@ -16,9 +16,11 @@ from types import SimpleNamespace as NS
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
 from bainona.export_queue import (build_export_rows, select_export_sources, group_pdf_rows, queue_to_jobs,
-                                  reconcile_file_selection, export_scope, DEFAULT_TEMPLATE, VIEW_TEMPLATE)
+                                  reconcile_file_selection, export_scope, DEFAULT_TEMPLATE, VIEW_TEMPLATE,
+                                  group_schedules_rows, is_format_supported)
 from bainona.export_profiles import (default_profile, profile_caption, list_profiles, OFFICE_DEFAULT,
-                                    profile_is_dirty, normalize_profile)
+                                    profile_is_dirty, normalize_profile, DEFAULT_FOLDER_BY_FORMAT)
+from bainona.issue_register import issue_folder_name, pending_state
 from bainona.folder_tree import FolderTreeProfile, get_folders_to_create, creation_paths
 from bainona.name_tokens import TOKEN_PATTERN, build_token_values
 from bainona.sheet_studio_logic import natural_sort_key, search_matches, filter_matches, counted
@@ -109,7 +111,11 @@ namespace = {'copy': copy, 'json': json, 'os': os, 're': re, 'time': time, 'unic
              'list_profiles': lambda: [OFFICE_DEFAULT], 'OFFICE_DEFAULT': OFFICE_DEFAULT,
              'TOKEN_PATTERN': TOKEN_PATTERN, 'build_token_values': build_token_values,
              'profile_is_dirty': profile_is_dirty,
-             'TextBlock': NS}
+             'group_schedules_rows': group_schedules_rows, 'is_format_supported': is_format_supported,
+              'DEFAULT_FOLDER_BY_FORMAT': DEFAULT_FOLDER_BY_FORMAT,
+              'issue_folder_name': issue_folder_name, 'pending_state': pending_state,
+              'ALL_FORMATS': ('pdf', 'dwg', 'dgn', 'dwf', 'image', 'nwc', 'ifc', 'schedules'),
+              'TextBlock': NS}
 exec(compile(classes, SOURCE, 'exec'), namespace)
 ExportMixin, ExportRow = namespace['ExportMixin'], namespace['ExportRow']
 
@@ -502,7 +508,13 @@ class ExportUiTests(unittest.TestCase):
                  'UI_dwg_xrefs', 'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
                  'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
                  'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
-                 'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy']
+                 'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy',
+                 'UI_format_dgn', 'UI_format_dwf', 'UI_format_image', 'UI_format_nwc',
+                 'UI_format_ifc', 'UI_format_schedules', 'UI_dgn_setup', 'UI_dgn_xrefs',
+                 'UI_dwf_quality', 'UI_image_format', 'UI_image_resolution', 'UI_nwc_links',
+                 'UI_nwc_coordinates', 'UI_ifc_version', 'UI_ifc_base_quantities',
+                 'UI_export_placed_schedules', 'UI_issue_record', 'UI_issue_purpose',
+                 'UI_issue_issued_to', 'UI_issue_folder_preview', 'UI_issue_pending_box']
         for name in names:
             setattr(self.ui, name, NS())
         ExportMixin._set_export_settings(self.ui, settings)
