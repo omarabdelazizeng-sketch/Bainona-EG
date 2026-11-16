@@ -49,7 +49,7 @@ The **Sheets** tab provides a searchable, editable grid of all non-placeholder s
     - Staged cells are highlighted with an accent tint.
     - Number swaps (e.g. swapping `A-101` and `A-102`) are resolved safely through two-pass renumbering without intermediate conflicts.
     - If a number conflicts with an existing sheet in the same collection, the cell turns red with a descriptive tooltip, and **Apply** is blocked until resolved.
-    - Use <kbd>Ctrl</kbd>+<kbd>D</kbd> or right-click **Fill down** to copy a value down across selected cells in a column. You can also paste copied data directly from Excel.
+    - Use <kbd>Ctrl</kbd>+<kbd>D</kbd> to fill a value down across the selected cells of a column.
 5. Batch-modify sheet numbers and names:
     - Tick one or more sheets and click **Modify Names…**.
     - Switch between **Find & Replace**, **Prefix & Suffix**, or **Token builder** (`{Sheet Number}`, `{Sheet Name}`, `{#}` auto-counter with start/step/padding, or custom parameters).
@@ -59,10 +59,10 @@ The **Sheets** tab provides a searchable, editable grid of all non-placeholder s
     - Click **Title Block ▾** on the toolbar and select a loaded title block type. All title block instances on the ticked sheets are staged for replacement.
 7. Duplicate existing sheets:
     - Tick one or more sheets and click **Duplicate…**.
-    - Specify the number of copies (1 to 10) and configure options: duplicate views with detailing, keep placed legends, keep placed schedules, copy additional revisions, and duplicate title block parameter values.
+    - Choose the number of copies and what comes along (views with detailing, legends, schedules, revisions, title-block values).
 8. Delete unneeded sheets:
     - Tick the sheets to remove and click **Delete**.
-    - A confirmation dialog displays the sheets and lists any placed views that will become unplaced. Optionally check **Delete placed views** if the views themselves should be removed from the project.
+    - A confirmation dialog lists the sheets and the views placed on them before anything is deleted.
 9. Perform Excel round-trip editing:
     - Click **Export Excel** to save the currently visible sheets and displayed parameter columns into an `.xlsx` workbook.
     - Edit sheet names and parameter values in Excel (the key metadata column is locked to prevent mismatches).
@@ -87,8 +87,8 @@ The **Sheets** tab provides a searchable, editable grid of all non-placeholder s
 !!! warning "Staged edits must be applied or cleared first"
     You cannot run **Export**, **New Sheets…**, **Duplicate…**, **Convert Ticked…**, or **Import Excel** while uncommitted edits are staged in the grid. Either click **Apply** to write them to the model or click **Clear Edits** to discard them.
 
-!!! tip "Excel import ignores blank cells by default"
-    When importing an Excel file, blank cells are treated as "no change" to prevent accidental clearing of existing Revit parameters. If you intentionally want blank cells in Excel to wipe Revit parameter values, tick **Blank cells clear values** in the import dialog.
+!!! tip "Excel import ignores blank cells"
+    When importing an Excel file, a blank cell means "no change", so an accidentally emptied cell never wipes a Revit value. To clear a value, clear the cell in the Sheets grid instead.
 
 !!! note "Revit 2025 sheet collections"
     In Revit 2025 and newer, Revit allows duplicate sheet numbers across different Sheet Collections. Sheet Studio is collection-aware: it permits matching numbers in distinct collections and only flags duplicate number errors when sheets reside within the same collection or outside collections.
@@ -106,9 +106,9 @@ The **Placeholders** tab lists all placeholder sheets currently in the project. 
 
 1. Click the **Placeholders** tab at the top of the window.
 2. Create new placeholder sheets:
-    - Click **Add…** on the toolbar.
-    - Enter the count, sheet number prefix, starting number, increment step, and default sheet name.
-    - Click **Create** to add the placeholders to the model.
+    - Click **Add…** on the toolbar. New Sheets opens on its **Placeholders** source.
+    - Enter the count, number prefix, start, step, padding and a name pattern; check the preview.
+    - Click **Create N Sheets**. Sheet Studio reopens on the Placeholders tab.
 3. Manage existing placeholders:
     - Tick placeholder rows in the grid (use <kbd>Shift</kbd>+click for range selection or the header checkbox).
     - Click **Duplicate** to produce copies of selected placeholders.
@@ -118,7 +118,7 @@ The **Placeholders** tab lists all placeholder sheets currently in the project. 
     - Click **Convert Ticked to Sheets…** to open the conversion dialog.
     - Select the target **Title Block** family and type.
     - Optionally pick a **Template sheet** to copy placed viewports, legends, schedules, or notes from an existing sheet onto the new sheets.
-    - Click **Convert**. The tool converts the placeholders in place and reopens Sheet Studio on the Sheets tab with the newly converted sheets ticked and highlighted.
+    - Click **Convert**. The placeholders become real sheets in place, and Sheet Studio reopens with them ticked.
 
 !!! note "Native element conversion preserves identities"
     Conversion uses Revit's native `ViewSheet.ConvertToRealSheet()`. Unlike tools that delete and recreate sheets, this preserves the sheet's original `ElementId`, `UniqueId`, parameter values, and View/Sheet Set memberships.
@@ -141,7 +141,7 @@ The **Revisions** tab provides a central matrix for managing project revisions a
 3. Inspect and edit revision assignments in the matrix on the right:
     - Each row represents a sheet, and each column represents a project revision.
     - **Additional revisions (`✓`):** Click any editable cell to stage adding or removing that revision on the sheet. The cell turns tinted with an accent background.
-    - **Cloud-based revisions (`●`):** A circle icon indicates that a revision cloud associated with that revision is placed on the sheet. These cells are locked with a lock icon.
+    - **Cloud-based revisions (`●`):** a revision cloud for that revision is on the sheet. These cells are locked (the tooltip says why).
     - **Issued revisions:** Revisions marked as Issued in the project are locked and cannot be added or removed.
 4. Batch-assign revisions to multiple sheets:
     - Tick target sheets in the matrix grid.
@@ -211,11 +211,10 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
 9. Save or load export profiles:
     - Under **Profile**, use **Save**, **Save As…**, or **Delete** to store your complete export configuration (formats, PDF options, naming patterns, folder tree, and issue settings) for recurring issue cycles.
 10. Run the export:
-    - Review the queue table. Any rows with destination collisions or paths exceeding Windows limits appear in red and disable the export button until resolved.
-    - Click **Export N files**. The main window closes and a dedicated modal progress window appears.
-    - The progress dialog displays file-by-file status, percentage, elapsed time, and estimated time remaining.
-    - To halt the export safely, click **Cancel after this file**. The tool finishes the currently exporting file, cleanly skips the remaining queue, and preserves already exported files.
-    - Once finished, Sheet Studio reopens, displaying the status of each file in the queue and offering to open the export folder.
+    - Review the queue table. Name clashes show in the footer and disable the export button until resolved.
+    - Click **Export N files**. The main window closes and a small progress window shows the current file, elapsed time and estimated time remaining.
+    - Click **Cancel** to stop: the file being exported finishes, the rest are skipped, and files already written are kept.
+    - Sheet Studio then reopens with each file's status (Exported / Failed / Skipped, with the reason on hover) and a summary. Tick **Open folder when export finishes** to open the folder automatically. Every run also writes a CSV report and a manifest under `_bainona` in the export folder.
 
 !!! note "Navisworks Exporter required for NWC"
     NWC export requires the Autodesk Navisworks Exporter utility to be installed. If the exporter is missing, the NWC option is disabled and an explanatory tooltip is shown.
@@ -230,7 +229,7 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
     - It refuses to delete if more than 10% of entities would be removed.
 
 !!! warning "Windows path length limit (260 characters)"
-    Before creating files, Sheet Studio's path planner checks the full path length of every primary file and its DWG companions (xrefs and raster images). If any path would exceed 260 characters, the row turns red with a "Too long" warning and blocks export before any files are generated.
+    Revit names DWG/DGN view xrefs `<file>-<view type> - <view name>.dwg`, so they get long. Before exporting each sheet, Sheet Studio checks the longest xref path; if it would exceed 260 characters that file fails with a clear message ("use a shorter output folder or turn off xrefs") and the rest of the batch continues.
 
 ---
 
