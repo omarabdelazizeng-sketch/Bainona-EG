@@ -10,6 +10,7 @@ import ast
 import io
 import time
 import traceback
+import copy
 from functools import wraps
 from unittest import mock
 from types import ModuleType, SimpleNamespace as NS
@@ -25,6 +26,25 @@ def row(eid, number='A-101', name='Floor plan', group='Architecture', revision='
 
 
 class DisplayTests(unittest.TestCase):
+    def test_count_labels_for_zero_one_many_and_irregular_plural(self):
+        self.assertEqual(L.counted(0, 'sheet'), '0 sheets')
+        self.assertEqual(L.counted(1, 'sheet'), '1 sheet')
+        self.assertEqual(L.counted(2, 'edit'), '2 edits')
+        self.assertEqual(L.counted(1, 'staged edit') + ' applied', '1 staged edit applied')
+        self.assertEqual(L.counted(3, 'entry', 'entries'), '3 entries')
+
+    def test_delete_candidates_are_unique_and_exclude_other_sheet_placements(self):
+        shared = {'id': 20, 'kind': 'Schedule', 'sheet_ids': [1, 3]}
+        legend = {'id': 21, 'kind': 'View', 'sheet_ids': [1, 2]}
+        rows = [{'id': 1, 'placed_contents': [shared, legend]},
+                {'id': 2, 'placed_contents': [legend, {'id': 22, 'sheet_ids': [2]}]}]
+        self.assertEqual([r['id'] for r in L.unplaced_delete_candidates(rows)], [21, 22])
+
+    def test_delete_candidates_fail_closed_on_missing_or_disagreeing_placement_evidence(self):
+        rows = [{'id': 1, 'placed_contents': ['unknown', {'id': 20}, {'id': 21, 'sheet_ids': [1]}]},
+                {'id': 2, 'placed_contents': [{'id': 21, 'sheet_ids': [1, 9]}, {'id': 22, 'sheet_ids': []}]}]
+        self.assertEqual(L.unplaced_delete_candidates(rows), [])
+
     def test_natural_numbers_and_case(self):
         values = ['A-1001', 'A-101', 'A-11', 'a-2']
         self.assertEqual(sorted(values, key=L.natural_sort_key), ['a-2', 'A-11', 'A-101', 'A-1001'])
@@ -129,9 +149,13 @@ class WindowBehaviorTests(unittest.TestCase):
                  or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and
                     t.id in ('GRID_NAMES', 'DISPLAY_FIELDS') for t in n.targets)]
 
+        class ClrDict(dict):
+            def ContainsKey(self, key):
+                return key in self
+
         class GenericDict:
             def __class_getitem__(cls, key):
-                return dict
+                return ClrDict
 
         class Text:
             ForegroundProperty = 'Foreground'
@@ -162,16 +186,54 @@ class WindowBehaviorTests(unittest.TestCase):
         cls.Text, cls.Columns, cls.Column, cls.Bind = Text, Columns, Column, Bind
         cls.ns = dict(vars(L), OABaseWindow=object, Dictionary=GenericDict, String=str,
                       Object=object, unicode=str, TextBlock=Text, io=io, time=time,
-                      traceback=traceback, wraps=wraps, DataGridTextColumn=Column,
+                      traceback=traceback, copy=copy, wraps=wraps, DataGridTextColumn=Column,
                       DataGridLength=lambda value: value, Binding=Bind,
                       BindingMode=NS(OneWay='OneWay'), CheckBox=type('Check', (), {}),
-                      Keyboard=NS(Modifiers=0), ModifierKeys=NS(Shift=1),
+                      Keyboard=NS(Modifiers=0), ModifierKeys=NS(Shift=1, Control=2),
+                      Visibility=NS(Visible='Visible', Collapsed='Collapsed'),
                       TextTrimming=NS(CharacterEllipsis='CharacterEllipsis'),
                       Key=NS(Space='Space'))
         exec(compile(ast.Module(body=nodes, type_ignores=[]), path, 'exec'), cls.ns)
 
     def make_window(self):
-        return self.ns['OA_SheetStudioWindow'].__new__(self.ns['OA_SheetStudioWindow'])
+        win = self.ns['OA_SheetStudioWindow'].__new__(self.ns['OA_SheetStudioWindow'])
+        win._edits, win._errors, win._column_fields = {}, {}, {}
+        win._edit_originals, win._stale_errors = {}, {}
+        win._selected_columns = []
+        win._editing = None
+        win._edit_keys = {'number': 'builtin:-100', 'name': 'builtin:-101',
+                          'title_block': 'title_block_type'}
+        win.UI_tabs = NS(SelectedIndex=0)
+        for field in ('UI_edit_actions', 'UI_apply', 'UI_delete_label',
+                      'UI_duplicate_label', 'UI_delete', 'UI_duplicate', 'UI_export_pending',
+                      'UI_export_pending_text'):
+            setattr(win, field, self.Text())
+        return win
+
+    def staging_window(self, count=2):
+        win = self.make_window()
+        win._ready = False
+        win._snapshot = {'has_collections': True, 'title_block_types': []}
+        win._specs = [{'key': 'guid:one', 'name': 'Owner', 'label': 'Owner [one]'},
+                      {'key': 'parameter:2', 'name': 'Owner', 'label': 'Owner [two]'}]
+        win._by_key = {spec['key']: spec for spec in win._specs}
+        win._baseline, win._row_by_id = {}, {}
+        win._rows = []
+        for index in range(1, count+1):
+            data = dict(row(index, number='A-{0:03}'.format(index)),
+                        unique_id='uid-'+str(index), is_placeholder=False,
+                        revision_date='', drawn_by='', checked_by='', views=0,
+                        in_sheet_list=True, all_revisions=[], cloud_revisions=[],
+                        collection_id=1, title_blocks=[],
+                        params={'guid:one': 'OA' if index == 1 else 'Other',
+                                'parameter:2': 'Consultant'})
+            win._baseline[index] = copy.deepcopy(data)
+            item = self.ns['SheetRow'](data, [])
+            win._rows.append(item)
+            win._row_by_id[index] = item
+            win._project_row(item)
+        win._update_status = lambda: None
+        return win
 
     def test_lazy_membership_uses_detached_row_and_retains_raw_identity(self):
         data = dict(row(1), unique_id='uid-1', is_placeholder=False, title_block='AMSO_TITLE',
@@ -186,6 +248,115 @@ class WindowBehaviorTests(unittest.TestCase):
         self.assertTrue(item.Number.endswith('\u241f'))
         self.assertTrue(item.data['number'].endswith('\u001f'))
 
+    def test_staging_uses_identity_and_blank_is_a_real_edit(self):
+        win = self.staging_window()
+        item = win._row_by_id[1]
+        win._stage_cell(item, 'guid:one', '')
+        payload = win._payload_edits()
+        self.assertEqual(payload, [{'id': 1, 'unique_id': 'uid-1', 'key': 'guid:one',
+                                    'value': '', 'original': 'OA'}])
+        self.assertEqual(item.Params['parameter:2'], 'Consultant')
+        self.assertEqual(win._baseline[1]['params']['guid:one'], 'OA')
+        win._stage_cell(item, 'guid:one', 'OA')
+        self.assertEqual(win._payload_edits(), [])
+
+    def test_number_edit_errors_and_swaps_are_reflected_without_model_writes(self):
+        win = self.staging_window()
+        key = win._edit_keys['number']
+        win._stage_cell(win._row_by_id[1], key, 'A-002')
+        win._validate_edits(refresh=False)
+        self.assertEqual(set(win._errors), {(1, key), (2, key)})
+        self.assertEqual(win._row_by_id[2].CellState[key], 'error')
+        win._stage_cell(win._row_by_id[2], key, 'A-001')
+        win._validate_edits(refresh=False)
+        self.assertFalse(win._errors)
+        self.assertEqual(win._row_by_id[1].CellState[key], 'staged')
+        self.assertEqual(win._baseline[1]['number'], 'A-001')
+
+    def test_result_with_details_only_is_visible_and_dismissable(self):
+        win = self.make_window()
+        for name in ('UI_result_strip', 'UI_result_summary', 'UI_result_details', 'UI_result_expander'):
+            setattr(win, name, self.Text())
+        win._show_report({'details': ['A view was kept.']})
+        self.assertEqual(win.UI_result_strip.Visibility, 'Visible')
+        self.assertEqual(win.UI_result_expander.Visibility, 'Visible')
+        self.assertEqual(win.UI_result_details.Text, 'A view was kept.')
+        win.UIe_dismiss_result(None, None)
+        self.assertEqual(win.UI_result_strip.Visibility, 'Collapsed')
+
+    def test_fill_down_stages_only_destinations_in_the_selected_column(self):
+        win = self.staging_window(3)
+        key = 'guid:one'
+        win._commit_active = lambda: True
+        cells = [NS(Item=item) for item in win._rows]
+        win._selected_column_cells = lambda editable=False: (cells, key)
+        win._validate_edits = lambda refresh=True: None
+        win._fill_down()
+        payload = win._payload_edits()
+        self.assertEqual([(item['id'], item['key'], item['value']) for item in payload],
+                         [(2, key, 'OA'), (3, key, 'OA')])
+        self.assertTrue(all(row.Params['parameter:2'] == 'Consultant' for row in win._rows))
+
+    def test_pending_retry_keeps_original_value_and_blocks_stale_overwrite(self):
+        previous = self.staging_window()
+        key = 'guid:one'
+        previous._stage_cell(previous._row_by_id[1], key, 'Staged owner')
+        pending = previous._payload_edits()
+        reopened = self.staging_window()
+        reopened._baseline[1]['params'][key] = 'Other user changed it'
+        reopened._restore_pending_edits(pending)
+        reopened._validate_edits(refresh=False)
+        self.assertEqual(reopened._payload_edits()[0]['original'], 'OA')
+        self.assertEqual(reopened._row_by_id[1].Values[key], 'Staged owner')
+        self.assertIn((1, key), reopened._errors)
+        self.assertEqual(reopened._row_by_id[1].CellState[key], 'error')
+        reopened._ticked_ids, reopened._visible = set(), reopened._rows
+        reopened._sheets, reopened._placeholders = reopened._rows, []
+        reopened._pref_error, reopened._ui_error = '', ''
+        for field in ('UI_ticked', 'UI_placeholder_status', 'UI_status', 'UI_tick_all'):
+            setattr(reopened, field, self.Text())
+        self.ns['OA_SheetStudioWindow']._update_status(reopened)
+        self.assertFalse(reopened.UI_apply.IsEnabled)
+        # Re-entering the cell deliberately acknowledges its fresh baseline.
+        reopened._stage_cell(reopened._row_by_id[1], key, 'Reviewed owner')
+        self.assertEqual(reopened._payload_edits()[0]['original'], 'Other user changed it')
+        self.assertNotIn((1, key), reopened._stale_errors)
+
+    def test_pending_retry_with_unchanged_baseline_preserves_edit_without_error(self):
+        win = self.staging_window()
+        key = 'guid:one'
+        win._restore_pending_edits([{'id': 1, 'unique_id': 'uid-1', 'key': key,
+                                    'value': 'Retry', 'original': 'OA'}])
+        win._validate_edits(refresh=False)
+        self.assertFalse(win._errors)
+        self.assertEqual(win._payload_edits()[0]['original'], 'OA')
+
+    def test_copy_roundtrips_trailing_blank_cells_and_quoted_values(self):
+        win = self.staging_window(3)
+        key = 'guid:one'
+        source = ['001', 'Arabic مخطط\nLine "two"', '']
+        for item, value in zip(win._rows, source):
+            win._stage_cell(item, key, value)
+        win._commit_active = lambda: True
+        win._selected_column_cells = lambda editable=False: ([NS(Item=item) for item in win._rows], key)
+        copied = []
+        with mock.patch.dict(self.ns, {'Clipboard': NS(SetText=copied.append)}):
+            win._copy_cells()
+        self.assertEqual(L.clipboard_column_values(copied[0]), source)
+
+    def test_export_footer_hides_edit_buttons_but_keeps_pending_notice(self):
+        win = self.staging_window()
+        win._stage_cell(win._row_by_id[1], 'guid:one', 'Owner')
+        win._ticked_ids, win._visible = set(), win._rows
+        win._sheets, win._placeholders = win._rows, []
+        win._pref_error, win._ui_error = '', ''
+        win.UI_tabs.SelectedIndex = 3
+        for field in ('UI_ticked', 'UI_placeholder_status', 'UI_status', 'UI_tick_all'):
+            setattr(win, field, self.Text())
+        self.ns['OA_SheetStudioWindow']._update_status(win)
+        self.assertEqual(win.UI_edit_actions.Visibility, 'Collapsed')
+        self.assertEqual(win.UI_export_pending.Visibility, 'Visible')
+
     def test_new_columns_insert_after_name_and_preserve_keys(self):
         win = self.make_window()
         win._built_grids = {'UI_sheets_grid'}
@@ -193,6 +364,15 @@ class WindowBehaviorTests(unittest.TestCase):
         win._by_key = {k: {'label': 'AMSO_TITLE'} for k in win._selected_columns}
         win._extra_columns = {}
         win.Resources = {'CellText': 'style'}
+        # Test placement/identity independently of the WPF template factory.
+        # The actual factory and markup still require Windows/Revit rendering.
+        def editor(label, key, path, width, yesno=False):
+            column = self.Column()
+            column.SortMemberPath = path
+            column.Binding = self.Bind('Values[{0}]'.format(key))
+            win._column_fields[column] = key
+            return column
+        win._editor_column = editor
         columns = self.Columns()
         for path in ('Warning', 'Number', 'Name', 'TitleBlock'):
             c = self.Column()
@@ -200,15 +380,18 @@ class WindowBehaviorTests(unittest.TestCase):
             columns.Add(c)
         win.UI_sheets_grid = NS(Columns=columns)
         win._apply_columns()
-        self.assertEqual([c.Binding.Path.Path for c in columns],
-                         ['Warning', 'Number', 'Name', 'Params[guid:one]',
-                          'Params[builtin:-50]', 'TitleBlock'])
+        self.assertEqual([c.SortMemberPath or c.Binding.Path.Path for c in columns],
+                         ['Warning', 'Number', 'Name', 'guid:one',
+                          'builtin:-50', 'TitleBlock'])
+        self.assertEqual([win._column_fields[c] for c in win._extra_columns['UI_sheets_grid']],
+                         ['guid:one', 'builtin:-50'])
 
     def test_global_tick_count_and_filtered_footer(self):
         win = self.make_window()
         win._ticked_ids = {1, 2, 3}
         win._visible = [NS(IsSelected=True)] * 3
-        win._sheets, win._placeholders = [None] * 46, [None] * 2
+        win._sheets = [NS(Id=i) for i in range(46)]
+        win._placeholders = [None] * 2
         win._pref_error, win._ui_error = '', ''
         for field in ('UI_ticked', 'UI_placeholder_status', 'UI_status', 'UI_tick_all'):
             setattr(win, field, self.Text())
@@ -234,10 +417,11 @@ class WindowBehaviorTests(unittest.TestCase):
         win._visible = [NS(Id=1, IsSelected=False), NS(Id=2, IsSelected=True)]
         win._ticked_ids = {2, 99}
         win._refresh_ticks = lambda: None
+        win.UI_sheets_grid = NS(SelectedItems=win._visible)
         win.UIe_select_visible.__wrapped__(win, NS(Tag='invert'), None)
         self.assertEqual(win._ticked_ids, {1, 99})
         event = NS(Key='Space', Handled=False)
-        win.UIe_grid_key_down.__wrapped__(win, NS(SelectedItems=win._visible), event)
+        win.UIe_grid_key_down.__wrapped__(win, win.UI_sheets_grid, event)
         self.assertEqual(win._ticked_ids, {1, 2, 99})
         self.assertTrue(event.Handled)
 
@@ -343,6 +527,7 @@ class CollectorTests(unittest.TestCase):
                 self.Definition = NS(Name=name)
                 self.IsShared, self.IsReadOnly = shared, shared
                 self.GUID = 'shared-guid'
+                self.StorageType = 'String'
 
             def AsDouble(self):
                 return self.value / 304.8
@@ -368,6 +553,10 @@ class CollectorTests(unittest.TestCase):
                     return next(p for p in self.Parameters if p.Definition.Name == bip.Name)
                 if bip == -50:
                     return self.Parameters[2]
+                if bip == -100:
+                    return self.Parameters[3]
+                if bip == -101:
+                    return Param(-101, self.Name, name='Sheet Name')
                 return Param(-20, 1 if bip == -3 else 'OA')
 
             def GetCurrentRevision(self):
@@ -396,7 +585,8 @@ class CollectorTests(unittest.TestCase):
                 raise InvalidOperation('per sheet')
 
         class TitleBlock:
-            OwnerViewId = Id(101)
+            def __init__(self):
+                self.OwnerViewId, self.Id = Id(101), Id(701)
 
             def GetTypeId(self):
                 return Id(70)
@@ -407,6 +597,15 @@ class CollectorTests(unittest.TestCase):
         class Schedule:
             def __init__(self, owner, revision=False):
                 self.OwnerViewId, self.IsTitleblockRevisionSchedule = Id(owner), revision
+                self.ScheduleId = Id(401 if revision else 400)
+
+        class Viewport:
+            def __init__(self, sheet_id, view_id):
+                self.SheetId, self.ViewId = Id(sheet_id), Id(view_id)
+
+        class Symbol:
+            def __init__(self):
+                self.Id, self.FamilyName, self.Name = Id(70), 'Office', 'A1'
 
         class Collection:
             def __init__(self, cid, name):
@@ -418,6 +617,8 @@ class CollectorTests(unittest.TestCase):
 
         data = {Sheet: [Sheet(101, 10, []), Sheet(202, 20, [5])], Revision: [Revision()],
                 TitleBlock: [TitleBlock()], Schedule: [Schedule(101), Schedule(101, True)],
+                Viewport: [Viewport(101, 900), Viewport(202, 900),
+                           Viewport(101, 901), Viewport(202, 902)], Symbol: [Symbol()],
                 Collection: [Collection(10, 'Tower A'), Collection(20, 'Tower B')], SavedSet: [SavedSet()]}
         calls = []
 
@@ -431,9 +632,14 @@ class CollectorTests(unittest.TestCase):
                 return self
 
             def OfCategory(self, category):
-                return self.OfClass(TitleBlock)
+                return self
 
             def WhereElementIsNotElementType(self):
+                self.OfClass(TitleBlock)
+                return self
+
+            def WhereElementIsElementType(self):
+                self.OfClass(Symbol)
                 return self
 
             def __iter__(self):
@@ -441,11 +647,13 @@ class CollectorTests(unittest.TestCase):
 
         db = ModuleType('Autodesk.Revit.DB')
         db.ViewSheet, db.Revision, db.ScheduleSheetInstance = Sheet, Revision, Schedule
+        db.Viewport = Viewport
         db.SheetCollection, db.ViewSheetSet, db.FilteredElementCollector = Collection, SavedSet, Collector
         db.BuiltInCategory = NS(OST_TitleBlocks='titleblocks')
         bips = ('SHEET_WIDTH', 'SHEET_HEIGHT', 'SHEET_SCHEDULED', 'SHEET_DRAWN_BY', 'SHEET_CHECKED_BY', 'SHEET_APPROVED_BY', 'SHEET_DESIGNED_BY', 'SHEET_ISSUE_DATE')
         db.BuiltInParameter = NS(**dict((key, -index-1) for index, key in enumerate(bips)))
         db.BuiltInParameter.SHEET_ISSUE_DATE = -50
+        db.BuiltInParameter.SHEET_NUMBER, db.BuiltInParameter.SHEET_NAME = -100, -101
         # Capability checking is on the class, as for CLR properties.
         Sheet.SheetCollectionId = None
         revit = ModuleType('Autodesk.Revit')
@@ -470,9 +678,13 @@ class CollectorTests(unittest.TestCase):
         adapter = importlib.util.module_from_spec(spec)
         with mock.patch.dict(sys.modules, modules):
             spec.loader.exec_module(adapter)
+            elements = {sheet.Id.Value: sheet for sheet in data[Sheet]}
+            elements.update({70: data[Symbol][0],
+                             10: NS(GetDefinition=lambda: NS(Name='Discipline')),
+                             400: NS(Name='Schedule'), 900: NS(Name='Shared legend'),
+                             901: NS(Name='Plan 1'), 902: NS(Name='Plan 2')})
             doc = NS(Title='Test', PathName='model.rvt',
-                     GetElement=lambda eid: NS(FamilyName='Office', Name='A1',
-                         GetDefinition=lambda: NS(Name='Discipline')))
+                     GetElement=lambda eid: elements.get(eid.Value))
             with mock.patch('bainona.ids.make_id', side_effect=Id):
                 result = adapter.collect_snapshot(doc)
                 self.assertEqual(formatted.count(10), 2)
@@ -484,11 +696,25 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(chosen['rows'][0]['params']['builtin:-50'], '2026-11-15')
                 self.assertNotIn('builtin:-100', [p['key'] for p in chosen['parameters']])
                 self.assertTrue(all(p['group'] in ('Project parameters', 'Revit parameters') for p in chosen['parameters']))
+                values = adapter.load_parameter_values(doc, [101, 202], ['guid:shared-guid', 'builtin:-50'])
+                self.assertEqual(values, {101: {'guid:shared-guid': 'Team A', 'builtin:-50': '2026-11-15'},
+                                          202: {'guid:shared-guid': 'Team A', 'builtin:-50': '2026-11-15'}})
         self.assertEqual(len(result['rows']), 2)
         self.assertEqual([r['number'] for r in result['rows']], ['A-101', 'A-101'])
         a, b = result['rows']
         self.assertEqual((a['id'], b['id']), (101, 202))
         self.assertEqual((a['collection'], b['collection']), ('Tower A', 'Tower B'))
+        self.assertEqual((a['collection_id'], b['collection_id']), (10, 20))
+        self.assertEqual(result['edit_keys'], {'number': 'builtin:-100', 'name': 'builtin:-101',
+                                               'title_block': 'title_block_type'})
+        self.assertEqual(result['title_block_types'], [{'id': 70, 'label': 'Office : A1'}])
+        self.assertEqual(a['title_blocks'][0]['id'], 701)
+        self.assertEqual(a['title_blocks'][0]['type_id'], 70)
+        legend = next(item for item in a['placed_contents'] if item['id'] == 900)
+        self.assertEqual(legend['sheet_ids'], [101, 202])
+        schedule = next(item for item in a['placed_contents'] if item['id'] == 400)
+        self.assertEqual(schedule['kind'], 'Schedule')
+        self.assertEqual(schedule['sheet_ids'], [101])
         self.assertEqual(a['size'], 'A1 Landscape')
         self.assertEqual(a['schedules'], 1)
         self.assertEqual(a['views'], 2)
@@ -502,6 +728,8 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(set(p['label'] for p in result['parameters'])), 3)
         self.assertTrue(any(p['readonly'] for p in result['parameters']))
         self.assertEqual(calls.count(TitleBlock), 2)
+        self.assertEqual(calls.count(Symbol), 2)
+        self.assertEqual(calls.count(Viewport), 2)
         self.assertEqual(calls.count(Schedule), 2)
         self.assertEqual(calls.count(Sheet), 2)
         self.assertGreaterEqual(result['timings']['total_ms'], 0)

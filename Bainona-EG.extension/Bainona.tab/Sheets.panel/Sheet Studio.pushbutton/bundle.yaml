@@ -1,14 +1,17 @@
 title: Sheet Studio
 tooltip: |
   Version = 1.0.0.0
-  Browse sheets, placeholders and revisions in a read-only workspace.
+  Stage sheet edits, modify names, swap title blocks, delete and duplicate sheets.
 
   How-To:
   Search or combine sidebar filters. Tick sheets and use Columns... to
-  choose parameters. Refresh rereads the model and remembers your place.
-  Editing and export arrive in the next phase.
+  choose parameters. Edit Number, Name or writable parameter cells, then Apply.
+  Clear Edits discards staged values. Modify Names stages a live preview.
+  Delete and Duplicate work on ticked sheets after edits are applied or cleared.
+  Refresh rereads the model and remembers your place. Export is coming soon.
 
   Last Updates:
+  - [15.11.2026] pending test -- P1b editing
   - [15.11.2026] pending test -- P1a read-only workspace and saved session.
   - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
 author: Omar Abdelaziz

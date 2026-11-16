@@ -1,5 +1,35 @@
 # Sheet Studio acceptance
 
+## P1b (pending test)
+
+Tool **1.0.0.0**, extension **1.43.0**. Restart Revit completely to load shared
+modules. All live cases below are **not run** by the implementer. Use disposable
+test models in Revit 2022/2023 and 2025, including a workshared model, placeholders,
+duplicate numbers in different collections and a legacy number containing U+001F.
+
+| ID | Steps and expected result |
+|---|---|
+| E1 — Inline staging | F2, double-click and typing edit Number, Name and each writable extra parameter. Enter stages; Esc cancels the active cell without closing. Changed cells alone use BrandAccentSoft. Clear a string to stage an empty value. Status shows N staged edits; Apply/Clear appear only with edits and stay hidden on Export. Read-only headers are tagged and cannot edit. Clear Edits restores originals; closing with edits requires discard confirmation. No model writes occur before Apply. |
+| E2 — Number validation | Swap A-101/A-102: final preview is valid. Attempt a blank number, a duplicate of an untouched sheet, and a placeholder number: offending cells turn red with a reason and Apply disables. Test every prohibited character and C0/C1 controls. Existing U+001F is shown visibly and survives unrelated edits; an attempted new control character is rejected. In 2025 equal numbers in distinct collection ids are valid, equal numbers in one collection are blocked, including sheets outside collections. |
+| E3 — Apply and failure isolation | Apply the number swap plus names, text, integer, true yes/no and unit-bearing double edits. One undo item is named Sheet Studio: Apply edits; no temporary numbers remain. Force a final-number failure: the entire renumber transaction rolls back. Have Ahmed own one touched sheet/title block: that row is skipped with owner in details while independent rows commit. Force one parameter failure: all parameter/title-block edits on that sheet roll back; other sheets commit. Pending is unresolved and halts the reopen/write loop. Check model values, result counts, same rows/ticks/filter/sort/scroll and retained failed edits. No Save/Sync or coordinate operations occur. |
+| E4 — Modify Names | Tick several rows; with no ticks, select one. Run each of the three tabs for Number and Name. Check case option, literal prefix/suffix, Arabic, Sheet Number/Sheet Name/counter with start/step/pad and a hidden parameter token. Duplicate parameter labels require an unambiguous token. Live preview shows old/new and conflicts in red; OK only stages. Cancel does nothing. Swapping numbers through the preview is validated against the complete projected document. |
+| E5 — Delete | With an edit staged, Delete is blocked. Clear edits, tick sheets and review the scrollable confirmation including views/schedules becoming unplaced; legends/schedules placed elsewhere are identified correctly. Cancel writes nothing. Confirm deletes eligible sheets in one transaction with per-sheet rollback on failures. If active view is a target sheet, switch to another open non-target or safe plan before starting a transaction; otherwise skip it with a reason. Check dependent elements are owned/editable and no model views are deleted. |
+| E6 — Title Block | Choose each loaded title-block type on ticked sheets. Staged title-block cell is tinted; Apply changes every instance with ChangeTypeId. Test 0 blocks (note, no new instance), multiple blocks (all changed and noted), an owned instance, a type not valid for an instance, and failed replacement rollback. Clear Edits restores the shown label. |
+| E7 — Duplicate | Block while an edit is staged. Test 1 and 10 copies and reject 0/11/non-integers. Exercise With detailing / Without detailing / As dependent and each optional flag. Inspect numbers, legends/schedules, additional revisions and copied title-block parameters by identity, including duplicate labels. A failed source/copy rolls back without orphan views/sheets; other copies continue. New sheets are ticked on reopen; group undo removes all successful copies. |
+| E8 — Fill and Excel paste | Select several cells in one editable column, Ctrl+D copies the top visible value down and stages each changed cell. Repeat Fill down from right-click. Clear value, Copy, Paste and Ctrl+V respect the current cell. Paste an Excel column with leading zeros, Arabic, blank middle/trailing cells and CRLF into consecutive displayed rows. Reject multi-column or overrun paste without partial staging. Read-only/mixed-column selections do not write. Esc while typing cancels instead of clearing/staging. |
+| E9 — In-place columns | Add a not-yet-loaded parameter column. Window instance/handle stays the same; plain values load for all rows, newly added columns scroll into view, edits and ticks remain. Repeat for a grouping parameter and after visiting Placeholders. Failed loader shows an error and preserves state. doc.IsModified remains unchanged by loading. |
+| E10 — Startup timings | Set BAINONA_SHEET_STUDIO_DEBUG=1 and record rows_ms, xaml_ms, theme_ms, columns_ms, filters_ms, layout_ms and total for cold/warm 46- and 300-sheet runs. Only the visible tab builds its rows/columns; revisiting does not rebuild them. Compare the same machine/model to the supplied ~700 ms P1a baseline. Turn flag off: no debug output. No numerical live speedup is claimed until these measurements exist. |
+| E11 — Toolbar and regression | Modify Names, Delete, Title Block and Duplicate are enabled with meaningful tick counts and guards. New Sheets, Add to Set, Export Excel and Import Excel remain disabled with Coming soon. Sheets writes never execute within ShowDialog; script main() remains harness-callable. Verify P1a filters, hidden-character warnings, same-row reopen, themes, geometry, ranges and identity with duplicate numbers. |
+
+Number restrictions follow the existing Sheet Manager precedent and Autodesk's
+[ViewSheet.SheetNumber contract](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/5f9129ba-b323-c55d-e27e-46d88bec503b.htm).
+Studio also rejects control characters on edited numbers while preserving legacy
+model values until explicitly edited. Revit remains the final authority when a
+transaction assigns the number.
+
+Offline evidence and the exact check totals are recorded in the delivery report.
+XAML rendering checks structure and layout; it does not execute IronPython handlers.
+
 ## P1a (pending test)
 
 Tool version: **1.0.0.0**. Extension version: **1.42.0**.
@@ -92,3 +122,35 @@ Highest-priority API verification:
 WPF binding, runtime revision templates, persistence under IronPython and
 same-row reopen without flicker require live acceptance. Static XAML rendering
 does not execute the Python event handlers or populate runtime columns.
+# P1b round 2 — Revit 2025 acceptance (pending live retest)
+
+Keep the already verified inline edits, two-pass swaps, duplicate blocking,
+Apply/reopen, discard guard, name transforms, duplicate auto-ticks, title-block
+swap and filter persistence as regression cases. Restart Revit after replacing
+shared `lib/bainona` modules. Do not Save or Sync the test copy.
+
+| ID | Case | Expected |
+|---|---|---|
+| B1-C | Columns: open directly and immediately after editing a grid cell; mouse-click Use columns, Cancel and header close. Repeat after moving/resizing; retain Enter/Esc. | Each action fires once; editor is committed before opening; Cancel preserves columns. |
+| B1-M | Modify Names: all three tabs, populated preview, select/scroll a preview row; mouse-click OK and Cancel, then header close. Repeat after moving/resizing, including minimum size. | OK stages once, Cancel stages nothing; Enter/Esc still work; no lost MouseUp. |
+| B1-D | Delete: scroll/select preview, toggle optional view deletion, mouse-click Delete ticked sheets, Cancel and header close; repeat moved/resized. | Cancel never dispatches; Delete dispatches exactly the listed sheet/view IDs once. Use a disposable copy and Undo. |
+| B1-U | Duplicate: mouse-click Duplicate, Cancel and header close, directly and after editing the owner grid; repeat moved/resized. | Existing mouse behavior remains; Enter/Esc unchanged. |
+| B1-X | Discard: stage one edit, close; mouse-click Keep editing, Discard edits and header close on separate runs, including after moving. | Keep editing/header close/Esc/default Enter keep edits; Discard closes once. |
+| B1-log | Set `BAINONA_SHEET_STUDIO_DEBUG=1` in the Revit process environment before launch; repeat every B1 case. Repeat with flag unset. | `%APPDATA%/Bainona/sheet_studio/debug.log` records pre-show, Loaded/ContentRendered, PreviewMouseLeftButtonDown/Up, `Mouse.Captured`, pressed state and hit target. No log writes when unset. No release during an active button press. Capture trace is needed to establish the original cause. |
+| B2 | Apply one/two edits, duplicate one/two sheets, delete one sheet; single-sheet filter/status and one Modify Names change. | `1 edit applied`, `1 sheet duplicated`, correct zero/one/many grammar throughout. |
+| B3 | Stage duplicate A-104 with another sheet named THIRD FLOOR; hover the text and empty portion of each red cell. Also blank/invalid/stale inputs. | Reason begins `Same number as A-104 — THIRD FLOOR`; other errors explain the failure. |
+| B4 | Valid Modify Names preview with changes, no changes, then conflicting numbers. | Success/secondary colour for valid/empty state; red only for errors. |
+| B5 | Fixed and dynamic read-only headers in both themes; resize columns; hover lock. | Original label plus small MDL2 lock, tooltip `Read-only parameter`; no `[read-only]` suffix. |
+| B6 | Open Title Block menu in light/dark; mouse/keyboard selection, many types and scrolling. | Theme-token surfaces/text/hover/border, no white icon gutter. Selection still stages. |
+| B7-off | Delete sheet with plans/schedules/legends, leave new checkbox OFF. | All definitions remain; report says zero views deleted. |
+| B7-on | Tick sheets holding sole placements; inspect unique eligible list, opt in, delete and Undo. Include a legend/schedule on two ticked sheets. | Only explicitly listed IDs removed, each counted once; one Undo restores sheets and views. |
+| B7-shared | Include legend/schedule also placed on an unticked sheet. Test a sheet skipped for ownership and a view owned by another user; change a placement after preview if possible. | Shared definitions excluded; skipped sheets' placements keep their views; changed evidence/owned views reported as kept. |
+| B7-cascade | Opt in to parent/dependent views, including a dependent absent from the approved list; force failure/rollback in a test fixture. | An unapproved view/sheet cascade rolls back that view deletion. Outer failure restores both sheets and views; no false success count. |
+| B8 | Profile cold ribbon launch and warm launch, then each first action. | `ss_actions`, `ss_dialogs`, `name_tokens`, `bec_sheet_engine` are not loaded solely for an empty initial window. First action pays deferred import. No engine option enabled. Compare actual timings; no assumed speedup. |
+| B9 | Success with details, skip/error with details, details-only report, report without details; expand, collapse, Dismiss, resize main window. | Details header visible whenever nonempty; expands via mouse/keyboard; no empty expander; strip remains dismissable and footer stays visible. |
+
+Offline round-2 coverage: zero/one/many labels, conflict labels with final staged
+names, conservative unique candidate selection, details-only/dismiss behavior,
+and transactional deletion fixtures (opt-in/off, other placements, ownership,
+active view, approved/unapproved cascades and outer rollback). These fixtures do
+not establish native Revit behavior or the original B1 cause.

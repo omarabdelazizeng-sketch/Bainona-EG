@@ -9,6 +9,50 @@
         <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- Flat popup templates avoid the system icon gutter, including in Revit's dark theme. -->
+        <Style x:Key="SheetContextMenu" TargetType="ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="4">
+                    <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                </Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="SheetMenuItem" TargetType="MenuItem">
+            <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" TextBlock.Foreground="{TemplateBinding Foreground}"/></Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="ResultDetails" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+                <StackPanel>
+                    <ToggleButton MinHeight="26" HorizontalContentAlignment="Left"
+                                  IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                  Foreground="{DynamicResource TextPrimary}" Content="{TemplateBinding Header}">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <Border Background="{DynamicResource BgCard}" Padding="4"><StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Arrow" Text="&#x25B8;" Foreground="{DynamicResource TextPrimary}" Margin="0,0,6,0"/>
+                                <ContentPresenter TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                            </StackPanel></Border>
+                            <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#x25BE;"/></Trigger></ControlTemplate.Triggers>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="DetailsBody" ContentSource="Content" Visibility="Collapsed" Margin="0,6,0,0"/>
+                </StackPanel>
+                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="DetailsBody" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -138,7 +182,7 @@
     </Window.Resources>
     <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
         <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="Auto" MinHeight="58"/></Grid.RowDefinitions>
             <!-- Same chrome and header controls as Sheet Manager. -->
             <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -188,13 +232,13 @@
                             <WrapPanel Margin="0,0,0,12">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <Button Height="32" Padding="13,4" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="New Sheets…" TextTrimming="CharacterEllipsis" ToolTip="New Sheets…"/></Button>
-                                    <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Duplicate…" TextTrimming="CharacterEllipsis" ToolTip="Duplicate…"/></Button>
-                                    <Button Height="32" Padding="11,4" Style="{DynamicResource BrandDangerButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Delete" TextTrimming="CharacterEllipsis" ToolTip="Delete"/></Button>
+                                    <Button x:Name="UI_duplicate" Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_duplicate"><TextBlock x:Name="UI_duplicate_label" Text="Duplicate…" TextTrimming="CharacterEllipsis"/></Button>
+                                    <Button x:Name="UI_delete" Height="32" Padding="11,4" Style="{DynamicResource BrandDangerButton}" Click="UIe_delete"><TextBlock x:Name="UI_delete_label" Text="Delete" TextTrimming="CharacterEllipsis"/></Button>
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Modify Names…" TextTrimming="CharacterEllipsis" ToolTip="Modify Names…"/></Button>
-                                    <Button Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Coming soon (next phase)"><TextBlock Text="Title Block ▾" TextTrimming="CharacterEllipsis" ToolTip="Title Block ▾"/></Button>
+                                    <Button Height="32" Padding="11,4" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_modify_names"><TextBlock Text="Modify Names…" TextTrimming="CharacterEllipsis" ToolTip="Modify Names…"/></Button>
+                                    <Button Height="32" Padding="11,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_title_block"><TextBlock Text="Title Block ▾" TextTrimming="CharacterEllipsis" ToolTip="Title Block ▾"/></Button>
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="12,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -209,7 +253,7 @@
                                 <TextBlock DockPanel.Dock="Right" x:Name="UI_ticked" Text="0 ticked" Foreground="{DynamicResource TextMuted}"/>
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="PROJECT SHEETS" Style="{DynamicResource OASectionHeading}" Margin="0,0,18,0"/><TextBlock Text="Select: " Foreground="{DynamicResource TextMuted}"/><TextBlock><Hyperlink Tag="all" Click="UIe_select_visible">All</Hyperlink><Run Text=" &#xB7; "/><Hyperlink Tag="none" Click="UIe_select_visible">None</Hyperlink><Run Text=" &#xB7; "/><Hyperlink Tag="invert" Click="UIe_select_visible">Invert</Hyperlink></TextBlock></StackPanel>
                             </DockPanel>
-                            <DataGrid Grid.Row="2" x:Name="UI_sheets_grid" HorizontalScrollBarVisibility="Auto" PreviewKeyDown="UIe_grid_key_down" SelectionMode="Extended" Sorting="UIe_grid_sorting" AutoGenerateColumns="False" IsReadOnly="True" CanUserDeleteRows="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" CanUserAddRows="False" RowHeight="39" ColumnHeaderHeight="36" RowStyle="{StaticResource StagedRow}" FrozenColumnCount="3">
+                            <DataGrid Grid.Row="2" x:Name="UI_sheets_grid" HorizontalScrollBarVisibility="Auto" PreviewKeyDown="UIe_grid_key_down" SelectionMode="Extended" SelectionUnit="CellOrRowHeader" Sorting="UIe_grid_sorting" AutoGenerateColumns="False" IsReadOnly="False" CanUserDeleteRows="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" CanUserAddRows="False" RowHeight="39" ColumnHeaderHeight="36" FrozenColumnCount="3">
                                 <DataGrid.Columns>
                                     <DataGridTemplateColumn Width="34" CanUserSort="False"><DataGridTemplateColumn.Header><CheckBox x:Name="UI_tick_all" ToolTip="Tick all visible sheets" IsThreeState="True" Click="UIe_tick_all"/></DataGridTemplateColumn.Header><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_row_check_clicked"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                                     <DataGridTextColumn Header="&#x26A0;" Binding="{Binding Warning}" Width="28" CanUserSort="False" ElementStyle="{StaticResource WarningCell}"/><DataGridTextColumn Header="Number" Binding="{Binding Number}" Width="82" ElementStyle="{StaticResource NumberCell}"/>
@@ -227,8 +271,8 @@
 <StackPanel Grid.Row="2" x:Name="UI_sheets_grid_empty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"><TextBlock Text="No sheets match your search or filters." Foreground="{DynamicResource TextMuted}"/><TextBlock HorizontalAlignment="Center" Margin="0,8,0,0"><Hyperlink Click="UIe_clear_filters">Clear search and filters</Hyperlink></TextBlock></StackPanel>
                             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
                                 <Border Width="10" Height="10" Background="{DynamicResource BrandAccentSoft}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" Margin="0,0,7,0"/>
-                                <TextBlock Text="Read-only" Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
-                                <TextBlock Text="Browse sheets and revisions. Editing arrives in the next phase." Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="18,0,0,0"/>
+                                <TextBlock Text="Staged cell" Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
+                                <TextBlock Text="F2 or type to edit · Enter commits · Esc cancels · Ctrl+D fills down. Clearing a cell clears its value." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" FontSize="11" Margin="18,0,0,0"/>
                             </StackPanel>
                         </Grid>
                     </Grid>
@@ -294,18 +338,36 @@
                     </Grid>
                 </TabItem>
                 <TabItem Header="Export" Padding="26,12">
-                    <ContentControl x:Name="UI_export_preview"/>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Border x:Name="UI_export_pending" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" Padding="12,8" Margin="18,10,18,0">
+                            <TextBlock TextWrapping="Wrap"><Run x:Name="UI_export_pending_text"/><Hyperlink Click="UIe_apply">Apply edits first</Hyperlink><Run Text=" or "/><Hyperlink Click="UIe_clear_edits">Discard</Hyperlink></TextBlock>
+                        </Border>
+                        <ContentControl Grid.Row="1" x:Name="UI_export_preview"/>
+                    </Grid>
                 </TabItem>
             </TabControl>
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        
-                        
-                        <Button MinWidth="90" Height="34" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"><TextBlock Text="Close" TextTrimming="CharacterEllipsis" ToolTip="Close"/></Button>
-                    </StackPanel>
-                    <TextBlock x:Name="UI_status" Text="0 sheets" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                </DockPanel>
+                <StackPanel>
+                    <Border x:Name="UI_result_strip" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" Padding="10,8" Margin="0,0,0,8">
+                        <StackPanel>
+                            <DockPanel><TextBlock DockPanel.Dock="Right" Margin="12,0,0,0"><Hyperlink Click="UIe_dismiss_result">Dismiss</Hyperlink></TextBlock><TextBlock x:Name="UI_result_summary" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/></DockPanel>
+                            <Expander x:Name="UI_result_expander" Header="Details" Style="{StaticResource ResultDetails}" Margin="0,4,0,0">
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="UI_result_details" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/></ScrollViewer>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <StackPanel x:Name="UI_edit_actions" Orientation="Horizontal" Visibility="Collapsed">
+                                <Button MinWidth="94" Height="34" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_clear_edits"><TextBlock Text="Clear Edits"/></Button>
+                                <Button x:Name="UI_apply" MinWidth="90" Height="34" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_apply"><TextBlock Text="Apply"/></Button>
+                            </StackPanel>
+                            <Button MinWidth="90" Height="34" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"><TextBlock Text="Close" TextTrimming="CharacterEllipsis" ToolTip="Close"/></Button>
+                        </StackPanel>
+                        <TextBlock x:Name="UI_status" Text="0 sheets" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

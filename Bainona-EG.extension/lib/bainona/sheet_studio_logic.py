@@ -18,6 +18,32 @@ except NameError:
     integer_types = (int,)
 
 
+def counted(count, singular, plural=None):
+    """English count label, including zero and irregular plurals."""
+    return u'{0} {1}'.format(count, singular if count == 1 else (plural or singular + 's'))
+
+
+def unplaced_delete_candidates(rows):
+    """Detached, unique definitions whose EVERY known placement is being deleted.
+
+    Unknown/empty placement evidence fails closed. Backend rechecks live data;
+    this list is the explicit consent boundary, never a blanket delete flag.
+    """
+    rows = list(rows)
+    deleting = set(row['id'] for row in rows)
+    items, placements = {}, {}
+    for row in rows:
+        for item in row.get('placed_contents', []):
+            if not isinstance(item, dict) or 'id' not in item:
+                continue
+            vid = item['id']
+            items[vid] = item
+            known = item.get('sheet_ids', [])
+            placements.setdefault(vid, set()).update(known or [-1])
+    return [dict(items[vid]) for vid in sorted(items)
+            if placements[vid] and placements[vid].issubset(deleting)]
+
+
 def natural_sort_key(value):
     # Tagged parts compare consistently in both Python 2 and 3.
     return tuple((1, int(p)) if p.isdigit() else (0, p.lower())
@@ -229,3 +255,107 @@ def preference_path(name):
     if not root:
         raise EnvironmentError('APPDATA is unavailable')
     return os.path.join(root, 'Bainona', 'sheet_studio', name + '.json')
+
+
+def validate_sheet_edits(rows, edits, has_collections=False, number_key='number', name_key='name'):
+    """Return {(sheet id, parameter key): message} for detached staged edits.
+
+    All final numbers participate, including unticked sheets and placeholders.
+    A collision is relevant when at least one member's number is being edited;
+    existing unrelated errors do not prevent a name/parameter edit elsewhere.
+    Existing raw text (notably legacy U+001F numbers) is never normalised away.
+    Staged whitespace cleanup matches Sheet Manager's writer; invalid raw
+    control characters are checked BEFORE stripping so they cannot disappear.
+    """
+    # Keep token machinery off the first-paint path when there are no edits.
+    edits = list(edits)
+    if not edits:
+        return {}
+    from bainona.name_tokens import revit_name_error
+    rows = list(rows)
+    by_id = dict((row['id'], row) for row in rows)
+    changes, errors = {}, {}
+    for edit in edits:
+        sid, key = edit['id'], edit['key']
+        if sid not in by_id:
+            errors[(sid, key)] = 'Sheet is no longer available; refresh before applying.'
+            continue
+        row = by_id[sid]
+        if edit.get('unique_id') and row.get('unique_id') and edit['unique_id'] != row['unique_id']:
+            errors[(sid, key)] = 'Sheet identity changed; refresh before applying.'
+            continue
+        if (sid, key) in changes:
+            errors[(sid, key)] = 'The same cell was staged more than once.'
+        changes[(sid, key)] = edit.get('value')
+        if key in (number_key, name_key):
+            error = revit_name_error(edit.get('value'), allow_blank=key == name_key,
+                                    field='Sheet number' if key == number_key else 'Sheet name')
+            if error:
+                errors[(sid, key)] = error
+    final_numbers = {}
+    for row in rows:
+        sid = row['id']
+        value = changes.get((sid, number_key), row.get('number', ''))
+        number = u'' if value is None else text_type(value)
+        if (sid, number_key) in changes:
+            number = number.strip()
+        # Collection ELEMENT identity, never its possibly repeated display name.
+        scope = row.get('collection_id', -1) if has_collections else None
+        final_numbers.setdefault((scope, number), []).append(sid)
+    for (_scope, number), ids in final_numbers.items():
+        if len(ids) < 2 or not any((sid, number_key) in changes for sid in ids):
+            continue
+        scope_label = 'this Sheet Collection' if has_collections else 'the document'
+        detail = u'Duplicate sheet number "{0}" in {1} (sheet ids {2}).'.format(
+            visible_text(number), scope_label, ', '.join(text_type(sid) for sid in ids))
+        for sid in ids:
+            if (sid, number_key) not in errors:
+                others = [u'{0} — {1}'.format(visible_text(number), visible_text(
+                    changes.get((other, name_key), by_id[other].get('name', ''))))
+                    for other in ids if other != sid]
+                errors[(sid, number_key)] = u'Same number as {0}. {1}'.format(u'; '.join(others), detail)
+    return errors
+
+
+def clipboard_column_values(value):
+    """Read one Excel/TSV clipboard column, including quoted multiline cells.
+
+    Reject extra columns and malformed quoting before staging ANY destination.
+    Preserve blank rows, Arabic and leading zeros. One terminal line ending is
+    a record terminator, not an additional blank destination cell.
+    """
+    value = u'' if value is None else text_type(value)
+    result, cell = [], []
+    quoted, closed, at_start = False, False, True
+    index = 0
+    while index < len(value):
+        char = value[index]
+        if quoted:
+            if char == '"':
+                if index+1 < len(value) and value[index+1] == '"':
+                    cell.append('"')
+                    index += 2
+                    continue
+                quoted, closed = False, True
+            else:
+                cell.append(char)
+        elif char == '\t':
+            raise ValueError('Paste one column of values at a time.')
+        elif char in ('\r', '\n'):
+            result.append(u''.join(cell))
+            cell, closed, at_start = [], False, True
+            if char == '\r' and index+1 < len(value) and value[index+1] == '\n':
+                index += 1
+        elif closed:
+            raise ValueError('Unexpected text after a quoted clipboard value.')
+        elif char == '"' and at_start:
+            quoted, at_start = True, False
+        else:
+            cell.append(char)
+            at_start = False
+        index += 1
+    if quoted:
+        raise ValueError('A quoted clipboard value is not closed.')
+    if not value or value[-1] not in ('\r', '\n') or closed or cell:
+        result.append(u''.join(cell))
+    return result
