@@ -347,10 +347,13 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                 'Sheet Number': job.primary_stem,
                 'token_values': {
                     'Sheet Number': job.primary_stem,
+                    # The stem is already rendered; pass it as a VALUE so braces in a view
+                    # name ("{3D}") are never read as tokens again (seen live: IFC failed).
+                    '__stem__': job.primary_stem,
                 },
             },
             'format': job.format,
-            'name_template': job.primary_stem,
+            'name_template': '{__stem__}',
             'folder': job.target_folder,
             'is_primary': True,
             'options': job.options,
