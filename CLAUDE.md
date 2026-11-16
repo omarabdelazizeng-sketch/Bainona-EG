@@ -52,7 +52,7 @@ Bainona-EG.extension/
 │   ├── Parameters.panel/
 │   │   └── Batch SP Import.pushbutton/    ✅ DONE v1.0.0.0  (v2.0 = pending test)
 │   ├── Sheets.panel/
-│   │   ├── Sheet Studio.pushbutton/    🧪 1.0.0.0 pending test  (single Sheets workspace: Sheets, Placeholders, Revisions, Export tabs)
+│   │   ├── Sheet Studio.pushbutton/    ✅ DONE v1.0.0.0  (single Sheets workspace: Sheets, Placeholders, Revisions, Export tabs)
 │   │   └── col1.stack/
 │   │       └── Sheet Layout.pulldown/          ✅ DONE  (Align Grids v1.0.0.0 · Position Crop v1.0.0.0 · Match Title v1.0.0.0)
 │   ├── Template.panel/
@@ -127,7 +127,7 @@ Status as of 2026-09-21:
 | — | Symbol & Detail Catalog | ✅ Done v1.0.0.0 | Template.panel/col1.stack/Legends.pulldown; tags/symbols/detail items by cat→fam→type |
 | — | Model Type Legend | ✅ Done v1.0.0.0 | Template.panel/col1.stack/Legends.pulldown; Walls/Floors/Ceilings/Roofs + build-up |
 | — | Legends (pulldown) | ✅ Done | Template.panel/col1.stack/Legends.pulldown; groups the 3 legend generators above; stacked with Renamer in `col1.stack` |
-| — | Sheet Studio | 🧪 1.0.0.0 pending test | Sheets.panel/Sheet Studio.pushbutton. The single Sheets tool (replaced Sheet Creator + Sheet Manager in 1.49.0). Tabs: **Sheets** (staged grid edits, Columns…, Modify Names…, Title Block, Duplicate, Delete, Excel round trip, View/Sheet Sets, New Sheets… from Template / Views / Excel / Placeholders), **Placeholders** (add, duplicate, convert), **Revisions** (New Revision…, sheet × revision grid), **Export** (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, NWC, IFC + optional IDS check, Schedules → Excel; naming tokens, Folder Tree, profiles, issue record + Issue Register). Plan: `docs/plans/sheet-studio-plan.md`; traps: `docs/plans/sheet-studio-traps.md`. IDS check needs the isolated runtime in `%LOCALAPPDATA%\Bainona\ifc-runtime\venv` (ifcopenshell + ifctester) |
+| — | Sheet Studio | ✅ Done v1.0.0.0 | Sheets.panel/Sheet Studio.pushbutton. The single Sheets tool (replaced Sheet Creator + Sheet Manager in 1.49.0). Tabs: **Sheets** (staged grid edits, Columns…, Modify Names…, Title Block, Duplicate, Delete, Excel round trip, View/Sheet Sets, New Sheets… from Template / Views / Excel / Placeholders), **Placeholders** (add, duplicate, convert), **Revisions** (New Revision…, sheet × revision grid), **Export** (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, NWC, IFC + optional IDS check, Schedules → Excel; naming tokens, Folder Tree, profiles, issue record + Issue Register). Plan: `docs/plans/sheet-studio-plan.md`; traps: `docs/plans/sheet-studio-traps.md`. IDS check needs the isolated runtime in `%LOCALAPPDATA%\Bainona\ifc-runtime\venv` (ifcopenshell + ifctester) |
 | — | Sheet Manager | 🗄️ Retired 2026-11-16 (1.49.0) | Replaced by **Sheet Studio**. Last version v1.2.0.0; the folder is removed (see git history before 1.49.0 to restore). Shared libs `bec_sheet_engine.py` / `bec_sheet_csv.py` stay — Sheet Studio uses them |
 | 1 | Sheet Creator | 🗄️ Retired 2026-11-16 (1.49.0) | Replaced by **Sheet Studio** (New Sheets dialog). Last version v1.0.0.0; the folder is removed (see git history before 1.49.0 to restore) |
 | — | Sheet Layout (pulldown) | ✅ Done | Sheets.panel/col1.stack/Sheet Layout.pulldown; Align Grids v1.0.0.0 (was v1.0–v1.1), Position Crop v1.0.0.0 and Match Title v1.0.0.0 (each v1.0.1 = `pending test`); **Align Grids** (snap grid 2D extents to a view's annotation crop; WPF, `ag_window.py`), **Position Crop** (centre / copy viewport crop on sheets), **Match Title** (match viewport title offsets across sheets) |
