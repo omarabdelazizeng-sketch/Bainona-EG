@@ -441,11 +441,13 @@ class ExportMixin(object):
             rows = [r for r in rows if not (r.get('format') == 'schedules' and r.get('unsuitable'))]
             if not views and 'schedules' in settings['formats'] and settings.get('schedules_options', {}).get('placed_on_sheets', True):
                 placed_sched_ids = {}
+                # `sources` is already "ticked sheets, else every visible sheet";
+                # requiring a tick here dropped all schedules when nothing was
+                # ticked (seen live).
                 for s in sources:
-                    if s.get('ticked'):
-                        for item in s.get('placed_contents', []):
-                            if item.get('kind') == 'Schedule':
-                                placed_sched_ids[item['id']] = item.get('label', 'Schedule')
+                    for item in s.get('placed_contents', []):
+                        if item.get('kind') == 'Schedule':
+                            placed_sched_ids[item['id']] = item.get('label', 'Schedule')
                 sched_rows = []
                 for vid, vname in sorted(placed_sched_ids.items(), key=lambda x: natural_sort_key(x[1])):
                     sched_rows.append({
@@ -490,12 +492,22 @@ class ExportMixin(object):
             previous.extend(dict(r.data, is_selected=r.IsSelected)
                             for r in self._export_previous_rows.get(kind, []))
             reconcile_file_selection(rows, previous, self._export_unchecked, require_ticks=views)
+            # The combined schedules workbook has schedule ids as members, so it
+            # never matches the inherited sheet ticks and arrived unticked when
+            # Schedules -> Excel was added after other formats (seen live).
+            previous_keys = set(r['key'] for r in previous)
+            for r in rows:
+                if (r['key'] == 'schedules:combined' and r['key'] not in previous_keys
+                        and r['key'] not in self._export_unchecked and not views):
+                    r['is_selected'] = True
             self._export_rows = []
             for data in rows:
                 source = next((s for s in sources if s['id'] in data.get('member_ids', [])), {})
                 size = source.get('size', 'Auto')
                 data['paper'] = size if len(data.get('member_ids', [])) == 1 else 'Mixed'
                 data['orientation'] = source.get('orientation', 'Auto')
+                if data.get('format') == 'schedules':
+                    data['paper'] = data['orientation'] = ''
                 for orient in ('Landscape', 'Portrait'):
                     if size.endswith(' ' + orient) and len(data.get('member_ids', [])) == 1:
                         data['paper'] = size[:-len(orient)-1]
@@ -1092,6 +1104,8 @@ class ExportMixin(object):
                 except (TypeError, ValueError):
                     pass
         members = []
+        source_ids = set(src.get('id') for src in (getattr(self, '_export_sources', None) or [])
+                         if not self.UI_source_views.IsChecked)
         for s in self._sheets:
             sid = getattr(s, 'Id', None) if not isinstance(s, dict) else s.get('id')
             sdata = getattr(s, 'data', s) if not isinstance(s, dict) else s
@@ -1101,6 +1115,10 @@ class ExportMixin(object):
                 in_export = int(sid) in exported_ids
             except (TypeError, ValueError):
                 in_export = False
+            if not in_export and sid in source_ids:
+                # A schedules workbook lists schedule ids; its sheets are members too.
+                in_export = any(item.get('kind') == 'Schedule' and item.get('id') in exported_ids
+                                for item in sdata.get('placed_contents', []))
             if in_export:
                 members.append({'sheet_id': sid,
                                 'unique_id': sdata.get('unique_id', ''),

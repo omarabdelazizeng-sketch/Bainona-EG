@@ -442,6 +442,39 @@ class ExportUiTests(unittest.TestCase):
         self.assertEqual(self.ui._export_overrides[row.Key], 'اسم جديد')
         self.assertEqual(len(self.ui.Dispatcher.queued), queued)
 
+    def test_schedules_placed_on_ticked_sheets_become_one_workbook_row(self):
+        a = sheet(1, 'A-110', 'Ground')
+        a['placed_contents'] = [{'id': 501, 'label': 'ROOM SCHEDULE-01', 'kind': 'Schedule'},
+                                {'id': 601, 'label': 'Plan', 'kind': 'View'}]
+        b = sheet(2, 'A-111', 'First')
+        b['placed_contents'] = [{'id': 502, 'label': 'ROOM SCHEDULE-02', 'kind': 'Schedule'}]
+        self.ui.set_sheets(a, b)
+        self.ui._ticked_ids = {1, 2}
+        self.ui.settings['pdf_options'].update({'mode': 'grouped', 'group_parameter': 'current_revision'})
+        # Live order: other formats were already planned (and ticked) before
+        # Schedules -> Excel was ticked.
+        self.ui.settings['formats'] = ['dgn']
+        self.ui._rebuild_export()
+        self.ui.settings['formats'] = ['dgn', 'schedules']
+        self.ui._rebuild_export()
+        formats = [row.data['format'] for row in self.ui._export_rows]
+        self.assertEqual(formats.count('schedules'), 1, formats)
+        sched = [row for row in self.ui._export_rows if row.data['format'] == 'schedules'][0]
+        self.assertEqual(sorted(sched.data['member_ids']), [501, 502])
+        self.assertTrue(sched.IsSelected)
+        # Nothing ticked = every visible sheet exports, and so do its schedules.
+        self.ui._ticked_ids = set()
+        self.ui.settings['formats'] = ['schedules']
+        self.ui._rebuild_export()
+        rows = [row for row in self.ui._export_rows if row.data['format'] == 'schedules']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(sorted(rows[0].data['member_ids']), [501, 502])
+        self.assertEqual(rows[0].Paper, '')
+        # The issue register lists the sheets that host the exported schedules.
+        self.ui.UIe_export(None, None)
+        payload = self.ui.dispatched[-1][1]
+        self.assertEqual(sorted(m['sheet_id'] for m in payload['members']), [1, 2])
+
     def test_export_dispatches_detached_jobs_after_explicit_grid_commit(self):
         self.ui._rebuild_export()
         self.ui.UIe_export(None, None)
