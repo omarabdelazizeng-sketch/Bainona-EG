@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.45.0]
+### Added (`pending test`)
+- **Sheet Studio P3b — Folder Tree and export profiles:** themed folder designer
+  from the approved mockup, per-format defaults, UniqueId + format overrides,
+  tick-and-assign and drag-to-folder, token empty-value rules, detached Cancel,
+  and Save Tree to the current named profile (Office default requires Save As).
+- Export List folders resolve override, enabled format default, then issue root.
+  Empty folders are validated and created under the resolved root before export;
+  file/folder clashes and differing destinations within one combined PDF block export.
+- Themed Save As, overwrite/delete confirmation, dirty `*` captions and
+  Save / Discard / Cancel on profile switching; all export settings round-trip.
+- Offline routing/profile/directory tests and light/dark WPF layout checks.
+  Revit acceptance remains pending; extension and tool versions are unchanged.
+
 ## [1.44.1]
 ### Fixed (`pending test`)
 - **Sheet Studio export polish** (found by Claude testing 1.44.0 from the real

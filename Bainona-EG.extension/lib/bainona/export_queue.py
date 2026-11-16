@@ -13,6 +13,8 @@ import re
 from bainona.name_tokens import build_token_values, render_tokens
 from bainona.path_planner import plan_export_files, sanitize_stem
 from bainona.sheet_studio_logic import counted
+from bainona.folder_tree import (FolderTreeProfile, resolve_folder_for_source,
+                                 folder_assignment, get_folders_to_create)
 
 try:
     text_type = unicode
@@ -111,13 +113,14 @@ def resolve_root(root, now=None):
     return value
 
 
-def _token_row(source, specs, now):
+def _token_row(source, specs, now, context_tokens=None):
     row = copy.deepcopy(source)
-    values = build_token_values(row, specs or [])
+    values = dict(context_tokens or {})
+    values.update(build_token_values(row, specs or []))
     values.update({'Current Revision': _text(row.get('current_revision')),
                    'Revision Date': _text(row.get('revision_date')),
-                   'Project Number': _text(row.get('project_number')),
-                   'Project Name': _text(row.get('project_name')),
+                   'Project Number': _text(row.get('project_number', values.get('Project Number'))),
+                   'Project Name': _text(row.get('project_name', values.get('Project Name'))),
                    'View Name': _text(row.get('view_name', row.get('name'))),
                    'View Type': _text(row.get('view_type')),
                    'yyyy': now.strftime('%Y'), 'MM': now.strftime('%m'),
@@ -146,6 +149,11 @@ def _override(overrides, source, fmt):
 def _plan_rows(rows, root, existing_policy):
     """Replan literal stems, retaining token errors and all within-run clashes."""
     root = resolve_root(root)
+    folders = set()
+    for row in rows:
+        folders.update(p.lower() for p in row.get('_tree_folders', []))
+        parts = row['folder'].replace('\\', '/').split('/')
+        folders.update('/'.join(parts[:i]).lower() for i in range(1, len(parts) + 1) if parts[0])
     items = []
     for row in rows:
         items.append({'row': {'id': row['source_id'],
@@ -163,6 +171,8 @@ def _plan_rows(rows, root, existing_policy):
         for problem in original.problems + planned.problems:
             if problem not in problems:
                 problems.append(problem)
+        if planned.full_path.lower() in folders:
+            problems.append('An output file and folder share a path: ' + planned.full_path)
         collision = original.has_collision or planned.has_collision
         row.update({'stem': planned.stem, 'filename': planned.filename,
                     'folder': planned.folder, 'relative_path': planned.full_path,
@@ -179,7 +189,8 @@ def _plan_rows(rows, root, existing_policy):
 
 def build_export_rows(sources, formats, name_template, folder_by_format, root,
                       overrides=None, token_specs=None, existing_policy='overwrite',
-                      select_sources=True):
+                      select_sources=True, folder_tree=None, subfolder_per_format=True,
+                      context_tokens=None):
     """Build source x checked-format rows using shared tokens and path planner.
 
     ``sources`` is the currently visible source list. An optional ``ticked``
@@ -194,8 +205,10 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
             selected_formats.append(fmt)
     now = datetime.datetime.now()
     rows = []
+    tree = (FolderTreeProfile.from_dict(folder_tree) if isinstance(folder_tree, dict)
+            else folder_tree)
     for source_index, source in enumerate(sources):
-        token_row = _token_row(source, token_specs, now)
+        token_row = _token_row(source, token_specs, now, context_tokens)
         for fmt in selected_formats:
             errors = []
             override = _override(overrides, source, fmt)
@@ -207,17 +220,36 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
                 stem = sanitize_stem(source.get('number') or source.get('name') or 'unnamed')
                 errors.append(_text(ex))
             key = source_key(source, fmt)
+            folder = (folder_by_format or {}).get(fmt, '') if subfolder_per_format else ''
+            template, rule = folder, 'Format default' if folder else 'Root'
+            if tree is not None:
+                try:
+                    template, rule = folder_assignment(tree, source, fmt, subfolder_per_format)
+                    folder = resolve_folder_for_source(tree, token_row, fmt, context_tokens,
+                                                       subfolder_per_format)
+                except (ValueError, TypeError) as ex:
+                    folder = ''
+                    errors.append(_text(ex))
             rows.append({'key': key, 'row_keys': [key], 'source_id': int(source['id']),
                          'unique_id': _text(source.get('unique_id', source['id'])),
                          'member_ids': [int(source['id'])], 'format': fmt,
                          'number': _text(source.get('number')),
                          'name': _text(source.get('name')), 'stem': stem,
-                         'folder': (folder_by_format or {}).get(fmt, ''),
+                         'folder': folder, 'folder_template': template, 'folder_rule': rule,
                          'paper': _text(source.get('size', source.get('paper', ''))),
                          'orientation': _text(source.get('orientation', '')),
                          'is_selected': True, 'source_ticked': bool(source.get('ticked')),
                          'options': {},
                          'override': override is not None, '_token_problems': errors})
+    if tree is not None:
+        try:
+            folders = get_folders_to_create(tree, context_tokens, [r['folder'] for r in rows])
+        except ValueError as ex:
+            folders = []
+            for row in rows:
+                row['_token_problems'].append(_text(ex))
+        for row in rows:
+            row['_tree_folders'] = folders
     return _plan_rows(rows, root, existing_policy)
 
 
@@ -268,9 +300,17 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
                              'stem': sanitize_stem(u'{0} {1}'.format(prefix, group)
                                                    if mode == 'grouped' and prefix and _text(value).strip()
                                                    else group),
-                             '_token_problems': [],
+                             '_token_problems': list(row.get('_token_problems', [])),
                              'paper': '', 'orientation': ''})
             groups[group] = combined
+        else:
+            combined = groups[group]
+            for problem in row.get('_token_problems', []):
+                if problem not in combined['_token_problems']:
+                    combined['_token_problems'].append(problem)
+            if row['folder'].lower() != combined['folder'].lower():
+                combined['_token_problems'].append(
+                    'Members of one combined PDF have different folders. Use per-sheet PDF or assign them to the same folder.')
         groups[group]['member_ids'].extend(row['member_ids'])
         groups[group]['row_keys'].extend(row.get('row_keys', [row['key']]))
     output = [groups[key] for key in order]

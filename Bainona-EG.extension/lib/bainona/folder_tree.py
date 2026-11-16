@@ -11,6 +11,7 @@ import copy
 import json
 import os
 import re
+import sys
 import unicodedata
 
 from bainona.name_tokens import (
@@ -133,37 +134,45 @@ def validate_profile(profile_or_dict):
     if not isinstance(templates, list):
         problems.append("Profile 'folder_templates' must be a list of paths.")
     else:
+        seen = set()
         for tpl in templates:
-            ok, _, err = validate_relative_folder(_text(tpl))
-            if not ok:
-                problems.append("Folder template '{0}' is invalid: {1}".format(tpl, err))
+            try:
+                norm = checked_folder(tpl)
+                if norm.lower() in seen:
+                    raise ValueError('Duplicate folder template.')
+                seen.add(norm.lower())
+            except ValueError as ex:
+                problems.append("Folder template '{0}' is invalid: {1}".format(tpl, ex))
 
     defaults = data.get('format_defaults', {})
     if not isinstance(defaults, dict):
         problems.append("Profile 'format_defaults' must be a dictionary.")
     else:
         for fmt, tpl in defaults.items():
-            ok, _, err = validate_relative_folder(_text(tpl))
-            if not ok:
-                problems.append("Format default for '{0}' is invalid: {1}".format(fmt, err))
+            try:
+                checked_folder(tpl)
+            except ValueError as ex:
+                problems.append("Format default for '{0}' is invalid: {1}".format(fmt, ex))
 
     overrides = data.get('source_overrides', {})
     if not isinstance(overrides, dict):
         problems.append("Profile 'source_overrides' must be a dictionary.")
     else:
         for uid, tpl in overrides.items():
-            ok, _, err = validate_relative_folder(_text(tpl))
-            if not ok:
-                problems.append("Source override for '{0}' is invalid: {1}".format(uid, err))
+            try:
+                checked_folder(tpl)
+            except ValueError as ex:
+                problems.append("Source override for '{0}' is invalid: {1}".format(uid, ex))
 
     empty_dirs = data.get('empty_folders', [])
     if not isinstance(empty_dirs, list):
         problems.append("Profile 'empty_folders' must be a list of paths.")
     else:
         for tpl in empty_dirs:
-            ok, _, err = validate_relative_folder(_text(tpl))
-            if not ok:
-                problems.append("Empty folder '{0}' is invalid: {1}".format(tpl, err))
+            try:
+                checked_folder(tpl)
+            except ValueError as ex:
+                problems.append("Empty folder '{0}' is invalid: {1}".format(tpl, ex))
 
     rule = data.get('empty_value_rule')
     if rule not in VALID_EMPTY_RULES:
@@ -182,7 +191,7 @@ def resolve_folder_template(template, context_tokens=None, row=None,
     - EMPTY_RULE_FALLBACK: empty token values are replaced with empty_token_fallback.
     - EMPTY_RULE_ERROR: raises ValueError if any token resolves to an empty value.
     """
-    tpl = normalize_rel_path(template)
+    tpl = checked_folder(template)
     if not tpl:
         return ''
 
@@ -211,6 +220,8 @@ def resolve_folder_template(template, context_tokens=None, row=None,
         def replace_token(match):
             token_name = match.group(1).strip()
             val = combined_values.get(token_name)
+            if isinstance(val, (list, tuple, dict)):
+                raise ValueError('Ambiguous token {{{0}}}; use its labelled parameter identity.'.format(token_name))
             val_str = _text(val).strip() if val is not None else u''
 
             if not val_str:
@@ -241,20 +252,24 @@ def resolve_folder_template(template, context_tokens=None, row=None,
     return norm
 
 
-def resolve_folder_for_source(profile, source_row, fmt, context_tokens=None):
-    """Determine the target folder for a source row and format using profile rules."""
+def folder_assignment(profile, source_row, fmt, subfolder_per_format=True):
+    """Return (template, rule); retain legacy UniqueId-only overrides on restore."""
     uid = _text(source_row.get('unique_id') or source_row.get('id') or '')
     fmt_key = _text(fmt).lower()
-
-    # 1. Source UniqueId override
+    key = uid + '|' + fmt_key
+    if uid and key in profile.source_overrides:
+        return profile.source_overrides[key], 'Override'
     if uid and uid in profile.source_overrides:
-        template = profile.source_overrides[uid]
-    # 2. Format default
-    elif fmt_key in profile.format_defaults:
-        template = profile.format_defaults[fmt_key]
-    # 3. Fallback to format name
-    else:
-        template = fmt_key.upper()
+        return profile.source_overrides[uid], 'Override (legacy)'
+    if subfolder_per_format and fmt_key in profile.format_defaults:
+        return profile.format_defaults[fmt_key], 'Format default'
+    return '', 'Root'
+
+
+def resolve_folder_for_source(profile, source_row, fmt, context_tokens=None,
+                              subfolder_per_format=True):
+    """Resolve override > enabled format default > root, including empty overrides."""
+    template, _ = folder_assignment(profile, source_row, fmt, subfolder_per_format)
 
     return resolve_folder_template(
         template,
@@ -265,41 +280,132 @@ def resolve_folder_for_source(profile, source_row, fmt, context_tokens=None):
     )
 
 
+def checked_folder(value, template=True):
+    """Validate BEFORE normalising, so absolute paths cannot become relative."""
+    if not isinstance(value, string_types):
+        raise ValueError('Folder names must be text.')
+    if template and any('/' in m.group(1) or '\\' in m.group(1) for m in TOKEN_PATTERN.finditer(value)):
+        raise ValueError('Use a parameter identity token for folder tokens containing a slash.')
+    masked = TOKEN_PATTERN.sub('Token', value) if template else value
+    if template and ('{' in masked or '}' in masked):
+        raise ValueError('A folder token has an unmatched or empty brace.')
+    # Identity tokens may contain a colon; that colon is syntax, not a path.
+    ok, _, error = validate_relative_folder(masked)
+    if not ok:
+        raise ValueError(error)
+    for segment in value.replace('\\', '/').split('/'):
+        if segment and (segment != segment.rstrip(' .') or segment == '.'):
+            raise ValueError('Folder names cannot end with a dot or space.')
+    return normalize_rel_path(value)
+
+
+def folder_paths(profile):
+    """All configured templates and their parents, root excluded."""
+    paths = set()
+    for path in (profile.folder_templates + profile.empty_folders +
+                 list(profile.format_defaults.values()) + list(profile.source_overrides.values())):
+        parts = checked_folder(path).split('/')
+        for i in range(1, len(parts) + 1):
+            if parts[0]:
+                paths.add('/'.join(parts[:i]))
+    return sorted(paths, key=lambda path: path.lower())
+
+
+def edit_folder(profile, path='', name=None, action='add'):
+    """Return a detached tree with subtree references renamed/deleted atomically.
+
+    Delete changes configuration only; affected defaults/overrides go to root.
+    """
+    result = FolderTreeProfile.from_dict(profile.to_dict())
+    path = checked_folder(path)
+    paths = folder_paths(result)
+    if action in ('rename', 'delete') and (not path or path not in paths):
+        raise ValueError('Select a folder below the issue root.')
+    if action == 'delete':
+        target = ''
+    else:
+        if not name or '/' in name or '\\' in name:
+            raise ValueError('Enter one folder name; select its parent in the tree.')
+        segment = checked_folder(name)
+        if not segment:
+            raise ValueError('Enter a folder name.')
+        parent = path.rsplit('/', 1)[0] if action == 'rename' and '/' in path else '' if action == 'rename' else path
+        target = (parent + '/' if parent else '') + segment
+        if any(p.lower() == target.lower() and p != path for p in paths):
+            raise ValueError('A folder with that name already exists.')
+    if action == 'add':
+        result.folder_templates.append(target)
+        return result
+
+    def replaced(value):
+        if value == path or value.startswith(path + '/'):
+            return target + value[len(path):] if target else ''
+        return value
+
+    # Materialise implicit parent nodes so renaming an ancestor preserves it.
+    result.folder_templates = [replaced(p) for p in paths if replaced(p)]
+    result.empty_folders = [replaced(p) for p in result.empty_folders if replaced(p)]
+    result.format_defaults = dict((k, replaced(v)) for k, v in result.format_defaults.items())
+    result.source_overrides = dict((k, replaced(v)) for k, v in result.source_overrides.items())
+    return result
+
+
+def creation_paths(root, relative_folders, relative_files=None):
+    """Preflight every directory under root, including existing junction targets.
+
+    No directories are created here. The caller must recheck immediately before mkdir.
+    """
+    if not root or not os.path.isabs(root):
+        raise ValueError('Choose an absolute export folder.')
+    base = os.path.normcase(os.path.realpath(root))
+    prefix = base.rstrip(os.sep) + os.sep
+    files = set(checked_folder(p, template=False).lower() for p in relative_files or [])
+    result = []
+    for relative in relative_folders:
+        relative = checked_folder(relative, template=False)
+        parts = relative.split('/') if relative else []
+        if any('/'.join(parts[:i]).lower() in files for i in range(1, len(parts) + 1)):
+            raise ValueError('An output file and folder share a path: ' + relative)
+        full = os.path.realpath(os.path.join(root, relative.replace('/', os.sep)))
+        if sys.platform == 'cli' and os.name == 'nt':
+            # IronPython's Python 2 ntpath.realpath may only call abspath.
+            # Refuse directory junctions below the chosen root on that runtime.
+            from System.IO import File, FileAttributes
+            cursor = os.path.abspath(root)
+            for part in parts:
+                cursor = os.path.join(cursor, part)
+                if (os.path.exists(cursor) and
+                        (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint):
+                    raise ValueError('Folder traverses a directory junction: ' + relative)
+        norm = os.path.normcase(full)
+        if norm != base and not norm.startswith(prefix):
+            raise ValueError('Folder escapes the issue root: ' + relative)
+        if os.path.isfile(full):
+            raise ValueError('A file already occupies the folder: ' + relative)
+        result.append(full)
+    return result
+
+
 def get_folders_to_create(profile, context_tokens=None, planned_folders=None):
     """Compute complete, sorted, unique list of relative folders to create on disk."""
     to_create = set()
 
-    # 1. Empty folders explicitly declared in profile
-    for tpl in profile.empty_folders:
-        try:
-            resolved = resolve_folder_template(
-                tpl,
-                context_tokens=context_tokens,
-                empty_value_rule=profile.empty_value_rule,
-                empty_token_fallback=profile.empty_token_fallback,
-            )
-            if resolved:
-                to_create.add(resolved)
-        except Exception:
-            pass
-
-    # 2. Folder templates that do not require per-file tokens
-    for tpl in profile.folder_templates:
-        try:
-            resolved = resolve_folder_template(
-                tpl,
-                context_tokens=context_tokens,
-                empty_value_rule=profile.empty_value_rule,
-                empty_token_fallback=profile.empty_token_fallback,
-            )
-            if resolved:
-                to_create.add(resolved)
-        except Exception:
-            pass
+    # Per-file tokens cannot name empty folders: wait for actual planned files.
+    # Do not create phantom "Unassigned" folders for templates needing a sheet.
+    for tpl in folder_paths(profile):
+        checked_folder(tpl)
+        if any(m.group(1).strip() not in (context_tokens or {}) for m in TOKEN_PATTERN.finditer(tpl)):
+            continue
+        resolved = resolve_folder_template(
+            tpl, context_tokens=context_tokens,
+            empty_value_rule=profile.empty_value_rule,
+            empty_token_fallback=profile.empty_token_fallback)
+        if resolved:
+            to_create.add(resolved)
 
     # 3. Any folders planned for actual files
     for fld in planned_folders or []:
-        norm = normalize_rel_path(fld)
+        norm = checked_folder(fld, template=False)
         if norm:
             to_create.add(norm)
 
@@ -335,6 +441,8 @@ def restore_profile_json(data_or_str):
 
     # Version upgrade path
     ver = parsed.get('schema_version', 0)
+    if not isinstance(ver, integer_types) or isinstance(ver, bool):
+        ver = 0
     if ver < FOLDER_TREE_SCHEMA_VERSION:
         # Migrate older fields if any
         if 'templates' in parsed and 'folder_templates' not in parsed:
@@ -366,6 +474,28 @@ def restore_profile_json(data_or_str):
         rule = EMPTY_RULE_OMIT
 
     fallback = _text(parsed.get('empty_token_fallback')) or DEFAULT_EMPTY_FALLBACK
+
+    def safe_path(value):
+        try:
+            return checked_folder(value)
+        except ValueError:
+            return None
+
+    def safe_list(values):
+        clean, seen = [], set()
+        for value in values:
+            norm = safe_path(value)
+            if norm is not None and norm.lower() not in seen:
+                clean.append(norm)
+                seen.add(norm.lower())
+        return clean
+
+    templates = safe_list(templates)
+    empty_dirs = safe_list(empty_dirs)
+    fmt_defaults = dict((_text(k).lower(), safe_path(v)) for k, v in fmt_defaults.items()
+                        if safe_path(v) is not None)
+    overrides = dict((_text(k), safe_path(v)) for k, v in overrides.items()
+                     if safe_path(v) is not None)
 
     return FolderTreeProfile(
         name=name,

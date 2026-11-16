@@ -8,6 +8,7 @@ import tempfile
 
 from bainona.name_tokens import sanitize_filename
 from bainona.export_queue import DEFAULT_TEMPLATE, VIEW_TEMPLATE
+from bainona.folder_tree import FolderTreeProfile, validate_profile
 
 try:
     text_type = unicode
@@ -23,7 +24,7 @@ SCHEMA_VERSION = 1
 
 def default_profile():
     return {'formats': ['pdf'],
-            'pdf_options': {'mode': 'per_sheet', 'group_parameter': '',
+            'pdf_options': {'mode': 'per_sheet', 'group_parameter': 'current_revision',
                             'color_depth': 'Color', 'raster_quality': 'High',
                             'hide_crop_boundaries': True, 'hide_scope_boxes': True,
                             'hide_reference_plane': True,
@@ -33,6 +34,8 @@ def default_profile():
             'name_templates': {'sheets': DEFAULT_TEMPLATE, 'views': VIEW_TEMPLATE},
             'separator': ' - ',
             'folder_by_format': {'pdf': '02 PDF', 'dwg': '01 CAD'},
+            'folder_tree': FolderTreeProfile(folder_templates=['01 CAD', '02 PDF'],
+                                              format_defaults={'pdf': '02 PDF', 'dwg': '01 CAD'}).to_dict(),
             'subfolder_per_format': True, 'root': '', 'existing_policy': 'overwrite',
             'report_csv': True, 'open_folder': False}
 
@@ -68,6 +71,17 @@ def _normalise(settings):
         if key not in settings:
             continue
         value = settings[key]
+        if key == 'folder_tree':
+            if not isinstance(value, dict):
+                raise ValueError('Profile folder tree must be an object.')
+            # Validate raw types before the schema constructor can coerce them.
+            tree_data = copy.deepcopy(default)
+            tree_data.update(copy.deepcopy(value))
+            problems = validate_profile(tree_data)
+            if problems:
+                raise ValueError('\n'.join(problems))
+            result[key] = FolderTreeProfile.from_dict(tree_data).to_dict()
+            continue
         if isinstance(default, dict):
             if not isinstance(value, dict):
                 raise ValueError('Profile field {0} must be an object.'.format(key))
@@ -94,10 +108,20 @@ def _normalise(settings):
             for fmt in value:
                 if fmt not in result[key]:
                     result[key].append(fmt)
+    if 'folder_tree' not in settings:
+        folders = result['folder_by_format']
+        result['folder_tree'] = FolderTreeProfile(
+            folder_templates=sorted(set(v for v in folders.values() if v)),
+            format_defaults=folders).to_dict()
+    # This legacy alias always represents sheets; switching the source tab is
+    # presentation state and must not mark a saved profile dirty.
+    result['name_template'] = result['name_templates']['sheets']
     if result['existing_policy'] not in ('overwrite', 'skip', 'suffix'):
         raise ValueError('Profile existing-file policy is invalid.')
     if result['pdf_options']['mode'] not in ('per_sheet', 'combined', 'grouped'):
         raise ValueError('Profile PDF mode is invalid.')
+    if not result['pdf_options']['group_parameter']:
+        result['pdf_options']['group_parameter'] = 'current_revision'
     colour = result['pdf_options']['color_depth'].strip().lower()
     colour_aliases = {'color': 'Color', 'colour': 'Color', 'grayscale': 'Grayscale',
                       'greyscale': 'Grayscale', 'blackline': 'Blackline',
@@ -108,6 +132,26 @@ def _normalise(settings):
     if result['pdf_options']['raster_quality'] not in ('Low', 'Medium', 'High', 'Presentation'):
         raise ValueError('Profile raster quality setting is invalid.')
     return result
+
+
+def profile_is_dirty(settings, saved):
+    """Compare canonical detached settings, ignoring dict order and legacy alias."""
+    return _normalise(settings) != _normalise(saved)
+
+
+def profile_caption(name, settings, saved):
+    return name + (' *' if profile_is_dirty(settings, saved) else '')
+
+
+def save_as_name(name, existing_names, overwrite=False):
+    """Resolve Windows case-insensitive duplicates; explicit overwrite is required."""
+    name = _profile_name(name)
+    if name.lower() == OFFICE_DEFAULT.lower():
+        raise ValueError('Office default is built in. Choose another name.')
+    match = next((old for old in existing_names if old.lower() == name.lower()), None)
+    if match and not overwrite:
+        raise ValueError('A profile with that name already exists.')
+    return match or name
 
 
 def normalize_profile(settings):
@@ -172,6 +216,7 @@ def save_profile(name, settings, base_dir=None):
     name = _profile_name(name)
     if name.lower() == OFFICE_DEFAULT.lower():
         raise ValueError('Office default is built in. Use Save As to create a profile.')
+    name = save_as_name(name, list_profiles(base_dir), overwrite=True)
     settings = _normalise(settings)
     _atomic_json(_path(name, base_dir), {'version': SCHEMA_VERSION, 'name': name,
                                        'settings': settings})

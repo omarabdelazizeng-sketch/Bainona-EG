@@ -8,9 +8,11 @@ tooltip: |
   choose parameters. Edit Number, Name or writable parameter cells, then Apply.
   Clear Edits discards staged values. Modify Names stages a live preview.
   Delete and Duplicate work on ticked sheets after edits are applied or cleared.
-  Refresh rereads the model and remembers your place. Export is coming soon.
+  Refresh rereads the model and remembers your place. In Export, choose PDF/DWG,
+  naming, issue root and Folder Tree. Save named profiles to reuse all settings.
 
   Last Updates:
+  - [16.11.2026] pending test -- P3b folder tree and export profiles.
   - [15.11.2026] pending test -- P1b editing
   - [15.11.2026] pending test -- P1a read-only workspace and saved session.
   - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).

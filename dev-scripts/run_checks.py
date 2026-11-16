@@ -28,6 +28,7 @@ CHECKS = (
     ('test_sheet_export.py', os.path.join('dev-scripts', 'test_sheet_export.py')),
     ('test_export_queue.py', os.path.join('dev-scripts', 'test_export_queue.py')),
     ('test_export_profiles.py', os.path.join('dev-scripts', 'test_export_profiles.py')),
+    ('test_sheet_studio_folders_profiles.py', os.path.join('dev-scripts', 'test_sheet_studio_folders_profiles.py')),
     ('test_sheet_studio_export_dispatch.py', os.path.join('dev-scripts', 'test_sheet_studio_export_dispatch.py')),
     ('test_sheet_studio_export_ui.py', os.path.join('dev-scripts', 'test_sheet_studio_export_ui.py')),
 )

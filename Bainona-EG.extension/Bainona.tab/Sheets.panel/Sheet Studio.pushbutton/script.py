@@ -11,6 +11,7 @@ Use Modify Names for bulk changes; Apply commits staged cells to the model.
 Delete and Duplicate work on ticked sheets after edits are applied or cleared.
 
 Last Updates:
+- [16.11.2026] pending test -- P3b folder tree and export profiles.
 - [15.11.2026] pending test -- P1b editing
 - [15.11.2026] pending test -- P1a read-only workspace, filters and saved session.
 - [15.11.2026] pending test -- fix: opens from the ribbon again (pyRevit imported before wpf).
@@ -189,6 +190,17 @@ def _do_export(doc, uiapp, payload, state):
     try:
         progress.Show()
         progress.pump()
+        from bainona.folder_tree import creation_paths
+        relative_folders = payload.get('folders_to_create', [])
+        relative_files = [(j.target_folder + '/' if j.target_folder else '') +
+                          j.primary_stem + '.' + j.format for j in jobs]
+        # Validate the complete list before creating anything; recheck each path
+        # immediately before mkdir in case an existing junction has changed.
+        creation_paths(root, relative_folders, relative_files)
+        for relative in relative_folders:
+            full = creation_paths(root, [relative], relative_files)[0]
+            if not os.path.isdir(full):
+                os.makedirs(full)
         manifest = run_export(jobs, root, RevitExportAdapter(doc, uiapp=uiapp),
                               on_progress=progress.update_progress, should_cancel=progress.should_cancel,
                               existing_policy=payload.get('policy', 'overwrite'), manifest_path=manifest_path,
@@ -255,6 +267,8 @@ def main():
         # Staged-only hidden columns must remain loaded across a modal reopen.
         pending_keys = [edit['key'] for edit in pending_edits if ':' in edit['key']]
         snapshot = collect_snapshot(doc, list(set(picked + pending_keys)), state['group_by'])
+        snapshot['project_number'] = doc.ProjectInformation.Number or ''
+        snapshot['project_name'] = doc.ProjectInformation.Name or ''
         valid_keys = set(spec['key'] for spec in snapshot['parameters'])
         picked = [key for key in picked if key in valid_keys]
         snapshot['selected_columns'] = picked

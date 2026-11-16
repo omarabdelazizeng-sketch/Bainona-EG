@@ -9,13 +9,18 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
+from types import ModuleType
 from types import SimpleNamespace as NS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
 from bainona.export_queue import (build_export_rows, select_export_sources, group_pdf_rows, queue_to_jobs,
                                   reconcile_file_selection, export_scope, DEFAULT_TEMPLATE, VIEW_TEMPLATE)
-from bainona.export_profiles import default_profile
+from bainona.export_profiles import (default_profile, profile_caption, list_profiles, OFFICE_DEFAULT,
+                                    profile_is_dirty, normalize_profile)
+from bainona.folder_tree import FolderTreeProfile, get_folders_to_create, creation_paths
+from bainona.name_tokens import TOKEN_PATTERN, build_token_values
 from bainona.sheet_studio_logic import natural_sort_key, search_matches, filter_matches, counted
 
 SOURCE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
@@ -29,6 +34,9 @@ class Collection(list):
 
     def Add(self, value):
         self.append(value)
+
+    def Clear(self):
+        self.clear()
 
     @property
     def Count(self):
@@ -95,7 +103,13 @@ namespace = {'copy': copy, 'json': json, 'os': os, 're': re, 'time': time, 'unic
              'DEFAULT_TEMPLATE': DEFAULT_TEMPLATE, 'VIEW_TEMPLATE': VIEW_TEMPLATE, 'ComboBox': Grid,
              'search_matches': search_matches, 'filter_matches': filter_matches,
              'natural_sort_key': natural_sort_key, 'set_last_profile': lambda name: None,
-             'counted': counted, 'DispatcherTimer': ImmediateTimer, 'NAMING_VERSION': 2}
+             'counted': counted, 'DispatcherTimer': ImmediateTimer, 'NAMING_VERSION': 3,
+             'FolderTreeProfile': FolderTreeProfile, 'get_folders_to_create': get_folders_to_create,
+             'creation_paths': creation_paths, 'profile_caption': profile_caption,
+             'list_profiles': lambda: [OFFICE_DEFAULT], 'OFFICE_DEFAULT': OFFICE_DEFAULT,
+             'TOKEN_PATTERN': TOKEN_PATTERN, 'build_token_values': build_token_values,
+             'profile_is_dirty': profile_is_dirty,
+             'TextBlock': NS}
 exec(compile(classes, SOURCE, 'exec'), namespace)
 ExportMixin, ExportRow = namespace['ExportMixin'], namespace['ExportRow']
 
@@ -116,6 +130,7 @@ class Harness(ExportMixin):
         self.settings = default_profile()
         self.settings.update({'root': root, 'formats': ['pdf', 'dwg']})
         self._export_profile_name = 'Office default'
+        self._export_saved_profile = default_profile()
         self._export_source_kind = 'sheets'
         self._export_previous_rows = {}
         self._export_file_selection = False
@@ -155,6 +170,9 @@ class Harness(ExportMixin):
         self.UI_export_scope, self.UI_name_preview = NS(Text=''), NS(Text='')
         self.UI_export_search, self.UI_export_show = NS(Text=''), NS(SelectedIndex=0)
         self.UI_export_grid = Grid()
+        self.UI_export_profile = NS(Items=Collection(), SelectedItem=None)
+        self.UI_profile_save = NS(IsEnabled=False)
+        self.UI_profile_delete = NS(IsEnabled=False)
         self.UI_export_empty = NS(Visibility='Collapsed')
         self.UI_export_footer = NS(Text='')
         self.UI_export_button = NS(IsEnabled=True, ToolTip='')
@@ -428,6 +446,73 @@ class ExportUiTests(unittest.TestCase):
         self.assertEqual(payload['root'], self.temp.name)
         self.assertTrue(self.ui.UI_export_grid.commits)
         self.assertTrue(all(call[-1] is True for call in self.ui.UI_export_grid.commits))
+
+    def test_profile_caption_and_builtin_buttons_follow_dirty_settings(self):
+        self.ui._refresh_profile_names()
+        self.assertEqual(self.ui.UI_export_profile.SelectedItem.Text, 'Office default *')
+        self.assertFalse(self.ui.UI_profile_save.IsEnabled)
+        self.assertFalse(self.ui.UI_profile_delete.IsEnabled)
+        self.ui.settings = default_profile()
+        self.ui._refresh_profile_names()
+        self.assertEqual(self.ui.UI_export_profile.SelectedItem.Text, 'Office default')
+
+    def test_profile_switch_cancel_discard_save_and_cancelled_save(self):
+        for choice, save_ok, expected in ((None, False, 'Office default'),
+                                           ('save', False, 'Office default'),
+                                           ('save', True, 'Tender'),
+                                           ('discard', False, 'Tender')):
+            ui = Harness(self.temp.name)
+            ui.set_sheets(sheet(1, 'A-101', 'Plan'))
+            target = default_profile()
+            target['root'] = self.temp.name
+            target['folder_tree']['format_defaults']['pdf'] = 'Tender/PDF'
+            dialogs = ModuleType('ss_folders')
+            dialogs.confirm = lambda *a, **k: choice
+            saves = []
+            ui._save_export_profile = lambda: saves.append(True) or save_ok
+            def apply(settings):
+                ui.settings = copy.deepcopy(settings)
+                ui._export_setting = copy.deepcopy(settings)
+                ui.UI_name_template.Text = settings['name_templates']['sheets']
+            ui._set_export_settings = apply
+            ui.UI_export_message = NS(Text='')
+            with mock.patch.dict(sys.modules, {'ss_folders': dialogs}), mock.patch.dict(namespace, {
+                    'load_profile': lambda name: (copy.deepcopy(target), '')}):
+                ui.UIe_export_profile(NS(SelectedItem=NS(Tag='Tender')), None)
+            self.assertEqual(ui._export_profile_name, expected, (choice, save_ok))
+            self.assertEqual(bool(saves), choice == 'save')
+            if expected == 'Tender':
+                self.assertEqual(ui.settings, target)
+                self.assertEqual(ui._export_saved_profile, target)
+                self.assertEqual(ui._export_rows[0].Folder, 'Tender/PDF')
+
+    def test_profile_controls_round_trip_all_settings_including_both_name_patterns(self):
+        settings = default_profile()
+        settings.update({'formats': ['pdf', 'dwg'], 'root': self.temp.name, 'separator': '_',
+                         'subfolder_per_format': False, 'existing_policy': 'skip',
+                         'report_csv': False, 'open_folder': True})
+        settings['name_templates'] = {'sheets': '{Sheet Number}_Sheet', 'views': '{View Name}_View'}
+        settings['pdf_options'].update({'mode': 'grouped', 'group_parameter': 'guid:missing',
+                                        'color_depth': 'Grayscale', 'raster_quality': 'Low',
+                                        'hide_crop_boundaries': False, 'hide_scope_boxes': False,
+                                        'hide_reference_plane': False, 'hide_unreferenced_view_tags': False})
+        settings['dwg_options'] = {'dwg_setup_name': 'Office setup', 'export_xrefs': False}
+        settings['folder_tree']['source_overrides']['uid-1|pdf'] = 'Custom'
+        names = ['UI_format_pdf', 'UI_format_dwg', 'UI_pdf_per_sheet', 'UI_pdf_combined', 'UI_pdf_grouped',
+                 'UI_dwg_xrefs', 'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
+                 'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
+                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
+                 'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy']
+        for name in names:
+            setattr(self.ui, name, NS())
+        ExportMixin._set_export_settings(self.ui, settings)
+        # WPF supplies this SelectedIndex -> SelectedItem behaviour automatically.
+        for name in names:
+            control = getattr(self.ui, name)
+            if hasattr(control, 'ItemsSource') and hasattr(control, 'SelectedIndex'):
+                control.SelectedItem = control.ItemsSource[control.SelectedIndex]
+        actual = ExportMixin._get_export_settings(self.ui)
+        self.assertEqual(normalize_profile(actual)[0], normalize_profile(settings)[0])
 
 
 if __name__ == '__main__':

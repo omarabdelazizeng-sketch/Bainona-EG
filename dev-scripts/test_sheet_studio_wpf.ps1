@@ -38,7 +38,7 @@ function Save-Png($visual, [string]$path) {
 if ($OutDir) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($OutDir)) }
 $checks = 0
 foreach ($theme in @('light', 'dark')) {
-    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml')) {
+    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml', 'FolderTreeUI.xaml', 'ExportProfileUI.xaml')) {
         $text = [IO.File]::ReadAllText((Join-Path $bundle $file))
         $text = [regex]::Replace($text, '\s+[A-Za-z]+="UIe_[^"]*"', '')
         $win = [Windows.Markup.XamlReader]::Parse($text)
@@ -83,6 +83,56 @@ foreach ($theme in @('light', 'dark')) {
                 $win.FindName('UI_result_strip').Visibility = 'Visible'
                 $win.FindName('UI_result_summary').Text = '1 sheet deleted - 1 view kept'
                 $win.FindName('UI_result_details').Text = 'A view is still placed on another sheet.'
+            }
+            if ($file -eq 'FolderTreeUI.xaml') {
+                $win.FindName('UI_root_label').Text = 'Issue root: D:\Issues\2026-11-16 Tender'
+                $rootNode = New-Object Windows.Controls.TreeViewItem
+                $rootText = New-Object Windows.Controls.TextBlock
+                $rootText.Text = 'D:\Issues\2026-11-16 Tender'; $rootNode.Header = $rootText
+                $rootNode.IsExpanded = $true
+                foreach ($path in @('01 CAD', '02 PDF', '03 Reports', '{Sheet Group}')) {
+                    $node = New-Object Windows.Controls.TreeViewItem
+                    $label = New-Object Windows.Controls.TextBlock; $label.Text = $path
+                    $node.Header = $label; $node.IsExpanded = $true
+                    [void]$rootNode.Items.Add($node)
+                    if ($path -eq '01 CAD') {
+                        $plans = New-Object Windows.Controls.TreeViewItem
+                        $label = New-Object Windows.Controls.TextBlock; $label.Text = 'Plans'
+                        $plans.Header = $label; $plans.IsSelected = $true
+                        [void]$node.Items.Add($plans)
+                    }
+                }
+                [void]$win.FindName('UI_folder_tree').Items.Add($rootNode)
+                foreach ($fmt in @('DWG', 'PDF')) {
+                    $panel = New-Object Windows.Controls.DockPanel; $panel.Margin = '0,0,0,5'
+                    $label = New-Object Windows.Controls.TextBlock; $label.Text = "$fmt ->"; $label.Width = 56
+                    [Windows.Controls.DockPanel]::SetDock($label, 'Left'); [void]$panel.Children.Add($label)
+                    $combo = New-Object Windows.Controls.ComboBox; $combo.Height = 28
+                    foreach ($folder in @('(Issue root)', '01 CAD', '01 CAD/Plans', '02 PDF', '03 Reports', '{Sheet Group}')) { [void]$combo.Items.Add($folder) }
+                    $combo.SelectedIndex = if ($fmt -eq 'PDF') { 3 } else { 1 }
+                    [void]$panel.Children.Add($combo); [void]$win.FindName('UI_format_defaults').Children.Add($panel)
+                }
+                $emptyRule = $win.FindName('UI_empty_rule')
+                foreach ($rule in @('Omit empty segment', 'Use fallback', 'Report an error')) { [void]$emptyRule.Items.Add($rule) }
+                $emptyRule.SelectedIndex = 0
+                $win.FindName('UI_empty_fallback').Text = 'Unassigned'
+                $win.FindName('UI_empty_fallback').IsEnabled = $false
+                $table = New-Object Data.DataTable
+                foreach ($p in @('Key', 'Number', 'Name', 'Format', 'FileName', 'Folder', 'Rule')) { [void]$table.Columns.Add($p, [string]) }
+                [void]$table.Columns.Add('IsSelected', [bool])
+                for ($i = 1; $i -le 8; $i++) {
+                    $r = $table.NewRow(); $r.Key = "uid-$i|dwg"; $r.Number = "A-10$i"
+                    $r.Name = if ($i -eq 1) { [regex]::Unescape('\u0645\u062e\u0637\u0637 \u0627\u0644\u062f\u0648\u0631') } else { "Level 0$i - Floor Plan" }
+                    $r.Format = 'DWG'; $r.FileName = "A-10$i - $($r.Name).dwg"; $r.Folder = '01 CAD/Plans'
+                    $r.Rule = if ($i -lt 3) { 'Override' } else { 'Format default' }; $r.IsSelected = $i -lt 3
+                    [void]$table.Rows.Add($r)
+                }
+                $win.FindName('UI_folder_files_grid').ItemsSource = $table.DefaultView
+                $win.FindName('UI_folder_scope').Text = '8 files assigned to 01 CAD/Plans'
+            }
+            if ($file -eq 'ExportProfileUI.xaml') {
+                $win.FindName('UI_name').Text = 'Tender_BIM_A'
+                $win.FindName('UI_title').Text = 'Save export profile as'
             }
             $win.Show(); Pump
             if ($file -eq 'SheetStudioUI.xaml') {
@@ -250,6 +300,17 @@ foreach ($theme in @('light', 'dark')) {
                 foreach ($small in @($false, $true)) {
                     if ($small) { $win.Height = $win.MinHeight; $win.Width = $win.MinWidth; Pump }
                     $buttons = @(Descendants $win | Where-Object { $_ -is [Windows.Controls.Button] -and $_.IsVisible })
+                    if ($file -eq 'FolderTreeUI.xaml') {
+                        foreach ($name in @('UI_folder_tree', 'UI_folder_files_grid', 'UI_format_defaults', 'UI_empty_rule')) {
+                            $control = $win.FindName($name)
+                            Assert ($control.IsVisible -and $control.ActualHeight -ge 28) "Folder control clipped: $name ($theme, min=$small)"
+                            $checks++
+                        }
+                        foreach ($text in @(Descendants $win | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.IsVisible -and $_.Text -in @('New Folder...', ('New Folder' + [char]0x2026), 'Put selected here', 'Save Tree', 'DEFAULT FOLDER BY FORMAT') })) {
+                            Assert ($text.ActualWidth + 1 -ge $text.DesiredSize.Width) "Folder label clipped: $($text.Text) ($theme, min=$small)"
+                            $checks++
+                        }
+                    }
                     foreach ($button in $buttons) {
                         [void]$button.Focus(); Pump
                         $point = $button.TranslatePoint((New-Object Windows.Point(($button.ActualWidth/2), ($button.ActualHeight/2))), $win)
@@ -262,6 +323,23 @@ foreach ($theme in @('light', 'dark')) {
                 }
             }
             if ($OutDir) { Save-Png $win.Content (Join-Path $OutDir ($file.Replace('.xaml', '') + '-' + $theme + '.png')) }
+            if ($file -eq 'ExportProfileUI.xaml') {
+                Assert ($null -ne $win.Content.Background -and $win.Content.Background.Color.A -eq 255) "Profile dialog body must be opaque ($theme)"
+                $checks++
+                $win.FindName('UI_title').Text = 'Unsaved export profile'
+                $win.FindName('UI_prompt').Text = 'Save changes to "Tender_BIM_A" before switching profiles?'
+                $win.FindName('UI_name').Visibility = 'Collapsed'
+                $win.FindName('UI_discard').Visibility = 'Visible'; Pump
+                foreach ($name in @('UI_cancel', 'UI_discard', 'UI_ok')) {
+                    $button = $win.FindName($name)
+                    $point = $button.TranslatePoint((New-Object Windows.Point(($button.ActualWidth/2), ($button.ActualHeight/2))), $win)
+                    $hit = $win.InputHitTest($point)
+                    while ($hit -and $hit -isnot [Windows.Controls.Button]) { $hit = [Windows.Media.VisualTreeHelper]::GetParent($hit) }
+                    Assert ([Object]::ReferenceEquals($hit, $button)) "Profile confirmation button misses ($theme): $name"
+                    $checks++
+                }
+                if ($OutDir) { Save-Png $win.Content (Join-Path $OutDir ("ExportProfile-Unsaved-$theme.png")) }
+            }
         } finally { $win.Close() }
     }
 }
