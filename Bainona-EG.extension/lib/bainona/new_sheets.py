@@ -688,6 +688,47 @@ def validate_planned_rows(planned, existing_rows=None, has_collections=False):
 # 2. REVIT ACTIONS: create_sheets & convert_placeholders
 # =============================================================================
 
+def _copy_tb_values(src, dst):
+    """Copy writable title block instance values, except the sheet's own number and name.
+
+    A title block exposes Sheet Number / Sheet Name; copying them from the template
+    collides with the template sheet's number and Revit rolls the whole batch back
+    (seen live). Failures are reported per parameter and are not fatal.
+    """
+    from Autodesk.Revit import DB
+    skip = set()
+    for name in ('SHEET_NUMBER', 'SHEET_NAME', 'ELEM_TYPE_PARAM', 'ELEM_FAMILY_PARAM',
+                 'ELEM_FAMILY_AND_TYPE_PARAM', 'SYMBOL_ID_PARAM'):
+        bip = getattr(DB.BuiltInParameter, name, None)
+        if bip is not None:
+            skip.add(int(bip))
+    errors = []
+    for p in src.Parameters:
+        try:
+            if p.IsReadOnly or not p.HasValue:
+                continue
+            definition = p.Definition
+            bip_id = getattr(definition, 'BuiltInParameter', None)
+            if bip_id is not None and int(bip_id) in skip:
+                continue
+            q = dst.get_Parameter(definition)
+            if q is None or q.IsReadOnly or q.StorageType != p.StorageType:
+                continue
+            st = p.StorageType
+            if st == DB.StorageType.String:
+                q.Set(p.AsString() or u'')
+            elif st == DB.StorageType.Integer:
+                q.Set(p.AsInteger())
+            elif st == DB.StorageType.Double:
+                q.Set(p.AsDouble())
+            elif st == DB.StorageType.ElementId:
+                q.Set(p.AsElementId())
+        except Exception as ex:
+            errors.append(u'title block value "{0}" not copied: {1}'.format(
+                getattr(p.Definition, 'Name', '?'), ex))
+    return errors
+
+
 def create_sheets(doc, planned, options=None):
     """Create sheets in Revit inside a TransactionGroup with per-sheet subtransactions.
 
@@ -798,8 +839,7 @@ def create_sheets(doc, planned, options=None):
                     src_tbs = bec_sheet_engine._sheet_title_block_instances(doc, tmpl)
                     dst_tbs = bec_sheet_engine._sheet_title_block_instances(doc, sheet)
                     if src_tbs and dst_tbs:
-                        tb_errs = []
-                        bec_sheet_engine._copy_instance_params(src_tbs[0], dst_tbs[0], tb_errs)
+                        tb_errs = _copy_tb_values(src_tbs[0], dst_tbs[0])
                         if tb_errs:
                             report['details'].extend(tb_errs)
 
