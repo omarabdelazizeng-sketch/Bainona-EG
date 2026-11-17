@@ -7,6 +7,11 @@ Manage, create, revise, and batch-export sheets from a single unified workspace.
     - **Use it to:** stage and batch-edit sheet numbers and parameters, manage placeholders, assign revisions in a matrix, plan new sheets, and export to PDF/CAD/BIM formats with AutoCAD clean-up and issue registers
     - **Revit:** 2022 – 2026
 
+<div class="bec-video">
+<video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s0-intro.jpg" src="@site/assets/videos/sheet-studio/s0-intro.mp4"></video>
+<div class="bec-video__label"><b>Video · 0:22</b><span>What Sheet Studio is and its four tabs. Each section below has its own video, with English captions and no sound.</span></div>
+</div>
+
 ## What it does
 
 Sheet Studio combines sheet creation, editing, revisions, and multi-format publishing into one centralised environment. From four dedicated tabs—Sheets, Placeholders, Revisions, and Export—you can stage inline edits for sheet numbers and parameters with collision-safe two-pass renumbering, batch-transform names with live previews, plan new sheets from template layouts or unplaced views, convert placeholders natively while keeping their identities, review and assign project revisions in a visual sheet-by-revision matrix, and export drawing packages across PDF, DWG, DGN, DWF, NWC, IFC, images, and Excel schedules into a customizable folder structure complete with AutoCAD clean-up and automated drawing issue logging.
@@ -31,6 +36,12 @@ The **Sheets** tab provides a searchable, editable grid of all non-placeholder s
   ![The Sheets tab](../../assets/tools/sheets/sheet-studio/sheets.png){ loading=lazy }
   <figcaption>The Sheets tab — stage cell edits, modify names, manage sheet sets, and plan new sheets. Click to zoom.</figcaption>
 </figure>
+
+<div class="bec-video">
+<video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s1-sheets.jpg" src="@site/assets/videos/sheet-studio/s1-sheets.mp4"></video>
+<div class="bec-video__label"><b>Video · 0:28</b><span>Sheets tab basics: filters, staged edits, Apply</span></div>
+</div>
+
 
 1. Open **Bainona → Sheets → Sheet Studio**. The window opens to the **Sheets** tab.
 2. Filter the sheet list using the sidebar on the left:
@@ -84,6 +95,29 @@ The **Sheets** tab provides a searchable, editable grid of all non-placeholder s
     - Click **Apply** in the footer to write all staged edits (renumbers, parameter updates, title block swaps) to Revit in a single transactional step.
     - Click **Clear Edits** at any time to discard all staged edits and return to model values.
 
+#### Watch: bulk edits, Excel and New Sheets
+
+=== "Bulk editing"
+
+    <div class="bec-video">
+    <video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s2-bulk.jpg" src="@site/assets/videos/sheet-studio/s2-bulk.mp4"></video>
+    <div class="bec-video__label"><b>Video · 0:49</b><span>Columns, Modify Names with tokens, title block swap, Duplicate, Delete</span></div>
+    </div>
+
+=== "Excel round trip"
+
+    <div class="bec-video">
+    <video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s3-excel.jpg" src="@site/assets/videos/sheet-studio/s3-excel.mp4"></video>
+    <div class="bec-video__label"><b>Video · 0:40</b><span>Export to Excel, edit, import with the conflict check</span></div>
+    </div>
+
+=== "New Sheets"
+
+    <div class="bec-video">
+    <video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s4-newsheets.jpg" src="@site/assets/videos/sheet-studio/s4-newsheets.mp4"></video>
+    <div class="bec-video__label"><b>Video · 0:29</b><span>New Sheets from a template sheet, from views and from Excel</span></div>
+    </div>
+
 !!! warning "Staged edits must be applied or cleared first"
     You cannot run **Export**, **New Sheets…**, **Duplicate…**, **Convert Ticked…**, or **Import Excel** while uncommitted edits are staged in the grid. Either click **Apply** to write them to the model or click **Clear Edits** to discard them.
 
@@ -103,6 +137,12 @@ The **Placeholders** tab lists all placeholder sheets currently in the project. 
   ![The Placeholders tab](../../assets/tools/sheets/sheet-studio/placeholders.png){ loading=lazy }
   <figcaption>The Placeholders tab — batch-create placeholders and convert them to real sheets with title blocks. Click to zoom.</figcaption>
 </figure>
+
+<div class="bec-video">
+<video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s5-placeholders-revisions.jpg" src="@site/assets/videos/sheet-studio/s5-placeholders-revisions.mp4"></video>
+<div class="bec-video__label"><b>Video · 0:44</b><span>Add placeholders, convert them to sheets, then add a revision and tick it per sheet</span></div>
+</div>
+
 
 1. Click the **Placeholders** tab at the top of the window.
 2. Create new placeholder sheets:
@@ -133,6 +173,10 @@ The **Revisions** tab provides a central matrix for managing project revisions a
   ![The Revisions tab](../../assets/tools/sheets/sheet-studio/revisions.png){ loading=lazy }
   <figcaption>The Revisions tab — project revisions list and sheet-by-revision matrix with cloud and issued locks. Click to zoom.</figcaption>
 </figure>
+
+!!! tip "Video"
+    The Revisions part of the [Placeholders & Revisions video](#placeholders) starts at **0:19**: New Revision, a single click per cell, the live Current Rev column and Apply.
+
 
 1. Click the **Revisions** tab.
 2. The left pane displays all project revisions in order:
@@ -168,6 +212,12 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
   ![The Export tab](../../assets/tools/sheets/sheet-studio/export.png){ loading=lazy }
   <figcaption>The Export tab — multi-format export queue, live naming preview, Folder Tree, and Issue Register settings. Click to zoom.</figcaption>
 </figure>
+
+<div class="bec-video">
+<video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s6-export.jpg" src="@site/assets/videos/sheet-studio/s6-export.mp4"></video>
+<div class="bec-video__label"><b>Video · 0:56</b><span>Formats, naming tokens, Folder Tree, profiles and the progress window</span></div>
+</div>
+
 
 1. Click the **Export** tab.
 2. Choose the source items to export:
@@ -216,6 +266,13 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
     - Click **Cancel** to stop: the file being exported finishes, the rest are skipped, and files already written are kept.
     - Sheet Studio then reopens with each file's status (Exported / Failed / Skipped, with the reason on hover) and a summary. Tick **Open folder when export finishes** to open the folder automatically. Every run also writes a CSV report and a manifest under `_bainona` in the export folder.
 
+#### Watch: issue record, Issue Register and the IFC/IDS check
+
+<div class="bec-video">
+<video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s7-issue-ifc.jpg" src="@site/assets/videos/sheet-studio/s7-issue-ifc.mp4"></video>
+<div class="bec-video__label"><b>Video · 0:38</b><span>Record an export as an issue, open the Issue Register, read the IDS report</span></div>
+</div>
+
 !!! note "Navisworks Exporter required for NWC"
     NWC export requires the Autodesk Navisworks Exporter utility to be installed. If the exporter is missing, the NWC option is disabled and an explanatory tooltip is shown.
 
@@ -235,8 +292,8 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
 
 ## Notes & limits
 
-- **Tool version:** 1.0.0.0 (`pending test`). All phases and features reflect the completed build and will be verified in production Revit environments.
-- **Legacy tools:** Sheet Creator and Sheet Manager remain available on the ribbon in `col1.stack` during testing and will be retired once Sheet Studio is fully validated.
+- **Tool version:** 1.0.0.0, verified in Revit.
+- **Replaces:** Sheet Creator and Sheet Manager were retired in extension 1.49.0. Sheet Studio does everything they did.
 - **Revit versions:** Fully supported on Revit 2022 through 2026. Newer features (such as Sheet Collections in Revit 2025+ and revision cloud IDs in Revit 2023.1+) are capability-checked and degrade gracefully in earlier Revit versions.
 - **No virtual printer required:** PDF export uses Revit's native `Document.Export(..., PDFExportOptions)` API introduced in Revit 2022. No external PDF printers or PDF driver installations are needed.
 - **Worksharing safety:** Before writing edits or deleting elements, Sheet Studio checks worksharing ownership. Any sheet, title block, or revision owned by another user is skipped and listed in the detailed results report, allowing other independent modifications to commit.

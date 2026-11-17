@@ -1,5 +1,7 @@
 <div class="bec-hero" markdown>
 
+<p class="bec-eyebrow">pyRevit extension · Revit 2022 – 2026</p>
+
 # Bainona Tools
 
 A pyRevit extension for Autodesk Revit — BIM workflow automation, built in-house.
@@ -41,17 +43,9 @@ A pyRevit extension for Autodesk Revit — BIM workflow automation, built in-hou
 
     ---
 
-    Unified sheets workspace: stage edits, plan new sheets, manage placeholders and revisions, and batch export.
+    One sheets workspace: stage edits, plan new sheets, manage placeholders and revisions, and batch export. With video tutorials.
 
     [:octicons-arrow-right-24: Open guide](tools/sheets/sheet-studio.md)
-
--   :material-file-document-multiple-outline:{ .bec-card-icon .middle } &nbsp; __Sheet Manager__
-
-    ---
-
-    Create and edit sheets from views, CSV, or title blocks — plus revisions.
-
-    [:octicons-arrow-right-24: Open guide](tools/sheets/sheet-manager.md)
 
 </div>
 

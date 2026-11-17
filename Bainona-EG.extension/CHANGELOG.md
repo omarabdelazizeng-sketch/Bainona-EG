@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.7]
+### Changed
+- **Docs site restyled in the plugin's Field Atlas Blue theme** (`docs-site/stylesheets/extra.css`): the
+  tool windows' colours in light and dark, Oxanium headings, IBM Plex Sans body, JetBrains Mono code,
+  square corners and chamfered buttons, a light header bar with the blue logo (white logo in dark mode),
+  theme-coloured callouts, a new home hero.
+- **Sheet Studio docs page with the video tutorial**: the page from PR #176 is merged, its placeholder
+  screenshots replaced by real ones, and the eight tutorial sections are embedded where each feature is
+  explained (Bulk editing, Excel and New Sheets as tabs). Notes updated: 1.0.0.0 verified, Sheet
+  Creator and Sheet Manager retired. The retired Sheet Manager page and its nav entry are removed.
+- **Videos are kept out of git**: they live in the private GitHub release `docs-media`;
+  `dev-scripts/fetch_docs_media.py` downloads them into the git-ignored `docs-site/assets/videos/`
+  (pyRevit clones the whole repo, so committed video would reach every office PC).
+- `docs-hooks/site_paths.py` (mkdocs hook) resolves `@site/...` in raw `<video>` tags, so the
+  videos also load on the Arabic copy of the page (one folder deeper).
+### Fixed
+- `VERSION.md` was empty since 1.49.3; it carries the version again.
+
 ## [1.49.6]
 ### Fixed
 - **Sheet Studio Revisions grid: a single click did nothing** (it took a double-click). The click often
