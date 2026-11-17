@@ -78,3 +78,9 @@ desktop.ini
 
 # AutoCAD crash reports from testing
 ErrorReports/
+
+# =============================================================================
+# Docs site media: tutorial videos live in the GitHub release "docs-media",
+# not in git (pyRevit clones the whole repo). Fetch: python dev-scripts/fetch_docs_media.py
+# =============================================================================
+docs-site/assets/videos/**/*.mp4

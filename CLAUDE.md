@@ -523,6 +523,24 @@ Backlog (in `script.py` TODO):
 
 ---
 
+## Docs site (mkdocs, `docs-site/`)
+
+Styled in the same Field Atlas Blue theme as the tool windows (`docs-site/stylesheets/extra.css`
+maps the OAColors tokens onto Material's variables; light + slate). Build locally with the venv in
+`%LOCALAPPDATA%\Bainona\docs-venv` (`mkdocs build` / `mkdocs serve`). GitHub Pages is off for this
+private repo, so the site is only viewed locally for now.
+
+**Tutorial videos are NOT in git.** pyRevit clones the whole repository (every branch, gh-pages
+included) on each install and update, so committed video would land on every office PC. They live
+in the private GitHub release `docs-media` as `<tool>--<file>.mp4`; `python
+dev-scripts/fetch_docs_media.py` downloads them into the git-ignored `docs-site/assets/videos/<tool>/`.
+Posters (`.jpg`) are committed. Embed with raw `<video src="@site/assets/videos/...">` — the hook
+`docs-hooks/site_paths.py` makes `@site/` relative per page (the Arabic copy is one folder deeper).
+To add a button's videos: upload them to the release with that naming, then embed. If the site
+goes online, deploy with `actions/deploy-pages` (no gh-pages branch) and fetch the videos in CI.
+
+---
+
 ## How to Reload the Extension in Revit
 
 **pyRevit tab → Reload** (or Ctrl+F5 if the keyboard shortcut is configured).
