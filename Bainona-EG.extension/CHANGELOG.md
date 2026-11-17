@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.8]
+### Changed
+- **Repository housekeeping**: Codex's generated copies of CLAUDE.md and the slash commands
+  (`AGENTS.md`, `.agents/`) and the local `Video Sample/` folder are git-ignored, so they never land on
+  office PCs or drift from the originals. The BIM AI assistant planning handoff
+  (`docs/claude-code-bim-ai-product-handoff.md`) is now kept in git. No plugin code changed.
+
 ## [1.49.7]
 ### Changed
 - **Docs site restyled in the plugin's Field Atlas Blue theme** (`docs-site/stylesheets/extra.css`): the
