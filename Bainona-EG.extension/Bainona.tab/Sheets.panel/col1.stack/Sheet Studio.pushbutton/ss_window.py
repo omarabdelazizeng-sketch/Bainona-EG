@@ -1566,7 +1566,13 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def UIe_matrix_cell_click(self, sender, e):
         dep = e.OriginalSource
         while dep is not None and not isinstance(dep, DataGridCell):
-            dep = VisualTreeHelper.GetParent(dep)
+            # The first click often reports the cell's text Run, which is not a Visual:
+            # VisualTreeHelper.GetParent throws on it, so a single click did nothing (seen live).
+            try:
+                dep = VisualTreeHelper.GetParent(dep)
+            except Exception:
+                from System.Windows import LogicalTreeHelper
+                dep = LogicalTreeHelper.GetParent(dep)
         if dep is None:
             return
         cell = dep
