@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.49.6]
+### Fixed
+- **Sheet Studio Revisions grid: a single click did nothing** (it took a double-click). The click often
+  reports the cell text Run, which is not a Visual, and walking up from it threw. The walk now falls
+  back to the logical tree. Verified live: one click stages the revision.
+
 ## [1.49.5]
 ### Fixed (`pending test`)
 - **Sheet Studio: exports of views whose names contain braces failed** (Revit's default 3D view
