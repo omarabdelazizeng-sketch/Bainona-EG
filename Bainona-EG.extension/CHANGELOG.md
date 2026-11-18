@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.0]
+### Added
+- **Relinquish All Mine (Coordination panel, `pending test`, tool version
+  1.0.0.0).** Releases every element and workset you have borrowed in one
+  or many workshared central models, without opening a project first --
+  the button also works from the Revit start screen. Ported from the
+  third-party RelinquishAllMineTool add-in (C#, Revit 2020-2025) to a
+  pyRevit WPF window in the house theme, for Revit 2024-2027.
+- Same sequence as the add-in: each ticked central is opened with all
+  worksets closed, synchronized with every relinquish option on, and
+  closed. Compact is now OFF by default (it rewrites the whole central and
+  is not needed to release ownership); the sync comment is editable.
+- New safety checks: a central saved in another Revit version is never
+  opened (syncing it would upgrade the central for the whole team); a
+  model already open in the session, loaded as a link, or with a local
+  copy open is skipped with the reason; read-only centrals are skipped.
+  Every check runs again right before each file is opened.
+- Picking a local copy adds its central instead. + Add Folder scans
+  subfolders and skips Revit backups. The list, Compact and the comment
+  are remembered between runs.
+
 ## [1.37.0]
 ### Added
 - **Water-Proofing (new Structure panel, `pending test`, tool version
