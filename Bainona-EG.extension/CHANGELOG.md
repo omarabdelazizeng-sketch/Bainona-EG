@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+### Added
+- **Relinquish All Mine (Coordination panel, `pending test`, tool version
+  1.0.0.0).** Releases every element and workset you have borrowed in one
+  or many workshared central models, with no project open (works from the
+  Revit start screen). Each ticked central is opened with all worksets
+  closed, synchronized with every relinquish option on, then closed.
+  Runs in every Revit version pyRevit runs in, 2024 to 2027.
+- Safety: a central saved in another Revit version is never opened (it
+  would be upgraded); a picked local copy shows its central unticked and
+  says so; a model open in this session, as a local or as a link, is
+  skipped, even when it was opened through a mapped drive and listed
+  through its UNC path; a document that was already open is never closed.
+- The extension version number is left for the merge, so this entry gets
+  its number when it lands on main.
+
 ## [1.49.8]
 ### Changed
 - **Repository housekeeping**: Codex's generated copies of CLAUDE.md and the slash commands
