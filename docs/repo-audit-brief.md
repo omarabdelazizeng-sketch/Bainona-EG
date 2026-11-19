@@ -11,6 +11,15 @@ rulebook, and every rule in it applies to you.
 Nothing here can be run in Revit by you. The only automated gate is
 `python dev-scripts/run_checks.py` (CPython 3, no Revit).
 
+## Network note (office PC)
+
+The office network blocks GitHub's own addresses (140.82.x) but not its Azure
+servers. If `git fetch` / `git push` time out on github.com:443, add
+`-c http.curloptResolve=github.com:443:20.27.177.113` to the git command (no
+config change), and put the account in the URL
+(`https://omarabdelazizeng-sketch@github.com/...`) so the credential manager
+does not stop to ask which of the two stored accounts to use.
+
 ## Where to work
 
 1. `git fetch origin`, then create a NEW git worktree on a new branch
@@ -37,7 +46,7 @@ result), and whether only a Revit run can confirm it. Look for:
 - Bare `except:` / `except Exception: pass` that hides a failure the user
   needs to see.
 - `bundle.yaml`: `min_revit_ver` / `max_revit_ver` (pyRevit only reads
-  `min_revit_version` / `max_revit_version`; about 33 bundles use the wrong
+  `min_revit_version` / `max_revit_version`; 35 bundles use the wrong
   spelling, so their ranges never applied); an unquoted `\n` in `title:`;
   tooltip version different from `script.py`'s `__doc__` version.
 - Imports of shared `lib/` helpers that do not exist; XAML `x:Name` or

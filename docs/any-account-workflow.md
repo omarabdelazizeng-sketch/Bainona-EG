@@ -42,7 +42,8 @@ For every new tool or fix:
 
 - [ ] Start a NEW session in a worktree. Never build in the main folder.
 - [ ] First thing: `git fetch origin`, and confirm `git log -1 origin/main`
-      matches GitHub. Branch from `origin/main`.
+      matches GitHub. Branch from `origin/main`. If it times out on the
+      office network, see "Network note" in `docs/repo-audit-brief.md`.
 - [ ] State the branch name and PR title before any code (CLAUDE.md rule).
 - [ ] Before committing: `python dev-scripts/run_checks.py` must pass.
 - [ ] Bump `VERSION.md` / the `CHANGELOG.md` heading **last**, right before
