@@ -46,9 +46,14 @@ tooltip: >
   Date    = {today's date DD.MM.YYYY}
   {one-line description}
 author: Omar Abdelaziz
-min_revit_ver: 2021
-max_revit_ver: 2026
 ```
+
+Do NOT add a Revit version range by default. If a tool genuinely cannot run in
+some Revit version, the ONLY keys pyRevit reads are `min_revit_version` and
+`max_revit_version` (whole years, compared as integers;
+`pyrevit/extensions/__init__.py`). `min_revit_ver` / `max_revit_ver` — which
+this template used to suggest — are silently ignored, and a `max_revit_version`
+hides the button in every newer Revit until someone edits it.
 
 **`icon.png` / `icon.dark.png`** — Do NOT generate image files. Instead, print
 this instruction for the user:
