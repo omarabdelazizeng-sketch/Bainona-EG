@@ -48,7 +48,7 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Dev']['count'], 3)
         self.assertEqual(by_name['Help']['buttons'], ['Report Bug', 'View Logs'])
         self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge'])
-        self.assertEqual(by_name['Sheets']['count'], 4)  # Sheet Studio + Sheet Layout (3); Creator/Manager retired
+        self.assertEqual(by_name['Sheets']['count'], 5)  # Sheet Studio + Sheet Layout (3) + Excel Table; Creator/Manager retired
         self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
         self.assertEqual(by_name['Template']['count'], 20)
         self.assertEqual(by_name['Sheets']['buttons'].count('Sheet Layout'), 1)

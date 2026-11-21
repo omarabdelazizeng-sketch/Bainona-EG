@@ -47,6 +47,7 @@ CHECKS = (
     ('test_autocad_post.py', os.path.join('dev-scripts', 'test_autocad_post.py')),
     ('test_ids_check.py', os.path.join('dev-scripts', 'test_ids_check.py')),
     ('test_audit_ui_fixes.py', os.path.join('dev-scripts', 'test_audit_ui_fixes.py')),
+    ('test_excel_table_logic.py', os.path.join('dev-scripts', 'test_excel_table_logic.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
               'test_data_link_wpf.ps1')
