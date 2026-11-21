@@ -38,7 +38,7 @@ function Save-Png($visual, [string]$path) {
 if ($OutDir) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($OutDir)) }
 $checks = 0
 foreach ($theme in @('light', 'dark')) {
-    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'ImportSummaryUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml', 'FolderTreeUI.xaml', 'ExportProfileUI.xaml', 'NewSheetsUI.xaml', 'ConvertPlaceholdersUI.xaml', 'NewRevisionUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml')) {
+    foreach ($file in @('ColumnsUI.xaml', 'ModifyNamesUI.xaml', 'DeleteSheetsUI.xaml', 'DuplicateUI.xaml', 'DiscardEditsUI.xaml', 'ImportSummaryUI.xaml', 'SheetStudioUI.xaml', 'ExportProgressUI.xaml', 'FolderTreeUI.xaml', 'ExportProfileUI.xaml', 'NewSheetsUI.xaml', 'ConvertPlaceholdersUI.xaml', 'NewRevisionUI.xaml', 'RemoveCloudsUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml')) {
         $text = [IO.File]::ReadAllText((Join-Path $bundle $file))
         $text = [regex]::Replace($text, '\s+[A-Za-z]+="UIe_[^"]*"', '')
         $win = [Windows.Markup.XamlReader]::Parse($text)

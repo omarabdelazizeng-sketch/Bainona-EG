@@ -342,7 +342,7 @@ class OA_ColumnsWindow(OABaseWindow):
 class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def __init__(self, snapshot, session_state=None, owner_handle=None,
                  parameter_loader=None, last_report=None, pending_edits=None,
-                 view_loader=None, pending_revision_changes=None):
+                 view_loader=None, pending_revision_changes=None, cloud_loader=None):
         started = time.time()
         self.timings = {}
         self._ready = False
@@ -358,6 +358,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
                                                    'title_block': 'title_block_type'})
         self._parameter_loader = parameter_loader
         self._view_loader = view_loader
+        self._cloud_loader = cloud_loader
         self._edits = {}
         self._edit_originals = {}
         self._stale_errors = {}
@@ -1510,6 +1511,19 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         show_sheet_dialog(dialog)
         if dialog.result_data:
             self._dispatch('new_revision', dialog.result_data)
+
+    def UIe_btn_remove_clouds(self, sender, e):
+        if not self._commit_active() or self._block_staged():
+            return
+        from ss_dialogs import OA_RemoveCloudsWindow
+        from ss_window import show_sheet_dialog
+        clouds = self._cloud_loader() if self._cloud_loader else self._snapshot.get('clouds', [])
+        revisions = self._snapshot.get('revisions', [])
+        sheets = [r.data for r in self._sheets]
+        dialog = OA_RemoveCloudsWindow(revisions, clouds, sheets, owner=self)
+        show_sheet_dialog(dialog)
+        if dialog.result_payload:
+            self._dispatch('remove_clouds', dialog.result_payload)
 
     def UIe_btn_rev_add(self, sender, e):
         if self.UI_revision_choice.SelectedIndex < 0:
