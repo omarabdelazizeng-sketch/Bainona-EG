@@ -313,7 +313,71 @@ def _cell(doc, param, linked=False):
                 display = _name(doc.GetElement(eid))
     editable, reason = _editability(doc, param, linked)
     return {'display': display, 'raw': raw, 'has_value': has_value,
-            'storage': storage, 'editable': editable, 'reason': reason}
+            'storage': storage, 'editable': editable, 'reason': reason,
+            'can_clear': can_clear(doc, param)}
+
+
+def can_clear(doc, param):
+    """Only the documented shared, hide-when-no-value ClearValue case."""
+    if not param.IsShared or not hasattr(param, 'ClearValue'):
+        return False
+    pe = doc.GetElement(param.Id)
+    return bool(pe is not None and hasattr(pe, 'ShouldHideWhenNoValue')
+                and pe.ShouldHideWhenNoValue())
+
+
+def resolve_parameter(doc, source, spec):
+    reader, error = _parameter_readers(doc, [spec])[spec['key']]
+    if error:
+        raise error
+    return source.get_Parameter(reader) if reader is not None else None
+
+
+def element_id_choices(doc, rows, specs):
+    """Per-column names/ids; negative choices are ONLY ones actually observed.
+
+    Revit has no universal parameter-valid-values API. Known reference kinds
+    offer dropdowns. Other columns use document-name matching as candidates;
+    Set and read-back remain the authority on per-element restrictions.
+    """
+    from Autodesk.Revit import DB
+    reference_groups = (
+        ('Level', ('FAMILY_LEVEL_PARAM', 'INSTANCE_REFERENCE_LEVEL_PARAM',
+                   'WALL_BASE_CONSTRAINT', 'WALL_HEIGHT_TYPE', 'ROOM_LEVEL_ID',
+                   'SCHEDULE_LEVEL_PARAM', 'ROOF_BASE_LEVEL_PARAM',
+                   'FAMILY_BASE_LEVEL_PARAM', 'FAMILY_TOP_LEVEL_PARAM')),
+        ('Phase', ('PHASE_CREATED', 'PHASE_DEMOLISHED', 'ROOM_PHASE')),
+        ('Material', ('MATERIAL_ID_PARAM', 'STRUCTURAL_MATERIAL_PARAM')))
+    by_key = {}
+    for class_name, names in reference_groups:
+        for name in names:
+            builtin = getattr(DB.BuiltInParameter, name, None)
+            if builtin is not None:
+                by_key['builtin:' + _text(int(builtin))] = class_name
+    cache, choices, dropdowns = {}, {}, []
+    for spec in specs:
+        if spec['storage'] != 'ElementId':
+            continue
+        column = spec['key'] + '|' + spec['owner']
+        class_name = by_key.get(spec['key'])
+        cls = getattr(DB, class_name, None) if class_name else None
+        if cls is not None:
+            cache_key = class_name
+            dropdowns.append(column)
+        else:
+            cache_key = 'names'
+        if cache_key not in cache:
+            collector = DB.FilteredElementCollector(doc)
+            elements = collector.OfClass(cls) if cls is not None else collector
+            cache[cache_key] = [(_name(element), _id_text(element.Id))
+                                for element in elements if _name(element)]
+        candidates = set(cache[cache_key])
+        for row in rows:
+            cell = row.get('cells', {}).get(column)
+            if cell and cell.get('raw') is not None and int(cell['raw']) < 0 and cell.get('display'):
+                candidates.add((cell['display'], cell['raw']))
+        choices[column] = sorted(candidates)
+    return choices, dropdowns
 
 
 def read_rows(doc, element_ids, specs, rows_mode, progress=None):
@@ -328,6 +392,7 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
         for index, eid in enumerate(element_ids):
             row = {'unique_id': u'', 'element_id': u'', 'category': u'',
                    'category_id': u'', 'family': u'', 'type': u'', 'type_id': u'',
+                   'type_unique_id': u'',
                    'has_geometry': False, 'is_type': rows_mode == 'types', 'cells': {}}
             try:
                 row['element_id'] = _text(eid) if isinstance(eid, (str, unicode)) else _id_text(eid)
@@ -343,6 +408,7 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
                 if typ is not None:
                     row['family'], row['type'] = _text(typ.FamilyName), _name(typ)
                     row['type_id'] = _id_text(typ.Id)
+                    row['type_unique_id'] = _text(typ.UniqueId)
                 row['has_geometry'] = (not row['is_type']
                                        and element.get_BoundingBox(None) is not None)
                 # P6 can reuse this hook when it supplies elements from a link.

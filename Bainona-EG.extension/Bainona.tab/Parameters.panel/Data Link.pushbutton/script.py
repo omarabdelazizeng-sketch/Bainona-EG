@@ -5,7 +5,7 @@ __persistentengine__ = True
 __doc__ = """Version = 1.0.0.0
 Date    = 21.11.2026
 
-Browse element and type data in a modeless, read-only workspace.
+Browse and edit element and type data in a modeless workspace.
 Choose categories and columns, save profiles, and find ticked elements in Revit.
 
 How-To:
@@ -13,8 +13,12 @@ How-To:
 2. Tick categories, then click Load rows.
 3. Use Columns to choose parameters; search, filter, sort and tick rows.
 4. Use Select, Show, Isolate or Section Box to review the model.
+5. Edit writable cells; Enter or Tab stages a value, Esc cancels the active cell.
+6. Paste one column with Ctrl+V. Review type warnings, then Apply or Clear edits.
+7. Read the Apply report in output. Restart Revit after installing shared modules.
 
 Last Updates:
+- [21.11.2026] pending test -- P1b: staged grid edits, column paste and verified chunked Apply
 - [21.11.2026] pending test -- First build: Elements tab, read-only
 """
 

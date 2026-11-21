@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Modeless P1a UI over detached dictionaries; no Revit imports or API reads."""
+"""Modeless detached grid and staging; every Revit operation is queued."""
 import os
 from pyrevit import script  # Must precede wpf.
 from pyrevit.coreutils import envvars
@@ -9,18 +9,21 @@ clr.AddReference('System.Data')
 from System import AppDomain, Boolean, String, TimeSpan
 from System.Data import DataTable
 from System.ComponentModel import ListSortDirection
-from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming
+from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming, Clipboard
 from System.Windows.Controls import (CheckBox, TextBlock, TreeViewItem,
-                                    DataGridTextColumn, DataGridTemplateColumn)
+                                    DataGridTextColumn, DataGridTemplateColumn,
+                                    TextBox, ComboBox, DataGridEditAction, DataGridEditingUnit)
 from System.Windows.Controls.Primitives import ToggleButton
 from System.Windows.Data import Binding
 from System.Windows.Input import Key, Keyboard, ModifierKeys
 from System.Windows.Markup import XamlReader
+from System.Windows.Media import VisualTreeHelper
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
 from bainona import data_link_logic as logic
 from bainona import data_link_profiles as profiles
+from bainona import data_link_values as values
 import dl_session
 from dl_columns import ColumnsWindow
 
@@ -40,8 +43,10 @@ class DataLinkWindow(OABaseWindow):
         self._table, self._display = None, {}
         self._anchor, self._sort = None, None
         self._descending = False
-        self._busy = self._pending = self._unresolved = False
-        self._message = u''
+        self._busy = self._pending = False
+        self._unresolved = handler.unresolved
+        self._message = (u'Previous Apply is unresolved. Resolve failures and restart Revit.'
+                         if self._unresolved else u'')
         self._selection_empty = False
         self._profile_pending = None
         self._profile_warnings = []
@@ -51,9 +56,14 @@ class DataLinkWindow(OABaseWindow):
         self._prompt_action, self._prompt_path = None, None
         self._profiles = []
         self._syncing = False
+        self._staged = values.StagedEdits([], [])
+        self._choices, self._dropdowns = {}, []
+        self._editor = None
+        self._committing = False
+        self._allow_close = False
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'DataLinkUI.xaml'))
         OABaseWindow.__init__(self)
-        self.UI_project.Text = u'Project: {0} · Read-only'.format(handler.title)
+        self.UI_project.Text = u'Project: {0} · Stage edits, then Apply'.format(handler.title)
         self.UI_scope_selection.IsChecked = self._scope == 'selection'
         self.UI_scope_model.IsChecked = self._scope == 'model'
         self._search_timer = DispatcherTimer()
@@ -63,6 +73,7 @@ class DataLinkWindow(OABaseWindow):
         self._lifetime_timer.Interval = TimeSpan.FromMilliseconds(500)
         self._lifetime_timer.Tick += self.UIe_lifetime_tick
         self.Closed += self.UIe_closed
+        self.Closing += self.UIe_closing
         self._ready = True
         self._lifetime_timer.Start()
         self._profile_list()
@@ -70,6 +81,8 @@ class DataLinkWindow(OABaseWindow):
         self._update_controls()
 
     def _request(self, action, categories=None):
+        if not self._guard_staged():
+            return
         self.handler.submit((action, self._scope, self._mode,
                              tuple(sorted(self._checked) if categories is None else categories),
                              tuple(self._columns)))
@@ -87,13 +100,18 @@ class DataLinkWindow(OABaseWindow):
             self._busy, self._pending = False, data['pending']
             self._unresolved = data['unresolved']
             self._update_controls()
-            if self._refresh_after_idle and not self._pending and not self._unresolved:
+            if self._refresh_after_idle and not self._pending and not self._unresolved and not self._staged.edits:
                 self._refresh_after_idle = False
                 self._request('load')
                 return
         elif kind == 'view_changed':
             # The event handler only signals. All refresh reads go to Execute.
-            if self._busy or self._pending:
+            self._commit_active()
+            if self._staged.edits:
+                self._refresh_after_idle = True
+                self._message = u'View changed. Apply or clear staged edits before refreshing.'
+                self._update_controls()
+            elif self._busy or self._pending:
                 self._refresh_after_idle = True
             else:
                 self._request('load')
@@ -116,10 +134,14 @@ class DataLinkWindow(OABaseWindow):
                 from System import Action
                 self.Dispatcher.BeginInvoke(Action(self._open_columns))
             elif kind == 'load':
+                self._choices, self._dropdowns = data.get('choices', {}), data.get('dropdowns', [])
+                self._staged = values.StagedEdits(data['rows'], self._specs, self._choices)
                 self._set_rows(data['rows'], resolve_columns=not data['counts_only'])
                 errors = sum(1 for row in self._rows if row.get('error'))
                 self._message = self._profile_result_message or (u'{0} unreadable rows'.format(errors) if errors else u'')
                 self._profile_result_message = None
+        elif kind == 'apply':
+            self._receive_apply(data)
         elif kind == 'error':
             self._columns_requested = False
             self._profile_pending = None
@@ -135,6 +157,7 @@ class DataLinkWindow(OABaseWindow):
             self._header_tick.Click -= self.UIe_tick_all
         tick = DataGridTemplateColumn()
         tick.Width = 34
+        tick.IsReadOnly = True
         self._header_tick = CheckBox()
         self._header_tick.IsThreeState = True
         self._header_tick.Click += self.UIe_tick_all
@@ -159,10 +182,14 @@ class DataLinkWindow(OABaseWindow):
                 col.ElementStyle = self.FindResource('MonoCell' if index == 0 else 'CellText')
             else:
                 col = DataGridTemplateColumn()
-                col.CellTemplate = XamlReader.Parse('''<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Padding="6,0" Margin="-6,-2" Height="36" ToolTip="{Binding R%d}"><Border.Style><Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding S%d}" Value="readonly"><Setter Property="Background" Value="{DynamicResource BgAlt}"/><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="absent"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding C%d}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Border></DataTemplate>''' % (index, index, index, index))
+                col.CellTemplate = XamlReader.Parse('''<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Padding="6,0" Margin="-6,-2" Height="36" ToolTip="{Binding R%d}"><Border.Style><Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding S%d}" Value="readonly"><Setter Property="Background" Value="{DynamicResource BgAlt}"/><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="absent"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="staged"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="problem"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding C%d}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Border></DataTemplate>''' % (index, index, index, index, index, index))
+                tag = 'ComboBox' if key in self._dropdowns else 'TextBox'
+                extra = ' IsEditable="True" IsTextSearchEnabled="False"' if tag == 'ComboBox' else ''
+                editor_markup = '<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><{0} Text="{{Binding C{1}, Mode=OneWay}}" Height="32" VerticalContentAlignment="Center"{2}/></DataTemplate>'.format(tag, index, extra)
+                col.CellEditingTemplate = XamlReader.Parse(editor_markup)
             col.Header = labels[index] if index < len(labels) else key
             col.SortMemberPath = key
-            col.IsReadOnly = True
+            col.IsReadOnly = index < 4
             col.Width = 100 if index == 0 else 170
             self._grid_keys[col] = key
             grid.Columns.Add(col)
@@ -198,15 +225,17 @@ class DataLinkWindow(OABaseWindow):
                 state = logic.cell_state(row, column)
                 cell = row.get('cells', {}).get(column, {})
                 reason = (u'Not on this element' if state == 'absent' else
-                          cell.get('reason') or u'Editing arrives in the next update')
+                          cell.get('reason') or self._staged.tooltip(row['unique_id'], column))
                 values.extend([u'—' if state == 'absent' else logic.cell_text(row, column), state, reason])
             table.Rows.Add(*values)
         table.EndLoadData()
         self._table = table
         self._display = dict((item['Key'], item) for item in table.DefaultView)
+        self._paint_edits()
         self._refresh_grid()
 
     def _refresh_grid(self):
+        self._commit_active()
         self._visible = logic.search_rows(self._rows, self.UI_elements_search.Text, self._columns)
         self._visible = logic.filter_rows(self._visible, self._filters)
         if self._sort:
@@ -247,9 +276,18 @@ class DataLinkWindow(OABaseWindow):
         if not self._ready or self.closed:
             return
         locked = self._busy or self._pending or self._unresolved
-        for control in (self.UI_scope_panel, self.UI_toolbar, self.UI_elements_grid):
+        staged = bool(self._staged.edits)
+        for control in (self.UI_scope_panel, self.UI_elements_grid):
             control.IsEnabled = not locked
-        self.UI_columns.IsEnabled = bool(self._checked) and not locked
+        self.UI_toolbar.IsEnabled = not (self._busy or self._pending)
+        self.UI_columns.IsEnabled = bool(self._checked) and not locked and not staged
+        for control in (self.UI_scope_model, self.UI_scope_view, self.UI_scope_selection,
+                        self.UI_rows_instances, self.UI_rows_types, self.UI_categories_tree,
+                        self.UI_load, self.UI_profiles):
+            control.IsEnabled = not locked and not staged
+        self.UI_clear.IsEnabled = staged and not locked
+        self.UI_apply.IsEnabled = staged and not self._staged.problems and not locked
+        self.UI_apply.ToolTip = u'Resolve problem cells first' if self._staged.problems else u'Apply staged values to Revit'
         self.UI_retry.Visibility = Visibility.Visible if self._pending and not self._busy else Visibility.Collapsed
         selected = [self._row_by_id[uid] for uid in self._ticked if uid in self._row_by_id]
         caps = logic.capabilities(selected, self._view)
@@ -261,11 +299,19 @@ class DataLinkWindow(OABaseWindow):
         visible = [row['unique_id'] for row in self._visible if row['unique_id'] and not row.get('error')]
         ticked = sum(1 for uid in visible if uid in self._ticked)
         self._header_tick.IsChecked = None if 0 < ticked < len(visible) else bool(visible) and ticked == len(visible)
-        counts = logic.status_text(len(self._rows), len(self._visible), len(self._ticked))
+        counts = logic.status_text(len(self._rows), len(self._visible), len(self._ticked), len(self._staged.edits))
         self.UI_status.Text = counts + (u' · {0}'.format(self._message) if self._message else u'')
 
     def UIe_scope(self, sender, args):
         if not self._ready or self._syncing:
+            return
+        if not self._guard_staged():
+            self._syncing = True
+            for value in ('model', 'view', 'selection'):
+                getattr(self, 'UI_scope_' + value).IsChecked = value == self._scope
+            self.UI_rows_instances.IsChecked = self._mode == 'instances'
+            self.UI_rows_types.IsChecked = self._mode == 'types'
+            self._syncing = False
             return
         self._scope = 'selection' if self.UI_scope_selection.IsChecked else 'view' if self.UI_scope_view.IsChecked else 'model'
         self._mode = 'types' if self.UI_rows_types.IsChecked else 'instances'
@@ -275,6 +321,9 @@ class DataLinkWindow(OABaseWindow):
         self.load_counts()
 
     def UIe_category_tick(self, sender, args):
+        if not self._guard_staged():
+            sender.IsChecked = sender.Tag in self._checked
+            return
         if sender.IsChecked:
             self._checked.add(sender.Tag)
         else:
@@ -292,6 +341,8 @@ class DataLinkWindow(OABaseWindow):
         self._request('load')
 
     def UIe_columns(self, sender, args):
+        if not self._guard_staged():
+            return
         self._columns_requested = True
         self._request('discover')
 
@@ -382,6 +433,7 @@ class DataLinkWindow(OABaseWindow):
         self._refresh_grid()
 
     def _action(self, action):
+        self._commit_active()
         self.handler.submit((action, tuple(sorted(self._ticked))))
 
     def UIe_select(self, sender, args):
@@ -412,6 +464,11 @@ class DataLinkWindow(OABaseWindow):
 
     def UIe_profile_load(self, sender, args):
         if not self._ready or self._syncing or sender.SelectedIndex < 0:
+            return
+        if not self._guard_staged():
+            self._syncing = True
+            sender.SelectedIndex = -1
+            self._syncing = False
             return
         try:
             profile, warnings = profiles.load_profile(self._profiles[sender.SelectedIndex][1])
@@ -455,6 +512,8 @@ class DataLinkWindow(OABaseWindow):
         self._request('load')
 
     def UIe_profile_save(self, sender, args):
+        self._commit_active()
+        self.UI_profile_name.Visibility = Visibility.Visible
         self._prompt_action, self._prompt_path = 'save', None
         self.UI_prompt_label.Text = 'Profile name'
         self.UI_profile_name.IsEnabled = True
@@ -464,6 +523,8 @@ class DataLinkWindow(OABaseWindow):
         self.UI_profile_name.Focus()
 
     def UIe_profile_delete(self, sender, args):
+        self._commit_active()
+        self.UI_profile_name.Visibility = Visibility.Visible
         index = self.UI_profiles.SelectedIndex
         if index < 0:
             self._message = u'Choose a profile to delete'
@@ -478,6 +539,21 @@ class DataLinkWindow(OABaseWindow):
         self.UI_profile_prompt.Visibility = Visibility.Visible
 
     def UIe_prompt_confirm(self, sender, args):
+        self._commit_active()
+        if self._prompt_action in ('clear', 'close'):
+            closing = self._prompt_action == 'close'
+            self._staged.clear()
+            self._paint_edits()
+            self.UI_profile_prompt.Visibility = Visibility.Collapsed
+            self._prompt_action = None
+            self._update_controls()
+            if closing:
+                self._allow_close = True
+                self.Close()
+            elif self._refresh_after_idle and not self._unresolved:
+                self._refresh_after_idle = False
+                self._request('load')
+            return
         try:
             if self._prompt_action == 'delete':
                 profiles.delete_profile(self._prompt_path)
@@ -506,8 +582,173 @@ class DataLinkWindow(OABaseWindow):
         self.UI_profile_prompt.Visibility = Visibility.Collapsed
         self._prompt_action, self._prompt_path = None, None
 
+    def _guard_staged(self):
+        self._commit_active()
+        if self._staged.edits:
+            self._message = u'Apply or clear staged edits before changing loaded data.'
+            self._update_controls()
+            return False
+        return True
+
+    def _commit_active(self):
+        if self._editor is not None and not self._committing:
+            self._committing = True
+            try:
+                grid = self.UI_elements_grid
+                grid.CommitEdit(DataGridEditingUnit.Cell, True)
+                grid.CommitEdit(DataGridEditingUnit.Row, True)
+            finally:
+                self._committing = False
+
+    def _paint_edits(self):
+        for row in self._rows:
+            uid = row['unique_id']
+            item = self._display.get(row.get('_ui_key', uid))
+            if item is None:
+                continue
+            for index, col in enumerate(self._fields):
+                if index < 4:
+                    continue
+                key = (uid, col)
+                edit = self._staged.edits.get(key)
+                state = logic.cell_state(row, col)
+                item['C' + str(index)] = (edit['text'] if edit else
+                                          u'—' if state == 'absent' else logic.cell_text(row, col))
+                item['S' + str(index)] = ('problem' if key in self._staged.problems else
+                                          'staged' if edit else state)
+                cell = row.get('cells', {}).get(col, {})
+                item['R' + str(index)] = (self._staged.tooltip(uid, col) or cell.get('reason') or
+                                          (u'Not on this element' if state == 'absent' else u''))
+
+    def UIe_begin_edit(self, sender, args):
+        uid = args.Row.Item['Key']
+        col = self._grid_keys.get(args.Column)
+        cell = self._row_by_id.get(uid, {}).get('cells', {}).get(col)
+        args.Cancel = not bool(cell and cell.get('editable'))
+
+    def _find_editor(self, root):
+        if isinstance(root, (TextBox, ComboBox)):
+            return root
+        for index in range(VisualTreeHelper.GetChildrenCount(root)):
+            found = self._find_editor(VisualTreeHelper.GetChild(root, index))
+            if found is not None:
+                return found
+        return None
+
+    def UIe_prepare_edit(self, sender, args):
+        editor = self._find_editor(args.EditingElement)
+        if editor is None:
+            return
+        uid, col = args.Row.Item['Key'], self._grid_keys[args.Column]
+        if isinstance(editor, ComboBox):
+            # ItemsSource can reset Text; restore staged/display text afterwards.
+            typed = editor.Text
+            editor.ItemsSource = [name for name, cid in self._choices.get(col, ())]
+            editor.Text = typed
+        self._editor = (uid, col, editor)
+        editor.Focus()
+        if isinstance(editor, TextBox):
+            editor.SelectAll()
+
+    def UIe_end_edit(self, sender, args):
+        current = self._editor
+        self._editor = None
+        if current is not None and args.EditAction == DataGridEditAction.Commit:
+            uid, col, editor = current
+            self._staged.stage(uid, col, editor.Text)
+            self._paint_edits()
+            self._update_controls()
+
+    def UIe_grid_focus_lost(self, sender, args):
+        if self._editor is not None:
+            editor = self._editor[2]
+            if isinstance(editor, ComboBox) and editor.IsDropDownOpen:
+                return
+        if self._ready and not sender.IsKeyboardFocusWithin:
+            self._commit_active()
+
+    def UIe_grid_text(self, sender, args):
+        # Template columns do not start editing on typing without this hook.
+        sender.BeginEdit(args)
+
+    def UIe_grid_key(self, sender, args):
+        if args.Key != Key.V or not (Keyboard.Modifiers & ModifierKeys.Control):
+            return
+        args.Handled = True
+        current = sender.CurrentCell
+        col = self._grid_keys.get(current.Column)
+        if col not in self._columns or current.Item is None:
+            return
+        uid = current.Item['Key']
+        self._commit_active()
+        try:
+            clipboard = Clipboard.GetText()
+            if '\t' in clipboard:
+                self._message = u'Paste one column at a time.'
+            elif clipboard:
+                lines = clipboard.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+                self._message = self._staged.paste_column(self._visible, uid, col, lines)
+                self._paint_edits()
+        except Exception as ex:
+            self._message = u'Clipboard: {0}'.format(ex)
+        self._update_controls()
+
+    def UIe_clear(self, sender, args):
+        self._commit_active()
+        if self._staged.edits:
+            self._discard_prompt('clear')
+
+    def _discard_prompt(self, action):
+        self._prompt_action = action
+        self.UI_prompt_label.Text = u'Discard {0} staged cells{1}?'.format(
+            len(self._staged.edits), u' and close' if action == 'close' else u'')
+        self.UI_profile_name.Visibility = Visibility.Collapsed
+        self.UI_prompt_confirm.Content = 'Discard and close' if action == 'close' else 'Clear edits'
+        self.UI_profile_prompt.Visibility = Visibility.Visible
+
+    def UIe_closing(self, sender, args):
+        if self._allow_close:
+            return
+        self._commit_active()
+        if self._busy or self._pending:
+            args.Cancel = True
+            self._message = u'Wait for the queued Revit operation before closing.'
+            self._update_controls()
+        elif self._staged.edits:
+            args.Cancel = True
+            self._discard_prompt('close')
+
+    def UIe_apply(self, sender, args):
+        self._commit_active()
+        if self._staged.edits and not self._staged.problems and not (self._busy or self._pending or self._unresolved):
+            self.UI_profile_prompt.Visibility = Visibility.Collapsed
+            self.handler.submit(('apply', self._staged.payload()))
+
+    def _receive_apply(self, data):
+        self._message = data['message']
+        if data['report']['unresolved'] or data.get('refresh_failed'):
+            self._unresolved = True
+            return
+        previous = dict(self._staged.edits)
+        fresh = dict((row['unique_id'], row) for row in data['rows'])
+        rows = [fresh.get(row['unique_id'], row) for row in self._rows]
+        self._choices, self._dropdowns = data['choices'], data['dropdowns']
+        self._staged = values.StagedEdits(rows, self._specs, self._choices)
+        for cell in data['report']['cells']:
+            key = (cell['unique_id'], cell['column_id'])
+            if cell['status'] == 'committed' or cell['reason'] == 'Already matches':
+                continue
+            if key in previous:
+                self._staged.stage(key[0], key[1], previous[key]['text'])
+                if key in self._staged.edits:
+                    self._staged.external_problems[key] = cell['reason']
+        self._staged.validate()
+        self._set_rows(rows)
+
     def UIe_key(self, sender, args):
         if args.Key == Key.Escape:
+            self.UI_elements_grid.CancelEdit(DataGridEditingUnit.Cell)
+            self._editor = None
             args.Handled = True
 
     def UIe_lifetime_tick(self, sender, args):
@@ -517,6 +758,7 @@ class DataLinkWindow(OABaseWindow):
 
     def close_for_context(self, message):
         self._message = message
+        self._allow_close = True  # Mandatory lifecycle close; never delay a document switch.
         self._update_controls()
         self.Close()
 
@@ -529,6 +771,7 @@ class DataLinkWindow(OABaseWindow):
         self._search_timer.Tick -= self.UIe_search_tick
         self._lifetime_timer.Tick -= self.UIe_lifetime_tick
         self.Closed -= self.UIe_closed
+        self.Closing -= self.UIe_closing
         if self._tick_wired:
             self.UI_elements_grid.RemoveHandler(ToggleButton.ClickEvent, self._tick_delegate)
         self._header_tick.Click -= self.UIe_tick_all

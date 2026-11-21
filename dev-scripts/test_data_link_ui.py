@@ -244,6 +244,54 @@ class HandlerTests(unittest.TestCase):
         self.assertFalse(self.handler._queue)
         self.assertIn('Unresolved', [d['message'] for k, d in self.window.events if k == 'error'][0])
 
+    def test_apply_dispatch_and_unresolved_report_stop_following_requests(self):
+        counts = dict(committed=0, rolled_back=0, skipped=0, unresolved=1)
+        result = dict(report=dict(unresolved=True, counts=counts), message='Unresolved Apply')
+        with patch.object(self.handler, '_apply', return_value=result) as apply:
+            mutable = ['apply', [['uid-1', 'builtin:-100|instance', 'new', 'old', '1', '']]]
+            self.handler.submit(mutable)
+            mutable[1][0][2] = 'must not leak'
+            self.handler.submit(('show', ('u',)))
+            self.handler.Execute(self.uiapp)
+            apply.assert_called_once_with(self.doc, (('uid-1', 'builtin:-100|instance', 'new', 'old', '1', ''),))
+        self.assertTrue(self.handler.unresolved)
+        self.assertFalse(self.handler._queue)
+        self.assertEqual([d for k, d in self.window.events if k == 'apply'], [result])
+
+    def test_apply_reload_includes_other_rows_sharing_edited_type(self):
+        rows = [dict(unique_id='u', type_unique_id='t'), dict(unique_id='v', type_unique_id='t'),
+                dict(unique_id='other', type_unique_id='other-type')]
+        self.handler._loaded_rows = rows
+        self.handler._loaded_specs = [dict(key='builtin:-100', owner='type')]
+        self.doc.elements.update(u=Element(1), v=Element(2))
+        refreshed = [dict(unique_id='u', type_unique_id='t', cells={}), dict(unique_id='v', type_unique_id='t', cells={})]
+        report = dict(unresolved=False, cells=[], counts=dict(committed=1, rolled_back=0, skipped=0, unresolved=0))
+        with patch.object(self.mod.writer, 'apply', return_value=report), \
+                patch.object(self.mod.collect, 'read_rows', side_effect=[[refreshed[0]], [refreshed[1]]]) as read, \
+                patch.object(self.mod.collect, 'element_id_choices', return_value=({}, [])):
+            result = self.handler._apply(self.doc, (('u', 'builtin:-100|type', 'new', 'old', '1', 't'),))
+        self.assertEqual(result['rows'], refreshed)
+        self.assertEqual(read.call_count, 2)
+        self.assertIs(self.handler._loaded_rows[-1], rows[-1])
+
+    def test_apply_unresolved_never_calls_refresh_collectors(self):
+        report = dict(unresolved=True, cells=[], counts=dict(committed=0, rolled_back=0, skipped=0, unresolved=1))
+        with patch.object(self.mod.writer, 'apply', return_value=report), \
+                patch.object(self.mod.collect, 'read_rows') as read:
+            result = self.handler._apply(self.doc, ())
+        self.assertFalse(read.called)
+        self.assertFalse(result['rows'])
+
+    def test_refresh_failure_keeps_actual_write_report_and_locks_window(self):
+        report = dict(unresolved=False, cells=[], counts=dict(committed=1, rolled_back=0, skipped=0, unresolved=0))
+        with patch.object(self.mod.writer, 'apply', return_value=report), \
+                patch.object(self.handler, '_refresh_applied', side_effect=RuntimeError('Cannot refresh')):
+            result = self.handler._apply(self.doc, ())
+        self.assertIs(result['report'], report)
+        self.assertTrue(result['refresh_failed'])
+        self.assertTrue(self.handler.unresolved)
+        self.assertIn('1 committed', result['message'])
+
     def test_section_box_transforms_all_corners_and_adds_one_foot(self):
         db = self.modules['Autodesk.Revit.DB']
         view = types.SimpleNamespace(IsTemplate=False, Name='Data Link')

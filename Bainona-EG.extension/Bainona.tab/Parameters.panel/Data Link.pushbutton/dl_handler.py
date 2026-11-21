@@ -15,6 +15,8 @@ from System.Collections.Generic import List
 
 from bainona import data_link_collect as collect
 from bainona import data_link_logic as logic
+from bainona import data_link_write as writer
+from bainona import data_link_values as values
 from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -52,12 +54,14 @@ class DataLinkHandler(IExternalEventHandler):
         self.ext_event = None
         self.busy = False
         self.closed = False
-        self.unresolved = False
+        self.unresolved = writer.has_unresolved()
         self._queue = deque()
         self._subscriptions = []
+        self._loaded_specs, self._loaded_rows = [], []
+        self._loaded_mode = 'instances'
 
     def GetName(self):
-        return 'Bainona -- Data Link (read-only)'
+        return 'Bainona -- Data Link'
 
     def _log(self):
         try:
@@ -108,6 +112,11 @@ class DataLinkHandler(IExternalEventHandler):
             action = request[0]
             if action in ('load', 'discover'):
                 result = self._load(doc, uidoc, request)
+            elif action == 'apply':
+                result = self._apply(doc, request[1])
+                if result['report']['unresolved']:
+                    self.unresolved = True
+                    self._queue.clear()
             elif action in ('select', 'show', 'isolate', 'section_box'):
                 result = self._model_action(doc, uidoc, action, request[1])
             else:
@@ -154,8 +163,54 @@ class DataLinkHandler(IExternalEventHandler):
         if action == 'load':
             chosen = logic.order_specs(specs, column_ids)
             result['rows'] = collect.read_rows(doc, ids, chosen, mode)
+            result['choices'], result['dropdowns'] = collect.element_id_choices(doc, result['rows'], chosen)
+            self._loaded_specs = [dict(spec, choices=result['choices'].get(logic.column_id(spec), ()))
+                                  for spec in chosen]
+            self._loaded_rows = result['rows']
+            self._loaded_mode = mode
         result['timings'] = dict(collect.last_timings)
         return result
+
+    def _apply(self, doc, payload):
+        report = writer.apply(doc, payload, self._loaded_specs, self.output)
+        result = {'report': report, 'rows': [], 'choices': {}, 'dropdowns': []}
+        counts = report['counts']
+        result['message'] = u'Apply: {committed} committed; {rolled_back} rolled back; {skipped} skipped; {unresolved} unresolved'.format(**counts)
+        if report['unresolved']:
+            result['message'] += u' · Stopped. Resolve Revit failures and restart Revit.'
+            return result  # Pending / regeneration failure: absolutely no refresh.
+        try:
+            self._refresh_applied(doc, payload, result)
+        except Exception as ex:
+            # The write report must survive a later read/choice-list error.
+            self._log()
+            self.unresolved = True
+            self._queue.clear()
+            result['refresh_failed'] = True
+            result['message'] += u' · Writes finished; refresh failed: {0}. Close and reopen Data Link.'.format(ex)
+        return result
+
+    def _refresh_applied(self, doc, payload, result):
+        edits = values.thaw_edits(payload)
+        affected = set(edit['unique_id'] for edit in edits)
+        type_ids = set(edit['type_unique_id'] for edit in edits
+                       if edit['column_id'].endswith('|type'))
+        affected.update(row['unique_id'] for row in self._loaded_rows
+                        if row.get('type_unique_id') in type_ids)
+        rows = []
+        for row in self._loaded_rows:
+            if row['unique_id'] not in affected:
+                rows.append(row)
+                continue
+            element = doc.GetElement(row['unique_id'])
+            if element is None:
+                fresh = dict(row, cells={}, error='Element no longer exists')
+            else:
+                fresh = collect.read_rows(doc, [element.Id], self._loaded_specs, self._loaded_mode)[0]
+            result['rows'].append(fresh)
+            rows.append(fresh)
+        self._loaded_rows = rows
+        result['choices'], result['dropdowns'] = collect.element_id_choices(doc, rows, self._loaded_specs)
 
     def _model_action(self, doc, uidoc, action, unique_ids):
         elements, missing, types, geometryless = [], 0, 0, 0
