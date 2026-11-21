@@ -1,0 +1,288 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Parameter Link" Width="1240" Height="760" MinWidth="1040" MinHeight="640"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+        <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="64"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="64"/>
+            </Grid.RowDefinitions>
+
+            <!-- HEADER BAR -->
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="28" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
+                    <StackPanel>
+                        <TextBlock Text="Parameter Link" Style="{DynamicResource OAWindowTitle}"/>
+                        <TextBlock Text="Combine or copy parameter values by rule" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Content="&#x2212;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_minimize" ToolTip="Minimize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_maximize" ToolTip="Maximize"/>
+                    <Button Content="&#x2715;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_close" ToolTip="Close"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- MAIN WORKSPACE -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="310"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT PANEL: RULES LIST -->
+                <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- RULE SET CONTROLS -->
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Text="RULE SET" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="UI_rulesets_combo" Height="28" Margin="0,0,0,6" SelectionChanged="UIe_ruleset_selected"/>
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button Content="New" Height="26" Padding="7,0" Margin="0,0,4,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_new"/>
+                                <Button Content="Save" Height="26" Padding="7,0" Margin="0,0,4,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_save"/>
+                                <Button Content="Import…" Height="26" Padding="7,0" Margin="0,0,4,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_import"/>
+                                <Button Content="Export…" Height="26" Padding="7,0" Margin="0,0,4,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_export"/>
+                                <Button Content="Delete" Height="26" Padding="7,0" Margin="0,0,4,4" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_delete"/>
+                            </WrapPanel>
+                            <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,2,0,8"/>
+                        </StackPanel>
+
+                        <!-- RULES TOOLBAR -->
+                        <Grid Grid.Row="1" Margin="0,0,0,8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="UI_rules_count" DockPanel.Dock="Right" Text="0 rules" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                <TextBlock Text="RULES IN SET" Style="{DynamicResource OASectionHeading}"/>
+                            </DockPanel>
+                            <WrapPanel Grid.Row="1">
+                                <Button Content="+ Add" Height="26" Padding="8,0" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rule_add"/>
+                                <Button Content="Duplicate" Height="26" Padding="8,0" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rule_duplicate"/>
+                                <Button Content="Delete" Height="26" Padding="8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rule_delete"/>
+                            </WrapPanel>
+                        </Grid>
+
+                        <!-- RULES LIST -->
+                        <ListBox Grid.Row="2" x:Name="UI_rules_list" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                                 SelectionChanged="UIe_rule_selected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel LastChildFill="True" Margin="2,3">
+                                        <CheckBox IsChecked="{Binding IsTicked, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,8,0" Click="UIe_rule_tick"/>
+                                        <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
+                                                 Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimary}"
+                                                 LostFocus="UIe_rule_renamed" ToolTip="Click to rename rule"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- RIGHT PANEL: RULE EDITOR -->
+                <Border Grid.Column="1" Background="{DynamicResource BgCard}" Padding="16,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="165"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- RULE HEADER & ROWS MODE -->
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Rows mode:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="UI_mode_instances" GroupName="RowsMode" Content="Instances" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0" Checked="UIe_mode_changed"/>
+                                <RadioButton x:Name="UI_mode_types" GroupName="RowsMode" Content="Types" VerticalAlignment="Center" Checked="UIe_mode_changed" ToolTip="Combine into family types"/>
+                            </StackPanel>
+                            <TextBlock Text="RULE EDITOR" Style="{DynamicResource OASectionHeading}"/>
+                        </DockPanel>
+
+                        <!-- CATEGORIES & TARGET -->
+                        <Grid Grid.Row="1" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="280"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- CATEGORIES -->
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock x:Name="UI_cat_count" DockPanel.Dock="Right" Text="0 checked" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                    <TextBlock Text="CATEGORIES" Style="{DynamicResource OASectionHeading}"/>
+                                </DockPanel>
+                                <TextBox Grid.Row="1" x:Name="UI_cat_search" Height="26" Margin="0,0,0,4" TextChanged="UIe_cat_search" ToolTip="Filter categories"/>
+                                <ListBox Grid.Row="2" x:Name="UI_cat_list" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel LastChildFill="True" Margin="0,2">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Content="{Binding Name}" VerticalAlignment="Center" Click="UIe_cat_ticked"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+
+                            <!-- TARGET PARAMETER -->
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="TARGET PARAMETER" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+                                <ComboBox Grid.Row="1" x:Name="UI_target_combo" Height="28" SelectionChanged="UIe_target_changed"/>
+                                <TextBlock Grid.Row="2" Text="Only writable String or Integer parameters can be targets." Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,4,0,4"/>
+                                <Border Grid.Row="3" x:Name="UI_type_warning" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" BorderBrush="{DynamicResource BrandNavyLight}" BorderThickness="1" Padding="10,8" VerticalAlignment="Top" Margin="0,4,0,0">
+                                    <TextBlock Text="&#x26A0; Type target: every instance of this type gets the same value." Foreground="{DynamicResource BrandNavy}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap"/>
+                                </Border>
+                            </Grid>
+                        </Grid>
+
+                        <!-- PARTS BUILDER -->
+                        <Grid Grid.Row="2" Margin="0,0,0,10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="95"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <ComboBox x:Name="UI_add_param_combo" Width="200" Height="26" Margin="0,0,6,0" ToolTip="Select parameter to add as part"/>
+                                    <Button Content="+ Param" Height="26" Padding="8,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_part_add_param"/>
+                                    <Button Content="+ Text" Height="26" Padding="8,0" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_part_add_text"/>
+                                    <Button Content="&#x25B2;" Width="26" Height="26" Padding="0" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_part_up" ToolTip="Move part up"/>
+                                    <Button Content="&#x25BC;" Width="26" Height="26" Padding="0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_part_down" ToolTip="Move part down"/>
+                                    <Button Content="&#x2715;" Width="26" Height="26" Padding="0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_part_remove" ToolTip="Remove selected part"/>
+                                </StackPanel>
+                                <TextBlock Text="PARTS TO COMBINE" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center"/>
+                            </DockPanel>
+
+                            <ListBox Grid.Row="1" x:Name="UI_parts_list" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel LastChildFill="True" Margin="2,2">
+                                            <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" Foreground="{DynamicResource BrandNavyLight}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBox Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
+                                                     Visibility="{Binding TextVisibility}" LostFocus="UIe_part_text_changed" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding LabelText}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="Separator:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,6,0"/>
+                                <TextBox x:Name="UI_separator_box" Width="80" Height="26" Margin="0,0,18,0" TextChanged="UIe_separator_changed"/>
+                                <CheckBox x:Name="UI_skip_empty_check" Content="Drop empty parts and their separator" VerticalAlignment="Center" Click="UIe_skip_empty_clicked"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- LIVE PREVIEW GRID -->
+                        <Grid Grid.Row="3">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock x:Name="UI_preview_count" DockPanel.Dock="Right" Text="0 rows" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                <TextBlock Text="LIVE PREVIEW (FIRST 20 ROWS)" Style="{DynamicResource OASectionHeading}"/>
+                            </DockPanel>
+
+                            <DataGrid Grid.Row="1" x:Name="UI_preview_grid" AutoGenerateColumns="False" IsReadOnly="True"
+                                      Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                                      HeadersVisibility="Column" SelectionMode="Single" CanUserAddRows="False">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Element" Width="140" Binding="{Binding ElementLabel}"/>
+                                    <DataGridTextColumn Header="Category" Width="120" Binding="{Binding Category}"/>
+                                    <DataGridTextColumn Header="Current Value" Width="*" Binding="{Binding Current}"/>
+                                    <DataGridTextColumn Header="New Value" Width="*" Binding="{Binding New}"/>
+                                    <DataGridTemplateColumn Header="Status" Width="95">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Status}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0"
+                                                           Foreground="{Binding StatusBrush}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- BOTTOM BAR -->
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- SCOPE -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Scope:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,10,0"/>
+                        <RadioButton x:Name="UI_scope_model" GroupName="ScopeMode" Content="Whole model" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0" Checked="UIe_scope_changed"/>
+                        <RadioButton x:Name="UI_scope_view" GroupName="ScopeMode" Content="Active view" VerticalAlignment="Center" Margin="0,0,12,0" Checked="UIe_scope_changed"/>
+                        <RadioButton x:Name="UI_scope_selection" GroupName="ScopeMode" Content="Current selection" VerticalAlignment="Center" Checked="UIe_scope_changed"/>
+                    </StackPanel>
+
+                    <!-- INLINE STATUS / MESSAGE -->
+                    <TextBlock Grid.Column="1" x:Name="UI_status_message" VerticalAlignment="Center" Margin="20,0"
+                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" FontSize="11"/>
+
+                    <!-- ACTIONS -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UI_btn_run" Content="Run ticked rules" Height="36" Padding="16,0" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_run"/>
+                        <Button Content="Close" Height="36" Padding="16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close" IsCancel="True"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
