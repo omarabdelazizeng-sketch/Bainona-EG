@@ -21,6 +21,8 @@ CHECKS = (
     ('test_data_link_profiles.py', os.path.join('dev-scripts', 'test_data_link_profiles.py')),
     ('test_data_link_collect.py', os.path.join('dev-scripts', 'test_data_link_collect.py')),
     ('test_data_link_ui.py', os.path.join('dev-scripts', 'test_data_link_ui.py')),
+    ('test_smart_filter_logic.py', os.path.join('dev-scripts', 'test_smart_filter_logic.py')),
+    ('test_smart_filter_ui.py', os.path.join('dev-scripts', 'test_smart_filter_ui.py')),
     ('test_sheet_studio_validation.py', os.path.join('dev-scripts', 'test_sheet_studio_validation.py')),
     ('test_name_tokens.py', os.path.join('dev-scripts', 'test_name_tokens.py')),
     ('test_sheet_studio_actions.py', os.path.join('dev-scripts', 'test_sheet_studio_actions.py')),

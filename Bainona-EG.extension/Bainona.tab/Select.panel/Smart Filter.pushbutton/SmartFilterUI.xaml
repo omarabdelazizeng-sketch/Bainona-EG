@@ -1,0 +1,200 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Smart Filter" Width="1500" Height="860" MinWidth="1200" MinHeight="720"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
+        FontSize="12" UseLayoutRounding="True" PreviewKeyDown="UIe_key">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+        <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="64"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="84"/>
+            </Grid.RowDefinitions>
+            <!-- Title Bar -->
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="28" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
+                    <StackPanel>
+                        <TextBlock Text="Smart Filter" Style="{DynamicResource OAWindowTitle}"/>
+                        <TextBlock x:Name="UI_project" Text="Project · Modeless rule-based filter" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Content="&#x2212;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_minimize" ToolTip="Minimize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_maximize" ToolTip="Maximize"/>
+                    <Button Content="&#x2715;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_close" ToolTip="Close"/>
+                </StackPanel>
+            </Grid>
+            <!-- Main Content -->
+            <Grid Grid.Row="1" Background="{DynamicResource BgCard}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="270"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <!-- Left Panel: Scope and Categories -->
+                <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="16,14,16,12">
+                    <Grid x:Name="UI_scope_panel">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="SCOPE" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,10"/>
+                            <RadioButton x:Name="UI_scope_model" GroupName="FilterScope" Content="Whole model" IsChecked="True" Margin="0,0,0,8" Checked="UIe_scope"/>
+                            <RadioButton x:Name="UI_scope_view" GroupName="FilterScope" Content="Active view" Margin="0,0,0,8" Checked="UIe_scope"/>
+                            <RadioButton x:Name="UI_scope_selection" GroupName="FilterScope" Content="Current selection" Margin="0,0,0,14" Checked="UIe_scope"/>
+                            <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,12"/>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="UI_category_count" DockPanel.Dock="Right" Text="0 checked" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                <TextBlock Text="CATEGORIES" Style="{DynamicResource OASectionHeading}"/>
+                            </DockPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBox x:Name="UI_category_search" Height="30" ToolTip="Search categories" TextChanged="UIe_category_search_changed"/>
+                                <TextBlock x:Name="UI_category_hint" Text="Search categories…" Foreground="{DynamicResource TextMuted}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" Margin="8,0"/>
+                            </Grid>
+                            <CheckBox x:Name="UI_hide_unchecked" Content="Hide Unchecked" Margin="0,0,0,10" Click="UIe_hide_unchecked_clicked"/>
+                        </StackPanel>
+                        <!-- Category TreeView -->
+                        <TreeView Grid.Row="1" x:Name="UI_categories_tree" BorderThickness="0" Background="{DynamicResource BgAlt}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <!-- Scope Summary -->
+                        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                            <TextBlock x:Name="UI_scope_summary" Text="Choose categories on the left to discover parameters" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <!-- Right Panel: Rules (Top) + Results Grid (Bottom) -->
+                <Grid Grid.Column="1" Margin="16,14,16,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="200" MinHeight="130" MaxHeight="340"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <!-- Top Toolbar: Profiles / Rule Sets -->
+                    <StackPanel Grid.Row="0">
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBlock Text="Rule sets" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="UI_rulesets" Width="210" Height="30" ToolTip="Saved rule sets" SelectionChanged="UIe_ruleset_selected"/>
+                            <Button Content="Save" Height="30" Padding="12,0" Margin="6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_save_clicked"/>
+                            <Button Content="Delete" Height="30" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_delete_clicked"/>
+                        </WrapPanel>
+                        <WrapPanel x:Name="UI_ruleset_prompt" Visibility="Collapsed" Margin="0,0,0,10">
+                            <TextBlock Text="Rule set name" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="UI_ruleset_name" Width="260" Height="30"/>
+                            <Button x:Name="UI_ruleset_confirm" Content="Save rule set" Height="30" Margin="8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_ruleset_confirm_clicked"/>
+                            <Button Content="Cancel" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ruleset_cancel_clicked"/>
+                        </WrapPanel>
+                        <!-- Top-Level Match Toggle & Action Bar -->
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="UI_btn_add_rule" Content="+ Add rule" Height="30" Padding="10,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_add_rule_clicked"/>
+                                <Button x:Name="UI_btn_add_group" Content="+ Add group" Height="30" Padding="10,0" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_add_group_clicked"/>
+                                <Button x:Name="UI_btn_run" Content="Run filter" Height="30" MinWidth="100" Padding="14,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_run_clicked"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Match elements where:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="UI_join_and" GroupName="TopJoin" Content="ALL rules (AND)" IsChecked="True" Margin="0,0,12,0" Checked="UIe_top_join_changed"/>
+                                <RadioButton x:Name="UI_join_or" GroupName="TopJoin" Content="ANY rule (OR)" Checked="UIe_top_join_changed"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                    <!-- Rule Builder Container -->
+                    <Border Grid.Row="1" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="3" Padding="8">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="UI_rules_container"/>
+                        </ScrollViewer>
+                    </Border>
+                    <!-- Results Header -->
+                    <DockPanel Grid.Row="2" Margin="0,12,0,8">
+                        <Grid DockPanel.Dock="Right" Width="260">
+                            <TextBox x:Name="UI_elements_search" Height="30" ToolTip="Search visible results" TextChanged="UIe_elements_search_changed"/>
+                            <TextBlock x:Name="UI_elements_hint" Text="Search visible results…" Foreground="{DynamicResource TextMuted}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" Margin="8,0"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="FILTER RESULTS" Style="{DynamicResource OASectionHeading}" Margin="0,0,12,0"/>
+                            <TextBlock x:Name="UI_match_count" Text="0 elements match" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- Results DataGrid -->
+                    <Grid Grid.Row="3">
+                        <DataGrid x:Name="UI_elements_grid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" RowHeight="34" ColumnHeaderHeight="34" FrozenColumnCount="2" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" Sorting="UIe_sort">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="34">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox x:Name="UI_header_tick" IsThreeState="True" Click="UIe_header_tick_clicked"/>
+                                    </DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Ticked, Mode=OneWay}" IsEnabled="{Binding CanTick}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Element ID" Binding="{Binding C0}" ElementStyle="{StaticResource MonoCell}" Width="100"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding C1}" ElementStyle="{StaticResource CellText}" Width="140"/>
+                                <DataGridTextColumn Header="Family" Binding="{Binding C2}" ElementStyle="{StaticResource CellText}" Width="160"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding C3}" ElementStyle="{StaticResource CellText}" Width="180"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="UI_empty" Text="Tick categories on the left, build rules and click Run filter" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
+                    </Grid>
+                    <!-- Hint -->
+                    <TextBlock Grid.Row="4" Text="Ctrl / Shift to tick a range · Header tick affects visible rows" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,8,0,0"/>
+                </Grid>
+            </Grid>
+            <!-- Bottom Action Bar & Status -->
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <!-- Actions -->
+                    <DockPanel>
+                        <!-- Inline Selection Set Prompt -->
+                        <WrapPanel x:Name="UI_selection_set_prompt" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock x:Name="UI_selection_set_label" Text="Set name:" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}" Margin="0,0,6,0"/>
+                            <TextBox x:Name="UI_selection_set_name" Width="180" Height="30" Margin="0,0,6,0"/>
+                            <Button x:Name="UI_selection_set_confirm" Content="Save set" Height="30" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_selection_set_confirm_clicked"/>
+                            <Button Content="Cancel" Height="30" Padding="10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_selection_set_cancel_clicked"/>
+                        </WrapPanel>
+                        <!-- Action Buttons -->
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="UI_btn_select" Content="Select" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_btn_show" Content="Show" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_show_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_btn_isolate" Content="Isolate" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_isolate_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_btn_section_box" Content="Section Box" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_section_box_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_btn_hide_views" Content="Hide in views…" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_hide_views_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_btn_selection_set" Content="Save selection set…" Height="32" Padding="13,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_selection_set_clicked" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="UI_retry" Content="Try again" Height="32" Margin="10,0,0,0" Style="{DynamicResource BrandPrimaryButton}" Visibility="Collapsed" Click="UIe_retry_clicked"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- Status Line -->
+                    <TextBlock Grid.Row="1" x:Name="UI_status" Text="Ready" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
