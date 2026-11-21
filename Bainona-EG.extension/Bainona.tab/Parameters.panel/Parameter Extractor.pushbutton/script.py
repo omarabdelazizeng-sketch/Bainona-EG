@@ -337,6 +337,7 @@ def execute_extraction(document, payload, pbp_pos, t_shared):
 
     tg = DB.TransactionGroup(document, 'Parameter Extractor')
     tg.Start()
+    t = None
 
     batch_size = 100
     pending_stopped = False
@@ -395,7 +396,8 @@ def execute_extraction(document, payload, pbp_pos, t_shared):
                         param.Set(val_float)
                         readback = param.AsDouble()
                         if abs(readback - val_float) > 1e-5:
-                            warnings_list.append(u'Elem {0}: Double readback mismatch'.format(elem.Id))
+                            warnings_list.append(u'Elem {0}: Double readback mismatch'.format(id_int(elem.Id)))
+                            continue
                         staged_writes += 1
 
                     elif storage == 'String':
@@ -407,7 +409,8 @@ def execute_extraction(document, payload, pbp_pos, t_shared):
                         param.Set(val_str)
                         readback = param.AsString() or u''
                         if readback != val_str:
-                            warnings_list.append(u'Elem {0}: String readback mismatch'.format(elem.Id))
+                            warnings_list.append(u'Elem {0}: String readback mismatch'.format(id_int(elem.Id)))
+                            continue
                         staged_writes += 1
 
                     elif storage == 'Integer':
@@ -419,25 +422,32 @@ def execute_extraction(document, payload, pbp_pos, t_shared):
                         param.Set(val_int)
                         readback = param.AsInteger()
                         if readback != val_int:
-                            warnings_list.append(u'Elem {0}: Integer readback mismatch'.format(elem.Id))
+                            warnings_list.append(u'Elem {0}: Integer readback mismatch'.format(id_int(elem.Id)))
+                            continue
                         staged_writes += 1
 
             try:
-                tx_status = commit(t)
-                if tx_status == DB.TransactionStatus.Pending:
-                    output.print_md('**[WARNING] Transaction status is Pending. Stopping run.**')
-                    pending_stopped = True
-                    break
+                commit(t)  # raises CommitFailed unless Committed
                 written_count += staged_writes
             except CommitFailed as cf:
+                if cf.status == DB.TransactionStatus.Pending:
+                    # Pending: Revit still owns the outcome. Touch nothing more
+                    # (no rollback, no assimilate) and stop the whole run.
+                    pending_stopped = True
+                    output.print_md('**[STOP] A batch commit is Pending (unresolved failures). '
+                                    'Nothing more was written; resolve the failures in Revit.**')
+                    break
                 safe_rollback(t)
                 output.print_md('**[ERROR] Batch commit failed: {0}**'.format(cf))
                 break
 
-        assimilate(tg)
+        if not pending_stopped:
+            assimilate(tg)
 
     except Exception as ex:
-        safe_rollback(tg)
+        if not pending_stopped:
+            safe_rollback(t)
+            safe_rollback(tg)
         output.print_md('**[ERROR] Parameter Extractor aborted: {0}**'.format(traceback.format_exc()))
         return 'Extraction failed: ' + str(ex)
 
@@ -496,7 +506,8 @@ def main():
     if is_ctrl_click:
         profiles = logic.list_profiles()
         if profiles:
-            last_name, last_path = profiles[0]
+            # "Last profile" = the most recently saved one, not the first by name.
+            last_name, last_path = max(profiles, key=lambda item: os.path.getmtime(item[1]))
             output.print_md('**Ctrl+Click detected:** Running profile `{0}` without UI...'.format(last_name))
             try:
                 prof_data, _ = logic.load_profile(last_path)

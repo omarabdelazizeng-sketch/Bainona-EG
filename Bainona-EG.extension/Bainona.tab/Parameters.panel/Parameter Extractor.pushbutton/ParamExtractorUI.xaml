@@ -94,7 +94,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                     <Button x:Name="UI_btn_cat_all" Content="All" Style="{DynamicResource BrandSecondaryButton}" Width="46" Height="22" Margin="0,0,4,0" Click="UIe_cat_select_all"/>
-                                    <Button x:Name="UI_btn_cat_none" Content="None" Style="{DynamicResource BrandSecondaryButton}" Width="54" Height="22" Click="UIe_cat_select_none"/>
+                                    <Button x:Name="UI_btn_cat_none" Content="None" Style="{DynamicResource BrandSecondaryButton}" Width="64" Height="22" Click="UIe_cat_select_none"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -239,10 +239,10 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="" Width="38">
+                                    <DataGridTemplateColumn Header="" Width="92">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Button Content="&#x2715;" Style="{DynamicResource BrandSecondaryButton}" Width="24" Height="22"
+                                                <Button Content="Remove" ToolTip="Remove this mapping" Style="{DynamicResource BrandSecondaryButton}" Width="82" Height="22"
                                                         Click="UIe_remove_mapping_clicked" Tag="{Binding PropertyId}"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
