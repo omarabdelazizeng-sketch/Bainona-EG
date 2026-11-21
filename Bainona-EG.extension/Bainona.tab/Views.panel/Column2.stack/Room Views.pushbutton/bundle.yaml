@@ -1,0 +1,20 @@
+title: Room Views
+tooltip: |
+  Version = 1.0.0.0
+  Date = 21.11.2026
+
+  Description:
+  Create callouts, interior elevations and two sections per host-model room.
+  Linked rooms are out of scope for v1.
+
+  How-To:
+  1. Choose a phase, filter rooms and tick placed rooms with a non-zero area.
+  2. Choose a host floor plan per level for callouts and elevation markers.
+  3. Enable view kinds, select types/templates, offsets and naming patterns.
+  4. Check the naming preview and count, then click Create.
+  5. Review the per-room read-back report. Undo Room Views reverses the batch.
+  Templates can control scale, detail, phase and crop; conflicts are reported.
+
+  Last Updates:
+  - [21.11.2026] pending test -- First build
+author: Omar Abdelaziz
