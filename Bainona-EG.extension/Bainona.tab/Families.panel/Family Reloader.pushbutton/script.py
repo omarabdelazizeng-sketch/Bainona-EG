@@ -482,13 +482,15 @@ def execute_load_from_library(doc, params):
                 results.append({'name': fam_name, 'status': 'unchanged', 'detail': 'already up-to-date', 'path': rfa})
 
         except CommitFailed as cf:
-            safe_rollback(t)
             msg = str(cf).split('\n')[0]
-            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(msg))
-            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
             if cf.status == TransactionStatus.Pending:
+                # Pending: Revit still owns the outcome; no rollback, no further API calls.
+                results.append({'name': fam_name, 'status': 'failed', 'detail': 'Pending (unresolved)', 'path': rfa})
                 output.print_md('**[HALTED]** Transaction status is Pending. Halting library load.')
                 break
+            safe_rollback(t)
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(msg))
+            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
         except Exception as ex:
             safe_rollback(t)
             msg = str(ex).split('\n')[0]
