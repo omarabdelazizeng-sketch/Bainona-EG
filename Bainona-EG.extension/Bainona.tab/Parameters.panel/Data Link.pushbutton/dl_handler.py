@@ -1,0 +1,303 @@
+# -*- coding: utf-8 -*-
+"""The only Data Link Revit boundary. Never retain elements or parameters.
+
+Bootstrap identity/selection is read in the ribbon command's valid API context.
+All subsequent collection and model actions run in Execute. Lifecycle callbacks
+only compare document identity and notify the UI; refresh is queued to Execute.
+"""
+from collections import deque
+import traceback
+
+from Autodesk.Revit import DB
+from Autodesk.Revit.UI import IExternalEventHandler, ExternalEventRequest
+from System import Action
+from System.Collections.Generic import List
+
+from bainona import data_link_collect as collect
+from bainona import data_link_logic as logic
+from bainona.ids import id_int
+from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
+
+try:
+    unicode
+except NameError:
+    unicode = str
+
+
+def document_key(doc):
+    # Revit overrides GetHashCode: stable for wrappers of one OPEN document,
+    # different on reopen. A path/title would fail for unsaved files/Save As.
+    return int(doc.GetHashCode())
+
+
+def _freeze(value):
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, (str, unicode)) or value is None:
+        return value
+    raise ValueError('Requests contain text and tuples only')
+
+
+class DataLinkHandler(IExternalEventHandler):
+    def __init__(self, uiapp, output):
+        uidoc = uiapp.ActiveUIDocument
+        if uidoc is None:
+            raise ValueError('Open a project before Data Link')
+        doc = uidoc.Document
+        self.doc_key = document_key(doc)
+        self.title = unicode(doc.Title)
+        self.initial_scope = 'selection' if uidoc.Selection.GetElementIds().Count else 'model'
+        self.output = output
+        self.window = None
+        self.ext_event = None
+        self.busy = False
+        self.closed = False
+        self.unresolved = False
+        self._queue = deque()
+        self._subscriptions = []
+
+    def GetName(self):
+        return 'Bainona -- Data Link (read-only)'
+
+    def _log(self):
+        try:
+            self.output.print_md('**Data Link error**\n```\n{0}\n```'.format(traceback.format_exc()))
+        except Exception:
+            # Logging must never propagate out of an external-event callback.
+            pass
+
+    def _deliver(self, kind, data):
+        if self.closed or self.window is None:
+            return
+        try:
+            window = self.window
+            window.Dispatcher.Invoke(Action(lambda: window.receive(kind, data)))
+        except Exception:
+            self._log()
+
+    def submit(self, request):
+        if self.closed or self.unresolved:
+            return
+        self._queue.append(_freeze(request))
+        self.retry()
+
+    def retry(self):
+        if self.closed or self.busy or self.unresolved or not self._queue:
+            return
+        try:
+            accepted = self.ext_event.Raise() == ExternalEventRequest.Accepted
+        except Exception:
+            self._log()
+            accepted = False
+        self.busy = accepted
+        self._deliver('busy', {'busy': accepted, 'pending': True,
+                              'message': u'Working…' if accepted else u'Revit is busy — try again'})
+        # A refused Raise never removes or replaces the head request.
+
+    def Execute(self, uiapp):
+        try:
+            if self.closed or self.unresolved or not self._queue:
+                return
+            self.busy = True
+            request = self._queue.popleft()
+            uidoc = uiapp.ActiveUIDocument
+            if uidoc is None or document_key(uidoc.Document) != self.doc_key:
+                self._deliver('error', {'message': u'This window belongs to {0}'.format(self.title)})
+                return
+            doc = uidoc.Document
+            action = request[0]
+            if action in ('load', 'discover'):
+                result = self._load(doc, uidoc, request)
+            elif action in ('select', 'show', 'isolate', 'section_box'):
+                result = self._model_action(doc, uidoc, action, request[1])
+            else:
+                raise ValueError('Unknown Data Link request')
+            self._deliver(action, result)
+        except Exception as ex:
+            self._log()
+            pending = isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending
+            if pending:
+                self.unresolved = True
+                self._queue.clear()
+            self._deliver('error', {'message': (u'Unresolved transaction (Pending). Close Data Link '
+                                               u'and resolve Revit failure processing.' if pending
+                                               else u'Error: {0}'.format(unicode(ex)))})
+        finally:
+            self.busy = False
+            try:
+                if self.closed:
+                    self._dispose_event()
+                else:
+                    self._deliver('idle', {'pending': bool(self._queue), 'unresolved': self.unresolved})
+                    self.retry()
+            except Exception:
+                self._log()
+
+    def _load(self, doc, uidoc, request):
+        action, scope, mode, category_ids, column_ids = request
+        ids = collect.scope_element_ids(doc, uidoc, scope)
+        categories = collect.collect_categories(doc, ids, mode)
+        result = {'categories': categories, 'view': collect.view_info(doc, uidoc.ActiveView),
+                  'selection_empty': scope == 'selection' and not uidoc.Selection.GetElementIds().Count,
+                  'rows': [], 'specs': [], 'scope': scope, 'rows_mode': mode,
+                  'counts_only': not category_ids}
+        if not category_ids:
+            return result
+        if mode == 'types':
+            ids = collect.collect_type_ids(doc, category_ids)
+        else:
+            wanted = set(category_ids)
+            ids = [eid for eid in ids
+                   if unicode(id_int(doc.GetElement(eid).Category.Id)) in wanted]
+        specs = collect.discover_parameters(doc, ids, mode)
+        result['specs'] = specs
+        if action == 'load':
+            chosen = logic.order_specs(specs, column_ids)
+            result['rows'] = collect.read_rows(doc, ids, chosen, mode)
+        result['timings'] = dict(collect.last_timings)
+        return result
+
+    def _model_action(self, doc, uidoc, action, unique_ids):
+        elements, missing, types, geometryless = [], 0, 0, 0
+        for uid in set(unique_ids):
+            element = doc.GetElement(uid)
+            if element is None:
+                missing += 1
+            elif isinstance(element, DB.ElementType):
+                types += 1
+            else:
+                elements.append(element)
+        bounds = []
+        if action in ('isolate', 'section_box'):
+            geometric = []
+            for element in elements:
+                box = element.get_BoundingBox(None)
+                if box is None:
+                    geometryless += 1
+                else:
+                    geometric.append(element)
+                    bounds.append(box)
+            elements = geometric
+        if not elements:
+            raise ValueError('No eligible elements remain ({0} missing, {1} types, {2} without geometry)'
+                             .format(missing, types, geometryless))
+        ids = List[DB.ElementId]([element.Id for element in elements])
+        if action in ('select', 'show'):
+            uidoc.Selection.SetElementIds(ids)
+            if action == 'show':
+                uidoc.ShowElements(ids)
+        elif action == 'isolate':
+            view = uidoc.ActiveView
+            if view.IsTemplate or not view.CanUseTemporaryVisibilityModes():
+                raise ValueError('This view cannot temporarily isolate elements')
+            self._check_view_owner(doc, view)
+            tx = DB.Transaction(doc, 'Data Link: Isolate')
+            try:
+                tx.Start()
+                view.IsolateElementsTemporary(ids)
+                commit(tx)
+            except Exception:
+                safe_rollback(tx)
+                raise
+        elif action == 'section_box':
+            view = self._section_box(doc, bounds)
+            # RequestViewChange is legal from ExternalEvent AFTER commit.
+            try:
+                uidoc.RequestViewChange(view)
+            except Exception as ex:
+                return {'message': u'Section box committed; view activation failed: {0}'.format(unicode(ex))}
+        return {'message': u'{0}: {1:,} elements · skipped {2} missing, {3} types, {4} without geometry'
+                .format(action.replace('_', ' ').title(), len(elements), missing, types, geometryless)}
+
+    def _check_view_owner(self, doc, view):
+        if doc.IsWorkshared and DB.WorksharingUtils.GetCheckoutStatus(doc, view.Id) == DB.CheckoutStatus.OwnedByOtherUser:
+            raise ValueError('The view is owned by another user')
+
+    def _section_box(self, doc, bounds):
+        points = []
+        for box in bounds:
+            # Bounding boxes may have a transform: union all eight WORLD corners.
+            for x in (box.Min.X, box.Max.X):
+                for y in (box.Min.Y, box.Max.Y):
+                    for z in (box.Min.Z, box.Max.Z):
+                        points.append(box.Transform.OfPoint(DB.XYZ(x, y, z)))
+        low = DB.XYZ(min(p.X for p in points) - 1, min(p.Y for p in points) - 1, min(p.Z for p in points) - 1)
+        high = DB.XYZ(max(p.X for p in points) + 1, max(p.Y for p in points) + 1, max(p.Z for p in points) + 1)
+        view = next((v for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D)
+                     if not v.IsTemplate and v.Name == 'Data Link'), None)
+        if view is not None:
+            self._check_view_owner(doc, view)
+        tx = DB.Transaction(doc, 'Data Link: Section Box')
+        try:
+            tx.Start()
+            if view is None:
+                type_id = doc.GetDefaultElementTypeId(DB.ElementTypeGroup.ViewType3D)
+                if id_int(type_id) == -1:
+                    family_type = next((v for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType)
+                                        if v.ViewFamily == DB.ViewFamily.ThreeDimensional), None)
+                    if family_type is None:
+                        raise ValueError('No 3D view family type is available')
+                    type_id = family_type.Id
+                view = DB.View3D.CreateIsometric(doc, type_id)
+                view.Name = 'Data Link'
+            box = DB.BoundingBoxXYZ()
+            box.Min, box.Max = low, high
+            view.SetSectionBox(box)
+            view.IsSectionBoxActive = True
+            commit(tx)
+        except Exception:
+            safe_rollback(tx)
+            raise
+        return view
+
+    def subscribe(self, uiapp):
+        # Keep sources/delegates only for symmetric unsubscribe, never Documents.
+        uiapp.Application.DocumentClosing += self.UIe_document_closing
+        self._subscriptions.append(('document', uiapp.Application))
+        uiapp.ViewActivated += self.UIe_view_activated
+        self._subscriptions.append(('view', uiapp))
+
+    def UIe_document_closing(self, sender, args):
+        try:
+            if document_key(args.Document) == self.doc_key:
+                self._close_window(u'Document closing — Data Link closed')
+        except Exception:
+            self._log()
+
+    def UIe_view_activated(self, sender, args):
+        try:
+            if document_key(args.Document) != self.doc_key:
+                self._close_window(u'Active document changed — Data Link closed')
+            else:
+                self._deliver('view_changed', {})
+        except Exception:
+            self._log()
+
+    def _close_window(self, message):
+        if self.window is not None:
+            window = self.window
+            window.Dispatcher.Invoke(Action(lambda: window.close_for_context(message)))
+
+    def _dispose_event(self):
+        if self.ext_event is not None:
+            try:
+                self.ext_event.Dispose()
+            except Exception:
+                self._log()
+            self.ext_event = None
+
+    def dispose(self):
+        self.closed = True
+        self._queue.clear()
+        for kind, source in self._subscriptions:
+            try:
+                if kind == 'document':
+                    source.DocumentClosing -= self.UIe_document_closing
+                else:
+                    source.ViewActivated -= self.UIe_view_activated
+            except Exception:
+                self._log()
+        self._subscriptions = []
+        self.window = None
+        if not self.busy:
+            self._dispose_event()

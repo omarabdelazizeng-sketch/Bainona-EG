@@ -20,6 +20,7 @@ CHECKS = (
     ('test_data_link_logic.py', os.path.join('dev-scripts', 'test_data_link_logic.py')),
     ('test_data_link_profiles.py', os.path.join('dev-scripts', 'test_data_link_profiles.py')),
     ('test_data_link_collect.py', os.path.join('dev-scripts', 'test_data_link_collect.py')),
+    ('test_data_link_ui.py', os.path.join('dev-scripts', 'test_data_link_ui.py')),
     ('test_sheet_studio_validation.py', os.path.join('dev-scripts', 'test_sheet_studio_validation.py')),
     ('test_name_tokens.py', os.path.join('dev-scripts', 'test_name_tokens.py')),
     ('test_sheet_studio_actions.py', os.path.join('dev-scripts', 'test_sheet_studio_actions.py')),
@@ -47,7 +48,8 @@ CHECKS = (
     ('test_ids_check.py', os.path.join('dev-scripts', 'test_ids_check.py')),
     ('test_audit_ui_fixes.py', os.path.join('dev-scripts', 'test_audit_ui_fixes.py')),
 )
-WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1')
+WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
+              'test_data_link_wpf.ps1')
 
 
 def run_check(name, script_path, command=None):

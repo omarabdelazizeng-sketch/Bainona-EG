@@ -1,0 +1,18 @@
+title: Data Link
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 21.11.2026
+
+  Browse element and type data in a modeless, read-only workspace.
+  Choose categories and columns, save profiles, and find ticked elements in Revit.
+
+  How-To:
+  1. Choose a scope and Instances or Types.
+  2. Tick categories, then click Load rows.
+  3. Use Columns to choose parameters; search, filter, sort and tick rows.
+  4. Use Select, Show, Isolate or Section Box to review the model.
+
+  Last Updates:
+  - [21.11.2026] pending test -- First build: Elements tab, read-only
+author: Omar Abdelaziz
+context: doc-project
