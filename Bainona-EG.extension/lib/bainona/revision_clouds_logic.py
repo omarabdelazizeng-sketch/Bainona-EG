@@ -9,7 +9,7 @@ import sys
 import traceback
 from bainona.ids import id_int, make_id
 from bainona.sheet_studio_logic import counted
-from bainona.transactions import commit, safe_rollback
+from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
 try:
     text_type = unicode
@@ -398,6 +398,7 @@ def remove_revision_clouds(doc, payload):
     }
 
     delete_tags = bool(payload.get('delete_tags', True))
+    keep_on_sheets = bool(payload.get('keep_on_sheets', True))
     target_revision_ids = set(id_int(r) for r in payload.get('revision_ids', []))
     where_scope = payload.get('where', 'all')
     sheet_numbers = payload.get('sheet_numbers')
@@ -507,19 +508,40 @@ def remove_revision_clouds(doc, payload):
         if tx.Start() != DB.TransactionStatus.Started:
             raise RuntimeError('Could not start transaction "Sheet Studio: remove revision clouds"')
 
+        # Revisions each sheet shows now (clouds on it or on its views + additional).
+        before = {}
+        if keep_on_sheets:
+            for sheet in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet):
+                before[id_int(sheet.Id)] = (sheet, set(id_int(r) for r in sheet.GetAllRevisionIds()))
+
         id_collection = _id_list(delete_ids)
         doc.Delete(id_collection)
+
+        # A revision shown only because of the deleted clouds would drop off the
+        # sheet's revision schedule; add it back as an additional revision.
+        kept = 0
+        if keep_on_sheets and before:
+            doc.Regenerate()
+            for sid, (sheet, rev_before) in before.items():
+                lost = rev_before - set(id_int(r) for r in sheet.GetAllRevisionIds())
+                if not lost:
+                    continue
+                extra = set(id_int(r) for r in sheet.GetAdditionalRevisionIds()) | lost
+                sheet.SetAdditionalRevisionIds(_id_list([make_id(r) for r in sorted(extra)]))
+                kept += 1
+                report['details'].append(u'Sheet {0}: kept {1} as additional revision(s)'.format(
+                    getattr(sheet, 'SheetNumber', sid), len(lost)))
         commit(tx)
+        if kept:
+            report['details'].insert(0, u'{0} kept their revisions on the revision schedule'.format(
+                counted(kept, 'sheet')))
     except Exception as ex:
-        # Check if transaction is Pending
-        try:
-            if tx.GetStatus() == DB.TransactionStatus.Pending:
-                report['unresolved'] = True
-                report['summary'] = 'Transaction is Pending; final outcome unresolved'
-                report['details'].append('Revit returned TransactionStatus.Pending during remove revision clouds.')
-                return report
-        except Exception:
-            pass
+        if isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending:
+            # Pending: Revit still owns the outcome; make no further API calls.
+            report['unresolved'] = True
+            report['summary'] = 'Transaction is Pending; final outcome unresolved'
+            report['details'].append('Revit returned TransactionStatus.Pending during remove revision clouds.')
+            return report
 
         safe_rollback(tx)
         report['summary'] = u'Remove revision clouds rolled back: {0}'.format(ex)

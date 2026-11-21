@@ -448,6 +448,7 @@ class OA_RemoveCloudsWindow(OABaseWindow):
             'where': where,
             'sheet_numbers': selected_sheets,
             'delete_tags': delete_tags,
+            'keep_on_sheets': bool(self.UI_keep_on_sheets.IsChecked),
             'cloud_ids': [c['cloud_id'] for c in matched],
             'tag_ids': [tid for c in matched for tid in c.get('tag_ids', [])] if delete_tags else [],
         }

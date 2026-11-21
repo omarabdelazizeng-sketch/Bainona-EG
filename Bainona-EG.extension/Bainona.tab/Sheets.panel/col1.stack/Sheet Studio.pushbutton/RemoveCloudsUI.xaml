@@ -95,6 +95,8 @@
                     <!-- Options Section -->
                     <TextBlock Text="OPTIONS" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="UI_delete_tags" Content="Also delete revision tags attached to these clouds" IsChecked="True" Click="UIe_option_changed" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="UI_keep_on_sheets" Content="Keep the revisions on the sheets' revision schedules" IsChecked="True" Margin="0,0,0,10"
+                              ToolTip="A revision shown on a sheet only because of its clouds would drop off the title block. This adds it to the sheet's additional revisions instead."/>
                 </StackPanel>
             </ScrollViewer>
 

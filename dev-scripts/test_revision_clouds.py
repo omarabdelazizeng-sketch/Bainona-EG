@@ -274,6 +274,9 @@ class MockViewSheet(MockView):
     def SetAdditionalRevisionIds(self, ids):
         self._additional_ids = list(ids)
 
+    def GetAllRevisionIds(self):
+        return list(self._additional_ids)
+
 
 class MockViewport(MockElement):
     def __init__(self, vpid, sheet_id, view_id):
@@ -318,8 +321,9 @@ class MockTransaction(object):
 
     def Commit(self):
         if getattr(self.doc, '_fail_commit_pending', False):
+            # Revit RETURNS Pending; bainona.transactions.commit turns it into CommitFailed.
             self._status = MockTransactionStatus.Pending
-            raise RuntimeError('Commit returned Pending')
+            return MockTransactionStatus.Pending
         if getattr(self.doc, '_fail_commit', False):
             self._status = MockTransactionStatus.RolledBack
             raise RuntimeError('Commit failed')
@@ -374,6 +378,9 @@ class MockDocument(object):
     def GetElement(self, eid):
         val = id_int(eid)
         return self._elements.get(val)
+
+    def Regenerate(self):
+        pass
 
     def Delete(self, elem_ids):
         for eid in elem_ids:
@@ -550,6 +557,34 @@ class TestRevitCloudOperations(unittest.TestCase):
         # Revision elements NEVER deleted!
         self.assertNotIn(10, doc._deleted_ids)
         self.assertNotIn(20, doc._deleted_ids)
+
+    def _sheet_revisions_from_clouds(self, doc, sheet, view_ids):
+        """Make sheet.GetAllRevisionIds behave like Revit: additional + live clouds."""
+        def all_ids():
+            ids = set(id_int(i) for i in sheet.GetAdditionalRevisionIds())
+            for c in doc._clouds:
+                if getattr(c, 'IsValidObject', True) and id_int(c.OwnerViewId) in view_ids:
+                    ids.add(id_int(c.RevisionId))
+            return [MockElementId(i) for i in sorted(ids)]
+        sheet.GetAllRevisionIds = all_ids
+
+    def test_remove_keeps_revision_on_sheet_schedule(self):
+        doc = self._build_mock_model()
+        s1 = doc._elements[100]
+        self._sheet_revisions_from_clouds(doc, s1, (100, 150))
+        report = remove_revision_clouds(doc, {'revision_ids': [10], 'where': 'all', 'delete_tags': True})
+        self.assertEqual(report['deleted_clouds'], 2)
+        self.assertEqual([id_int(i) for i in s1.GetAdditionalRevisionIds()], [10])
+        self.assertEqual([id_int(i) for i in s1.GetAllRevisionIds()], [10])
+        self.assertTrue(any(u'kept' in d for d in report['details']))
+
+    def test_remove_without_keep_drops_revision_from_sheet(self):
+        doc = self._build_mock_model()
+        s1 = doc._elements[100]
+        self._sheet_revisions_from_clouds(doc, s1, (100, 150))
+        remove_revision_clouds(doc, {'revision_ids': [10], 'where': 'all', 'keep_on_sheets': False})
+        self.assertEqual(s1.GetAdditionalRevisionIds(), [])
+        self.assertEqual(s1.GetAllRevisionIds(), [])
 
     def test_remove_revision_clouds_keep_tags(self):
         doc = self._build_mock_model()
