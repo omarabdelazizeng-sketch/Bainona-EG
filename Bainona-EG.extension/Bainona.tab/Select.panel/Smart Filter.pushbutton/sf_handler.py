@@ -4,6 +4,7 @@
 Bootstrap identity/selection is read in ribbon command API context.
 All collections, number unit parsing, and model transactions run in Execute.
 """
+import re
 from collections import deque
 import traceback
 
@@ -15,6 +16,8 @@ from System.Collections.Generic import List
 from bainona import data_link_collect as collect
 from bainona import data_link_logic as dl_logic
 from bainona import smart_filter_logic as sf_logic
+from bainona import smart_filter_visualize as sf_vis
+from bainona import smart_filter_contains as sf_cont
 from bainona.ids import id_int, make_id
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -170,6 +173,20 @@ class SmartFilterHandler(IExternalEventHandler):
                 result = self._save_selection_set(doc, request[1], request[2], request[3])
             elif action == 'get_views_for_hide':
                 result = self._get_views_for_hide(doc, uidoc.ActiveView)
+            elif action == 'get_views_for_vis':
+                result = self._get_views_for_hide(doc, uidoc.ActiveView)
+            elif action == 'visualize_load':
+                result = self._visualize_load(doc, uidoc, request)
+            elif action == 'visualize_apply':
+                result = self._visualize_apply(doc, uidoc, request)
+            elif action == 'visualize_clear':
+                result = self._visualize_clear(doc, uidoc, request)
+            elif action == 'visualize_legend':
+                result = self._visualize_legend(doc, uidoc, request)
+            elif action == 'contains_load':
+                result = self._contains_load(doc, uidoc, request)
+            elif action == 'contains_write_parameter':
+                result = self._contains_write_parameter(doc, request)
             else:
                 raise ValueError('Unknown Smart Filter request: {0}'.format(action))
 
@@ -561,6 +578,580 @@ class SmartFilterHandler(IExternalEventHandler):
             'count': len(element_ids),
             'message': u"Selection set '{0}' saved ({1} elements)".format(name, len(element_ids))
         }
+
+    def _resolve_target_elements(self, doc, uidoc, scope, category_ids, unique_ids=None):
+        """Resolve eligible model element instances from unique_ids or scope."""
+        if unique_ids:
+            elements = []
+            for uid in set(unique_ids):
+                el = doc.GetElement(uid)
+                if el is not None and not isinstance(el, DB.ElementType):
+                    elements.append(el)
+            return elements
+
+        ids = collect.scope_element_ids(doc, uidoc, scope)
+        wanted = set(category_ids) if category_ids else None
+        elements = []
+        for eid in ids:
+            el = doc.GetElement(eid)
+            if el is not None and not isinstance(el, DB.ElementType):
+                if wanted:
+                    cat = getattr(el, 'Category', None)
+                    if cat and unicode(id_int(cat.Id)) in wanted:
+                        elements.append(el)
+                else:
+                    elements.append(el)
+        return elements
+
+    def _get_solid_fill_pattern_id(self, doc):
+        """Find solid fill pattern element ID with fallback to IsSolidFill search."""
+        try:
+            fp = DB.FillPatternElement.GetFillPatternElementByName(
+                doc, DB.FillPatternTarget.Drafting, '<Solid fill>')
+            if fp is not None:
+                return fp.Id
+        except Exception:
+            pass
+        try:
+            for elem in DB.FilteredElementCollector(doc).OfClass(DB.FillPatternElement):
+                pat = elem.GetFillPattern()
+                if pat is not None and getattr(pat, 'IsSolidFill', False):
+                    return elem.Id
+        except Exception:
+            pass
+        return DB.ElementId.InvalidElementId
+
+    def _is_view_template_vg_locked(self, view, doc):
+        """Check whether a view's assigned view template locks V/G overrides."""
+        if not hasattr(view, 'ViewTemplateId') or view.ViewTemplateId == DB.ElementId.InvalidElementId:
+            return False
+        template = doc.GetElement(view.ViewTemplateId)
+        if template is None:
+            return False
+        try:
+            non_controlled = template.GetNonControlledTemplateParameterIds()
+            vg_model_id = DB.ElementId(DB.BuiltInParameter.VIS_GRAPHICS_MODEL)
+            if vg_model_id in non_controlled:
+                return False
+            return True
+        except Exception:
+            return True
+
+    def _visualize_load(self, doc, uidoc, request):
+        # request: ('visualize_load', scope, category_ids, unique_ids, column_id)
+        action, scope, category_ids, unique_ids, column_id = request
+        elements = self._resolve_target_elements(doc, uidoc, scope, category_ids, unique_ids)
+        if not elements or not column_id:
+            return {'distinct_items': [], 'column_id': column_id, 'target_count': 0}
+
+        sample_ids = [e.Id for e in elements[:100]]
+        specs = collect.discover_parameters(doc, sample_ids, 'instances')
+        rule_specs = [s for s in specs if dl_logic.column_id(s) == column_id]
+        element_ids = [e.Id for e in elements]
+        raw_rows = collect.read_rows(doc, element_ids, rule_specs, 'instances')
+        distinct_items = sf_vis.build_distinct_values_list(raw_rows, column_id, specs)
+
+        return {
+            'distinct_items': distinct_items,
+            'column_id': column_id,
+            'target_count': len(elements)
+        }
+
+    def _visualize_apply(self, doc, uidoc, request):
+        # request: ('visualize_apply', target_view_ids, val_color_map, column_id, unique_ids, scope, category_ids, color_lines, halftone_others)
+        target_view_ids = request[1]
+        val_color_map = request[2]
+        column_id = request[3]
+        unique_ids = request[4]
+        scope = request[5]
+        category_ids = request[6]
+        color_lines = bool(request[7])
+        halftone_others = bool(request[8])
+
+        elements = self._resolve_target_elements(doc, uidoc, scope, category_ids, unique_ids)
+        if not elements:
+            raise ValueError('No eligible elements to colour')
+
+        sample_ids = [e.Id for e in elements[:100]]
+        specs = collect.discover_parameters(doc, sample_ids, 'instances')
+        rule_specs = [s for s in specs if dl_logic.column_id(s) == column_id]
+        element_ids = [e.Id for e in elements]
+        raw_rows = collect.read_rows(doc, element_ids, rule_specs, 'instances')
+
+        elem_color_map = {}
+        for r in raw_rows:
+            uid = r.get('unique_id')
+            val = dl_logic.cell_text(r, column_id) or dl_logic.BLANK
+            color_hex = val_color_map.get(val, sf_vis.BLANK_COLOR if val == dl_logic.BLANK else '#1D63B8')
+            elem = doc.GetElement(uid)
+            if elem is not None:
+                elem_color_map[elem.Id] = color_hex
+
+        if target_view_ids == ['active'] or not target_view_ids:
+            views = [uidoc.ActiveView]
+        else:
+            views = [doc.GetElement(make_id(vid)) for vid in target_view_ids if doc.GetElement(make_id(vid)) is not None]
+
+        solid_id = self._get_solid_fill_pattern_id(doc)
+        tx = DB.Transaction(doc, 'Smart Filter: Visualize')
+        skipped_views = []
+        modified_views = 0
+        total_applied = 0
+
+        try:
+            tx.Start()
+            for view in views:
+                if view is None or view.IsTemplate:
+                    continue
+                if doc.IsWorkshared and DB.WorksharingUtils.GetCheckoutStatus(doc, view.Id) == DB.CheckoutStatus.OwnedByOtherUser:
+                    skipped_views.append(u"{0} (owned by other user)".format(view.Name))
+                    continue
+                if self._is_view_template_vg_locked(view, doc):
+                    skipped_views.append(u"{0} (view template locks V/G)".format(view.Name))
+                    continue
+
+                coloured_ids = []
+                for eid, hex_code in elem_color_map.items():
+                    r, g, b = sf_vis.hex_to_rgb(hex_code)
+                    color = DB.Color(r, g, b)
+                    ogs = DB.OverrideGraphicSettings()
+                    if hasattr(ogs, 'SetSurfaceForegroundPatternId') and solid_id != DB.ElementId.InvalidElementId:
+                        ogs.SetSurfaceForegroundPatternId(solid_id)
+                        ogs.SetSurfaceForegroundPatternColor(color)
+                    if hasattr(ogs, 'SetCutForegroundPatternId') and solid_id != DB.ElementId.InvalidElementId:
+                        ogs.SetCutForegroundPatternId(solid_id)
+                        ogs.SetCutForegroundPatternColor(color)
+                    if hasattr(ogs, 'SetProjectionFillPatternId') and solid_id != DB.ElementId.InvalidElementId:
+                        ogs.SetProjectionFillPatternId(solid_id)
+                        ogs.SetProjectionFillColor(color)
+                    if hasattr(ogs, 'SetCutFillPatternId') and solid_id != DB.ElementId.InvalidElementId:
+                        ogs.SetCutFillPatternId(solid_id)
+                        ogs.SetCutFillColor(color)
+                    if color_lines and hasattr(ogs, 'SetProjectionLineColor'):
+                        ogs.SetProjectionLineColor(color)
+
+                    view.SetElementOverrides(eid, ogs)
+                    coloured_ids.append(id_int(eid))
+
+                if halftone_others:
+                    target_id_set = set(elem_color_map.keys())
+                    collector = DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType()
+                    for ve in collector:
+                        if ve.Id not in target_id_set and not isinstance(ve, DB.ElementType):
+                            if hasattr(ve, 'CanBeHidden') and ve.CanBeHidden(view):
+                                hogs = DB.OverrideGraphicSettings()
+                                hogs.SetHalftone(True)
+                                view.SetElementOverrides(ve.Id, hogs)
+                                coloured_ids.append(id_int(ve.Id))
+
+                sf_vis.record_view_overrides(unicode(id_int(view.Id)), coloured_ids)
+                modified_views += 1
+                total_applied += len(coloured_ids)
+
+            commit(tx)
+        except Exception:
+            safe_rollback(tx)
+            raise
+
+        msg = u"Coloured {0:,} elements in {1} view(s)".format(len(elem_color_map), modified_views)
+        if skipped_views:
+            msg += u" · Skipped: {0}".format(u", ".join(skipped_views))
+
+        return {
+            'message': msg,
+            'applied_count': total_applied,
+            'modified_views': modified_views,
+            'skipped_views': skipped_views
+        }
+
+    def _visualize_clear(self, doc, uidoc, request):
+        target_view_ids = request[1] if len(request) > 1 else None
+        records = sf_vis.load_visualize_records()
+        views_dict = records.get('views', {})
+        if not views_dict:
+            return {'message': u'No recorded coloured views to clear'}
+
+        if target_view_ids == ['active'] or not target_view_ids:
+            active_id_str = unicode(id_int(uidoc.ActiveView.Id))
+            views_to_clear = [active_id_str] if active_id_str in views_dict else list(views_dict.keys())
+        else:
+            views_to_clear = [unicode(vid) for vid in target_view_ids if unicode(vid) in views_dict]
+
+        if not views_to_clear:
+            return {'message': u'No coloured elements recorded in target view(s)'}
+
+        tx = DB.Transaction(doc, 'Smart Filter: Clear colours')
+        cleared_count = 0
+        cleared_views = 0
+        skipped_views = []
+
+        try:
+            tx.Start()
+            for vid_str in views_to_clear:
+                view = doc.GetElement(make_id(vid_str))
+                if view is None or view.IsTemplate:
+                    continue
+                if self._is_view_template_vg_locked(view, doc):
+                    skipped_views.append(u"{0} (view template locks V/G)".format(view.Name))
+                    continue
+
+                elem_ids = views_dict.get(vid_str, [])
+                empty_ogs = DB.OverrideGraphicSettings()
+                view_cleared = 0
+                for eid_num in elem_ids:
+                    try:
+                        eid = make_id(eid_num)
+                        view.SetElementOverrides(eid, empty_ogs)
+                        view_cleared += 1
+                    except Exception:
+                        pass
+
+                cleared_count += view_cleared
+                cleared_views += 1
+                sf_vis.clear_view_overrides([vid_str])
+
+            commit(tx)
+        except Exception:
+            safe_rollback(tx)
+            raise
+
+        msg = u"Reset colour overrides on {0:,} elements across {1} view(s)".format(cleared_count, cleared_views)
+        if skipped_views:
+            msg += u" · Skipped: {0}".format(u", ".join(skipped_views))
+        return {'message': msg, 'cleared_count': cleared_count}
+
+    def _visualize_legend(self, doc, uidoc, request):
+        column_name = request[1]
+        color_items = request[2]
+
+        drafting_vft = next((vft for vft in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType)
+                             if vft.ViewFamily == DB.ViewFamily.Drafting), None)
+        if drafting_vft is None:
+            raise ValueError('No Drafting ViewFamilyType found in project')
+
+        clean_col = re.sub(r'[{}\[\];:<>\?`~\\|]', '', column_name).strip() or 'Parameter'
+        base_name = u"Smart Filter Legend - {0}".format(clean_col)
+        view_name = base_name
+        existing_names = set(v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewDrafting))
+        idx = 1
+        while view_name in existing_names:
+            view_name = u"{0} ({1})".format(base_name, idx)
+            idx += 1
+
+        solid_pattern_id = self._get_solid_fill_pattern_id(doc)
+        text_type_id = doc.GetDefaultElementTypeId(DB.ElementTypeGroup.TextNoteType)
+
+        tx = DB.Transaction(doc, 'Smart Filter: Create legend')
+        try:
+            tx.Start()
+            drafting_view = DB.ViewDrafting.Create(doc, drafting_vft.Id)
+            drafting_view.Name = view_name
+
+            existing_frts = dict((f.Name, f) for f in DB.FilteredElementCollector(doc).OfClass(DB.FilledRegionType))
+            base_frt = DB.FilteredElementCollector(doc).OfClass(DB.FilledRegionType).FirstElement()
+
+            y_pos = 0.0
+            swatch_width = 0.5
+            swatch_height = 0.25
+            row_step = 0.45
+
+            for item in color_items:
+                hex_code = sf_vis.normalize_hex(item.get('color', '#1D63B8')).upper()
+                r, g, b = sf_vis.hex_to_rgb(hex_code)
+                color = DB.Color(r, g, b)
+                frt_name = u"SF {0}".format(hex_code)
+
+                frt = existing_frts.get(frt_name)
+                if frt is None and base_frt is not None:
+                    frt = base_frt.Duplicate(frt_name)
+                    if hasattr(frt, 'ForegroundPatternColor'):
+                        frt.ForegroundPatternColor = color
+                    if hasattr(frt, 'ForegroundPatternId') and solid_pattern_id != DB.ElementId.InvalidElementId:
+                        frt.ForegroundPatternId = solid_pattern_id
+                    if hasattr(frt, 'Color'):
+                        frt.Color = color
+                    if hasattr(frt, 'FillPatternId') and solid_pattern_id != DB.ElementId.InvalidElementId:
+                        frt.FillPatternId = solid_pattern_id
+                    existing_frts[frt_name] = frt
+
+                if frt is not None:
+                    p1 = DB.XYZ(0.0, y_pos, 0.0)
+                    p2 = DB.XYZ(swatch_width, y_pos, 0.0)
+                    p3 = DB.XYZ(swatch_width, y_pos - swatch_height, 0.0)
+                    p4 = DB.XYZ(0.0, y_pos - swatch_height, 0.0)
+                    loop = DB.CurveLoop()
+                    loop.Append(DB.Line.CreateBound(p1, p2))
+                    loop.Append(DB.Line.CreateBound(p2, p3))
+                    loop.Append(DB.Line.CreateBound(p3, p4))
+                    loop.Append(DB.Line.CreateBound(p4, p1))
+                    loops = List[DB.CurveLoop]([loop])
+                    DB.FilledRegion.Create(doc, frt.Id, drafting_view.Id, loops)
+
+                val = _text(item.get('value', u''))
+                cnt = item.get('count', 0)
+                text_str = u"{0} ({1:,})".format(val, cnt) if cnt else val
+                text_pt = DB.XYZ(swatch_width + 0.15, y_pos - swatch_height * 0.5, 0.0)
+                DB.TextNote.Create(doc, drafting_view.Id, text_pt, text_str, text_type_id)
+
+                y_pos -= row_step
+
+            commit(tx)
+            try:
+                uidoc.RequestViewChange(drafting_view)
+            except Exception:
+                pass
+        except Exception:
+            safe_rollback(tx)
+            raise
+
+        return {
+            'message': u"Created drafting legend view '{0}' with {1} entries".format(view_name, len(color_items)),
+            'view_name': view_name
+        }
+
+    def _contains_load(self, doc, uidoc, request):
+        # request: ('contains_load', container_kind, scope, category_ids, unique_ids)
+        container_kind = request[1]
+        scope = request[2]
+        category_ids = request[3]
+        unique_ids = request[4]
+
+        target_elements = self._resolve_target_elements(doc, uidoc, scope, category_ids, unique_ids)
+
+        view = uidoc.ActiveView
+        phase = None
+        phase_param = view.get_Parameter(DB.BuiltInParameter.VIEW_PHASE) if view else None
+        if phase_param and phase_param.AsElementId() != DB.ElementId.InvalidElementId:
+            phase = doc.GetElement(phase_param.AsElementId())
+        if phase is None:
+            phases = list(doc.Phases)
+            if phases:
+                phase = phases[-1]
+
+        containers_data = []
+        areas_data = []
+        scope_boxes_data = []
+
+        if container_kind == 'rooms':
+            rooms = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType()
+            for r in rooms:
+                if r.Location is not None and getattr(r, 'Area', 0) > 0:
+                    containers_data.append({
+                        'id': unicode(id_int(r.Id)),
+                        'number': _text(r.Number),
+                        'name': _text(r.Name)
+                    })
+        elif container_kind == 'spaces':
+            spaces = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_MEPSpaces).WhereElementIsNotElementType()
+            for s in spaces:
+                if s.Location is not None and getattr(s, 'Area', 0) > 0:
+                    containers_data.append({
+                        'id': unicode(id_int(s.Id)),
+                        'number': _text(s.Number),
+                        'name': _text(s.Name)
+                    })
+        elif container_kind == 'areas':
+            areas = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Areas).WhereElementIsNotElementType()
+            opt = DB.SpatialElementBoundaryOptions()
+            for a in areas:
+                if a.Location is not None and getattr(a, 'Area', 0) > 0:
+                    loops = a.GetBoundarySegments(opt)
+                    outer_loops = []
+                    inner_loops = []
+                    if loops:
+                        for idx, seg_loop in enumerate(loops):
+                            poly = []
+                            for seg in seg_loop:
+                                c = seg.GetCurve()
+                                for p in c.Tessellate():
+                                    poly.append((p.X, p.Y))
+                            if idx == 0:
+                                outer_loops.append(poly)
+                            else:
+                                inner_loops.append(poly)
+                    level = doc.GetElement(a.LevelId) if hasattr(a, 'LevelId') else None
+                    elev = level.Elevation if level and hasattr(level, 'Elevation') else 0.0
+                    adata = {
+                        'id': unicode(id_int(a.Id)),
+                        'number': _text(a.Number),
+                        'name': _text(a.Name),
+                        'outer_loops': outer_loops,
+                        'inner_loops': inner_loops,
+                        'elevation': elev
+                    }
+                    areas_data.append(adata)
+                    containers_data.append({
+                        'id': adata['id'],
+                        'number': adata['number'],
+                        'name': adata['name']
+                    })
+        elif container_kind == 'scope_boxes':
+            sboxes = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_VolumeOfInterest).WhereElementIsNotElementType()
+            for sb in sboxes:
+                box = sb.get_BoundingBox(None)
+                if box is None:
+                    continue
+                trans = {
+                    'origin': (box.Transform.Origin.X, box.Transform.Origin.Y, box.Transform.Origin.Z),
+                    'basis_x': (box.Transform.BasisX.X, box.Transform.BasisX.Y, box.Transform.BasisX.Z),
+                    'basis_y': (box.Transform.BasisY.X, box.Transform.BasisY.Y, box.Transform.BasisY.Z),
+                    'basis_z': (box.Transform.BasisZ.X, box.Transform.BasisZ.Y, box.Transform.BasisZ.Z),
+                }
+                sbdata = {
+                    'id': unicode(id_int(sb.Id)),
+                    'number': u'',
+                    'name': _text(sb.Name),
+                    'box_min': (box.Min.X, box.Min.Y, box.Min.Z),
+                    'box_max': (box.Max.X, box.Max.Y, box.Max.Z),
+                    'transform': trans
+                }
+                scope_boxes_data.append(sbdata)
+                containers_data.append({
+                    'id': sbdata['id'],
+                    'number': u'',
+                    'name': sbdata['name']
+                })
+
+        container_counts = {}
+        element_rows = []
+
+        for el in target_elements:
+            loc = el.Location
+            loc_point = (loc.Point.X, loc.Point.Y, loc.Point.Z) if hasattr(loc, 'Point') and loc.Point is not None else None
+            loc_curve = None
+            if loc_point is None and hasattr(loc, 'Curve') and loc.Curve is not None:
+                c = loc.Curve
+                p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+                loc_curve = ((p0.X, p0.Y, p0.Z), (p1.X, p1.Y, p1.Z))
+            box = el.get_BoundingBox(None)
+            bbox = ((box.Min.X, box.Min.Y, box.Min.Z), (box.Max.X, box.Max.Y, box.Max.Z)) if box else None
+
+            pt_coords = sf_cont.compute_element_test_point(loc_point, loc_curve, bbox)
+            matched = None
+
+            if pt_coords is not None:
+                pt_xyz = DB.XYZ(pt_coords[0], pt_coords[1], pt_coords[2])
+                if container_kind == 'rooms':
+                    room = doc.GetRoomAtPoint(pt_xyz, phase) if phase else doc.GetRoomAtPoint(pt_xyz)
+                    if room is not None and getattr(room, 'Area', 0) > 0:
+                        matched = {'id': unicode(id_int(room.Id)), 'number': _text(room.Number), 'name': _text(room.Name)}
+                elif container_kind == 'spaces':
+                    space = doc.GetSpaceAtPoint(pt_xyz, phase) if phase else doc.GetSpaceAtPoint(pt_xyz)
+                    if space is not None and getattr(space, 'Area', 0) > 0:
+                        matched = {'id': unicode(id_int(space.Id)), 'number': _text(space.Number), 'name': _text(space.Name)}
+                elif container_kind == 'areas':
+                    matched = sf_cont.match_point_to_area(pt_coords, areas_data)
+                elif container_kind == 'scope_boxes':
+                    matched = sf_cont.match_point_to_scope_box(pt_coords, scope_boxes_data)
+
+            cid = matched['id'] if matched else u''
+            cnum = matched.get('number', u'') if matched else u''
+            cname = matched['name'] if matched else sf_cont.NONE_CONTAINER
+
+            if cid:
+                container_counts[cid] = container_counts.get(cid, 0) + 1
+
+            cat_name = el.Category.Name if el.Category else u''
+            fam_name = u''
+            type_name = u''
+            type_id = el.GetTypeId() if hasattr(el, 'GetTypeId') else DB.ElementId.InvalidElementId
+            if type_id != DB.ElementId.InvalidElementId:
+                typ = doc.GetElement(type_id)
+                if typ is not None:
+                    type_name = _text(typ.Name)
+                    if hasattr(typ, 'FamilyName'):
+                        fam_name = _text(typ.FamilyName)
+
+            element_rows.append({
+                'unique_id': el.UniqueId,
+                'element_id': unicode(id_int(el.Id)),
+                'category': cat_name,
+                'family': fam_name,
+                'type': type_name,
+                'container_id': cid,
+                'container_number': cnum,
+                'container_name': cname,
+            })
+
+        for c in containers_data:
+            c['count'] = container_counts.get(c['id'], 0)
+
+        # Discover writable text instance parameters
+        writable_params = set()
+        for el in target_elements[:50]:
+            for p in el.Parameters:
+                if not p.IsReadOnly and p.StorageType == DB.StorageType.String:
+                    writable_params.add(_text(p.Definition.Name))
+        sorted_params = sorted(list(writable_params))
+
+        return {
+            'containers': containers_data,
+            'element_rows': element_rows,
+            'writable_params': sorted_params,
+            'target_count': len(target_elements)
+        }
+
+    def _contains_write_parameter(self, doc, request):
+        target_uids = request[1]
+        matches_by_uid = request[2]
+        param_name = request[3]
+        token_pattern = request[4]
+
+        tg = DB.TransactionGroup(doc, 'Smart Filter: Write Container Parameter')
+        tg.Start()
+        written_count = 0
+        skipped_owned = 0
+        skipped_readonly = 0
+        failed_count = 0
+        read_back_ok = 0
+
+        batch_size = 100
+        try:
+            for i in range(0, len(target_uids), batch_size):
+                chunk = target_uids[i:i + batch_size]
+                tx = DB.Transaction(doc, 'Smart Filter: Write container batch')
+                try:
+                    tx.Start()
+                    for uid in chunk:
+                        el = doc.GetElement(uid)
+                        if el is None:
+                            continue
+                        if doc.IsWorkshared and DB.WorksharingUtils.GetCheckoutStatus(doc, el.Id) == DB.CheckoutStatus.OwnedByOtherUser:
+                            skipped_owned += 1
+                            continue
+                        param = el.LookupParameter(param_name)
+                        if param is None or param.IsReadOnly:
+                            skipped_readonly += 1
+                            continue
+                        info = matches_by_uid.get(uid, {})
+                        cnum = info.get('number', u'')
+                        cname = info.get('name', u'')
+                        val = sf_cont.format_container_value(token_pattern, cnum, cname)
+                        param.Set(val)
+                        written_count += 1
+                        if param.AsString() == val:
+                            read_back_ok += 1
+                    commit(tx)
+                except Exception:
+                    safe_rollback(tx)
+                    failed_count += len(chunk)
+
+            tg.Assimilate()
+        except Exception:
+            tg.RollBack()
+            raise
+
+        batches = (len(target_uids) + batch_size - 1) // batch_size if target_uids else 0
+        msg = u"Wrote '{0}' to {1:,} elements in {2} batches (verified: {3:,})".format(
+            param_name, written_count, batches, read_back_ok)
+        if skipped_owned:
+            msg += u" · Skipped {0} owned by other".format(skipped_owned)
+        if skipped_readonly:
+            msg += u" · Skipped {0} read-only".format(skipped_readonly)
+        if failed_count:
+            msg += u" · {0} failed".format(failed_count)
+
+        return {'message': msg, 'written_count': written_count}
 
     def subscribe(self, uiapp):
         uiapp.Application.DocumentClosing += self.UIe_document_closing

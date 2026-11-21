@@ -7,6 +7,7 @@ Date    = 21.11.2026
 
 Rule-based element filtering across categories and parameters.
 Filter with nested logic, then Select, Show, Isolate, Section Box, Hide in Views, or Save Selection Sets.
+Visualize elements by parameter with drafting legends, and filter by Room, Space, Area, or Scope Box containment.
 
 How-To:
 1. Choose a scope (Whole model, Active view, or Current selection).
@@ -14,8 +15,10 @@ How-To:
 3. Build rules by selecting columns, operators, and values. Add groups for nested logic.
 4. Click Run to filter matching elements.
 5. Use Select, Show, Isolate, Section Box, Hide in Views, or Save selection set.
+6. Switch to Visualize to colour-code views and create legends, or Contains to filter by spatial boundaries.
 
 Last Updates:
+- [21.11.2026] pending test -- Phase 2: Visualize by parameter with legend, and Contains by room, space, area or scope box
 - [21.11.2026] pending test -- First build: rule-based element filter
 """
 

@@ -13,12 +13,13 @@ from pyrevit.coreutils import envvars
 import wpf
 import clr
 clr.AddReference('System.Data')
+clr.AddReference('PresentationCore')
 from System import AppDomain, Boolean, String, TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
 from System.ComponentModel import ListSortDirection
 from System.Data import DataTable
 from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming
-from System.Windows.Controls import (Border, Button, CheckBox, ComboBox, DockPanel,
+from System.Windows.Controls import (Border, Button, CheckBox, ComboBox, ComboBoxItem, DockPanel,
                                     Grid, Orientation, RadioButton, ScrollViewer,
                                     StackPanel, TextBlock, TextBox, TreeViewItem,
                                     DataGridTextColumn, DataGridTemplateColumn)
@@ -26,11 +27,14 @@ from System.Windows.Controls.Primitives import ToggleButton
 from System.Windows.Data import Binding
 from System.Windows.Input import Key, Keyboard, ModifierKeys
 from System.Windows.Markup import XamlReader
+from System.Windows.Media import SolidColorBrush, Color
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
 from bainona import data_link_logic as dl_logic
 from bainona import smart_filter_logic as sf_logic
+from bainona import smart_filter_visualize as sf_vis
+from bainona import smart_filter_contains as sf_cont
 import sf_session
 
 try:
@@ -41,6 +45,53 @@ except NameError:
 
 def _text(val):
     return u'' if val is None else unicode(val)
+
+
+# =============================================================================
+# ROW DATA CLASSES FOR VISUALIZE & CONTAINS
+# =============================================================================
+
+class VisValueRow(object):
+    def __init__(self, value, count, color_hex, raw=None):
+        self.Value = _text(value)
+        self.Count = count
+        self.ColorHex = sf_vis.normalize_hex(color_hex)
+        self.Raw = raw
+        self.SwatchBrush = None
+        self._update_brush()
+
+    def _update_brush(self):
+        try:
+            r, g, b = sf_vis.hex_to_rgb(self.ColorHex)
+            self.SwatchBrush = SolidColorBrush(Color.FromRgb(r, g, b))
+        except Exception:
+            pass
+
+    def set_color(self, hex_code):
+        self.ColorHex = sf_vis.normalize_hex(hex_code)
+        self._update_brush()
+
+
+class ContainerRow(object):
+    def __init__(self, cid, number, name, count=0):
+        self.Id = unicode(cid)
+        self.Number = _text(number)
+        self.Name = _text(name)
+        self.Count = count
+        self.IsTicked = True
+
+
+class ContainsElementRow(object):
+    def __init__(self, data):
+        self.UniqueId = data.get('unique_id', u'')
+        self.ElementId = data.get('element_id', u'')
+        self.Category = data.get('category', u'')
+        self.Family = data.get('family', u'')
+        self.Type = data.get('type', u'')
+        self.ContainerId = data.get('container_id', u'')
+        self.ContainerNumber = data.get('container_number', u'')
+        self.ContainerName = data.get('container_name', u'')
+        self.Ticked = False
 
 
 # =============================================================================
@@ -60,15 +111,20 @@ class ViewRowItem(object):
 
 
 class HideInViewsWindow(OABaseWindow):
-    def __init__(self, handler, unique_ids, views_data, active_type):
+    def __init__(self, handler, unique_ids, views_data, active_type, on_selected=None):
         self.handler = handler
         self.unique_ids = unique_ids
+        self.on_selected = on_selected
         self._all_views = [ViewRowItem(vd) for vd in views_data]
         self._visible_views = list(self._all_views)
         self._collection = ObservableCollection[ViewRowItem]()
         self._active_type = active_type
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'HideInViewsUI.xaml'))
         OABaseWindow.__init__(self)
+
+        if on_selected is not None:
+            self.UI_btn_unhide.Visibility = Visibility.Collapsed
+            self.UI_btn_hide.Content = u"Select views"
 
         # Populate View Types filter
         types = sorted(list(set(v.ViewType for v in self._all_views if v.ViewType)))
@@ -126,6 +182,10 @@ class HideInViewsWindow(OABaseWindow):
         selected_ids = [v.Id for v in self._all_views if v.IsSelected]
         if not selected_ids:
             self.UI_hide_status.Text = u'Please tick at least one view'
+            return
+        if self.on_selected is not None:
+            self.on_selected(selected_ids)
+            self.Close()
             return
         self.handler.submit(('hide_in_views', self.unique_ids, selected_ids, 'hide'))
         self.Close()
@@ -477,9 +537,34 @@ class SmartFilterWindow(OABaseWindow):
         self._ready = True
         self._lifetime_timer.Start()
 
+        # Visualize state
+        self._vis_column = None
+        self._vis_scheme = 'random'
+        self._vis_distinct_items = []
+        self._vis_values_all = []
+        self._vis_values_collection = ObservableCollection[VisValueRow]()
+        self._vis_custom_colors = {}
+        self._vis_grad_start = '#1D63B8'
+        self._vis_grad_end = '#FFB300'
+        self._vis_chosen_views = []
+        self._vis_picking_target = None
+        self.UI_vis_values_grid.ItemsSource = self._vis_values_collection
+
+        # Contains state
+        self._contains_kind = 'rooms'
+        self._containers_all = []
+        self._containers_visible = []
+        self._containers_collection = ObservableCollection[ContainerRow]()
+        self._contains_elements_all = []
+        self._contains_elements_visible = []
+        self._contains_elements_collection = ObservableCollection[ContainsElementRow]()
+        self.UI_containers_grid.ItemsSource = self._containers_collection
+        self.UI_contains_elements_grid.ItemsSource = self._contains_elements_collection
+
         self._init_rules_container()
         self._list_saved_rulesets()
         self._build_results_grid()
+        self._update_tab_headers()
         self._update_controls()
 
     def _init_rules_container(self):
@@ -511,6 +596,7 @@ class SmartFilterWindow(OABaseWindow):
             self._categories = data['categories']
             self._checked_categories.intersection_update(item['id'] for item in self._categories)
             self._render_tree()
+            self._update_tab_headers()
             self._request_discover()
         elif kind == 'discover':
             self._specs = data.get('specs', [])
@@ -541,6 +627,13 @@ class SmartFilterWindow(OABaseWindow):
                 total = data.get('total_count', len(self._rows))
                 self.UI_match_count.Text = u'{0:,} of {1:,} elements match'.format(matched, total)
                 self._message = u'Filter complete: {0:,} matching elements'.format(matched)
+                self._update_tab_headers()
+
+                # Refresh active tab if on Visualize or Contains
+                if self.UI_tabs.SelectedIndex == 1:
+                    self._request_vis_load()
+                elif self.UI_tabs.SelectedIndex == 2:
+                    self._request_contains_load()
         elif kind in ('select', 'show', 'isolate', 'section_box'):
             self._message = data.get('message', u'')
         elif kind == 'hide_in_views':
@@ -556,6 +649,54 @@ class SmartFilterWindow(OABaseWindow):
                                        data.get('views', []), data.get('active_type', ''))
             dialog.Owner = self
             dialog.ShowDialog()
+        elif kind == 'get_views_for_vis':
+            def on_vis_views_picked(vids):
+                self._vis_chosen_views = list(vids)
+                self.UI_vis_views_summary.Text = u'{0} views chosen'.format(len(self._vis_chosen_views))
+            dialog = HideInViewsWindow(self.handler, [], data.get('views', []),
+                                       data.get('active_type', ''), on_selected=on_vis_views_picked)
+            dialog.Owner = self
+            dialog.ShowDialog()
+        elif kind == 'visualize_load':
+            self._vis_distinct_items = data.get('distinct_items', [])
+            self._vis_column = data.get('column_id')
+            self._reapply_vis_scheme()
+            self.UI_vis_values_count.Text = u'{0:,} distinct values'.format(len(self._vis_distinct_items))
+        elif kind == 'visualize_apply':
+            self._message = data.get('message', u'')
+        elif kind == 'visualize_clear':
+            self._message = data.get('message', u'')
+        elif kind == 'visualize_legend':
+            self._message = data.get('message', u'')
+        elif kind == 'contains_load':
+            containers_data = data.get('containers', [])
+            element_rows = data.get('element_rows', [])
+            writable_params = data.get('writable_params', [])
+            target_count = data.get('target_count', len(element_rows))
+
+            self._containers_all = [ContainerRow(c['id'], c.get('number', ''), c.get('name', ''), c.get('count', 0))
+                                    for c in containers_data]
+            self._contains_elements_all = [ContainsElementRow(r) for r in element_rows]
+
+            self.UI_contains_target_param.ItemsSource = writable_params
+            if writable_params:
+                def_idx = 0
+                for idx, p in enumerate(writable_params):
+                    if p.lower() in ('comments', 'mark'):
+                        def_idx = idx
+                        break
+                self.UI_contains_target_param.SelectedIndex = def_idx
+
+            self._rebuild_containers_collection()
+            self._rebuild_contains_elements_collection()
+
+            in_containers = sum(1 for r in self._contains_elements_all if r.ContainerName != sf_cont.NONE_CONTAINER)
+            none_containers = len(self._contains_elements_all) - in_containers
+            self.UI_contains_match_summary.Text = u'{0:,} elements ({1:,} in containers, {2:,} (none))'.format(
+                len(self._contains_elements_all), in_containers, none_containers)
+            self._message = u'Loaded containment for {0:,} elements'.format(len(self._contains_elements_all))
+        elif kind == 'contains_write_parameter':
+            self._message = data.get('message', u'')
         elif kind == 'error':
             self._message = data.get('message', u'')
         else:
@@ -1092,6 +1233,411 @@ class SmartFilterWindow(OABaseWindow):
 
     def UIe_retry_clicked(self, sender, args):
         self.handler.retry()
+
+    # =========================================================================
+    # PHASE 2: TABS, VISUALIZE & CONTAINS
+    # =========================================================================
+
+    def _update_tab_headers(self):
+        if self._rows:
+            count = len(self._rows)
+            self.UI_tab_visualize.Header = u'Visualize ({0:,} results)'.format(count)
+            self.UI_tab_contains.Header = u'Contains ({0:,} results)'.format(count)
+            desc = u'Scope: current filter results ({0:,} elements)'.format(count)
+        else:
+            total = sum(item.get('count', 0) for item in self._categories) if self._categories else 0
+            scope_name = 'Whole model' if self._scope == 'model' else ('Active view' if self._scope == 'view' else 'Current selection')
+            self.UI_tab_visualize.Header = u'Visualize ({0})'.format(scope_name)
+            self.UI_tab_contains.Header = u'Contains ({0})'.format(scope_name)
+            desc = u'Scope: whole scope ({0}: {1:,} elements) — no filter run'.format(scope_name, total)
+
+        self.UI_vis_scope_label.Text = desc
+        self.UI_contains_scope_label.Text = desc
+
+    def UIe_tab_changed(self, sender, args):
+        if not self._ready or self.closed:
+            return
+        idx = self.UI_tabs.SelectedIndex
+        self.UI_filter_actions.Visibility = Visibility.Visible if idx == 0 else Visibility.Collapsed
+        self.UI_visualize_actions.Visibility = Visibility.Visible if idx == 1 else Visibility.Collapsed
+        self.UI_contains_actions.Visibility = Visibility.Visible if idx == 2 else Visibility.Collapsed
+
+        self._update_tab_headers()
+
+        if idx == 1:
+            self._on_activate_visualize()
+        elif idx == 2:
+            self._on_activate_contains()
+
+    # --- Visualize Methods ---
+
+    def _on_activate_visualize(self):
+        current_col = getattr(self, '_vis_column', None)
+        items = [
+            (u'Category', 'category'),
+            (u'Family', 'family'),
+            (u'Type', 'type'),
+        ]
+        seen_ids = set(['category', 'family', 'type', 'element_id'])
+        for spec in self._specs:
+            cid = dl_logic.column_id(spec)
+            if cid not in seen_ids:
+                seen_ids.add(cid)
+                items.append((dl_logic.spec_label(spec), cid))
+
+        fixed = items[:3]
+        params = sorted(items[3:], key=lambda it: it[0].lower())
+        all_cols = fixed + params
+
+        self.UI_vis_column.Items.Clear()
+        sel_idx = 0
+        for idx, (label, cid) in enumerate(all_cols):
+            cbi = ComboBoxItem()
+            cbi.Content = label
+            cbi.Tag = cid
+            self.UI_vis_column.Items.Add(cbi)
+            if cid == current_col:
+                sel_idx = idx
+
+        self.UI_vis_column.SelectedIndex = sel_idx
+        if not self._vis_values_all:
+            self._request_vis_load()
+
+    def UIe_vis_column_changed(self, sender, args):
+        if not self._ready:
+            return
+        cbi = self.UI_vis_column.SelectedItem
+        if cbi is None:
+            return
+        cid = getattr(cbi, 'Tag', None) or _text(cbi)
+        self._vis_column = cid
+        self._request_vis_load()
+
+    def _request_vis_load(self):
+        if not self._vis_column:
+            return
+        unique_ids = [r['unique_id'] for r in self._rows if r.get('unique_id')] if self._rows else None
+        self.handler.submit((
+            'visualize_load',
+            self._scope,
+            tuple(sorted(self._checked_categories)),
+            unique_ids,
+            self._vis_column
+        ))
+
+    def _reapply_vis_scheme(self):
+        if not self._vis_distinct_items:
+            self._vis_values_all = []
+            self._rebuild_vis_collection()
+            return
+
+        scheme = 'random'
+        if self.UI_vis_scheme_gradient.IsChecked:
+            scheme = 'gradient'
+        elif self.UI_vis_scheme_custom.IsChecked:
+            scheme = 'custom'
+        self._vis_scheme = scheme
+
+        assigned = sf_vis.assign_colors(
+            self._vis_distinct_items,
+            scheme=scheme,
+            start_hex=self._vis_grad_start,
+            end_hex=self._vis_grad_end,
+            custom_map=self._vis_custom_colors
+        )
+
+        self._vis_values_all = [
+            VisValueRow(it['value'], it['count'], it['color'], it.get('raw'))
+            for it in assigned
+        ]
+        self._rebuild_vis_collection()
+
+    def _rebuild_vis_collection(self):
+        self._vis_values_collection.Clear()
+        for row in self._vis_values_all:
+            self._vis_values_collection.Add(row)
+
+    def UIe_vis_scheme_changed(self, sender, args):
+        is_grad = bool(self.UI_vis_scheme_gradient.IsChecked)
+        self.UI_vis_gradient_panel.Visibility = Visibility.Visible if is_grad else Visibility.Collapsed
+        self._reapply_vis_scheme()
+
+    def _populate_preset_colors(self):
+        if self.UI_vis_preset_grid.Children.Count > 0:
+            return
+        for hex_code in sf_vis.PRESET_COLORS:
+            r, g, b = sf_vis.hex_to_rgb(hex_code)
+            btn = Button()
+            btn.Width = 24
+            btn.Height = 20
+            btn.Margin = Thickness(2)
+            btn.Background = SolidColorBrush(Color.FromRgb(r, g, b))
+            btn.Tag = hex_code
+            btn.ToolTip = hex_code
+            btn.Click += self._on_preset_click
+            self.UI_vis_preset_grid.Children.Add(btn)
+
+    def _on_preset_click(self, sender, args):
+        hex_code = getattr(sender, 'Tag', None)
+        if hex_code:
+            self.UI_vis_picker_hex.Text = hex_code
+
+    def UIe_vis_swatch_clicked(self, sender, args):
+        val = getattr(sender, 'Tag', None)
+        if val is None:
+            return
+        item = next((it for it in self._vis_values_all if it.Value == val), None)
+        if item is None:
+            return
+        self._vis_picking_target = item
+        self._populate_preset_colors()
+        self.UI_vis_picker_target_label.Text = u"Pick colour for: {0}".format(item.Value)
+        self.UI_vis_picker_hex.Text = item.ColorHex
+        self.UI_vis_picker_card.Visibility = Visibility.Visible
+
+    def UIe_vis_grad_start_clicked(self, sender, args):
+        self._vis_picking_target = 'start'
+        self._populate_preset_colors()
+        self.UI_vis_picker_target_label.Text = u"Pick gradient start colour"
+        self.UI_vis_picker_hex.Text = self._vis_grad_start
+        self.UI_vis_picker_card.Visibility = Visibility.Visible
+
+    def UIe_vis_grad_end_clicked(self, sender, args):
+        self._vis_picking_target = 'end'
+        self._populate_preset_colors()
+        self.UI_vis_picker_target_label.Text = u"Pick gradient end colour"
+        self.UI_vis_picker_hex.Text = self._vis_grad_end
+        self.UI_vis_picker_card.Visibility = Visibility.Visible
+
+    def UIe_vis_picker_close(self, sender, args):
+        self.UI_vis_picker_card.Visibility = Visibility.Collapsed
+        self._vis_picking_target = None
+
+    def UIe_vis_picker_apply(self, sender, args):
+        hex_code = sf_vis.normalize_hex(self.UI_vis_picker_hex.Text)
+        if self._vis_picking_target == 'start':
+            self._vis_grad_start = hex_code
+            self.UI_vis_grad_start_hex.Text = hex_code
+            r, g, b = sf_vis.hex_to_rgb(hex_code)
+            self.UI_vis_grad_start_btn.Background = SolidColorBrush(Color.FromRgb(r, g, b))
+            self._reapply_vis_scheme()
+        elif self._vis_picking_target == 'end':
+            self._vis_grad_end = hex_code
+            self.UI_vis_grad_end_hex.Text = hex_code
+            r, g, b = sf_vis.hex_to_rgb(hex_code)
+            self.UI_vis_grad_end_btn.Background = SolidColorBrush(Color.FromRgb(r, g, b))
+            self._reapply_vis_scheme()
+        elif isinstance(self._vis_picking_target, VisValueRow):
+            self._vis_picking_target.set_color(hex_code)
+            self._vis_custom_colors[self._vis_picking_target.Value] = hex_code
+            if not self.UI_vis_scheme_custom.IsChecked:
+                self.UI_vis_scheme_custom.IsChecked = True
+            self._rebuild_vis_collection()
+        self.UI_vis_picker_card.Visibility = Visibility.Collapsed
+        self._vis_picking_target = None
+
+    def UIe_vis_grad_hex_changed(self, sender, args):
+        if not self._ready:
+            return
+        s_hex = sf_vis.normalize_hex(self.UI_vis_grad_start_hex.Text)
+        e_hex = sf_vis.normalize_hex(self.UI_vis_grad_end_hex.Text)
+        self._vis_grad_start = s_hex
+        self._vis_grad_end = e_hex
+        r, g, b = sf_vis.hex_to_rgb(s_hex)
+        self.UI_vis_grad_start_btn.Background = SolidColorBrush(Color.FromRgb(r, g, b))
+        r, g, b = sf_vis.hex_to_rgb(e_hex)
+        self.UI_vis_grad_end_btn.Background = SolidColorBrush(Color.FromRgb(r, g, b))
+        if self.UI_vis_scheme_gradient.IsChecked:
+            self._reapply_vis_scheme()
+
+    def UIe_vis_target_view_changed(self, sender, args):
+        is_chosen = bool(self.UI_vis_target_chosen.IsChecked)
+        self.UI_vis_btn_pick_views.Visibility = Visibility.Visible if is_chosen else Visibility.Collapsed
+        if is_chosen:
+            self.UI_vis_views_summary.Text = u'{0} views chosen'.format(len(self._vis_chosen_views))
+        else:
+            self.UI_vis_views_summary.Text = u'Active view only'
+
+    def UIe_vis_pick_views_clicked(self, sender, args):
+        self.handler.submit(('get_views_for_vis',))
+
+    def UIe_vis_apply_clicked(self, sender, args):
+        if not self._vis_values_all:
+            self._message = u"No values to colour"
+            self._update_controls()
+            return
+        val_color_map = dict((item.Value, item.ColorHex) for item in self._vis_values_all)
+        target_views = self._vis_chosen_views if self.UI_vis_target_chosen.IsChecked else ['active']
+        color_lines = bool(self.UI_vis_color_lines.IsChecked)
+        halftone_others = bool(self.UI_vis_halftone_others.IsChecked)
+        unique_ids = [r['unique_id'] for r in self._rows if r.get('unique_id')] if self._rows else None
+
+        self.handler.submit((
+            'visualize_apply',
+            target_views,
+            val_color_map,
+            self._vis_column,
+            unique_ids,
+            self._scope,
+            tuple(sorted(self._checked_categories)),
+            color_lines,
+            halftone_others
+        ))
+
+    def UIe_vis_clear_clicked(self, sender, args):
+        target_views = self._vis_chosen_views if self.UI_vis_target_chosen.IsChecked else ['active']
+        self.handler.submit(('visualize_clear', target_views))
+
+    def UIe_vis_legend_clicked(self, sender, args):
+        if not self._vis_values_all:
+            self._message = u"No values to create legend for"
+            self._update_controls()
+            return
+        color_items = [{'value': it.Value, 'color': it.ColorHex, 'count': it.Count} for it in self._vis_values_all]
+        col_item = self.UI_vis_column.SelectedItem
+        col_name = getattr(col_item, 'Content', None) or _text(col_item) or 'Parameter'
+        self.handler.submit(('visualize_legend', col_name, color_items))
+
+    # --- Contains Methods ---
+
+    def _on_activate_contains(self):
+        if not self._containers_all:
+            self._request_contains_load()
+
+    def _request_contains_load(self):
+        unique_ids = [r['unique_id'] for r in self._rows if r.get('unique_id')] if self._rows else None
+        self.handler.submit((
+            'contains_load',
+            self._contains_kind,
+            self._scope,
+            tuple(sorted(self._checked_categories)),
+            unique_ids
+        ))
+
+    def UIe_contains_kind_changed(self, sender, args):
+        if not self._ready:
+            return
+        item = self.UI_contains_kind.SelectedItem
+        content = getattr(item, 'Content', None) or _text(item)
+        kind_map = {
+            'Rooms': 'rooms',
+            'Spaces': 'spaces',
+            'Areas': 'areas',
+            'Scope boxes': 'scope_boxes'
+        }
+        self._contains_kind = kind_map.get(content, 'rooms')
+        self._request_contains_load()
+
+    def UIe_contains_search_changed(self, sender, args):
+        self.UI_contains_search_hint.Visibility = Visibility.Collapsed if self.UI_contains_search.Text else Visibility.Visible
+        self._rebuild_containers_collection()
+
+    def _rebuild_containers_collection(self):
+        query = _text(self.UI_contains_search.Text).strip().lower()
+        self._containers_visible = []
+        for c in self._containers_all:
+            if query and query not in c.Number.lower() and query not in c.Name.lower():
+                continue
+            self._containers_visible.append(c)
+
+        self._containers_collection.Clear()
+        for c in self._containers_visible:
+            self._containers_collection.Add(c)
+
+        self.UI_containers_count.Text = u'{0} containers'.format(len(self._containers_visible))
+        self._update_containers_footer()
+
+    def _update_containers_footer(self):
+        ticked_cnt = sum(1 for c in self._containers_visible if c.IsTicked)
+        self.UI_containers_footer.Text = u'{0} ticked of {1}'.format(ticked_cnt, len(self._containers_visible))
+
+    def UIe_contains_tick_all(self, sender, args):
+        for c in self._containers_visible:
+            c.IsTicked = True
+        self._rebuild_containers_collection()
+
+    def UIe_contains_tick_none(self, sender, args):
+        for c in self._containers_visible:
+            c.IsTicked = False
+        self._rebuild_containers_collection()
+
+    def UIe_container_row_ticked(self, sender, args):
+        self._update_containers_footer()
+
+    def UIe_contains_element_search_changed(self, sender, args):
+        self.UI_contains_element_hint.Visibility = Visibility.Collapsed if self.UI_contains_element_search.Text else Visibility.Visible
+        self._rebuild_contains_elements_collection()
+
+    def _rebuild_contains_elements_collection(self):
+        query = _text(self.UI_contains_element_search.Text).strip().lower()
+        self._contains_elements_visible = []
+        for el in self._contains_elements_all:
+            if query:
+                txt = u'{0} {1} {2} {3} {4} {5}'.format(
+                    el.ElementId, el.Category, el.Family, el.Type, el.ContainerNumber, el.ContainerName).lower()
+                if query not in txt:
+                    continue
+            self._contains_elements_visible.append(el)
+
+        self._contains_elements_collection.Clear()
+        for el in self._contains_elements_visible:
+            self._contains_elements_collection.Add(el)
+
+        self._update_contains_header_tick()
+
+    def _update_contains_header_tick(self):
+        visible = getattr(self, '_contains_elements_visible', [])
+        if not visible:
+            self.UI_contains_header_tick.IsChecked = False
+            return
+        ticked_cnt = sum(1 for el in visible if el.Ticked)
+        if ticked_cnt == len(visible):
+            self.UI_contains_header_tick.IsChecked = True
+        elif ticked_cnt > 0:
+            self.UI_contains_header_tick.IsChecked = None
+        else:
+            self.UI_contains_header_tick.IsChecked = False
+
+    def UIe_contains_header_tick_clicked(self, sender, args):
+        checked = bool(self.UI_contains_header_tick.IsChecked)
+        for el in self._contains_elements_visible:
+            el.Ticked = checked
+        self._rebuild_contains_elements_collection()
+
+    def UIe_contains_row_ticked(self, sender, args):
+        self._update_contains_header_tick()
+
+    def UIe_contains_select_clicked(self, sender, args):
+        ticked_cids = set(c.Id for c in self._containers_all if c.IsTicked)
+        if not ticked_cids:
+            self._message = u"Please tick at least one container"
+            self._update_controls()
+            return
+        matched_uids = [el.UniqueId for el in self._contains_elements_all if el.ContainerId in ticked_cids]
+        if not matched_uids:
+            self._message = u"No elements found inside ticked containers"
+            self._update_controls()
+            return
+        self.handler.submit(('select', matched_uids))
+
+    def UIe_contains_write_clicked(self, sender, args):
+        param_name = self.UI_contains_target_param.SelectedItem
+        if not param_name:
+            self._message = u"Please select a target parameter"
+            self._update_controls()
+            return
+        pattern = self.UI_contains_pattern.Text or u"{Number} {Name}"
+        ticked_rows = [el for el in self._contains_elements_all if el.Ticked]
+        target_rows = ticked_rows if ticked_rows else self._contains_elements_all
+        if not target_rows:
+            self._message = u"No elements to write parameter to"
+            self._update_controls()
+            return
+
+        target_uids = [el.UniqueId for el in target_rows]
+        matches_by_uid = dict((el.UniqueId, {'number': el.ContainerNumber, 'name': el.ContainerName})
+                              for el in target_rows)
+        self.handler.submit(('contains_write_parameter', target_uids, matches_by_uid, param_name, pattern))
 
     # =========================================================================
     # LIFETIME & WINDOW CHROME

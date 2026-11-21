@@ -36,16 +36,39 @@ Smart Filter is Bainona's tool for rule-based model inspection, element filterin
 
 ---
 
-## 2. Later Phases
+## 2. Phase 2: Visualize & Contains (v1.0.0.0 Phase 2)
 
-### Phase 2: Visualize (Colour by Parameter + Legend)
-- **Temporary View Overrides:** Color-code elements in the active view based on discrete parameter values or numeric ranges (e.g., fire ratings, acoustic ratings, department allocations, installation phases).
-- **Auto Palette Generator:** Distinct color assignment using Bainona's Field Atlas palette tokens and customizable color gradients.
-- **Legend Creation:** Generate a temporary or permanent Graphic Legend on drafting or sheet views listing each color and its matching parameter value.
-- **Reset State:** One-click clear of temporary graphic overrides.
+Smart Filter now includes three tabs: **Filter**, **Visualize**, and **Contains**, which act on the current filter results (or the whole scope if no filter was run).
 
-### Phase 3: Contains (Spatial & Bounding Containment)
-- **Room & Space Containment:** Filter elements that physically reside inside specific Rooms, MEP Spaces, or MEP Zones.
-- **Area & Level Containment:** Filter elements within Gross Building / Gross Internal Areas or bounding level limits.
-- **Scope Box & Bounding Box Filter:** Match elements geometrically intersected by chosen Scope Boxes (`OST_VolumeOfInterest`) or user-picked bounding volumes.
+### Visualize (Colour by Parameter + Legend)
+- **Column Picker:** Result columns plus all discovered parameter specs of the ticked categories.
+- **Distinct Values Grid:** Natural sort via `data_link_logic`, `(blank)` first, with counts and colour swatches per value.
+- **Colour Schemes:**
+  - **Random:** Stable, seed-based high-contrast palette generation.
+  - **Gradient:** Two-colour gradient; numeric columns sorted by raw value.
+  - **Custom:** Interactive swatch click opening an inline 24-preset palette grid plus hex box (pure WPF, no WinForms dialog).
+- **Graphic Options:** Solid surface and cut pattern fill overrides (`<Solid fill>` with `IsSolidFill` fallback), optional projection line colouring, and optional halftone for other view elements.
+- **Target Views:** Apply to the active view or chosen views via the project view picker. Views controlled by a View Template locking V/G overrides are skipped and reported.
+- **Clear Colours:** One-click reset of overrides using a fresh `OverrideGraphicSettings`, tracked persistently in `%APPDATA%\Bainona\smart_filter\visualize.json`.
+- **Drafting Legend:** Generates a new drafting view `"Smart Filter Legend - <column>"` with rectangular filled regions (types created/reused named `"SF <hex>"`) and text notes per value.
+
+### Contains (Spatial & Bounding Containment)
+- **Container Kinds:** Rooms, Spaces, Areas, and Scope Boxes.
+- **Container List:** Searchable checklist with instance counts and tick/untick actions.
+- **Representative Test Point:** Derived from `LocationPoint`, `LocationCurve` midpoint, or BoundingBox centre.
+- **Spatial Evaluation:**
+  - Rooms & Spaces: via `doc.GetRoomAtPoint` and `doc.GetSpaceAtPoint` using active view phase or last document phase.
+  - Areas: via 2D point-in-polygon ray casting over area boundary loops (including inner holes) on the level elevation plane.
+  - Scope Boxes: via transformed bounding box evaluation (`Transform.Inverse.OfPoint`).
+- **Contains Grid:** Displays Element ID, Category, Family, Type, Container Number, and Container Name (or `(none)`).
+- **Actions:**
+  - **Select Elements:** Selects elements residing inside currently ticked containers.
+  - **Write to Parameter:** Batch-writes container values into a chosen writable text instance parameter using tokens (e.g. `"{Number} {Name}"` via `name_tokens.render_tokens`) in a `TransactionGroup` with sub-transactions of 100 elements, skipping owned/read-only parameters, with read-back verification.
+
+---
+
+## 3. Future Enhancements
+
+### Phase 3: Advanced Linked Spatial Queries
 - **Linked Elements Support:** Read and evaluate elements inside linked RVT models for spatial clashes or containment checks.
+- **Level & Elevation Bounding:** Filter elements within explicit 3D level slice limits.
