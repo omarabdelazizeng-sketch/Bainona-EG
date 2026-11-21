@@ -19,9 +19,6 @@ Last Updates:
 - [22.11.2026] pending test -- First build: 3D Ruler true distance between picked points, host or linked
 """
 
-import os
-import sys
-
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     FilteredElementCollector,
@@ -91,7 +88,8 @@ def resolve_pick_point(doc, ref, is_linked):
 def pick_two_points(uidoc, doc, pick_mode):
     """Prompt the user to pick two points in the active view outside any window.
 
-    Returns (p1_tuple, p2_tuple, canceled_bool).
+    Returns (p1_tuple, p2_tuple, canceled_bool); on a pick error (not a cancel)
+    returns (None, error_text, False).
     """
     is_linked = (pick_mode == 'linked')
     obj_type = ObjectType.LinkedElement if is_linked else ObjectType.PointOnElement
@@ -104,8 +102,9 @@ def pick_two_points(uidoc, doc, pick_mode):
                 "linked" if is_linked else "host"))
     except OperationCanceledException:
         return (None, None, True)
-    except Exception:
-        return (None, None, True)
+    except Exception as ex:
+        # Not a cancel (e.g. picking not allowed in this view): report it.
+        return (None, str(ex), False)
 
     p1 = resolve_pick_point(doc, ref1, is_linked)
     if p1 is None:
@@ -119,8 +118,9 @@ def pick_two_points(uidoc, doc, pick_mode):
                 "linked" if is_linked else "host"))
     except OperationCanceledException:
         return (None, None, True)
-    except Exception:
-        return (None, None, True)
+    except Exception as ex:
+        # Not a cancel (e.g. picking not allowed in this view): report it.
+        return (None, str(ex), False)
 
     p2 = resolve_pick_point(doc, ref2, is_linked)
     if p2 is None:
@@ -212,6 +212,8 @@ def main():
             p1, p2, canceled = pick_two_points(uidoc, doc, pick_mode)
             if canceled:
                 status_msg = "Picking cancelled."
+            elif p1 is None and isinstance(p2, str):
+                status_msg = "Picking failed: {0}".format(p2)
             elif p1 is not None and p2 is not None:
                 current_measurement = RL.measure(p1, p2)
                 history.add(current_measurement)
@@ -237,4 +239,4 @@ def main():
 
 if __name__ == '__main__':
     from bainona.errors import run_tool
-    run_tool(main)
+    run_tool(main, __title__)
