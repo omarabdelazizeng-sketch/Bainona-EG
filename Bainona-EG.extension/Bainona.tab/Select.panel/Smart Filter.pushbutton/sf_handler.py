@@ -19,7 +19,26 @@ from bainona import smart_filter_logic as sf_logic
 from bainona import smart_filter_visualize as sf_vis
 from bainona import smart_filter_contains as sf_cont
 from bainona.ids import id_int, make_id
-from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
+from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed, TransactionStatus
+
+
+def _param_key(param):
+    """Same identity scheme as data_link_collect: builtin id / GUID / parameter id."""
+    if param.IsShared:
+        return u'guid:' + unicode(param.GUID).lower()
+    pid = id_int(param.Id)
+    return (u'builtin:' if pid < 0 else u'parameter:') + unicode(pid)
+
+
+def _param_by_key(doc, element, key):
+    from System import Enum, Guid
+    kind, identity = key.split(':', 1)
+    if kind == 'builtin':
+        return element.get_Parameter(Enum.ToObject(DB.BuiltInParameter, int(identity)))
+    if kind == 'guid':
+        return element.get_Parameter(Guid(identity))
+    pe = doc.GetElement(make_id(identity))
+    return element.get_Parameter(pe.GetDefinition()) if isinstance(pe, DB.ParameterElement) else None
 
 try:
     unicode
@@ -1076,13 +1095,22 @@ class SmartFilterHandler(IExternalEventHandler):
         for c in containers_data:
             c['count'] = container_counts.get(c['id'], 0)
 
-        # Discover writable text instance parameters
-        writable_params = set()
+        # Discover writable text instance parameters. Labels shown in the window
+        # map to identity keys (builtin id / GUID / parameter id); the write
+        # never looks a parameter up by name (same-name parameters exist).
+        found = {}
         for el in target_elements[:50]:
             for p in el.Parameters:
-                if not p.IsReadOnly and p.StorageType == DB.StorageType.String:
-                    writable_params.add(_text(p.Definition.Name))
-        sorted_params = sorted(list(writable_params))
+                if (p.Definition is not None and not p.IsReadOnly
+                        and p.StorageType == DB.StorageType.String):
+                    found.setdefault(_param_key(p), _text(p.Definition.Name))
+        names = [n for n in found.values()]
+        labels = {}
+        for key, name in found.items():
+            label = name if names.count(name) == 1 else u'{0} [{1}]'.format(name, key)
+            labels[label] = key
+        self._contains_param_keys = labels
+        sorted_params = sorted(labels.keys())
 
         return {
             'containers': containers_data,
@@ -1097,6 +1125,10 @@ class SmartFilterHandler(IExternalEventHandler):
         param_name = request[3]
         token_pattern = request[4]
 
+        key = getattr(self, '_contains_param_keys', {}).get(param_name)
+        if not key:
+            raise ValueError(u'Run Contains again: the parameter list is out of date')
+
         tg = DB.TransactionGroup(doc, 'Smart Filter: Write Container Parameter')
         tg.Start()
         written_count = 0
@@ -1110,6 +1142,7 @@ class SmartFilterHandler(IExternalEventHandler):
             for i in range(0, len(target_uids), batch_size):
                 chunk = target_uids[i:i + batch_size]
                 tx = DB.Transaction(doc, 'Smart Filter: Write container batch')
+                chunk_written, chunk_ok = 0, 0
                 try:
                     tx.Start()
                     for uid in chunk:
@@ -1119,7 +1152,7 @@ class SmartFilterHandler(IExternalEventHandler):
                         if doc.IsWorkshared and DB.WorksharingUtils.GetCheckoutStatus(doc, el.Id) == DB.CheckoutStatus.OwnedByOtherUser:
                             skipped_owned += 1
                             continue
-                        param = el.LookupParameter(param_name)
+                        param = _param_by_key(doc, el, key)
                         if param is None or param.IsReadOnly:
                             skipped_readonly += 1
                             continue
@@ -1128,17 +1161,24 @@ class SmartFilterHandler(IExternalEventHandler):
                         cname = info.get('name', u'')
                         val = sf_cont.format_container_value(token_pattern, cnum, cname)
                         param.Set(val)
-                        written_count += 1
+                        chunk_written += 1
                         if param.AsString() == val:
-                            read_back_ok += 1
+                            chunk_ok += 1
                     commit(tx)
+                    # Count only what a committed transaction kept.
+                    written_count += chunk_written
+                    read_back_ok += chunk_ok
+                except CommitFailed as ex:
+                    if ex.status == TransactionStatus.Pending:
+                        raise
+                    failed_count += len(chunk)
                 except Exception:
                     safe_rollback(tx)
                     failed_count += len(chunk)
 
-            tg.Assimilate()
+            assimilate(tg)
         except Exception:
-            tg.RollBack()
+            safe_rollback(tg)
             raise
 
         batches = (len(target_uids) + batch_size - 1) // batch_size if target_uids else 0
