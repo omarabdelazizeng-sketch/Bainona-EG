@@ -76,6 +76,9 @@ def parse_number_value(doc, spec, text_value):
                 return True, val
         except Exception:
             pass
+        # A column with a spec must be parsed in project units. Falling back to
+        # float() would read "2100" (mm) as 2100 internal feet and match wrongly.
+        return False, u"'{0}' is not a valid value for this column in the project units".format(text_val)
 
     try:
         return True, float(text_val)
