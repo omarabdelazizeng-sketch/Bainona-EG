@@ -1,0 +1,202 @@
+# -*- coding: utf-8 -*-
+"""Pure Data Link grid decisions over detached collector dictionaries.
+
+Column identity includes owner scope. Element ids stay text throughout; no
+Revit/WPF objects or Sheet Studio helpers are used here.
+"""
+import re
+import unicodedata
+
+try:
+    text_type = unicode
+    integer_types = (int, long)
+except NameError:
+    text_type = str
+    integer_types = (int,)
+
+
+FIXED_FIELDS = ('element_id', 'category', 'family', 'type')
+BLANK = u'(blank)'
+_DIGIT_SPLIT = re.compile(u'(\\d+)', re.UNICODE)
+
+
+def _text(value):
+    return u'' if value is None else text_type(value)
+
+
+def _fold(value):
+    value = _text(value)
+    return value.casefold() if hasattr(value, 'casefold') else value.lower()
+
+
+def _natural_key(value):
+    # Tagged chunks remain comparable under both Python 2 and Python 3.
+    # str.isdecimal / int() on non-ASCII digits are not reliable on IronPython
+    # 2.7, so each \d run (ASCII or Arabic-Indic) is converted per character.
+    return tuple(_digit_chunk(part) for part in _DIGIT_SPLIT.split(_fold(value)))
+
+
+def _digit_chunk(part):
+    if part and _DIGIT_SPLIT.match(part):
+        try:
+            return (1, int(u''.join(text_type(unicodedata.decimal(ch)) for ch in part)))
+        except (TypeError, ValueError):
+            pass
+    return (0, part)
+
+
+def column_id(spec):
+    """The same parameter on an instance and a type is two columns."""
+    return u'{0}|{1}'.format(spec['key'], spec['owner'])
+
+
+def spec_label(spec):
+    return _text(spec['name']) + (u' · Type' if spec['owner'] == 'type' else u'')
+
+
+def default_column_ids(specs):
+    """Fixed row fields are always visible; parameters require a user choice."""
+    return []
+
+
+def order_specs(specs, chosen_ids):
+    """Return only chosen specs, in user order, once per column identity."""
+    by_id = {}
+    for spec in specs:
+        by_id.setdefault(column_id(spec), spec)
+    result, seen = [], set()
+    for key in chosen_ids:
+        if key in by_id and key not in seen:
+            result.append(by_id[key])
+            seen.add(key)
+    return result
+
+
+def cell_text(row, column):
+    """Display only: absent parameters do not acquire a synthetic value."""
+    if column in FIXED_FIELDS:
+        return _text(row.get(column))
+    return _text(row.get('cells', {}).get(column, {}).get('display'))
+
+
+def cell_state(row, column):
+    """Readonly takes precedence over value/empty for an existing cell.
+
+    Fixed row fields have no parameter editability metadata: they are value,
+    empty or absent. The UI decides which fixed fields have a separate editor.
+    """
+    if column in FIXED_FIELDS:
+        if column not in row:
+            return 'absent'
+        return 'value' if cell_text(row, column) else 'empty'
+    cell = row.get('cells', {}).get(column)
+    if cell is None:
+        return 'absent'
+    if not cell['editable']:
+        return 'readonly'
+    return 'value' if cell['has_value'] and cell_text(row, column) else 'empty'
+
+
+def search_rows(rows, query, column_ids):
+    """Case-insensitive literal substring search of each visible column."""
+    query = _fold(query).strip()
+    if not query:
+        return list(rows)
+    columns = FIXED_FIELDS + tuple(column_ids)
+    return [row for row in rows
+            if any(query in _fold(cell_text(row, column)) for column in columns)]
+
+
+def filter_rows(rows, filters):
+    """OR within a column, AND across columns; an empty allowed set matches none."""
+    return [row for row in rows
+            if all((cell_text(row, column) or BLANK) in values
+                   for column, values in (filters or {}).items())]
+
+
+def distinct_values(rows, column):
+    values = set(cell_text(row, column) for row in rows)
+    blank = u'' in values
+    values.discard(u'')
+    # Text breaks natural-key ties deterministically (e.g. D02 and D2).
+    result = sorted(values, key=lambda value: (_natural_key(value), value))
+    return ([BLANK] if blank else []) + result
+
+
+def _sort_key(row, column):
+    cell = row.get('cells', {}).get(column, {}) if column not in FIXED_FIELDS else {}
+    raw = cell.get('raw')
+    if (cell.get('storage') in ('Double', 'Integer') and
+            isinstance(raw, integer_types + (float,)) and not isinstance(raw, bool)):
+        return (0, raw)
+    return (1, _natural_key(cell_text(row, column)))
+
+
+def sort_rows(rows, column, descending=False):
+    """Stable natural/raw-numeric sort; blanks stay last in either direction."""
+    filled, blanks = [], []
+    for row in rows:
+        (filled if cell_text(row, column) else blanks).append(row)
+    return sorted(filled, key=lambda row: _sort_key(row, column),
+                  reverse=descending) + blanks
+
+
+def category_tree(categories, query=u'', hide_unchecked=False, checked_ids=()):
+    """Group matching category dictionaries without changing collector data."""
+    query, checked = _fold(query).strip(), set(checked_ids)
+    groups = {'model': [], 'annotation': []}
+    for category in categories:
+        kind = category['kind']
+        if (kind in groups and query in _fold(category['name']) and
+                (not hide_unchecked or category['id'] in checked)):
+            groups[kind].append(category)
+    return [{'kind': kind, 'label': label,
+             'items': sorted(groups[kind], key=lambda item: _natural_key(item['name']))}
+            for kind, label in (('model', u'Model'), ('annotation', u'Annotation'))
+            if groups[kind]]
+
+
+def tick_range(ordered_ids, anchor_id, clicked_id):
+    ordered_ids = list(ordered_ids)
+    if anchor_id not in ordered_ids or clicked_id not in ordered_ids:
+        return [clicked_id]
+    start, end = sorted((ordered_ids.index(anchor_id), ordered_ids.index(clicked_id)))
+    return ordered_ids[start:end + 1]
+
+
+def capabilities(rows, view):
+    """Eligibility of ticked rows, never active-view geometry inference.
+
+    Mixed ticks enable actions for the eligible subset. The Revit handler must
+    re-resolve and use non-type rows (and geometry rows for spatial actions).
+    Section Box uses/creates its own 3D view, even from a template or 2D view.
+    """
+    rows = list(rows)
+    if not rows:
+        return dict((action, (False, u'Tick rows first'))
+                    for action in ('select', 'show', 'isolate', 'section_box'))
+    instances = [row for row in rows if not row['is_type']]
+    has_geometry = any(row['has_geometry'] for row in instances)
+    selection = (True, u'') if instances else (False, u'Types cannot be selected in the model')
+    spatial = (True, u'') if has_geometry else (False, u'Tick rows with geometry')
+    isolate = spatial
+    if has_geometry:
+        if view.get('is_template', False):
+            isolate = (False, u'Temporary isolate is unavailable in view templates')
+        elif not view.get('can_temp_vis', False):
+            isolate = (False, u'This view cannot temporarily isolate elements')
+    return {'select': selection, 'show': selection,
+            'isolate': isolate, 'section_box': spatial}
+
+
+def status_text(total_rows, shown_rows, ticked, staged=0):
+    """Footer counts, including the filtered total and optional staged cells."""
+    noun = u'row' if total_rows == 1 else u'rows'
+    if shown_rows == total_rows:
+        label = u'{0:,} {1}'.format(total_rows, noun)
+    else:
+        label = u'Showing {0:,} of {1:,} {2}'.format(shown_rows, total_rows, noun)
+    label += u' · {0:,} ticked'.format(ticked)
+    if staged > 0:
+        label += u' · {0:,} {1} staged'.format(staged, u'cell' if staged == 1 else u'cells')
+    return label
