@@ -118,11 +118,10 @@ def _resolve_target_param(doc, elem, target_spec):
         if isinstance(pe, DB.ParameterElement):
             param = target.get_Parameter(pe.GetDefinition())
 
+    # Never fall back to LookupParameter(name): two parameters can share a
+    # name, and a write by name can land on the wrong one (CLAUDE.md contract).
     if param is None:
-        name = target_spec.get('name')
-        if name:
-            param = target.LookupParameter(name)
-
+        return None, 'Parameter not on this element'
     return param, None
 
 
@@ -223,7 +222,12 @@ def _apply_renumber(doc, items_to_apply, target_spec, output, is_clear=False):
                     results.append((elem_id, cat_name, old_val, new_val, 'Skipped: ' + str(ex)))
                     continue
 
-                # 4. Success read back
+                # 4. Read back and compare with what was asked for
+                expected = (str(int_val) if target_storage == 'Integer' else str_val)
+                if read_back != expected:
+                    results.append((elem_id, cat_name, old_val, read_back,
+                                    'Value did not stick (asked {0})'.format(expected)))
+                    continue
                 action_label = 'Cleared' if is_clear else 'Renumbered'
                 results.append((elem_id, cat_name, old_val, read_back, action_label))
 
@@ -233,7 +237,10 @@ def _apply_renumber(doc, items_to_apply, target_spec, output, is_clear=False):
 
     except Exception as ex:
         safe_rollback(tg)
-        output.print_md('**[ERROR] Renumber transaction group failed: {0}**'.format(ex))
+        # The whole group rolled back: nothing above was saved, whatever the rows say.
+        results = [(r[0], r[1], r[2], r[3], 'Rolled back' if r[4] in ('Renumbered', 'Cleared') else r[4])
+                   for r in results]
+        output.print_md('**[ERROR] Renumber failed and was rolled back; nothing was saved: {0}**'.format(ex))
 
     # PyRevit report table
     action_title = 'Clear Values Summary' if is_clear else 'Renumber Summary'
