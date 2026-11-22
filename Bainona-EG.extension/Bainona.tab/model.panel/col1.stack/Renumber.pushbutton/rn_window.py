@@ -25,7 +25,7 @@ from bainona.ids import id_int, make_id
 
 def _element_level(doc, elem):
     """The element's level: Element.LevelId, else the family / schedule level parameter.
-    (Was get_Parameter(make_id(-1007400)) - an ElementId where a BuiltInParameter is
+    (Was a get_Parameter call with the ElementId -1007400 where a BuiltInParameter is
     needed, and -1007400 is SHEET_NAME: the preview crashed and {Level} never resolved.)"""
     from Autodesk.Revit import DB
     lid = getattr(elem, 'LevelId', None)
