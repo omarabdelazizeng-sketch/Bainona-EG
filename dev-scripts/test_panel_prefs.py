@@ -58,7 +58,7 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Coordination']['count'], 2)
         self.assertEqual(by_name['Sheets']['count'], 6)  # Sheet Studio + Sheet Layout (4) + Excel Table; Creator/Manager retired
         self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
-        self.assertEqual(by_name['Template']['count'], 21)
+        self.assertEqual(by_name['Template']['count'], 22)
         self.assertEqual(by_name['Sheets']['buttons'].count('Sheet Layout'), 1)
         self.assertNotIn('Align Grids', by_name['Sheets']['buttons'])
         self.assertEqual(by_name['Families']['buttons'], ['Family Reloader'])
