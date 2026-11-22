@@ -58,6 +58,8 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Sheets']['buttons'].count('Sheet Layout'), 1)
         self.assertNotIn('Align Grids', by_name['Sheets']['buttons'])
         self.assertEqual(by_name['Families']['buttons'], ['Family Reloader'])
+        self.assertEqual(by_name['model']['buttons'], ['Ramp Builder', 'Tread Numbers', 'Renumber'])
+        self.assertEqual(by_name['model']['count'], 3)
         self.assertEqual(by_name['model']['tags'], ['Architecture'])
 
     def test_discovery_layout_title_fallback_and_recursive_count(self):
