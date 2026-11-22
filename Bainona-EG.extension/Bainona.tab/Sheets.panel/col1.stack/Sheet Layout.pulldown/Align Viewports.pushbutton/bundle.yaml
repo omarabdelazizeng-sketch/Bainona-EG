@@ -1,0 +1,39 @@
+# Bainona-EG -- Align Viewports.pushbutton
+# bundle.yaml
+
+title: Align Viewports
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Align plan/RCP/area/structural plan viewports across sheets so the SAME MODEL POINT
+  sits at the SAME SHEET POSITION as on a reference sheet (align by model coordinates).
+  Viewport moves only; one undo.
+
+  How-To:
+    1. Select a reference sheet and choose which eligible viewport on it to align to.
+    2. Choose optional crop action:
+       - None: keep current view crop boundaries.
+       - Scope box: assign the reference view's scope box to target views.
+       - Crop region shape: copy rectangular crop box to target views.
+    3. Optionally tick "Also match title position".
+    4. Review target sheets in the preview list (verify move distance and viewports).
+    5. Click Align to execute the alignment in a single undo transaction.
+
+  Notes:
+    - Supported view types: FloorPlan, CeilingPlan, AreaPlan, EngineeringPlan.
+    - Views must share the same view scale and RightDirection orientation.
+    - View template locks on scope box / crop are respected: crop copy is skipped
+      and reported, while viewport alignment proceeds.
+    - Post-alignment viewport position is verified: deviations > 0.1 mm are flagged.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main, c feature, v fix, b failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit.
+
+    - [22.11.2026] 1.0.0.0 pending test -- Initial release: align viewports across sheets by model coordinates.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026
