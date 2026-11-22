@@ -639,6 +639,11 @@ class OA_BatchSPImportWindow(OABaseWindow):
             return
         self._load_sp_file(dlg.FileName)
 
+    def UIe_btn_edit_sp_file(self, sender, e):
+        """Close wizard with result_action 'edit_sp_file' to launch SP File Editor."""
+        self.result_action = 'edit_sp_file'
+        self.Close()
+
     def _load_sp_file(self, sp_path):
         """Set the application SP file and populate parameter rows."""
         self._app.SharedParametersFilename = sp_path

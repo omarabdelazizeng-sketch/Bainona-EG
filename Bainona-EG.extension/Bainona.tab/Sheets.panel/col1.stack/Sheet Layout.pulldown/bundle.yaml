@@ -7,8 +7,9 @@ title: Sheet Layout
 tooltip: >
   Sheet layout helpers.
 
-  * Align Grids   -- snap grid 2D extents to the annotation crop of view(s)
-  * Position Crop -- move the viewport crop on sheets (centre / copy)
-  * Match Title   -- match viewport title offsets across sheets
+  * Align Grids      -- snap grid 2D extents to the annotation crop of view(s)
+  * Align Viewports  -- align plan/RCP/area/structural viewports by model coordinates
+  * Match Title      -- match viewport title offsets across sheets
+  * Position Crop    -- move the viewport crop on sheets (centre / copy)
 
 author: Omar Abdelaziz

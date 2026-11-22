@@ -15,17 +15,25 @@ spreadsheet-style DataGrid. Every editable property (Detail Level,
 Discipline, Scale, View Template, Visual Style, Title on Sheet,
 Crop View, Crop Region Visible, Annotation Crop, Section Box,
 Scope Box, Far Clipping) is exposed as a column. All changes are
-committed in one bulk undo-able Transaction.
+committed in one bulk undo-able Transaction. The template and range tabs
+add staged template management, settings transfer and plan range editing.
 
 _____________________________________________________________________
 How-To:
 
-1. Click the button -- the View Manager window opens.
-2. Edit any cell (ComboBox, TextBox, or CheckBox).
-3. A marker dot marks each row with pending changes; the status bar
-   tracks the total count.
-4. Click Apply Changes to commit everything in a single transaction.
-5. Assign a View Template directly in the View Template column.
+1. Open View Manager; use Views as before to edit properties or import CSV.
+2. In View Templates, tick rows for Duplicate, Delete or Rename; edit names,
+   scale, detail level and discipline inline. Used templates require the
+   inline "also remove from N views" consent before staging a delete.
+3. In Template Transfer, choose a source and tick compatible targets, select
+   settings and a filter mode, then review each target preview.
+4. In View Range, edit plan views or plan templates; tick rows to batch-set
+   one column. Offsets default to mm; project-unit display is also available.
+   Template-controlled rows are read-only. Red invalid rows are not written.
+5. Apply acts on the active tab after the dialog closes, then reopens it.
+   Transfer and Range isolate target failures and give one Undo per batch.
+6. Reload all tabs discards staged edits after confirmation. Cancel writes
+   nothing. Restart Revit fully before testing the new shared module.
 
 _____________________________________________________________________
 TODO:
@@ -41,6 +49,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [21.11.2026] pending test -- Add View Templates, Template Transfer and View Range tabs with staged edits and per-target reports.
 - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
 - [14.11.2026] pending test -- Write only edited cells, apply the view template first, and
   report incompatible templates while continuing other edits.
@@ -78,6 +87,8 @@ from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
 from vm_window import OA_ViewManagerWindow
+from vm_actions import execute_views
+from vm_tabs_api import execute as execute_tabs
 
 output = pyscript.get_output()
 
@@ -87,17 +98,40 @@ output = pyscript.get_output()
 # =============================================================================
 
 def main():
-
-    # [2-A] Launch window
-    try:
-        window = OA_ViewManagerWindow()
-    except Exception as ex:
-        output.print_md('**[ERROR] [2-A] Could not create window:**')
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        TaskDialog.Show('BEC Error', str(ex))
-        return
-
-    window.ShowDialog()
+    session = {}
+    doc = __revit__.ActiveUIDocument.Document  # noqa: F821
+    while True:
+        try:
+            window = OA_ViewManagerWindow(session)
+        except Exception as ex:
+            output.print_md('**[ERROR] Could not create View Manager:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+            TaskDialog.Show('Bainona Error', str(ex))
+            return
+        window.ShowDialog()
+        action = window.result_action
+        if not action:
+            return
+        session = window.result_session
+        if action == 'reload':
+            continue
+        # No Transaction or TransactionGroup ever encloses ShowDialog().
+        if action in ('views', 'rename'):
+            result = execute_views(doc, action, window.result_payload, output)
+            if not result['safe']:
+                return  # Pending is unresolved; never start another transaction.
+            if result['committed']:
+                session.pop('views', None)
+                session.pop('view_originals', None)
+        else:
+            result = execute_tabs(doc, action, window.result_payload, output)
+            if not result['safe']:
+                return
+            key = {'templates': 'templates', 'ranges': 'ranges'}.get(action)
+            if key:
+                session[key] = [r for r in session[key] if int(r['Id']) not in result['applied']]
+            elif action == 'transfer':
+                session['transfer']['checked'] = [i for i in session['transfer']['checked'] if i not in result['applied']]
 
 
 if __name__ == '__main__':

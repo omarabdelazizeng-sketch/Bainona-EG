@@ -41,19 +41,29 @@ class PanelPrefsTests(unittest.TestCase):
     def test_real_discovery(self):
         self.assertEqual([p['name'] for p in self.panels], [
             'Dev', 'Links', 'Views', 'Families', 'model', 'Structure',
-            'Parameters', 'Template', 'Coordination', 'Electrical', 'Sheets', 'Help'])
+            'Parameters', 'Select', 'Template', 'Coordination', 'Electrical', 'Sheets', 'Help'])
         by_name = dict((p['name'], p) for p in self.panels)
         self.assertEqual([p['name'] for p in self.panels if p['locked']], ['Dev', 'Help'])
         self.assertEqual(by_name['Dev']['buttons'], ['About', 'Theme', 'Panels'])
         self.assertEqual(by_name['Dev']['count'], 3)
+        self.assertEqual(by_name['Links']['buttons'], ['Link Manager', 'Link to All Sites', 'Sync Link Coords', 'DWG Layers'])
+        self.assertEqual(by_name['Links']['count'], 4)
         self.assertEqual(by_name['Help']['buttons'], ['Report Bug', 'View Logs'])
+        self.assertEqual(by_name['Parameters']['buttons'], ['Batch SP Import', 'Data Link', 'Project Parameters', 'Parameter Link', 'Parameter Extractor'])
+        self.assertEqual(by_name['Parameters']['count'], 5)
         self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge'])
-        self.assertEqual(by_name['Sheets']['count'], 4)  # Sheet Studio + Sheet Layout (3); Creator/Manager retired
+        self.assertEqual(by_name['Select']['buttons'], ['Smart Filter', '3D Ruler'])
+        self.assertEqual(by_name['Select']['count'], 2)
+        self.assertEqual(by_name['Coordination']['buttons'], ['Builder Work Manager', 'Relinquish All Mine', 'Workset Rules'])
+        self.assertEqual(by_name['Coordination']['count'], 3)
+        self.assertEqual(by_name['Sheets']['count'], 6)  # Sheet Studio + Sheet Layout (4) + Excel Table; Creator/Manager retired
         self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
-        self.assertEqual(by_name['Template']['count'], 20)
+        self.assertEqual(by_name['Template']['count'], 22)
         self.assertEqual(by_name['Sheets']['buttons'].count('Sheet Layout'), 1)
         self.assertNotIn('Align Grids', by_name['Sheets']['buttons'])
         self.assertEqual(by_name['Families']['buttons'], ['Family Reloader'])
+        self.assertEqual(by_name['model']['buttons'], ['Ramp Builder', 'Tread Numbers', 'Renumber'])
+        self.assertEqual(by_name['model']['count'], 3)
         self.assertEqual(by_name['model']['tags'], ['Architecture'])
 
     def test_discovery_layout_title_fallback_and_recursive_count(self):
@@ -75,7 +85,7 @@ class PanelPrefsTests(unittest.TestCase):
     def test_first_run_and_merge_does_not_modify_input(self):
         self.assertEqual([g['name'] for g in self.prefs['groups']], [P.ALWAYS_ON, P.UNGROUPED])
         self.assertEqual(self.group(P.ALWAYS_ON)['panels'], ['Dev', 'Help'])
-        self.assertEqual(len(self.group(P.UNGROUPED)['panels']), 10)
+        self.assertEqual(len(self.group(P.UNGROUPED)['panels']), 11)
         self.assertEqual(self.prefs['hidden'], [])
         original = copy.deepcopy(self.prefs)
         merged = P.merge(self.prefs, self.panels)
@@ -221,7 +231,7 @@ class RibbonTests(unittest.TestCase):
 
     def test_hidden_panels_are_restored_and_locked_cannot_hide(self):
         applied, missing = R.apply_visibility(['Electrical', 'Dev', 'Help'])
-        self.assertEqual(len(applied), 12)
+        self.assertEqual(len(applied), 13)
         self.assertEqual(missing, [])
         index = [p['name'] for p in self.records].index('Electrical')
         self.assertFalse(self.panels[index].IsVisible)
@@ -246,7 +256,7 @@ class RibbonTests(unittest.TestCase):
         self.ribbon.Tabs = []
         applied, missing = R.apply_visibility([])
         self.assertEqual(applied, [])
-        self.assertEqual(len(missing), 12)
+        self.assertEqual(len(missing), 13)
 
     def test_ambiguous_panels_and_api_failure_do_not_raise(self):
         self.panels.append(Object(Source=Object(Title='Links'), Id='', IsVisible=True))

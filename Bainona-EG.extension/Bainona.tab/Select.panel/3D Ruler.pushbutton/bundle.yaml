@@ -1,0 +1,20 @@
+title: 3D Ruler
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Measure true 3D distance between two picked points in any view (3D, plan, section).
+  Inspect dX, dY, dZ, horizontal distance, slope percentage and angle, and coordinates in Internal, Project, or Shared systems.
+  Works on host and linked elements. Optionally draw a 3D model curve between the points.
+
+  How-To:
+  1. Click 'Measure' to pick two points on host or linked elements in any view.
+  2. Inspect 3D distance, deltas (dX, dY, dZ), horizontal distance, slope, and coordinates.
+  3. Change units (mm, cm, m, ft, ft-in) or coordinate system (Internal, Project, Shared).
+  4. Click 'Copy' to copy measurement details to the clipboard.
+  5. Optionally click 'Draw line' to generate a 3D model curve between the picked points.
+
+  Last Updates:
+  - [22.11.2026] pending test -- First build: 3D Ruler true distance between picked points, host or linked
+author: Omar Abdelaziz
+context: doc-project

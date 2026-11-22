@@ -1,0 +1,131 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Model Cleanup" Width="1280" Height="850" MinWidth="1140" MinHeight="760"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource BgPage}" Closing="UIe_closing">
+  <Window.Resources>
+    <Style x:Key="CleanupCellText" TargetType="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Style.Triggers><DataTrigger Binding="{Binding CanTick}" Value="False">
+        <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+      </DataTrigger></Style.Triggers>
+    </Style>
+    <Style TargetType="TreeViewItem">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="Padding" Value="5,3"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="TreeViewItem">
+          <StackPanel>
+            <Border x:Name="PART_Header" Background="{DynamicResource BgCard}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ItemsPresenter x:Name="ItemsHost" Margin="12,0,0,0"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="PART_Header" Property="Background" Value="{DynamicResource BgSelected}"/></Trigger>
+            <Trigger Property="IsExpanded" Value="False"><Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="64"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Border Background="{DynamicResource BgCard}" MouseLeftButtonDown="UIe_header_drag">
+        <Grid Margin="20,0,14,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="1"/>
+            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Image x:Name="UI_brand_logo" Width="94" Height="38" HorizontalAlignment="Left"/>
+          <Border Grid.Column="1" Background="{DynamicResource BorderMedium}" Margin="0,15"/>
+          <TextBlock Grid.Column="2" Text="Model Cleanup" Style="{DynamicResource OAWindowTitle}" Margin="18,0" VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="&#x2014;" Style="{DynamicResource BrandSecondaryButton}" Width="36" Height="30" Click="UIe_header_btn_minimize"/>
+            <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Style="{DynamicResource BrandSecondaryButton}" Width="36" Height="30" Margin="6,0" Click="UIe_header_btn_maximize"/>
+            <Button Content="&#x2715;" Style="{DynamicResource BrandDangerButton}" Width="36" Height="30" Click="UIe_close"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <StackPanel Grid.Row="1" Margin="20,16,20,12">
+        <TextBlock Text="PREVIEW  /  CHOOSE  /  DELETE" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+        <TextBlock x:Name="UI_help" Text="Everything starts UNTICKED. Select deliberately. Views not on sheets must be ticked per view. Extra dependent elements cause rollback; view annotations are never allowed. One Undo restores the batch." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+      </StackPanel>
+      <Grid Grid.Row="2" Margin="20,0,20,12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="335"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+          <DockPanel Margin="10">
+            <TextBlock DockPanel.Dock="Top" Text="GROUPS  (TICKED / TOTAL)" Style="{DynamicResource OASectionHeading}" Margin="6,4,0,12"/>
+            <TreeView x:Name="UI_groups" SelectedItemChanged="UIe_group" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </DockPanel>
+        </Border>
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock x:Name="UI_group_title" Text="Empty sheets" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+          <TextBlock x:Name="UI_rule" Grid.Row="1" Text="No viewports or schedule instances. Active/open sheets are protected. Title blocks and annotations are NOT allowed cascades." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" MinHeight="48" Margin="0,0,0,10"/>
+          <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="UI_search" Height="34" VerticalContentAlignment="Center" TextChanged="UIe_search" ToolTip="Search name, detail, protection reason or element id"/>
+            <Button x:Name="UI_select_all" Grid.Column="1" Content="Select all in group" Height="34" Margin="10,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_select_all" ToolTip="Select the entire group, including search-hidden rows. Views must be ticked per view."/>
+            <Button Grid.Column="2" Content="None" Height="34" MinWidth="65" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_none"/>
+          </Grid>
+          <DataGrid x:Name="UI_items" Grid.Row="3" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" RowHeight="42" EnableRowVirtualization="True">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                <Style.Triggers><DataTrigger Binding="{Binding CanTick}" Value="False">
+                  <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                  <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+                </DataTrigger></Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="Tick" Width="46">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                  <CheckBox IsChecked="{Binding Ticked, Mode=OneWay}" IsEnabled="{Binding CanTick}" HorizontalAlignment="Center" VerticalAlignment="Center" Checked="UIe_tick" Unchecked="UIe_tick"/>
+                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Name / id" Width="1.2*" MinWidth="170">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{DynamicResource CleanupCellText}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Detail" Width="1.3*" MinWidth="150">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Detail}" Style="{DynamicResource CleanupCellText}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Used by" Width="65">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Uses}" Style="{DynamicResource CleanupCellText}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Protected reason" Width="1.2*" MinWidth="155">
+                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Reason}" Style="{DynamicResource CleanupCellText}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock x:Name="UI_visible" Grid.Row="4" Text="0 visible | selection includes other groups and hidden rows" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </Grid>
+      </Grid>
+      <StackPanel Grid.Row="3" Margin="20,0,20,12">
+        <TextBlock x:Name="UI_errors" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" MaxHeight="58" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <TextBlock x:Name="UI_status" Text="Read-only preview. Everything starts unticked." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+      </StackPanel>
+      <Border Grid.Row="4" Background="{DynamicResource BgAlt}" Padding="20,14">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock x:Name="UI_summary" Text="0 items will be deleted" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Content="Export CSV" Height="38" Margin="8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_csv"/>
+          <Button Grid.Column="2" Content="Export Excel" Height="38" Margin="0,0,18,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_xlsx"/>
+          <TextBox x:Name="UI_confirm" Grid.Column="3" Width="112" Height="38" FontFamily="{DynamicResource FontMono}" VerticalContentAlignment="Center" TextChanged="UIe_confirm" ToolTip="Type exactly DELETE, case-sensitive"/>
+          <Button x:Name="UI_delete" Grid.Column="4" Content="Delete selected" Height="38" MinWidth="150" Margin="8,0" Style="{DynamicResource BrandDangerButton}" IsEnabled="False" Click="UIe_delete"/>
+          <Button Grid.Column="5" Content="Close" Height="38" Width="80" Style="{DynamicResource BrandSecondaryButton}" IsDefault="True" IsCancel="True" Click="UIe_close"/>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="6" Text="Type DELETE to enable deletion. Selection changes clear confirmation. No automatic save or sync." Foreground="{DynamicResource TextMuted}" Margin="0,9,0,0" TextWrapping="Wrap"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

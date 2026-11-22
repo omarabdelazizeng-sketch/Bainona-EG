@@ -1,0 +1,33 @@
+# Bainona-EG -- Excel Table.pushbutton
+# bundle.yaml
+
+title: Excel Table
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 21.11.2026
+
+  Bring an Excel range (.xlsx) into Revit as a native table in a
+  drafting view using native Text Notes and detail curves, and
+  re-sync it when the Excel spreadsheet changes.
+
+  How-To:
+  1. Click Excel Table on the Sheets panel.
+  2. Browse for an .xlsx workbook, select the sheet, and enter a range
+     (e.g. A1:F20) or tick 'Whole sheet'.
+  3. Set options: Text Note type, Line Style for grid and border,
+     paper scale (mm/char), header row bold, and target drafting view.
+  4. Click Create table to generate the drafting view and native table.
+  5. Use the Linked Tables list to re-sync (Update selected), open views,
+     or unlink records.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number.
+
+  - [21.11.2026] 1.0.0.0 pending test -- Initial release: Excel range to native drafting-view table with re-sync.
+
+author:
+  - Omar Abdelaziz
+min_revit_ver: 2022
+max_revit_ver: 2026

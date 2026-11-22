@@ -5,8 +5,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.50.0]
 ### Added
+Free equivalents of the DiRoots plugins. Every new tool is Version 1.0.0.0 `pending test`; most were
+run live in Revit 2025 on a test copy (2026-11-22), which found and fixed the crashes listed under Fixed.
+- **Data Link** (Parameters): one modeless grid for Elements, Rooms & Spaces, Schedules and Find & Replace,
+  with an Excel round trip (Import Preview, three-way conflict check), a Family : Type column, unplaced
+  room/space creation from Excel, and linked models shown read-only. Verified chunked Apply.
+- **Parameter Link**, **Parameter Extractor**, **Project Parameters** (Parameters): fill a parameter from
+  other parameters and text; write coordinates, bounding box, ids and orientation into parameters; add,
+  edit and bind project parameters per category.
+- **SP File Editor** inside Batch SP Import: edit a shared parameter file's groups and parameters.
+- **Smart Filter** and **3D Ruler** (new **Select** panel): rule-based filtering with nested logic, then
+  Select / Show / Isolate / Section Box / selection sets; true 3D distance between two picked points
+  (host or linked) in Internal, Project or Shared coordinates.
+- **DWG Layers** (Links): hide and override linked/imported DWG layers across views; template-controlled
+  views are skipped and reported.
+- **Excel Table** (Sheets): draw an Excel range as text notes and lines.
+- **Align Viewports** (Sheet Layout pulldown): align plan viewports to a reference sheet.
+- **Sheet Studio**: Remove Clouds dialog (revision clouds) and an IDS failures list after an IFC check.
+- **Merge & Purge Styles** and **Model Cleanup** (Template): merge duplicate annotation/graphic styles
+  and delete unused styles and types; families are refused, and only a type's own internal records are deleted with it.
+- **Room Views** (Views): callouts, interior elevations and two sections per host-model room.
+- **View Manager**: View Templates, Template Transfer and View Range tabs with staged edits.
+- **Family Library** inside Family Reloader: browse, health check and thumbnails.
+- **Renumber** (model): number elements in an order you control (pick, line, path or sort), with
+  prefix / start / step / pad / suffix and tokens such as `{Level}`.
+- **Workset Rules** (Coordination): assign elements to user worksets by ordered rules (category, family
+  and type patterns, level, parameter conditions), previewed before writing.
 - **Relinquish All Mine (Coordination panel, `pending test`, tool version
   1.0.0.0).** Releases every element and workset you have borrowed in one
   or many workshared central models, with no project open (works from the
@@ -18,8 +44,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   says so; a model open in this session, as a local or as a link, is
   skipped, even when it was opened through a mapped drive and listed
   through its UNC path; a document that was already open is never closed.
-- The extension version number is left for the merge, so this entry gets
-  its number when it lands on main.
+### Fixed
+- Live-test fixes before merge: Revit 2025 / IronPython crashes (`ListSortDirection` needs
+  `System.ComponentModel.TypeConverter`, `DataGridLength` for column widths, `Element.Name` read via
+  `__get__`, `get_Parameter` with a BuiltInParameter), blank rows and a duplicate column in Smart Filter,
+  `{Level}` never resolving in Renumber, Parameter Extractor's category list multiplying on one click.
+- New gate `dev-scripts/test_revit_runtime_pitfalls.py` catches those patterns before Revit.
 
 ## [1.49.8]
 ### Changed

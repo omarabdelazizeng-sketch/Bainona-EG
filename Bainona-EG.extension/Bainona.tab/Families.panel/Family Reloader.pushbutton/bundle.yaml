@@ -7,7 +7,7 @@ tooltip: >
   Works with both workshared (central) and standalone RVT files, and with
   projects already open in the current Revit session.
 
-  How-To:
+  How-To (Batch Reload):
   1. Click the button.
   2. Select one or more RFA family files.
   3. Add project files (.rvt) and/or click "Add Open" to include projects
@@ -15,6 +15,25 @@ tooltip: >
   4. Click "Reload Families" and let the tool reload, save/sync, and
      close each file-based project (open projects stay open).
   5. Review the summary in the pyRevit output panel.
+
+  How-To (Export to library):
+  1. Click "Library..." in the window (opens Family Library).
+  2. Pick target folder, subfolder option, and existing-file policy (Skip/Overwrite/Suffix).
+  3. Tick families or categories, then click "Export Families".
+
+  How-To (Load from library):
+  1. In Family Library, switch to "Load from Library" and pick a library folder.
+  2. Filter by category or search, tick families, and click "Load Selected".
+
+  How-To (Family Health):
+  1. In Family Library, switch to "Health" tab to inspect all families in the project.
+  2. Filter by category, search, toggle "Problems only", or click summary metrics.
+  3. Click "Export to Excel..." for a full audit report, or tick families and click "Select Instances".
+
+  How-To (Thumbnails):
+  1. In Family Library, switch to "Thumbnails" tab and pick a source folder.
+  2. Choose mode (Save copies [default] or Overwrite with backup), output folder, view name and graphics.
+  3. Tick families and click "Set Thumbnails" to batch-set preview images.
 
   TODO:
   [FEATURE] Dry-run mode (report without saving)
@@ -25,6 +44,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library, browse/load families from library, read-only Family Health report with Excel export and instance selection, and batch family thumbnail preview generator.
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).
     - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so

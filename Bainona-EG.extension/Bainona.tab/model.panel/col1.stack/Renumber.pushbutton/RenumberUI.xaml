@@ -1,0 +1,326 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Renumber" Width="1120" Height="740" MinWidth="980" MinHeight="640"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="64"/>
+            </Grid.RowDefinitions>
+
+            <!-- ================= HEADER ================= -->
+            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Renumber" Style="{DynamicResource OAWindowTitle}"/>
+                    <TextBlock Text="Number elements in controlled order" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center" Margin="12,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Content="&#x2212;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_minimize" ToolTip="Minimize"/>
+                    <Button Content="&#x2715;" Width="32" Height="32" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_close" ToolTip="Close"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ================= BODY ================= -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT SIDEBAR: Scope, Categories & Target Parameter -->
+                <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Scope selection -->
+                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock Text="SCOPE" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+                            <RadioButton x:Name="UI_scope_model" GroupName="RenumberScope" Content="Whole model" IsChecked="True" Margin="0,0,0,6" Checked="UIe_scope_changed"/>
+                            <RadioButton x:Name="UI_scope_view" GroupName="RenumberScope" Content="Active view" Margin="0,0,0,6" Checked="UIe_scope_changed"/>
+                            <RadioButton x:Name="UI_scope_selection" GroupName="RenumberScope" Content="Current selection" Margin="0,0,0,10" Checked="UIe_scope_changed"/>
+                            <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,2,0,10"/>
+                        </StackPanel>
+
+                        <!-- Categories filter -->
+                        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                            <TextBlock x:Name="UI_cat_count" DockPanel.Dock="Right" Text="0 selected" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                            <TextBlock Text="CATEGORIES" Style="{DynamicResource OASectionHeading}"/>
+                        </DockPanel>
+
+                        <!-- Category TreeView -->
+                        <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBox x:Name="UI_cat_search" Height="26" Margin="4" Padding="4,2" BorderBrush="{DynamicResource BorderLight}" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" TextChanged="UIe_cat_search_changed" ToolTip="Filter categories"/>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="UI_categories_list" Margin="4">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding is_checked, Mode=TwoWay}" Margin="2,3" Click="UIe_cat_check_changed">
+                                                    <TextBlock>
+                                                        <Run Text="{Binding name}"/>
+                                                        <Run Text=" (" Foreground="{DynamicResource TextMuted}"/>
+                                                        <Run Text="{Binding count}" Foreground="{DynamicResource TextMuted}"/>
+                                                        <Run Text=")" Foreground="{DynamicResource TextMuted}"/>
+                                                    </TextBlock>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+
+                        <!-- Target Parameter -->
+                        <StackPanel Grid.Row="3" Margin="0,10,0,0">
+                            <TextBlock Text="TARGET PARAMETER" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="UI_target_param" Height="28" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" SelectionChanged="UIe_target_changed"/>
+                            <TextBlock x:Name="UI_type_warning" Text="&#x26A0; Numbers every instance of a type the same" Foreground="{DynamicResource BrandCaution}" FontSize="11" Margin="0,4,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- RIGHT MAIN AREA: Number Format, Ordering Mode & Preview Grid -->
+                <Grid Grid.Column="1" Margin="14,12,14,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Number Format Panel -->
+                    <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="12,10" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="NUMBER FORMAT" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+
+                            <!-- Format Inputs Grid -->
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="65"/>
+                                    <ColumnDefinition Width="6*"/>
+                                    <ColumnDefinition Width="50"/>
+                                    <ColumnDefinition Width="4*"/>
+                                    <ColumnDefinition Width="45"/>
+                                    <ColumnDefinition Width="4*"/>
+                                    <ColumnDefinition Width="40"/>
+                                    <ColumnDefinition Width="4*"/>
+                                    <ColumnDefinition Width="50"/>
+                                    <ColumnDefinition Width="4*"/>
+                                    <ColumnDefinition Width="40"/>
+                                    <ColumnDefinition Width="4*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Prefix" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_prefix" Grid.Column="1" Height="26" Margin="0,0,8,0" Text="D" TextChanged="UIe_format_changed"/>
+
+                                <TextBlock Grid.Column="2" Text="Start" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_start" Grid.Column="3" Height="26" Margin="0,0,8,0" Text="1" TextChanged="UIe_format_changed"/>
+
+                                <TextBlock Grid.Column="4" Text="Step" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_step" Grid.Column="5" Height="26" Margin="0,0,8,0" Text="1" TextChanged="UIe_format_changed"/>
+
+                                <TextBlock Grid.Column="6" Text="Pad" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_pad" Grid.Column="7" Height="26" Margin="0,0,8,0" Text="3" TextChanged="UIe_format_changed"/>
+
+                                <TextBlock Grid.Column="8" Text="Suffix" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_suffix" Grid.Column="9" Height="26" Margin="0,0,8,0" Text="" TextChanged="UIe_format_changed"/>
+
+                                <TextBlock Grid.Column="10" Text="Sep" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_separator" Grid.Column="11" Height="26" Text="-" TextChanged="UIe_format_changed"/>
+                            </Grid>
+
+                            <!-- Token Pattern & Group Restart Row -->
+                            <Grid Grid.Row="2" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Token Pattern" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox x:Name="UI_token_pattern" Grid.Column="1" Height="26" Text="{}{Level}" TextChanged="UIe_format_changed" ToolTip="e.g. {Level}, {Type Mark}"/>
+
+                                <TextBlock Grid.Column="3" Text="Group by" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                                <ComboBox x:Name="UI_group_restart" Grid.Column="4" Height="26" SelectionChanged="UIe_format_changed" ToolTip="Restart counter when this value changes"/>
+
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <TextBlock Text="Sample: " Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
+                                    <TextBlock x:Name="UI_sample_text" Text="D-L06-001, D-L06-002, &#x2026;" Foreground="{DynamicResource BrandNavyLight}" FontFamily="{DynamicResource FontMono}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Ordering Mode & Actions Panel -->
+                    <Border Grid.Row="1" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="ORDERING" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                    <RadioButton x:Name="UI_order_pick" GroupName="OrderMode" Content="Pick in order" Margin="0,0,14,0" VerticalAlignment="Center" Checked="UIe_order_mode_changed"/>
+                                    <RadioButton x:Name="UI_order_line" GroupName="OrderMode" Content="Along a line" Margin="0,0,14,0" VerticalAlignment="Center" Checked="UIe_order_mode_changed"/>
+                                    <RadioButton x:Name="UI_order_path" GroupName="OrderMode" Content="Along a path" Margin="0,0,14,0" VerticalAlignment="Center" Checked="UIe_order_mode_changed"/>
+                                    <RadioButton x:Name="UI_order_auto" GroupName="OrderMode" Content="Automatic sort" IsChecked="True" VerticalAlignment="Center" Checked="UIe_order_mode_changed"/>
+                                </StackPanel>
+
+                                <!-- Pick / Line / Path Trigger Buttons -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="UI_btn_pick" Content="Pick&#x2026;" Width="85" Height="26" Margin="4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_action_pick" ToolTip="Pick elements one by one in Revit"/>
+                                    <Button x:Name="UI_btn_line" Content="Draw line&#x2026;" Width="95" Height="26" Margin="4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_action_line" ToolTip="Click two points in active plan view to order elements along line"/>
+                                    <Button x:Name="UI_btn_path" Content="Draw path&#x2026;" Width="95" Height="26" Margin="4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_action_path" ToolTip="Click points in active plan view to order elements along polyline"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!-- Automatic Sort Columns -->
+                            <StackPanel x:Name="UI_sort_panel" Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Sort by:" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="UI_sort_col1" Width="130" Height="26" Margin="0,0,6,0" SelectionChanged="UIe_sort_changed"/>
+                                <TextBlock Text="then" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="UI_sort_col2" Width="130" Height="26" Margin="0,0,6,0" SelectionChanged="UIe_sort_changed"/>
+                                <TextBlock Text="then" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="UI_sort_col3" Width="130" Height="26" SelectionChanged="UIe_sort_changed"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Preview DataGrid -->
+                    <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2">
+                        <Grid>
+                            <DataGrid x:Name="UI_preview_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" RowHeight="28" ColumnHeaderHeight="30" BorderThickness="0" Background="{DynamicResource BgCard}">
+                                <DataGrid.Columns>
+                                    <!-- Tick Column -->
+                                    <DataGridTemplateColumn Width="38">
+                                        <DataGridTemplateColumn.Header>
+                                            <CheckBox x:Name="UI_check_all" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_check_all_clicked"/>
+                                        </DataGridTemplateColumn.Header>
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding is_ticked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_row_tick_clicked"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+
+                                    <!-- Element ID -->
+                                    <DataGridTextColumn Header="Element ID" Binding="{Binding element_id}" Width="90" IsReadOnly="True" ElementStyle="{StaticResource MonoCell}"/>
+
+                                    <!-- Category -->
+                                    <DataGridTextColumn Header="Category" Binding="{Binding category}" Width="120" IsReadOnly="True" ElementStyle="{StaticResource CellText}"/>
+
+                                    <!-- Type -->
+                                    <DataGridTextColumn Header="Type" Binding="{Binding type}" Width="180" IsReadOnly="True" ElementStyle="{StaticResource CellText}"/>
+
+                                    <!-- Current Value -->
+                                    <DataGridTextColumn Header="Current Value" Binding="{Binding current_value}" Width="110" IsReadOnly="True" ElementStyle="{StaticResource CellText}"/>
+
+                                    <!-- New Value -->
+                                    <DataGridTextColumn Header="New Value" Binding="{Binding new_value}" Width="130" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoCell}">
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource BrandNavyLight}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+
+                                    <!-- Status -->
+                                    <DataGridTextColumn Header="Status" Binding="{Binding status}" Width="*" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="Text" Value="Duplicate">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                                                        <Setter Property="FontWeight" Value="Bold"/>
+                                                    </Trigger>
+                                                    <Trigger Property="Text" Value="Read-only">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="Text" Value="Owned by other user">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="Text" Value="OK">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <TextBlock x:Name="UI_empty_msg" Text="Tick one or more categories on the left to preview elements" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- ================= INLINE CLEAR CONFIRMATION BANNER ================= -->
+            <Border Grid.Row="2" x:Name="UI_clear_banner" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="16,8" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button Content="Confirm Clear" Height="28" Width="105" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_clear_confirmed"/>
+                        <Button Content="Cancel" Height="28" Width="75" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_clear_cancelled"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_clear_prompt" Text="Are you sure you want to clear values on 0 elements?" Foreground="{DynamicResource BrandCaution}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+
+            <!-- ================= FOOTER ================= -->
+            <Border Grid.Row="3" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="16,12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UI_btn_clear" Content="Clear values" Width="105" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_clear_clicked" ToolTip="Clear values for all ticked elements"/>
+                        <Button x:Name="UI_btn_apply" Content="Apply" Width="110" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_apply_clicked" IsDefault="True"/>
+                        <Button x:Name="UI_btn_close" Content="Close" Width="90" Height="34" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_close_clicked" IsCancel="True"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_status" Text="Ready" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

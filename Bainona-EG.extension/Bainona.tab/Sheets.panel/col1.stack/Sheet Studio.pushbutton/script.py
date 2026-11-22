@@ -12,13 +12,17 @@ Delete and Duplicate work on ticked sheets after edits are applied or cleared.
 New Sheets plans sheets from Template, Views, Excel, or Placeholders.
 In Placeholders, tick to duplicate, delete, or convert to real sheets.
 In Revisions, stage revision inclusions/removals across sheets in a matrix.
+Remove Clouds deletes revision clouds and tags by revision, sheet, and view.
 Use Sets to save, add, remove, or delete View/Sheet Sets.
 In Sheets, Export/Import Excel for round-trip parameter editing.
 Refresh rereads the model and remembers your place. In Export, choose
 PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
+After an IFC + IDS check in Export, use Failing elements... to select or isolate non-compliant elements in a new 3D view.
 
 Last Updates:
+- [22.11.2026] pending test -- Select failing elements: select or isolate in a new 3D view the Revit elements behind IDS-failing IFC entities.
+- [22.11.2026] pending test -- Remove Clouds: remove revision clouds and tags by revision, sheet, and view while preserving revisions and sheet assignments.
 - [16.11.2026] 1.0.0.0 -- first release, verified live in Revit 2025: Sheets editing, New Sheets, Placeholders, Revisions, Export (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, IFC + IDS check, Schedules to Excel), issue register.
 """
 import os
@@ -168,6 +172,7 @@ def _manifest_result(manifest, job_rows, root, preview_signatures=None):
                 'full_path': os.path.join(root, relative_path) if relative_path else '',
                 'stem': primary.get('stem', ''), 'size_bytes': primary.get('size_bytes'),
                 'duration_s': primary.get('duration_s'),
+                'ids_check': primary.get('ids_check'),
                 'preview_signature': (preview_signatures or {}).get(job_id, '')}
         for key in keys:
             results[key] = dict(item)
@@ -279,6 +284,12 @@ def _do_export(doc, uiapp, payload, state):
         progress.finish()
     results, report = _manifest_result(manifest, job_rows, actual_root, preview_signatures)
     state.setdefault('export_results', {}).update(results)
+    for f in (manifest or {}).get('files', []):
+        if f.get('ids_check'):
+            state['last_ids_result'] = f['ids_check']
+            specs = f['ids_check'].get('specifications') or []
+            if any(s.get('status') == 'fail' and bool(s.get('failures')) for s in specs):
+                break
 
     exported_any = any(f.get('state') == 'exported' and f.get('is_primary', True)
                        for f in (manifest or {}).get('files', []))
@@ -370,6 +381,14 @@ def main():
         def view_loader(include_schedules=False):
             return _collect_printable_views(doc, snapshot, include_schedules=include_schedules)
 
+        def cloud_loader():
+            from bainona.revision_clouds_logic import collect_revision_clouds
+            return collect_revision_clouds(doc)
+
+        def element_map_loader():
+            from bainona.ifc_element_map import build_ifc_element_map
+            return build_ifc_element_map(doc)
+
         if DEBUG:
             _diagnostic('Snapshot timings (ms): {0}'.format(snapshot['timings']))
         started = time.time()
@@ -377,7 +396,9 @@ def main():
                                       parameter_loader=parameter_loader,
                                       view_loader=view_loader,
                                       last_report=last_report, pending_edits=pending_edits,
-                                      pending_revision_changes=pending_revision_changes)
+                                      pending_revision_changes=pending_revision_changes,
+                                      cloud_loader=cloud_loader,
+                                      element_map_loader=element_map_loader)
         if DEBUG:
             _diagnostic('Window construction (excluding Show): {0:.1f} ms'.format((time.time()-started)*1000))
         window.ShowDialog()
@@ -496,6 +517,10 @@ def main():
                 (k, v) for k, v in submitted.items()
                 if (k[0] if isinstance(k, tuple) else k) not in applied_sheets
             )
+        elif action == 'remove_clouds':
+            state['tab'] = 2
+            from bainona.revision_clouds_logic import remove_revision_clouds
+            last_report = remove_revision_clouds(doc, payload)
         elif action == 'save_set':
             try:
                 from bainona.sheet_sets import save_set
@@ -531,6 +556,131 @@ def main():
                 # bar; an uncaught one would close Sheet Studio.
                 last_report = {'summary': u'{0} failed: {1}'.format(action.replace('_', ' ').capitalize(), ex),
                                'details': [traceback.format_exc()], 'unresolved': False}
+        elif action in ('ids_select', 'ids_isolate'):
+            state['tab'] = 3
+            element_ids = payload.get('element_ids', [])
+            not_found = payload.get('not_found', [])
+
+            if not_found:
+                from pyrevit import script as pyscript
+                out = pyscript.get_output()
+                out.print_md('### IDS Failing Elements Not Found in Revit')
+                out.print_md('The following IFC entities could not be mapped to Revit elements (e.g. types, aggregates, or spatial containers):')
+                for item in not_found:
+                    out.print_md('- **{0}** (`{1}`)'.format(item.get('global_id', 'Unknown'), item.get('entity_type', 'Unknown')))
+
+            if action == 'ids_select':
+                if element_ids:
+                    from Autodesk.Revit.DB import ElementId
+                    from System.Collections.Generic import List as ClrList
+                    from bainona.ids import make_id
+                    clr_ids = ClrList[ElementId]()
+                    for eid in element_ids:
+                        clr_ids.Add(make_id(eid))
+                    uidoc.Selection.SetElementIds(clr_ids)
+
+                nf_msg = u" ({0} not found in Revit)".format(len(not_found)) if not_found else u""
+                last_report = {
+                    'summary': u"Selected {0} failing element{1} in Revit{2}".format(
+                        len(element_ids), '' if len(element_ids) == 1 else 's', nf_msg
+                    ),
+                    'details': [u"Element IDs: {0}".format(', '.join(str(i) for i in element_ids))],
+                    'unresolved': False,
+                }
+            elif action == 'ids_isolate':
+                from Autodesk.Revit import DB
+                from Autodesk.Revit.DB import (
+                    Transaction, View3D, ViewFamilyType, ViewFamily, ElementId, TransactionStatus
+                )
+                from System.Collections.Generic import List as ClrList
+                from bainona.ids import make_id
+                from bainona.transactions import commit, safe_rollback, CommitFailed
+                from oa_utils import make_unique_view_name
+
+                collector = DB.FilteredElementCollector(doc).OfClass(ViewFamilyType)
+                vft_3d = None
+                for vft in collector:
+                    if vft.ViewFamily == ViewFamily.ThreeDimensional:
+                        vft_3d = vft
+                        break
+
+                if vft_3d is None:
+                    last_report = {
+                        'summary': 'Could not create 3D view: no 3D ViewFamilyType found in model.',
+                        'details': [],
+                        'unresolved': False,
+                    }
+                else:
+                    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+                    desired_name = u"IDS failures {0}".format(stamp)
+                    unique_name = make_unique_view_name(doc, desired_name)
+
+                    t = Transaction(doc, 'Sheet Studio: IDS failures 3D view')
+                    new_view = None
+                    commit_status = None
+                    try:
+                        t.Start()
+                        new_view = View3D.CreateIsometric(doc, vft_3d.Id)
+                        new_view.Name = unique_name
+                        commit_status = commit(t)
+                    except CommitFailed as cf:
+                        safe_rollback(t)
+                        is_pending = (cf.status == TransactionStatus.Pending)
+                        last_report = {
+                            'summary': u"Transaction 'Sheet Studio: IDS failures 3D view' failed: {0}".format(cf),
+                            'details': [traceback.format_exc()],
+                            'unresolved': is_pending,
+                        }
+                    except Exception as ex:
+                        safe_rollback(t)
+                        last_report = {
+                            'summary': u"Could not create 3D view: {0}".format(ex),
+                            'details': [traceback.format_exc()],
+                            'unresolved': False,
+                        }
+
+                    if new_view is not None and commit_status == TransactionStatus.Committed:
+                        uidoc.ActiveView = new_view
+
+                        tx_needed = True
+                        clr_ids = ClrList[ElementId]()
+                        for eid in element_ids:
+                            clr_ids.Add(make_id(eid))
+
+                        t2 = Transaction(doc, 'Sheet Studio: Isolate elements')
+                        try:
+                            t2.Start()
+                            new_view.IsolateElementsTemporary(clr_ids)
+                            commit(t2)
+                        except CommitFailed as cf2:
+                            if cf2.status != TransactionStatus.Pending:
+                                safe_rollback(t2)
+                            # Pending: no further API calls (no retry outside a transaction).
+                        except Exception:
+                            safe_rollback(t2)
+                            try:
+                                new_view.IsolateElementsTemporary(clr_ids)
+                                tx_needed = False
+                            except Exception:
+                                pass
+
+                        from pyrevit import script as pyscript
+                        out = pyscript.get_output()
+                        out.print_md("Isolated {0} elements in new 3D view '{1}' (second transaction needed: {2}).".format(
+                            len(element_ids), unique_name, tx_needed
+                        ))
+
+                        nf_msg = u" ({0} not found in Revit)".format(len(not_found)) if not_found else u""
+                        last_report = {
+                            'summary': u"Created 3D view '{0}' and isolated {1} failing element{2}{3}".format(
+                                unique_name, len(element_ids), '' if len(element_ids) == 1 else 's', nf_msg
+                            ),
+                            'details': [
+                                u"View: {0}".format(unique_name),
+                                u"Isolated Element IDs: {0}".format(', '.join(str(i) for i in element_ids)),
+                            ],
+                            'unresolved': False,
+                        }
         else:
             break
         if last_report.get('unresolved'):

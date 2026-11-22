@@ -8,6 +8,7 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
+from pyrevit import script as pyscript
 import wpf
 from bainona.wpf import OABaseWindow
 

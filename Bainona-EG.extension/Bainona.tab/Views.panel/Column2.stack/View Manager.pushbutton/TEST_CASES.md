@@ -2,6 +2,114 @@
 Tool version under test: 1.1.1.0
 Current version 1.1.1.0 (v1.4 = old label).
 
+## Template and range tabs — pending test, 21.11.2026
+
+Offline verification does not establish Revit acceptance. Use a disposable copy
+of a project containing floor, reflected ceiling, structural and section
+templates, two levels, model/annotation overrides, overlapping filters, and a
+loaded Revit link. Restart Revit fully because a shared library was added.
+Do not save or sync the test copy back to the production model.
+
+### VT-1 — View Templates
+
+- [ ] Open all four tabs in Light and Dark; inspect dropdowns, disabled controls,
+      one-click ticks, blue staged rows, and red validation borders/tooltips.
+- [ ] Compare every template's name, type, discipline, scale and detail level to
+      Revit. Check the usage count against all views using its ViewTemplateId,
+      including views omitted from the original Views grid.
+- [ ] Change name, scale, detail and discipline inline. Unsupported properties
+      cannot enter edit mode. Cancel and decline the discard prompt: edits remain.
+      Accept: no model change. Reopen, repeat, Apply Templates, and verify values.
+- [ ] Try blank/duplicate names, prohibited punctuation, Arabic names and leading
+      zeros. Invalid names/scales are red and block template Apply. Reverting a
+      cell to its loaded value clears its staged state.
+- [ ] Tick templates and Duplicate twice: names end in ` (copy)` and a unique
+      numeric suffix; no Revit element exists until Apply. Check all copied
+      template settings and the new zero usage count after Apply.
+- [ ] Stage a duplicate and deletion of its source in the same batch. The copy
+      survives; deleting a staged duplicate before Apply creates nothing.
+- [ ] Stage deletion of an unused template; confirm inline, then Cancel the main
+      window: nothing is deleted. Repeat and Apply: only the intended template is
+      deleted. Undo once restores the whole template batch.
+- [ ] Delete a used template: unchecked `also remove from N views` blocks staging.
+      Tick it, stage and Apply: exactly those N views have template `<None>` and
+      the template is removed. Undo once restores the template and assignments.
+- [ ] In a workshared test, a template or associated view owned by another user
+      causes a reported failure and rolls back the entire template Apply.
+- [ ] Rename… ticked rows using find/replace/prefix/suffix, including Arabic and
+      literal punctuation. Review the staged names; test a two-template name swap.
+- [ ] Combine search (including `[`, `*`, `%`), type, discipline, Has associated
+      views and Hide Unchecked. Unticking while Hide Unchecked is active removes
+      the row; Tick none works without collection-modified exceptions.
+
+### VT-2 — Template Transfer
+
+- [ ] Select a floor-plan source. The source itself and other view types are
+      disabled targets with an explanatory tooltip. Tick two compatible targets.
+- [ ] Copy only category overrides: model/annotation overrides, subcategories,
+      per-category hiding and model/annotation master visibility match the
+      source. Unticked settings remain unchanged.
+- [ ] Source filters A/B, target B/C: Add only missing adds A with source
+      overrides/visibility/enabled state, preserving target B/C. Add and overwrite
+      also overwrites B. Replace all removes B/C then adds source A/B, preserving
+      the source filter priority order. Repeat with an empty source filter list.
+- [ ] Check per-target previews before Apply, including counts for category/link
+      writes, filter add/remove/settings counts, actual range references/offsets,
+      and before/after scalar values. Choosing no copy settings blocks Apply.
+- [ ] On Revit 2022/2023, linked-model display is disabled with a version tooltip.
+      On 2024, custom source display disables it with the specific limitation.
+      On 2025+, test By Host, By Linked View, custom settings, type overrides and
+      instance overrides. Source inheritance clears explicit target overrides.
+- [ ] Copy plan range, detail level, scale and visual style individually and in
+      combination. Compare results to native Revit; non-plan range is disabled.
+- [ ] Cause one target to fail (ownership/unsupported setting): its transaction
+      rolls back; the other targets commit and each target has a truthful output
+      report. One Undo reverses every successful target in the batch.
+
+### VT-3 — View Range
+
+- [ ] Compare plan views AND plan templates to native View Range. Verify Top,
+      Cut, Bottom and Depth level IDs and offsets, including Current, Level
+      above/below, Unlimited, and levels using shared elevation display.
+- [ ] Template-controlled view range reads `controlled by <template>` next to its
+      identity and is read-only. A template that excludes View Range leaves the
+      view editable. Templates themselves remain editable.
+- [ ] Tick rows, choose each of the eight batch columns, and Stage for ticked.
+      Only ticked editable rows change. Apply writes all valid staged rows,
+      including edits made inline without a tick.
+- [ ] Enter mm, explicit `m`/`ft` suffixes, project units, decimal comma under a
+      matching locale, negative values and invalid text. Change the units selector
+      with no staged changes. With staged edits it refuses the change.
+- [ ] Cut above Top, Bottom above Cut and (downward plan) Depth above Bottom turn
+      red BEFORE Apply. A valid row alongside them still applies; invalid rows
+      remain staged after the window reopens and are never written.
+- [ ] For reflected ceilings and upward structural plans, depth must be at/above
+      Top instead. Check both structural view directions in the native dialog.
+- [ ] Template Current-only ranges validate against a relative zero datum.
+      Templates mixing unresolved adjacent levels with no associated level are
+      reported red; choose explicit levels to resolve them before Apply.
+- [ ] Edit one offset and verify other offsets retain their original internal
+      precision despite display rounding. Output shows actual level IDs and mm
+      offsets read back after Commit; mismatch is reported unresolved.
+- [ ] One failed range transaction does not stop later views. One Undo reverses
+      successful range changes; inspect the output for every target.
+
+### Modal workflow and existing Views regression
+
+- [ ] Stage independent edits in Views, Templates and Range. Apply one tab: its
+      model writes happen after the modal closes; reopening preserves staged edits
+      in other tabs and refreshes untouched values from the model.
+- [ ] Preserve the Views type-filter pill/search, edited cells and CSV behavior
+      across Apply. Rename still uses the existing dialog and discard prompt.
+- [ ] Apply only Title on Sheet: the original Views writer sets only that cell.
+      A changed template is still assigned before other changed properties.
+- [ ] Reload all tabs warns before discarding staging; Cancel, Esc, header close
+      and Alt+F4 offer the discard prompt. Enter applies the active tab.
+- [ ] A native transaction returning Pending is reported UNRESOLVED and stops
+      the dispatcher; no further target is attempted and no success is invented.
+
+API inventory and version boundaries: [API_MEMBERS.md](API_MEMBERS.md).
+
 Run these manually before every version bump. Tick each as verified.
 Add new rows when a user reports a bug (before fixing it).
 

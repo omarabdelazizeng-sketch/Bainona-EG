@@ -12,6 +12,8 @@ Description:
 
 Reload one or more RFA family files into multiple Revit projects at
 once. Works with both file-based (closed) and already-open projects.
+Also includes a Family Library to export active project loadable families
+to disk and browse/load library families into the project.
 
 For each file-based project the tool will:
   - Check the file is not read-only before opening.
@@ -30,14 +32,38 @@ In both cases a per-family status distinguishes:
   [LOCKED]-- family is checked out by another user (workshared only).
 
 _____________________________________________________________________
-How-To:
+How-To (Batch Reload):
 
 1. Click the button.
 2. Select one or more RFA family files.
-3. Add project files (.rvt) and/or click "Add Open" to include
-   projects currently open in Revit.
-4. Click "Reload Families".
-5. Check the output panel for the detailed report and summary table.
+3. Add project files (.rvt) and/or click "Add Open" to include projects
+   currently open in Revit.
+4. Click "Reload Families" and let the tool reload, save/sync, and
+   close each file-based project (open projects stay open).
+5. Review the summary in the pyRevit output panel.
+
+How-To (Export to library):
+
+1. Click "Library..." in the window (opens Family Library).
+2. Pick target folder, subfolder option, and existing-file policy (Skip/Overwrite/Suffix).
+3. Tick families or categories, then click "Export Families".
+
+How-To (Load from library):
+
+1. In Family Library, switch to "Load from Library" and pick a library folder.
+2. Filter by category or search, tick families, and click "Load Selected".
+
+How-To (Family Health):
+
+1. In Family Library, switch to "Health" tab to inspect all families in the project.
+2. Filter by category, search, toggle "Problems only", or click summary metrics.
+3. Click "Export to Excel..." for a full audit report, or tick families and click "Select Instances".
+
+How-To (Thumbnails):
+
+1. In Family Library, switch to "Thumbnails" tab and pick a source folder.
+2. Choose mode (Save copies [default] or Overwrite with backup), output folder, view name and graphics.
+3. Tick families and click "Set Thumbnails" to batch-set preview images.
 
 _____________________________________________________________________
 TODO:
@@ -53,6 +79,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library, browse/load families from library, read-only Family Health report with Excel export and instance selection, and batch family thumbnail preview generator.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
@@ -75,17 +102,29 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
-from bainona.transactions import commit, safe_rollback
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
+import time
 
 from Autodesk.Revit.DB import (
     Transaction,
+    TransactionStatus,
     OpenOptions,
     ModelPathUtils,
     IFamilyLoadOptions,
     FamilySource,
+    SaveAsOptions,
+    FilteredElementCollector,
+    View3D,
+    ViewFamilyType,
+    ViewFamily,
+    DisplayStyle,
+    ViewDetailLevel,
+    CategoryType,
+    BuiltInCategory,
 )
 from Autodesk.Revit.UI import TaskDialog
+from pyrevit import forms
 from pyrevit import script as pyscript
 from oa_utils import (
     get_save_method,
@@ -95,7 +134,31 @@ from oa_utils import (
     is_family_in_doc,
     progress_bar,
 )
+from bainona.ids import make_id
+from bainona.family_library_logic import (
+    build_export_target_path,
+    resolve_existing_file_policy,
+)
+from bainona.family_thumbnail_logic import (
+    MODE_COPY,
+    MODE_OVERWRITE,
+    DEFAULT_PREFERRED_VIEW,
+    DEFAULT_FALLBACK_VIEW,
+    STYLE_SHADED,
+    STYLE_REALISTIC,
+    STYLE_HIDDEN_LINE,
+    STYLE_CONSISTENT_COLORS,
+    DETAIL_FINE,
+    DETAIL_MEDIUM,
+    DETAIL_COARSE,
+    plan_thumbnail_jobs,
+    choose_thumbnail_view,
+    backup_original_file,
+    cleanup_revit_backups,
+    list_revit_backups,
+)
 from fr_window import OA_FamilyReloaderWindow
+from fl_window import OA_FamilyLibraryWindow
 
 output = pyscript.get_output()
 app    = __revit__.Application  # noqa: F821
@@ -283,33 +346,527 @@ def process_open_doc(doc, rfa_paths):
 
 
 # =============================================================================
-# STEP 5 -- MAIN
+# STEP 4c -- FAMILY LIBRARY: EXPORT TO FOLDER LIBRARY
 # =============================================================================
 
-def main():
+def execute_export(doc, params):
+    """
+    Export ticked loadable families from doc to the chosen target library folder.
+    NO transaction open:
+      fam_doc = doc.EditFamily(family)
+      fam_doc.SaveAs(path, SaveAsOptions() with OverwriteExistingFile only when policy is Overwrite)
+      always fam_doc.Close(False) in a finally
+    One family's failure is reported and the run continues.
+    Progress in pyRevit output (output.update_progress).
+    Report table: family, category, result (Saved / Skipped existing / Failed + reason), path.
+    """
+    target_folder  = params['target_folder']
+    use_subfolders = params['use_subfolders']
+    policy         = params['policy']
+    family_ids     = params['family_ids']
 
-    output.print_md('## Reload Families')
+    output.print_md('---')
+    output.print_md('## Export Families to Library')
+    output.print_md('**Target folder:** `{0}` | **Policy:** `{1}` | **Subfolders:** `{2}`'.format(
+        target_folder, policy, use_subfolders))
 
-    # Collect currently-open project documents to offer in the UI
-    open_revit_docs = []
-    try:
-        for d in app.Documents:
-            if not d.IsFamilyDocument and not d.IsLinked:
-                open_revit_docs.append(d)
-    except Exception as ex:
-        output.print_md('[WARN] Could not enumerate open documents: {0}'.format(str(ex)))
+    results = []
+    total = len(family_ids)
 
-    output.print_md('**Launching UI Dashboard...**')
-    ui_window = OA_FamilyReloaderWindow(open_revit_docs=open_revit_docs)
-    ui_window.ShowDialog()
+    for idx, fid in enumerate(family_ids, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
 
-    if not ui_window.result_params:
-        output.print_md('**[SKIP] User cancelled the operation.**')
-        return
+        try:
+            fam_el = doc.GetElement(make_id(fid))
+        except Exception:
+            fam_el = None
 
-    rfa_paths = ui_window.result_params['rfa_paths']
-    rvt_paths = ui_window.result_params['rvt_paths']
-    open_docs = ui_window.result_params.get('open_docs', [])
+        if not fam_el:
+            results.append({
+                'name': 'Unknown ({0})'.format(fid),
+                'category': 'Unknown',
+                'result': 'Failed: family element not found',
+                'path': ''
+            })
+            continue
+
+        fam_name = fam_el.Name
+        cat_name = fam_el.FamilyCategory.Name if fam_el.FamilyCategory else u'(root)'
+
+        # Plan target path and evaluate conflict policy
+        target_path = build_export_target_path(target_folder, cat_name, fam_name, use_subfolders=use_subfolders)
+        eff_path, eff_action = resolve_existing_file_policy(target_path, policy=policy)
+
+        if eff_action == 'skip':
+            output.print_md('&nbsp;&nbsp;[SKIP] {0} ({1}) -- already exists on disk'.format(fam_name, cat_name))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Skipped existing',
+                'path': eff_path
+            })
+            continue
+
+        fam_doc = None
+        try:
+            fam_doc = doc.EditFamily(fam_el)
+            save_opts = SaveAsOptions()
+            save_opts.OverwriteExistingFile = (eff_action == 'overwrite')
+
+            pdir = os.path.dirname(eff_path)
+            if pdir and not os.path.exists(pdir):
+                try:
+                    os.makedirs(pdir)
+                except Exception:
+                    pass
+
+            fam_doc.SaveAs(eff_path, save_opts)
+            output.print_md('&nbsp;&nbsp;[OK] Saved {0} &rarr; `{1}`'.format(fam_name, eff_path))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Saved',
+                'path': eff_path
+            })
+        except Exception as ex:
+            err_msg = str(ex).split('\n')[0]
+            output.print_md('&nbsp;&nbsp;[ERROR] Failed {0}: {1}'.format(fam_name, err_msg))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Failed: {0}'.format(err_msg),
+                'path': eff_path
+            })
+        finally:
+            if fam_doc:
+                try:
+                    fam_doc.Close(False)
+                except Exception:
+                    pass
+
+    # Print summary table
+    output.print_md('---')
+    output.print_md(
+        '### Export Summary\n\n'
+        '| Family | Category | Result | Path |\n'
+        '|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` |'.format(
+            r['name'], r['category'], r['result'], r['path']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
+# STEP 4d -- FAMILY LIBRARY: LOAD FROM FOLDER LIBRARY
+# =============================================================================
+
+def execute_load_from_library(doc, params):
+    """
+    Load chosen families from disk into doc.
+    One transaction per family: "Family Reloader: load from library"
+    Reuses LOAD_OPTS (OverwriteFamily) so loaded families that already exist
+    follow the same overwrite-parameter-values choice the reload workflow uses.
+    Uses bainona.transactions commit / safe_rollback; a Pending commit stops the run.
+    Report: loaded / updated / unchanged / failed.
+    """
+    rfa_paths = params['rfa_paths']
+
+    output.print_md('---')
+    output.print_md('## Load Families from Library')
+
+    results = []
+    total = len(rfa_paths)
+
+    for idx, rfa in enumerate(rfa_paths, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
+
+        fam_name = os.path.splitext(os.path.basename(rfa))[0]
+        output.print_md('&nbsp;&nbsp;&nbsp;Loading: {0}'.format(fam_name))
+
+        if doc.IsWorkshared:
+            owner = get_family_owner(doc, fam_name, output)
+            if owner:
+                msg = 'Locked by "{0}"'.format(owner)
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[LOCKED] {0}'.format(msg))
+                results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+                continue
+
+        already_in_doc = is_family_in_doc(doc, fam_name)
+
+        t = Transaction(doc, 'Family Reloader: load from library')
+        try:
+            t.Start()
+            loaded = doc.LoadFamily(rfa, LOAD_OPTS)
+            if isinstance(loaded, tuple):
+                loaded = loaded[0]
+            commit(t)
+
+            if loaded:
+                if already_in_doc:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Updated (was already in project)')
+                    results.append({'name': fam_name, 'status': 'updated', 'detail': 'updated existing', 'path': rfa})
+                else:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[LOADED] Loaded fresh into project')
+                    results.append({'name': fam_name, 'status': 'loaded', 'detail': 'loaded new', 'path': rfa})
+            else:
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[UNCHANGED] Already up-to-date (no changes detected)')
+                results.append({'name': fam_name, 'status': 'unchanged', 'detail': 'already up-to-date', 'path': rfa})
+
+        except CommitFailed as cf:
+            msg = str(cf).split('\n')[0]
+            if cf.status == TransactionStatus.Pending:
+                # Pending: Revit still owns the outcome; no rollback, no further API calls.
+                results.append({'name': fam_name, 'status': 'failed', 'detail': 'Pending (unresolved)', 'path': rfa})
+                output.print_md('**[HALTED]** Transaction status is Pending. Halting library load.')
+                break
+            safe_rollback(t)
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(msg))
+            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+        except Exception as ex:
+            safe_rollback(t)
+            msg = str(ex).split('\n')[0]
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(msg))
+            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+
+    # Summary table
+    output.print_md('---')
+    output.print_md(
+        '### Load Summary\n\n'
+        '| Family | Status | Detail | Path |\n'
+        '|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` |'.format(
+            r['name'], r['status'].upper(), r['detail'], r['path']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
+# STEP 4d-2 -- FAMILY LIBRARY: BATCH SET THUMBNAILS
+# =============================================================================
+
+def execute_thumbnails(app, params):
+    """
+    Batch-set preview thumbnail images for selected .rfa families (FT-3).
+    Writes FILES only, never the active project document.
+    One file at a time, never inside an API transaction for open/save/close.
+    In overwrite mode: copy original to backup folder and verify size first.
+    Open fam_doc -> find or create view in ONE Transaction -> SaveAsOptions(PreviewViewId=view.Id) -> SaveAs -> Close(False).
+    Delete temporary SaveAs .0001.rfa backups.
+    Report summary table.
+    """
+    source_folder = params.get('source_folder', '')
+    rfa_paths     = params.get('rfa_paths', [])
+    mode          = params.get('mode', MODE_COPY)
+    output_folder = params.get('output_folder', '')
+    pref_view     = params.get('preferred_view_name', DEFAULT_PREFERRED_VIEW)
+    visual_style  = params.get('visual_style', STYLE_SHADED)
+    detail_lvl    = params.get('detail_level', DETAIL_FINE)
+    fit_view      = params.get('fit_view', True)
+    hide_ann      = params.get('hide_annotations_and_ref_planes', True)
+
+    output.print_md('---')
+    output.print_md('## Set Family Thumbnails')
+    output.print_md('**Mode:** `{0}` | **Source:** `{1}` | **Target:** `{2}`'.format(
+        mode, source_folder, output_folder if mode == MODE_COPY else '(overwrite with backup)'))
+    output.print_md('**Preferred View:** `{0}` | **Style:** `{1}` | **Detail:** `{2}` | **Fit View:** `{3}` | **Hide Annotations:** `{4}`'.format(
+        pref_view, visual_style, detail_lvl, fit_view, hide_ann))
+
+    # Map visual style to Revit DisplayStyle
+    style_map = {
+        STYLE_SHADED: DisplayStyle.Shading,
+        STYLE_REALISTIC: DisplayStyle.Realistic,
+        STYLE_HIDDEN_LINE: DisplayStyle.HL,
+        STYLE_CONSISTENT_COLORS: DisplayStyle.ConsistentColors,
+    }
+    target_display_style = style_map.get(visual_style, DisplayStyle.Shading)
+
+    # Map detail level to Revit ViewDetailLevel
+    lvl_map = {
+        DETAIL_FINE: ViewDetailLevel.Fine,
+        DETAIL_MEDIUM: ViewDetailLevel.Medium,
+        DETAIL_COARSE: ViewDetailLevel.Coarse,
+    }
+    target_detail_level = lvl_map.get(detail_lvl, ViewDetailLevel.Fine)
+
+    # Plan jobs
+    jobs = plan_thumbnail_jobs(
+        rfa_paths,
+        output_folder=output_folder,
+        mode=mode,
+        source_folder=source_folder
+    )
+
+    results = []
+    total = len(jobs)
+
+    for idx, job in enumerate(jobs, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
+
+        file_name = os.path.basename(job['source_path'])
+        output.print_md('&nbsp;&nbsp;&nbsp;Processing [{0}/{1}]: {2}'.format(idx, total, file_name))
+
+        # Check for pre-job skips (e.g. Revit backup or read-only)
+        if job['status'] == 'skip':
+            skip_msg = 'Skipped: {0}'.format(job['skip_reason'])
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] {0}'.format(job['skip_reason']))
+            results.append({
+                'file': file_name,
+                'view': '-',
+                'result': skip_msg,
+                'target': job['target_path'] or '-',
+                'backup': job['backup_path'] or '-',
+            })
+            continue
+
+        file_start_time = time.time()
+
+        # In overwrite mode: create backup first and verify size
+        if mode == MODE_OVERWRITE and job['backup_path']:
+            bk_ok, bk_err = backup_original_file(job['source_path'], job['backup_path'])
+            if not bk_ok:
+                err_msg = 'Failed: backup error ({0})'.format(bk_err)
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Backup copy failed: {0}'.format(bk_err))
+                results.append({
+                    'file': file_name,
+                    'view': '-',
+                    'result': err_msg,
+                    'target': job['target_path'] or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+                continue
+
+        # Open family document (NEVER inside an API transaction)
+        fam_doc = None
+        try:
+            try:
+                fam_doc = app.OpenDocumentFile(job['source_path'])
+            except Exception:
+                mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(job['source_path'])
+                opts = OpenOptions()
+                opts.Audit = False
+                fam_doc = app.OpenDocumentFile(mp, opts)
+        except Exception as ex:
+            err_msg = 'Failed: open failed ({0})'.format(str(ex).split('\n')[0])
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] OpenDocumentFile failed: {0}'.format(err_msg))
+            results.append({
+                'file': file_name,
+                'view': '-',
+                'result': err_msg,
+                'target': job['target_path'] or '-',
+                'backup': job['backup_path'] or '-',
+            })
+            continue
+
+        view_used_label = '-'
+        target_path = job['target_path']
+
+        try:
+            # Find or create view and configure graphics in ONE Transaction inside fam_doc
+            t = Transaction(fam_doc, "Set Family Thumbnail View")
+            try:
+                t.Start()
+
+                # Collect existing non-template 3D views in fam_doc
+                existing_3d_views = []
+                for v in FilteredElementCollector(fam_doc).OfClass(View3D):
+                    if not v.IsTemplate:
+                        existing_3d_views.append(v)
+
+                choice_kind, chosen_view = choose_thumbnail_view(existing_3d_views, preferred_name=pref_view)
+
+                if choice_kind == 'create_temp':
+                    # Find ViewFamilyType for 3D views
+                    vft_id = None
+                    for vft in FilteredElementCollector(fam_doc).OfClass(ViewFamilyType):
+                        if vft.ViewFamily == ViewFamily.ThreeDimensional:
+                            vft_id = vft.Id
+                            break
+
+                    if not vft_id:
+                        raise Exception("No 3D ViewFamilyType found to create temporary isometric view")
+
+                    chosen_view = View3D.CreateIsometric(fam_doc, vft_id)
+                    view_used_label = 'Created 3D (Isometric)'
+                elif choice_kind == 'named':
+                    view_used_label = chosen_view.Name
+                else:  # default_3d
+                    view_used_label = '{3D}'
+
+                # Visual style
+                try:
+                    chosen_view.DisplayStyle = target_display_style
+                except Exception:
+                    pass
+
+                # Detail level
+                try:
+                    chosen_view.DetailLevel = target_detail_level
+                except Exception:
+                    pass
+
+                # Fit view: ensure crop box is disabled so Revit thumbnail frames full extents
+                if fit_view:
+                    try:
+                        chosen_view.CropBoxActive = False
+                        chosen_view.CropBoxVisible = False
+                    except Exception:
+                        pass
+
+                # Hide annotations and reference planes
+                if hide_ann:
+                    # 1. AreAnnotationCategoriesHidden if available
+                    if hasattr(chosen_view, 'AreAnnotationCategoriesHidden'):
+                        try:
+                            chosen_view.AreAnnotationCategoriesHidden = True
+                        except Exception:
+                            pass
+
+                    # 2. Key built-in reference plane and dimension categories
+                    for bic in (
+                        BuiltInCategory.OST_CLines,
+                        BuiltInCategory.OST_Dimensions,
+                        BuiltInCategory.OST_WeakDims,
+                        BuiltInCategory.OST_ReferenceLines,
+                    ):
+                        try:
+                            cat = fam_doc.Settings.Categories.get_Item(bic)
+                            if cat and chosen_view.CanCategoryBeHidden(cat.Id):
+                                chosen_view.SetCategoryHidden(cat.Id, True)
+                        except Exception:
+                            pass
+
+                    # 3. All Annotation category types in Settings.Categories
+                    try:
+                        for cat in fam_doc.Settings.Categories:
+                            if cat.CategoryType == CategoryType.Annotation:
+                                if chosen_view.CanCategoryBeHidden(cat.Id):
+                                    chosen_view.SetCategoryHidden(cat.Id, True)
+                    except Exception:
+                        pass
+
+                commit(t)
+
+            except CommitFailed as cf:
+                if cf.status == TransactionStatus.Pending:
+                    # Pending commit inside a family stops that file (close without saving)
+                    # and the run continues with the next file (it is a separate document).
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[HALTED] Transaction Pending in {0} (unresolved). Closing without saving; continuing next file.'.format(file_name))
+                    results.append({
+                        'file': file_name,
+                        'view': '-',
+                        'result': 'Failed: Transaction Pending (unresolved)',
+                        'target': target_path or '-',
+                        'backup': job['backup_path'] or '-',
+                    })
+                    continue
+                else:
+                    safe_rollback(t)
+                    err_msg = 'Failed: commit failed ({0})'.format(str(cf).split('\n')[0])
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(err_msg))
+                    results.append({
+                        'file': file_name,
+                        'view': '-',
+                        'result': err_msg,
+                        'target': target_path or '-',
+                        'backup': job['backup_path'] or '-',
+                    })
+                    continue
+            except Exception as ex:
+                safe_rollback(t)
+                err_msg = 'Failed: view setup error ({0})'.format(str(ex).split('\n')[0])
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] View setup failed: {0}'.format(err_msg))
+                results.append({
+                    'file': file_name,
+                    'view': '-',
+                    'result': err_msg,
+                    'target': target_path or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+                continue
+
+            # SaveAs (NEVER inside an API transaction)
+            try:
+                tdir = os.path.dirname(target_path)
+                if tdir and not os.path.isdir(tdir):
+                    try:
+                        os.makedirs(tdir)
+                    except Exception:
+                        pass
+
+                save_opts = SaveAsOptions()
+                save_opts.PreviewViewId = chosen_view.Id
+                save_opts.OverwriteExistingFile = True
+                save_opts.MaximumBackups = 1
+
+                backups_before = list_revit_backups(target_path)
+                fam_doc.SaveAs(target_path, save_opts)
+
+                # Remove only the .0001.rfa backups this SaveAs created next to the target
+                cleanup_revit_backups(target_path, before=backups_before)
+
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Saved preview (view: {0}) &rarr; `{1}`'.format(view_used_label, target_path))
+                results.append({
+                    'file': file_name,
+                    'view': view_used_label,
+                    'result': 'Saved',
+                    'target': target_path,
+                    'backup': job['backup_path'] or '-',
+                })
+            except Exception as ex:
+                err_msg = 'Failed: SaveAs failed ({0})'.format(str(ex).split('\n')[0])
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] SaveAs failed: {0}'.format(err_msg))
+                results.append({
+                    'file': file_name,
+                    'view': view_used_label,
+                    'result': err_msg,
+                    'target': target_path or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+
+        finally:
+            # Always close fam_doc with False (never save on close; SaveAs already did)
+            if fam_doc:
+                try:
+                    fam_doc.Close(False)
+                except Exception:
+                    pass
+
+    # Print summary table
+    output.print_md('---')
+    output.print_md(
+        '### Thumbnails Summary\n\n'
+        '| File | View Used | Result | Target Path | Backup Path |\n'
+        '|---|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` | `{4}` |'.format(
+            r['file'], r['view'], r['result'], r['target'], r['backup']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
+# STEP 4e -- EXECUTE BATCH RELOAD WORKFLOW
+# =============================================================================
+
+def run_reload_workflow(params):
+    """Execute the multi-project reload workflow."""
+    rfa_paths = params['rfa_paths']
+    rvt_paths = params['rvt_paths']
+    open_docs = params.get('open_docs', [])
 
     output.print_md('**Families selected:** {0}'.format(
         ', '.join(os.path.basename(f) for f in rfa_paths)))
@@ -425,6 +982,122 @@ def main():
             total['error'],
         )
     )
+
+
+# =============================================================================
+# STEP 5 -- MAIN WITH MODAL REOPEN LOOP
+# =============================================================================
+
+def main():
+    output.print_md('## Family Reloader')
+
+    # Collect currently-open project documents to offer in the UI
+    open_revit_docs = []
+    try:
+        for d in app.Documents:
+            if not d.IsFamilyDocument and not d.IsLinked:
+                open_revit_docs.append(d)
+    except Exception as ex:
+        output.print_md('[WARN] Could not enumerate open documents: {0}'.format(str(ex)))
+
+    active_doc = None
+    try:
+        if hasattr(__revit__, 'ActiveUIDocument') and __revit__.ActiveUIDocument:
+            active_doc = __revit__.ActiveUIDocument.Document
+    except Exception:
+        pass
+
+    current_mode = 'reloader'
+    lib_status   = None
+    lib_tab      = 0
+
+    while current_mode:
+        if current_mode == 'reloader':
+            output.print_md('**Launching UI Dashboard...**')
+            ui_window = OA_FamilyReloaderWindow(open_revit_docs=open_revit_docs)
+            ui_window.ShowDialog()
+
+            if ui_window.result_action == 'open_library':
+                current_mode = 'library'
+                continue
+
+            if not ui_window.result_params:
+                output.print_md('**[SKIP] User cancelled the operation.**')
+                break
+
+            run_reload_workflow(ui_window.result_params)
+            break
+
+        elif current_mode == 'library':
+            if not active_doc:
+                forms.alert('No active project document found. Open a project to use the Family Library.', title=__title__)
+                break
+
+            lib_win = OA_FamilyLibraryWindow(doc=active_doc, status_message=lib_status, initial_tab=lib_tab)
+            lib_win.ShowDialog()
+
+            if not lib_win.result_action:
+                break
+
+            if lib_win.result_action == 'back_to_reloader':
+                current_mode = 'reloader'
+                continue
+
+            if lib_win.result_action == 'export':
+                lib_tab = 0
+                results = execute_export(active_doc, lib_win.result_params)
+                saved   = sum(1 for r in results if r['result'] == 'Saved')
+                skipped = sum(1 for r in results if r['result'] == 'Skipped existing')
+                failed  = sum(1 for r in results if r['result'].startswith('Failed'))
+                lib_status = "Export finished: {0} saved, {1} skipped, {2} failed.".format(saved, skipped, failed)
+                continue
+
+            if lib_win.result_action == 'load':
+                lib_tab = 1
+                results   = execute_load_from_library(active_doc, lib_win.result_params)
+                loaded    = sum(1 for r in results if r['status'] == 'loaded')
+                updated   = sum(1 for r in results if r['status'] == 'updated')
+                unchanged = sum(1 for r in results if r['status'] == 'unchanged')
+                failed    = sum(1 for r in results if r['status'] == 'failed')
+                lib_status = "Load finished: {0} loaded, {1} updated, {2} unchanged, {3} failed.".format(
+                    loaded, updated, unchanged, failed)
+                continue
+
+            if lib_win.result_action == 'select_instances':
+                lib_tab = 2
+                family_ids = lib_win.result_params.get('family_ids', [])
+                try:
+                    from bainona.family_health_collector import collect_instance_ids_for_families
+                    from System.Collections.Generic import List
+                    from Autodesk.Revit.DB import ElementId
+
+                    inst_ids = collect_instance_ids_for_families(active_doc, family_ids)
+                    uidoc = None
+                    try:
+                        if hasattr(__revit__, 'ActiveUIDocument') and __revit__.ActiveUIDocument:
+                            uidoc = __revit__.ActiveUIDocument
+                    except Exception:
+                        pass
+
+                    if uidoc:
+                        elem_id_list = List[ElementId](inst_ids)
+                        uidoc.Selection.SetElementIds(elem_id_list)
+                    lib_status = "Selected {0} instance(s) from {1} family/families in the project.".format(
+                        len(inst_ids), len(family_ids)
+                    )
+                except Exception as ex:
+                    lib_status = "Select instances error: {0}".format(str(ex))
+                continue
+
+            if lib_win.result_action == 'thumbnails':
+                lib_tab = 3
+                results = execute_thumbnails(app, lib_win.result_params)
+                saved   = sum(1 for r in results if r['result'] == 'Saved')
+                skipped = sum(1 for r in results if r['result'].startswith('Skipped'))
+                failed  = sum(1 for r in results if r['result'].startswith('Failed'))
+                lib_status = "Thumbnails finished: {0} saved, {1} skipped, {2} failed.".format(
+                    saved, skipped, failed)
+                continue
 
 
 if __name__ == '__main__':
