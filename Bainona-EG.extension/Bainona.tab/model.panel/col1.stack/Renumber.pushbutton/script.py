@@ -14,6 +14,7 @@ How-To:
 5. Preview and click Apply.
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- First build: number elements by pick order, line, path or sort with live preview
 """
 

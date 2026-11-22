@@ -10,6 +10,7 @@ from System.Windows.Controls import ComboBox, ScrollViewer
 from System.Windows.Media import VisualTreeHelper
 from System.Windows.Threading import DispatcherTimer
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.merge_purge_logic import (
     KINDS, LABELS, SCAN_SCOPE, PATTERN_WARNING, duplicate_groups,
     purge_candidates, valid_targets, validate_plan, text_type)
@@ -89,6 +90,8 @@ class MergePurgeWindow(OABaseWindow):
         self._timer.Tick += self.UIe_search_tick
         self._busy = False
         self._refresh()
+        enable_range_tick(self.UI_styles, lambda row: row.Purge,
+                          self._set_purge_ticks, can_tick=lambda row: row.CanPurge)
 
     def _reset_confirm(self):
         self._armed = None
@@ -104,7 +107,7 @@ class MergePurgeWindow(OABaseWindow):
                                   duplicates=bool(self.UI_duplicates.IsChecked),
                                   unused=bool(self.UI_unused.IsChecked))
 
-    def _refresh(self):
+    def _refresh(self, keep_rows=False):
         self._busy = True
         try:
             self._reset_confirm()
@@ -114,6 +117,7 @@ class MergePurgeWindow(OABaseWindow):
             staged = dict((p['source'], p['target']) for p in self._plan)
             protected = set(staged).union(staged.values())
             candidates = set(r['id'] for r in purge_candidates(self._rows)).difference(protected)
+            existing = dict((row.Id, row) for row in self.UI_styles.ItemsSource) if keep_rows else {}
             visible = []
             for row in sorted(self._rows, key=lambda r: (r['name'].lower(), r['id'])):
                 sid = row['id']
@@ -131,8 +135,13 @@ class MergePurgeWindow(OABaseWindow):
                                if t['id'] not in self._purge)
                 if sid in self._purge:
                     choices = choices[:1]
-                visible.append(GridRow(row, self._groups.get(sid, ''), choices,
-                                       staged.get(sid), sid in self._purge, sid in candidates))
+                updated = GridRow(row, self._groups.get(sid, ''), choices,
+                                  staged.get(sid), sid in self._purge, sid in candidates)
+                current = existing.get(sid)
+                if current is not None:
+                    current.__dict__.update(updated.__dict__)
+                    updated = current
+                visible.append(updated)
             self.UI_styles.ItemsSource = _collection(visible, GridRow)
             plan_rows = [PlanRow(self._index[p['source']], self._index[p['target']]) for p in self._plan]
             plan_rows.extend(PlanRow(self._index[sid], None) for sid in sorted(self._purge))
@@ -166,17 +175,24 @@ class MergePurgeWindow(OABaseWindow):
                 self.UI_status.Text = text_type(ex)
         self._refresh()
 
+    def _set_purge_ticks(self, items, value):
+        if self._busy:
+            return
+        for row in items:
+            if row.CanPurge:
+                if value:
+                    self._purge.add(row.Id)
+                else:
+                    self._purge.discard(row.Id)
+        self._refresh(keep_rows=True)
+
     def UIe_purge_tick(self, sender, args):
-        if self._busy or sender.DataContext is None:
+        if self._busy or sender.DataContext is None or not sender.DataContext.CanPurge:
             return
-        sid = sender.DataContext.Id
-        if bool(sender.IsChecked) == (sid in self._purge):
+        row = sender.DataContext
+        if bool(sender.IsChecked) == (row.Id in self._purge):
             return
-        if sender.IsChecked:
-            self._purge.add(sid)
-        else:
-            self._purge.discard(sid)
-        self._refresh()
+        self._set_purge_ticks([row], bool(sender.IsChecked))
 
     def UIe_filter(self, sender, args):
         if not self._busy:

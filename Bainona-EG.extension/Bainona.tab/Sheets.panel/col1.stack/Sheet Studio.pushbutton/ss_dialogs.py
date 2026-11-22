@@ -6,6 +6,7 @@ from pyrevit import script as _pyrevit_paths  # noqa: F401 -- before wpf, see ss
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.sheet_studio_logic import (validate_sheet_edits, visible_text, counted,
                                        unplaced_delete_candidates)
 from ss_window import guard_ui_handlers, content_text, initialise_dialog
@@ -493,6 +494,8 @@ class OA_IdsFailuresWindow(OABaseWindow):
 
         self._collection = ObservableCollection[IdsFailureItem]()
         self.UI_failures_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_failures_grid, lambda row: row.IsSelected,
+                          self._set_failure_ticks, can_tick=lambda row: row.IsFound)
 
         self._refresh_grid()
         self._ready = True
@@ -534,18 +537,19 @@ class OA_IdsFailuresWindow(OABaseWindow):
 
     def UIe_select_all(self, sender, e):
         active_spec = self._get_active_spec()
-        for item in self._all_items:
-            if (active_spec is None or item.Specification == active_spec) and item.IsFound:
-                item.IsSelected = True
-        self._refresh_grid()
-        self._update_counts()
+        self._set_failure_ticks([item for item in self._all_items
+                                 if active_spec is None or item.Specification == active_spec], True)
 
     def UIe_select_none(self, sender, e):
         active_spec = self._get_active_spec()
-        for item in self._all_items:
-            if active_spec is None or item.Specification == active_spec:
-                item.IsSelected = False
-        self._refresh_grid()
+        self._set_failure_ticks([item for item in self._all_items
+                                 if active_spec is None or item.Specification == active_spec], False)
+
+    def _set_failure_ticks(self, items, value):
+        for row in items:
+            if row.IsFound:
+                row.IsSelected = value
+        self.UI_failures_grid.Items.Refresh()
         self._update_counts()
 
     def UIe_row_tick(self, sender, e):

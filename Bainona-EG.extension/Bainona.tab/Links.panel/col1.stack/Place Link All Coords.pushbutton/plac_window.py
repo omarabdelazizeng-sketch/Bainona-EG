@@ -6,10 +6,12 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('System')
 
+from pyrevit import script  # Must precede wpf.
 import wpf
 from System.Windows import MessageBox, MessageBoxButton
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.links import link_doc_for_type
 from Autodesk.Revit.DB import (
     FilteredElementCollector,
@@ -68,6 +70,8 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         self._all_sites       = []
         self._site_collection = ObservableCollection[SiteLocationData]()
         self.UI_sites_grid.ItemsSource = self._site_collection
+        enable_range_tick(self.UI_sites_grid, lambda item: item.IsSelected,
+                          self._set_site_ticks)
 
         self._load_link_types()
 
@@ -173,23 +177,25 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         }
         self.Close()
 
-    def UIe_btn_select_all(self, sender, e):
-        for item in self._all_sites:
-            item.IsSelected = True
+    def _set_site_ticks(self, items, value):
+        items = list(items)
+        for item in items:
+            item.IsSelected = value
         self.UI_sites_grid.Items.Refresh()
+        self.UI_status_label.Text = '{0} {1} site(s).'.format(
+            'Checked' if value else 'Unchecked', len(items))
+
+    def UIe_btn_select_all(self, sender, e):
+        self._set_site_ticks(self._all_sites, True)
         self.UI_status_label.Text = 'Selected all {0} sites.'.format(len(self._all_sites))
 
     def UIe_btn_clear_all(self, sender, e):
-        for item in self._all_sites:
-            item.IsSelected = False
-        self.UI_sites_grid.Items.Refresh()
+        self._set_site_ticks(self._all_sites, False)
         self.UI_status_label.Text = 'Cleared all selections.'
 
     def UIe_btn_check_selected(self, sender, e):
         grid_selected = list(self.UI_sites_grid.SelectedItems)
-        for item in grid_selected:
-            item.IsSelected = True
-        self.UI_sites_grid.Items.Refresh()
+        self._set_site_ticks(grid_selected, True)
         
         # Restore selections after refresh just in case
         for item in grid_selected:
@@ -200,9 +206,7 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
 
     def UIe_btn_uncheck_selected(self, sender, e):
         grid_selected = list(self.UI_sites_grid.SelectedItems)
-        for item in grid_selected:
-            item.IsSelected = False
-        self.UI_sites_grid.Items.Refresh()
+        self._set_site_ticks(grid_selected, False)
         
         # Restore selections after refresh just in case
         for item in grid_selected:
@@ -220,13 +224,7 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         
         # If the clicked row is part of a multiple selection, toggle all of them
         if item in selected_items and len(selected_items) > 1:
-            new_state = sender.IsChecked
-            for s_item in selected_items:
-                if s_item != item:
-                    s_item.IsSelected = new_state
-            
-            # Refresh to update the visuals
-            self.UI_sites_grid.Items.Refresh()
+            self._set_site_ticks(selected_items, bool(sender.IsChecked))
             
             # Restore visual selection context
             for s_item in selected_items:

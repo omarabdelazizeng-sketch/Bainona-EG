@@ -68,6 +68,7 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main, c feature, v fix, b failed attempt.
 Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit.

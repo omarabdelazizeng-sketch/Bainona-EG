@@ -71,6 +71,7 @@ theme: CyberBlack background, BrandEmerald accent, BrandNavy headers,
 draggable header bar with minimize + close buttons, action bar at bottom.
 Use `{DynamicResource ...}` for all colors. `CanUserSortColumns="False"` on
 any DataGrid.
+For every tick DataGrid, wire `bainona.grid_ticks.enable_range_tick` after ItemsSource: Extended Shift/Ctrl selection, Space toggles selected tickable rows through existing refresh/count code, preserves selection, and ignores editors, cell edits, Ctrl/Alt, and protected rows.
 
 ## Step 5 — Update the Backlog
 

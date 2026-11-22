@@ -11,6 +11,7 @@ from System.Windows.Threading import DispatcherTimer
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import project_params_logic as logic
 
 
@@ -99,6 +100,10 @@ class ProjectParamsWindow(OABaseWindow):
         self._ready = True
         self._refresh()
         self.UIe_sp_filter(None, None)
+        enable_range_tick(self.UI_grid, lambda item: item.Checked,
+                          self._set_parameter_ticks)
+        enable_range_tick(self.UI_definitions, lambda item: item.Checked,
+                          self._set_definition_ticks, can_tick=lambda item: item.CanEdit)
         self.UIe_new_binding(None, None)
         self._preview()
         self._message(self.session['status'])
@@ -236,15 +241,23 @@ class ProjectParamsWindow(OABaseWindow):
         targets = list(self._targets)
         self._stage([dict(action='add_categories', key=p.value['key'], category_ids=ids) for p in targets])
 
-    def UIe_tick_all(self, sender, event):
-        for p in self._visible:
-            p.Checked = True
+    def _set_parameter_ticks(self, items, value):
+        for item in items:
+            item.Checked = value
+        # Tick-only refresh must keep row identity and the category detail target.
         self.UI_grid.Items.Refresh()
 
+    def _set_definition_ticks(self, items, value):
+        for item in items:
+            if item.CanEdit:
+                item.Checked = value
+        self.UI_definitions.Items.Refresh()
+
+    def UIe_tick_all(self, sender, event):
+        self._set_parameter_ticks(self._visible, True)
+
     def UIe_untick(self, sender, event):
-        for p in self._parameters:
-            p.Checked = False
-        self.UI_grid.Items.Refresh()
+        self._set_parameter_ticks(self._parameters, False)
 
     def UIe_new(self, sender, event):
         self.UI_tabs.SelectedIndex = 1

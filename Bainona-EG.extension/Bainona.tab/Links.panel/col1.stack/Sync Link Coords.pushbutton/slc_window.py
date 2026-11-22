@@ -5,6 +5,7 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
+from pyrevit import script  # Must precede wpf.
 import wpf
 from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Windows.Controls import ContextMenu, MenuItem, Separator
@@ -12,6 +13,7 @@ from System.Windows.Input import Cursors, Mouse
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.links import (collect_nested_placements, transform_angle_degrees,
                            is_reflected, site_transforms, link_doc_for_type,
                            project_location_transform)
@@ -198,6 +200,8 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self.result_params = None
         self._instance_collection = ObservableCollection[LinkInstanceData]()
         self.UI_instances_grid.ItemsSource = self._instance_collection
+        enable_range_tick(self.UI_instances_grid, lambda item: item.IsSelected,
+                          self._set_instance_ticks)
 
         self._top_sources = []
         self._nested_scan = None        # (placements, notes), filled on first tick
@@ -787,6 +791,11 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             }
         self.Close()
 
+    def _set_instance_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
+        self.UI_instances_grid.Items.Refresh()
+
     def UIe_inst_checkbox_click(self, sender, e):
         """Propagates check/uncheck to all currently highlighted rows."""
         item = sender.DataContext
@@ -794,11 +803,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             return
         selected_items = list(self.UI_instances_grid.SelectedItems)
         if item in selected_items and len(selected_items) > 1:
-            new_state = sender.IsChecked
-            for s_item in selected_items:
-                if s_item != item:
-                    s_item.IsSelected = new_state
-            self.UI_instances_grid.Items.Refresh()
+            self._set_instance_ticks(selected_items, bool(sender.IsChecked))
             for s_item in selected_items:
                 if s_item not in self.UI_instances_grid.SelectedItems:
                     self.UI_instances_grid.SelectedItems.Add(s_item)

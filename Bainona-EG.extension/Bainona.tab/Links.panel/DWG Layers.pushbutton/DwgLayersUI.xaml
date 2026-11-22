@@ -229,7 +229,7 @@
 
                     <!-- Layer DataGrid -->
                     <Grid Grid.Row="2" Margin="12,10">
-                        <DataGrid x:Name="UI_layers_grid"
+                        <DataGrid x:Name="UI_layers_grid" SelectionMode="Extended"
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
                                   CanUserSortColumns="False"

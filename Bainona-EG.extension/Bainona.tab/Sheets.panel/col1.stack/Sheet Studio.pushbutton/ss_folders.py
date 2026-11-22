@@ -14,6 +14,7 @@ from System.Windows.Input import MouseButtonState
 from System.Windows.Media import VisualTreeHelper, Visual
 from System.Windows.Threading import DispatcherTimer
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.folder_tree import (FolderTreeProfile, folder_paths, edit_folder,
                                  folder_assignment, resolve_folder_for_source,
                                  validate_profile, VALID_EMPTY_RULES)
@@ -127,6 +128,8 @@ class OA_FolderTreeWindow(OABaseWindow):
         self.UI_empty_fallback.Text = self._tree.empty_token_fallback
         self._ready = True
         self._refresh_tree()
+        enable_range_tick(self.UI_folder_files_grid, lambda row: row.IsSelected,
+                          self._set_folder_file_ticks)
 
     def _refresh_tree(self):
         self._ready = False
@@ -254,10 +257,13 @@ class OA_FolderTreeWindow(OABaseWindow):
     def UIe_row_check_clicked(self, sender, e):
         sender.DataContext.IsSelected = bool(sender.IsChecked)
 
-    def UIe_check_all(self, sender, e):
-        for row in self.UI_folder_files_grid.Items:
-            row.IsSelected = bool(sender.IsChecked)
+    def _set_folder_file_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
         self.UI_folder_files_grid.Items.Refresh()
+
+    def UIe_check_all(self, sender, e):
+        self._set_folder_file_ticks(list(self.UI_folder_files_grid.Items), bool(sender.IsChecked))
 
     def _assign(self, keys, path):
         for row in self._files:

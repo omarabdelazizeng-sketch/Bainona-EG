@@ -20,6 +20,7 @@ from System.Windows import Visibility
 from System.Windows.Controls import CheckBox
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.ids import id_int, make_id
 
 
@@ -529,6 +530,10 @@ class OA_RenumberWindow(OABaseWindow):
         self._table = dt
         self._cached_rows = ordered_rows
         self.UI_preview_grid.ItemsSource = dt.DefaultView
+        if not getattr(self, '_preview_ticks_wired', False):
+            enable_range_tick(self.UI_preview_grid, lambda row: bool(row['is_ticked']),
+                              self._set_preview_ticks)
+            self._preview_ticks_wired = True
 
         if hasattr(self, 'UI_check_all'):
             self.UI_check_all.IsChecked = True
@@ -631,13 +636,15 @@ class OA_RenumberWindow(OABaseWindow):
             return
         self._refresh_preview()
 
+    def _set_preview_ticks(self, items, value):
+        for row in items:
+            row['is_ticked'] = value
+        self._recount_ticks_and_status()
+
     def UIe_check_all_clicked(self, sender, e):
         if not self._table:
             return
-        checked = bool(self.UI_check_all.IsChecked)
-        for row in self._table.Rows:
-            row['is_ticked'] = checked
-        self._recount_ticks_and_status()
+        self._set_preview_ticks(list(self._table.Rows), bool(self.UI_check_all.IsChecked))
 
     def UIe_row_tick_clicked(self, sender, e):
         self._recount_ticks_and_status()

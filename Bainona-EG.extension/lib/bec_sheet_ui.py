@@ -15,6 +15,7 @@ import wpf
 from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'bec_sheet_ui.xaml')
 
@@ -77,6 +78,8 @@ class OA_SheetToolWindow(OABaseWindow):
         self._collection = ObservableCollection[SheetItem]()
         self._rebuild_collection()
         self.UI_sheets_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_sheets_grid, lambda row: row.IsSelected,
+                          self._set_sheet_ticks)
 
         self._setup_reference_combo()
         self._setup_tool()
@@ -125,6 +128,12 @@ class OA_SheetToolWindow(OABaseWindow):
         if is_center and self.UI_rb_scope_refmatch.IsChecked:
             self.UI_rb_scope_all.IsChecked = True
 
+    def _set_sheet_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
+        self._rebuild_collection()
+        self._refresh_status_label()
+
     def _rebuild_collection(self):
         try:
             needle = (self.UI_txt_search.Text or '').strip().lower()
@@ -164,16 +173,10 @@ class OA_SheetToolWindow(OABaseWindow):
         self._rebuild_collection()
 
     def UIe_btn_select_all(self, sender, e):
-        for item in self._collection:
-            item.IsSelected = True
-        self._rebuild_collection()
-        self._refresh_status_label()
+        self._set_sheet_ticks(list(self._collection), True)
 
     def UIe_btn_select_none(self, sender, e):
-        for item in self._collection:
-            item.IsSelected = False
-        self._rebuild_collection()
-        self._refresh_status_label()
+        self._set_sheet_ticks(list(self._collection), False)
 
     def UIe_row_check_clicked(self, sender, e):
         self._refresh_status_label()

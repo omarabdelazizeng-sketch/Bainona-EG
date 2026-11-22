@@ -270,6 +270,24 @@ def _rebuild_collection(self):
         self._collection.Add(item)
 ```
 
+### Tick grids: Shift-click + Space
+
+- Use native Extended selection: Shift-click selects a range; Ctrl-click adds/removes a row.
+- Space ticks all selected tickable rows if any is unticked; otherwise unticks all, keeping selection.
+- Leave Space alone in TextBox/ComboBox editors, during cell editing, and with Ctrl/Alt held.
+- Skip placeholders and every row whose checkbox is disabled or protected; use the existing tick/count/refresh path.
+
+Wire `bainona.grid_ticks.enable_range_tick` in the window's `__init__` after ItemsSource is set.
+
+```python
+from bainona.grid_ticks import enable_range_tick
+self.UI_grid.ItemsSource = self._collection
+enable_range_tick(self.UI_grid,
+                  is_ticked=lambda row: row.IsSelected,
+                  set_ticked=self._set_ticks, can_tick=lambda row: row.CanSelect,
+                  after=self._update_status)  # Omit after if the setter updates status.
+```
+
 ---
 
 ## Shared Style System — "Field Atlas Blue" theme (light + dark)

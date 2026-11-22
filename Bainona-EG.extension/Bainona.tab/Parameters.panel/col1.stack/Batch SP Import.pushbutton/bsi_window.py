@@ -10,15 +10,16 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
 
+from pyrevit import script as pyscript
 import wpf
 from datetime import datetime
 from pyrevit import forms
-from pyrevit import script as pyscript
 from Autodesk.Revit.DB import LabelUtils
 from System.Windows import (MessageBox, MessageBoxButton, Visibility)
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
@@ -201,6 +202,13 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.UI_params_grid.ItemsSource   = self._param_collection
         self.UI_cats_grid.ItemsSource     = self._cat_collection
         self.UI_groups_list.ItemsSource   = self._groups_collection
+        enable_range_tick(self.UI_projects_grid, lambda item: item.IsSelected,
+                          self._set_project_ticks)
+        enable_range_tick(self.UI_params_grid,
+                          lambda item: getattr(item, self._param_tick_property()),
+                          self._set_param_ticks)
+        enable_range_tick(self.UI_cats_grid, lambda item: item.IsSelected,
+                          self._set_category_ticks)
 
         self._populate_group_combo()
         self._rebuild_cats_collection()
@@ -480,6 +488,28 @@ class OA_BatchSPImportWindow(OABaseWindow):
     # IsSelected toggles, not after user clicks since binding is TwoWay)
     # =========================================================================
 
+    def _set_project_ticks(self, items, value):
+        # Readiness gates execution, not the existing project checkbox.
+        for item in items:
+            item.IsSelected = value
+        self._rebuild_projects_collection()
+
+    def _param_tick_property(self):
+        column = self.UI_params_grid.CurrentCell.Column
+        return 'VaryByGroup' if column is not None and column.Header == 'Vary' else 'IsSelected'
+
+    def _set_param_ticks(self, items, value, field=None):
+        field = field or self._param_tick_property()
+        for item in items:
+            setattr(item, field, value)
+        self._rebuild_params_collection()
+
+    def _set_category_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
+        self._save_cats_to_active_group()
+        self._rebuild_cats_collection()
+
     def _rebuild_projects_collection(self):
         self._project_collection.Clear()
         for item in self._projects:
@@ -678,14 +708,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._save_settings()
 
     def UIe_btn_params_all(self, sender, e):
-        for item in list(self._param_collection):
-            item.IsSelected = True
-        self._rebuild_params_collection()
+        self._set_param_ticks(list(self._param_collection), True, field='IsSelected')
 
     def UIe_btn_params_none(self, sender, e):
-        for item in list(self._param_collection):
-            item.IsSelected = False
-        self._rebuild_params_collection()
+        self._set_param_ticks(list(self._param_collection), False, field='IsSelected')
 
     def UIe_btn_params_apply_defaults(self, sender, e):
         default_group   = self._current_default_group_label()
@@ -720,16 +746,10 @@ class OA_BatchSPImportWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_btn_cats_all(self, sender, e):
-        for item in list(self._cat_collection):
-            item.IsSelected = True
-        self._save_cats_to_active_group()
-        self._rebuild_cats_collection()
+        self._set_category_ticks(list(self._cat_collection), True)
 
     def UIe_btn_cats_none(self, sender, e):
-        for item in list(self._cat_collection):
-            item.IsSelected = False
-        self._save_cats_to_active_group()
-        self._rebuild_cats_collection()
+        self._set_category_ticks(list(self._cat_collection), False)
 
     def UIe_txt_cat_search_changed(self, sender, e):
         self._rebuild_cats_collection()

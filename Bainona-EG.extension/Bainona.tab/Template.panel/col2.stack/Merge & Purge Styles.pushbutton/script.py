@@ -12,6 +12,7 @@ How-To:
 4. Review the per-source report. Undo restores the completed action.
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [22.11.2026] pending test -- Initial tool; verified per source before deletion.
 """
 import os

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.51.0]
+### Added
+- **Every tick grid: Shift+click and Space** (`pending test`). Click a row, Shift+click another and every row
+  between is selected (Ctrl+click adds one); Space ticks or unticks all selected rows (if any is unticked it
+  ticks them all, otherwise it unticks them all). Rows the tool would not let you tick are skipped; Space
+  still types normally in search boxes and cell editors. 41 grids in 25 tools, through one shared helper
+  `lib/bainona/grid_ticks.py` (`enable_range_tick`), each wired to the tool's own tick path so counts and
+  buttons update as with a mouse click. Grids with several tick columns (Views From Levels, Batch SP Import,
+  SP File Editor) toggle the column of the current cell. New rule in CLAUDE.md, the new-tool checklist and
+  `/new-tool`, so future grids get it too. Needs a full Revit restart (new shared module).
+
 ## [1.50.1]
 ### Changed
 - **Compact ribbon**: the new buttons sit in columns of up to three small buttons instead of one large
