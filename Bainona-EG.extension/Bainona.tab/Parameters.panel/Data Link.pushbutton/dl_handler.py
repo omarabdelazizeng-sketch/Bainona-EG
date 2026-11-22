@@ -17,6 +17,7 @@ from bainona import data_link_collect as collect
 from bainona import data_link_logic as logic
 from bainona import data_link_write as writer
 from bainona import data_link_values as values
+from bainona import data_link_xlsx as excel
 from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -117,6 +118,10 @@ class DataLinkHandler(IExternalEventHandler):
                 if result['report']['unresolved']:
                     self.unresolved = True
                     self._queue.clear()
+            elif action == 'export':
+                result = self._export(doc, request)
+            elif action == 'import':
+                result = self._import(doc, request[1])
             elif action in ('select', 'show', 'isolate', 'section_box'):
                 result = self._model_action(doc, uidoc, action, request[1])
             else:
@@ -141,6 +146,101 @@ class DataLinkHandler(IExternalEventHandler):
                     self.retry()
             except Exception:
                 self._log()
+
+    def _model_identity(self, doc):
+        """Conservative persistent identity; no title/hash or local-copy fallback.
+
+        CreationGUID is capability checked (not available on every supported
+        Revit). Older versions refuse Excel rather than silently weakening it.
+        Local files use the central path; standalone Save As changes the path.
+        Detached copies are refused until saved as their own authoritative file.
+        """
+        import ntpath
+        if getattr(doc, 'IsDetached', False):
+            raise ValueError('Save the detached model before using Excel round trip')
+        creation = getattr(doc, 'CreationGUID', None)
+        if creation is None:
+            raise ValueError('This Revit version cannot supply Document.CreationGUID; Excel round trip is unavailable')
+        identity = dict(creation_guid=unicode(creation).lower())
+        if getattr(doc, 'IsModelInCloud', False):
+            if not hasattr(doc, 'GetCloudModelPath'):
+                raise ValueError('Cloud model identity is unavailable')
+            path = doc.GetCloudModelPath()
+            identity.update(kind='cloud', project_guid=unicode(path.GetProjectGUID()).lower(),
+                            model_guid=unicode(path.GetModelGUID()).lower())
+        elif doc.IsWorkshared:
+            path = doc.GetWorksharingCentralModelPath()
+            if path is None:
+                raise ValueError('Central model identity is unavailable')
+            identity.update(kind='central', central_path=ntpath.normcase(ntpath.normpath(
+                unicode(DB.ModelPathUtils.ConvertModelPathToUserVisiblePath(path)))))
+        else:
+            path = unicode(doc.PathName)
+            if not path:
+                raise ValueError('Save the model before using Excel round trip')
+            identity.update(kind='file', path=ntpath.normcase(ntpath.normpath(path)))
+        return identity
+
+    def _export(self, doc, request):
+        unused, path, unique_ids, scope, mode = request
+        ids = []
+        for uid in unique_ids:
+            element = doc.GetElement(uid)
+            if element is None:
+                raise ValueError('An exported row was deleted; reload rows first')
+            ids.append(element.Id)
+        rows = collect.read_rows(doc, ids, self._loaded_specs, mode)
+        choices, unused = collect.element_id_choices(doc, rows, self._loaded_specs)
+        # Use the P1b guards for GREY styling too, including type ownership,
+        # formula/key schedule/global parameter and group restrictions.
+        for row in rows:
+            for spec in self._loaded_specs:
+                col = logic.column_id(spec)
+                cell = row.get('cells', {}).get(col)
+                if cell is not None:
+                    try:
+                        writer._guard(doc, row, spec)
+                    except Exception as ex:
+                        cell.update(editable=False, reason=unicode(ex))
+        result = excel.export_workbook(path, rows, self._loaded_specs, self._model_identity(doc),
+                                       scope, mode, choices)
+        result['message'] = u'Exported {rows:,} visible rows / {sheets} category sheets in {seconds:.1f} s'.format(**result)
+        return result
+
+    def _import(self, doc, path):
+        workbook = excel.read_import(path, self._model_identity(doc))
+        specs = workbook['specs']
+        ids = []
+        for row in workbook['rows']:
+            element = doc.GetElement(row['unique_id'])
+            if element is not None:
+                ids.append(element.Id)
+        rows = collect.read_rows(doc, ids, specs, workbook['meta']['rows_mode'])
+        choices, dropdowns = collect.element_id_choices(doc, rows, specs)
+        cache = {}
+
+        def validate(row, spec, text):
+            key = (row['unique_id'], logic.column_id(spec), text)
+            if key not in cache:
+                try:
+                    owner, param = writer._guard(doc, row, spec)
+                    parsed, clear = writer._desired(doc, {'text': text}, spec, param,
+                                                    choices.get(logic.column_id(spec), ()))
+                    cache[key] = (parsed, clear, u'')
+                except Exception as ex:
+                    cache[key] = (None, False, unicode(ex))
+            return cache[key]
+
+        # BOTH checkbox states are parsed here. The dialog later switches
+        # detached results only; there are no Revit calls during ShowDialog.
+        previews = [excel.preview(workbook, rows, choices, flag, validate) for flag in (False, True)]
+        return dict(path=path, workbook=workbook, rows=rows, specs=specs, choices=choices,
+                    dropdowns=dropdowns, previews=previews,
+                    categories=collect.collect_categories(doc, ids, workbook['meta']['rows_mode']))
+
+    def adopt_import(self, rows, specs, mode):
+        """Detached state only, called after Stage; Cancel leaves state intact."""
+        self._loaded_rows, self._loaded_specs, self._loaded_mode = rows, specs, mode
 
     def _load(self, doc, uidoc, request):
         action, scope, mode, category_ids, column_ids = request

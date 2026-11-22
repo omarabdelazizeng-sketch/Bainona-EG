@@ -87,7 +87,7 @@ class StagedEdits(object):
         self.problems = {}
         self.external_problems = {}
 
-    def stage(self, unique_id, column_id, value):
+    def stage(self, unique_id, column_id, value, validate=True):
         key = (unique_id, column_id)
         row = self.rows.get(unique_id, {})
         cell = row.get('cells', {}).get(column_id)
@@ -102,7 +102,8 @@ class StagedEdits(object):
                                'text': text(value), 'original_raw': cell.get('raw'),
                                'original_has_value': cell.get('has_value', False),
                                'type_unique_id': row.get('type_unique_id', u'')}
-        self.validate()
+        if validate:
+            self.validate()
         return True
 
     def validate(self):

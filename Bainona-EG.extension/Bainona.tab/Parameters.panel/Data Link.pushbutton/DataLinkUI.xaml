@@ -77,8 +77,8 @@
                             <StackPanel x:Name="UI_toolbar">
                                 <WrapPanel Margin="0,0,0,12">
                                     <Button x:Name="UI_columns" Content="Columns…" Height="32" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_columns"/>
-                                    <Button Content="Export to Excel…" Height="32" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Excel arrives in a later update"/>
-                                    <Button Content="Import from Excel…" Height="32" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Excel arrives in a later update"/>
+                                    <Button x:Name="UI_export" Content="Export to Excel…" Click="UIe_export" Height="32" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Export visible rows after search and column filters"/>
+                                    <Button x:Name="UI_import" Content="Import from Excel…" Click="UIe_import" Height="32" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Preview workbook changes, then stage them; Apply writes to Revit"/>
                                     <Border Width="1" Height="22" Background="{DynamicResource BorderMedium}" Margin="13,0"/>
                                     <TextBlock Text="Profiles" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0"/>
                                     <ComboBox x:Name="UI_profiles" Width="200" Height="32" SelectionChanged="UIe_profile_load"/>

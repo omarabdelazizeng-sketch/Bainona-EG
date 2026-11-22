@@ -1,0 +1,118 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Data Link — Import Preview" Width="1240" Height="760" MinWidth="1180" MinHeight="720"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+        <Style x:Key="PreviewPill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Background" Value="{DynamicResource BrandSuccessSoft}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource BrandSuccess}"/>
+            <Setter Property="ToolTip" Value="{Binding Detail}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Conflict">
+                    <Setter Property="Background" Value="{DynamicResource BrandCautionSoft}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrandCaution}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Problem">
+                    <Setter Property="Background" Value="{DynamicResource BrandDangerSoft}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrandDanger}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="60"/></Grid.RowDefinitions>
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="28" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
+                    <StackPanel>
+                        <TextBlock Text="Import Preview" Style="{DynamicResource OAWindowTitle}"/>
+                        <TextBlock x:Name="UI_file" Text="Data Link workbook" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" MaxWidth="850"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="1" Content="&#x2715;" Padding="0" FontFamily="Segoe UI Symbol" FontSize="15" Width="32" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" ToolTip="Cancel import preview"/>
+            </Grid>
+            <Grid Grid.Row="1" Margin="18,16,18,12">
+                <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                    <UniformGrid Columns="6">
+                        <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_rows_matched" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource TextPrimary}"/><TextBlock Text="Rows matched" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10" ToolTip="Rows no longer found in the model are excluded from staging."><StackPanel><TextBlock x:Name="UI_count_rows_not_found" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandWarning}"/><TextBlock Text="Rows not found" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_change" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandSuccess}"/><TextBlock Text="Cells to change" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_already_matching" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource TextPrimary}"/><TextBlock Text="Already matching" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_conflict" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandCaution}"/><TextBlock Text="Conflicts" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_problem" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandWarning}"/><TextBlock Text="Problems" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                    </UniformGrid>
+                </Border>
+                <DockPanel Grid.Row="1" Margin="0,13,0,12">
+                    <TextBlock DockPanel.Dock="Right" Text="Matching cells are omitted from this review" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="UI_blank_cells_clear" Content="Blank cells clear values" IsChecked="False" Click="UIe_blank" ToolTip="Off: blank cells leave Revit values unchanged. On: clear only where the parameter supports it; unsupported clears are problems."/>
+                </DockPanel>
+                <DockPanel Grid.Row="2" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Right" x:Name="UI_review_count" Text="Changes only" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="UI_filter_all" Click="UIe_filter" Tag="all" Content="All" MinWidth="64" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandPrimaryButton}"/>
+                        <Button x:Name="UI_filter_changes" Click="UIe_filter" Tag="change" Content="Changes" Height="28" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                        <Button x:Name="UI_filter_conflicts" Click="UIe_filter" Tag="conflict" Content="Conflicts" Height="28" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                        <Button x:Name="UI_filter_problems" Click="UIe_filter" Tag="problem" Content="Problems" Height="28" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="3"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,10">
+                        <TextBlock Text="All conflicts:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondary}"/>
+                        <Button Content="Keep Revit" Tag="Keep Revit" Click="UIe_bulk" Height="30" Style="{DynamicResource BrandSecondaryButton}" Margin="0,0,8,0"/>
+                        <Button Content="Take file" Tag="Take file" Click="UIe_bulk" Height="30" Style="{DynamicResource BrandSecondaryButton}"/>
+                    </WrapPanel>
+                <DataGrid Grid.Row="1" x:Name="UI_import_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" RowHeight="42" ColumnHeaderHeight="36" EnableRowVirtualization="True" EnableColumnVirtualization="True" FrozenColumnCount="1" IsReadOnly="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Element" Binding="{Binding Element}" Width="180" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
+                        <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="82" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
+                        <DataGridTextColumn Header="Parameter" Binding="{Binding Parameter}" Width="133" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
+                        <DataGridTextColumn Header="Value in Revit" Binding="{Binding RevitValue}" Width="155" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
+                        <DataGridTextColumn Header="Value in file" Binding="{Binding FileValue}" Width="*" MinWidth="160" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
+                        <DataGridTemplateColumn Header="Status" Width="90" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{DynamicResource PreviewPill}"><TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold"/></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Resolve conflict" Width="146"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Grid>
+                                <TextBlock Text="—" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center">
+                                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="Conflict"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                </TextBlock>
+                                <Border>
+                                    <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="Conflict"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                    <ComboBox Height="28" VerticalAlignment="Center" SelectionChanged="UIe_resolution" SelectedValue="{Binding Resolution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content" ToolTip="Revit changed since export. Keep its current value or stage the file value. A type choice applies to every row of that type.">
+                                        <ComboBoxItem Content="Keep Revit"/><ComboBoxItem Content="Take file"/>
+                                    </ComboBox>
+                                </Border>
+                            </Grid>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid></Grid>
+                <TextBlock Grid.Row="4" x:Name="UI_skipped" Text="Problem cells and missing rows are skipped · hover status for details" Foreground="{DynamicResource BrandCaution}" FontSize="11" Margin="0,10,0,0"/>
+            </Grid>
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,11">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Cancel" MinWidth="90" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" IsCancel="True" Click="UIe_cancel"/>
+                        <Button x:Name="UI_stage_changes" Content="Stage changes" MinWidth="140" Height="34" Style="{DynamicResource BrandPrimaryButton}" IsDefault="True" Click="UIe_stage_changes"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_stage_summary" Text="Press Apply in Data Link to write staged changes" Foreground="{DynamicResource TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

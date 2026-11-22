@@ -170,3 +170,84 @@ Parameter valid-values enumeration: the picker recognizes built-in Level,
 Phase and Material columns; other reference columns match document names,
 and Set plus raw read-back decide the actual accepted reference. No invented
 negative option, warning deletion, vary-setting change, save or sync is used.
+
+## P2 — Excel round trip (2026-11-22, pending live test)
+
+Implementation is offline verified; none of these live cases is claimed passed.
+Restart Revit fully because a new shared module is installed. Use a disposable
+local copy of a real workshared project and Excel desktop. Imports stage edits;
+only the existing P1b Apply operation writes parameters. Import Preview contains
+no Revit API access. Cancel leaves the current grid and writer snapshot intact.
+
+| ID | Revit / Excel steps | Expected result |
+|---|---|---|
+| P201 | Load Doors, Walls and Rooms; add instance text, type text, quantity, integer, Yes/No and Level/Material reference columns. Search/filter to a subset, including unticked rows. Export to Excel. | Save dialog explicitly says visible rows after filters. Only visible rows export, regardless of ticks, in grid order. One safe, unique sheet name per category (31 characters maximum); only applicable parameter columns. Footer reports rows, category sheets and elapsed seconds. |
+| P202 | Inspect the workbook in real Excel; inspect text IDs and the hidden sheets without changing them. Try a formula/read-only/global-driven/group-restricted cell and a parameter absent on one element. | Element ID and UniqueId are inline text, including 64-bit IDs. Fixed fields and P1b-ineligible cells are grey. Yes/No and known reference choices have lists. Hidden `_meta` contains identity, tool version, UTC time, scope, category and stable column keys; hidden `_orig` contains original raw/display/HasValue by UniqueId, parameter key and owner. |
+| P203 | In Excel edit text to `باب المدخل 001`, edit a string code to `00021` with Text format, change one quantity, one integer using scientific notation, and a Yes/No. Save, close Excel, import. | Arabic and text zeros survive real Excel re-save. Import Preview counts matched/missing rows, changes, already matching, conflicts and problems; matching/unchanged cells are omitted. Filter buttons show only the chosen status. No model changes yet. |
+| P204 | Choose Stage changes from P203, inspect the main grid, then Apply. Reopen/re-import the same file. | Same staging model/tint as manual edits, with fresh Revit baselines. Apply uses the unchanged P1b writer, rechecks the model and reports actual outcomes. Re-import reports already matching values and offers no duplicate writes. Imported workbook rows/columns become the grid snapshot, even if another scope was previously loaded. |
+| P205 | Export; edit a cell in the file and the same cell to a different raw value in Revit. Import. Exercise Keep Revit / Take file per conflict and both bulk buttons. Cancel once, then stage once. Change Revit again before Apply. | True three-way conflict. Default is Keep Revit. Cancel preserves the prior grid. Take file stages against the current value, without writing. Apply detects a later model change again. Type conflict choices propagate to every row of that type/column because they share a single value. |
+| P206 | Change the same type parameter to different values on two rows; also change only one row while leaving a sibling's original file value unchanged. Then use equivalent quantities such as `2 m` and `2000 mm`. | Different file values for one type are blocking problems on affected changes; unchanged siblings participate. Equivalent parsed quantities use one validated spelling for staging and do not create a false text conflict. |
+| P207 | Blank text, a normal numeric/reference cell and a shared hide-when-no-value numeric cell. Import with Blank cells clear values off, then on. | Off ignores blanks. On stages empty strings, reports unsupported clears, and allows only documented ClearValue cases. No zero or guessed reference is substituted. Toggling recalculates detached preview results; no API reads occur in the dialog. |
+| P208 | Make another user own an instance/type; change another file cell to an invalid quantity/reference and a formula/read-only cell. Import. | Same P1b guard and TryParse path checks ownership, actual parameter storage/spec, global/group/read-only state and valid references. Problems are skipped visibly; independent valid cells can still stage. |
+| P209 | In Excel use a formula with a saved cached value, an uncalculated formula, actual `#N/A` / `#VALUE!` errors, a literal text `#N/A`, date cells and numeric scientific notation. Include a rounded unchanged quantity. | Cached formula results are usable; missing caches and actual error cells are problems. Text that looks like an error remains text. Date-style numeric cells become ISO date text (1900/1904 epochs); dates in numeric Revit parameters must still pass TryParse. Unchanged display strings never round-trip through a setter. |
+| P210 | Import into another model, remove `_meta` identity, delete/damage `_orig`, duplicate a UniqueId, reorder data rows and delete one exported element in Revit. | Foreign/missing identity and damaged originals refuse the workbook. Duplicate/unexported identities refuse it. Row sorting matches by UniqueId; deleted model rows increment Rows not found. Changed header order is refused rather than assigned to another parameter. |
+| P211 | Export from two local copies of the same central model; test standalone Save As, a detached unsaved copy, a cloud model and an older Revit without CreationGUID. | Central locals use CreationGUID plus normalized central path. Standalone identity also includes saved path; cloud uses project/model GUIDs. Unsaved/detached models and unavailable CreationGUID fail closed. Record actual Save As/detach/local behaviour in the P0 probe before release; no title/hash fallback. |
+| P212 | While active cell text is uncommitted, invoke Export/Import; try rapid actions and document switch/close/Reload with the preview open. Test at the dialog minimum size in light/dark. | Active cell commits first; staged edits block Export/Import. One immutable request at a time through the existing ExternalEvent. Preview opens after Execute returns. Lifecycle closes both windows; no stale preview is staged into another document. Labels/buttons stay readable; long values have tooltips. |
+
+Offline coverage: `dev-scripts/test_data_link_xlsx.py` (20 tests), registered in
+`run_checks.py`, covers OOXML inline/shared/rich text, Arabic, text zeros, long
+IDs, styles, safe category names, lists, cached/uncached formulas, actual errors,
+dates (built-in/custom formats and 1904), scientific integers, identity refusal,
+original integrity, row sorting, type consistency, both blank modes, ownership,
+staging baselines, one-pass batch staging, metadata chunking, handler boundary
+and preview resolution/wiring. Fixtures simulate Excel-written XML; this is not
+a claim that Excel desktop or IronPython has been run. The existing tests were
+not edited. The sole P1b staging extension defers repeated validation during a
+batch and validates once at the end; manual staging behaviour is unchanged.
+
+Rendered with `dev-scripts/render_xaml.ps1` and visually inspected in both themes:
+`docs/mockups/data-link/renders/ImportPreviewUI-p2-light.png`,
+`ImportPreviewUI-p2-dark.png`, `DataLinkUI-p2-light.png`, `DataLinkUI-p2-dark.png`.
+Preview data comes from `docs/mockups/data-link/import-preview-p2-sample.json`;
+it is offline sample data. No Sheet Studio files or existing xlsx_core functions
+were changed. Workbook IO uses write_workbook_streaming / iter_sheet_rows /
+read_meta / read_sheet_names; the supplemental streaming XML pass only recovers
+cell kinds and dates that the text-only reader does not expose.
+
+### Every Revit API member used by P2
+
+All new Revit access is in `dl_handler.py`, inside the existing Execute boundary.
+The workbook and preview window modules contain no Revit references. The existing
+session/lifetime/navigation API inventory remains in P1a above; Apply's complete
+transaction/setter/failure API inventory remains in P1b above and is unchanged.
+
+| API path | Exact members consumed by P2 | SDK reference |
+|---|---|---|
+| Document identity | CreationGUID, IsDetached, IsModelInCloud, IsWorkshared, PathName, GetWorksharingCentralModelPath(), GetCloudModelPath() | [CreationGUID](https://www.revitapidocs.com/2025/4d2418fc-e00a-f5b8-609e-8f027eeed992.htm), [IsDetached](https://www.revitapidocs.com/2025/0792283e-f112-0a57-d0d9-e79e6b9ea5b9.htm), [cloud path](https://www.revitapidocs.com/2025.3/087a7c14-1a6e-7022-c47b-923e90f4c5be.htm), [central path](https://www.revitapidocs.com/2025/6d42ee05-5738-8685-2165-57f9809f3161.htm) |
+| ModelPath / ModelPathUtils | GetProjectGUID(), GetModelGUID(), ConvertModelPathToUserVisiblePath(ModelPath) | [project GUID](https://www.revitapidocs.com/2026/81e80465-626a-5659-5383-25fef813c270.htm), [model GUID](https://www.revitapidocs.com/2025/e28d439d-1399-8a88-7345-109252fb68e6.htm), [path conversion](https://www.revitapidocs.com/2023/7ca1694a-6795-1ee0-5c24-9236a43c5405.htm) |
+| Direct row resolution | Document.GetElement(string UniqueId), Element.Id | [Document](https://www.revitapidocs.com/2025/db03274b-a107-aa32-9034-f3e0df4bb1ec.htm) |
+| Existing P1b `_guard` / `_desired` (read-only use) | Document.IsLinked/IsWorkshared/GetElement/GetUnits(); Element.Id/UniqueId/GetTypeId()/GroupId; ElementType runtime check; WorksharingUtils.GetCheckoutStatus(), CheckoutStatus.OwnedByOtherUser; Parameter.StorageType/IsReadOnly/Definition/GetAssociatedGlobalParameter()/IsShared/Id; Definition.VariesAcrossGroups/GetDataType(), ForgeTypeId.TypeId; UnitFormatUtils.TryParse(Units, ForgeTypeId, string, out double); SharedParameterElement.ShouldHideWhenNoValue(); Element.get_Parameter(BuiltInParameter/Guid/Definition), ParameterElement.GetDefinition() | [exact TryParse overload](https://www.revitapidocs.com/2025/94aa0fc7-a9f7-6961-260f-88838f791637.htm), [checkout](https://www.revitapidocs.com/2025.3/1a4b4bbb-060d-1f42-fbb2-ab85081f8e7f.htm); full P1b references above |
+| Existing collector/choice/category helpers | Document.GetElement()/IsLinked; FilteredElementCollector(Document), OfClass(), WhereElementIsElementType(); Element.Id/UniqueId/Name/GetTypeId()/get_BoundingBox(None)/get_Parameter(); ElementType.FamilyName and Element.Name.GetValue fallback; Category.Id/Name/Parent/AllowsBoundParameters/CategoryType; CategoryType.Model/Annotation; BuiltInCategory.OST_RvtLinks/OST_Cameras; Parameter.StorageType/HasValue/AsString()/AsInteger()/AsDouble()/AsElementId()/AsValueString()/IsReadOnly/GetAssociatedGlobalParameter()/IsShared/Id; Definition.GetDataType()/ParameterType, SpecTypeId.Boolean.YesNo and legacy ParameterType.YesNo; SharedParameterElement.ShouldHideWhenNoValue(); ParameterElement.GetDefinition(); BuiltInParameter Level/Phase/Material constants listed in data_link_collect.element_id_choices; DB.Level/Phase/Material runtime classes; ElementId.Value/IntegerValue compatibility via bainona.ids/make_id | P1a collector inventory above; [Parameter members](https://www.revitapidocs.com/2025/333ff41b-e6a7-d959-60bf-c3bfae495581.htm) |
+
+Remaining live uncertainties: P0 persistent identity and modeless lifetime probes,
+real Excel recalculation/re-save, IronPython out-parameter/ZIP fallback behaviour,
+document-unit parsing, real ownership/group/key-schedule restrictions and P1b
+commit/read-back races. No save/sync is performed by this phase.
+
+The choice helper's exact BuiltInParameter members are FAMILY_LEVEL_PARAM,
+INSTANCE_REFERENCE_LEVEL_PARAM, WALL_BASE_CONSTRAINT, WALL_HEIGHT_TYPE,
+ROOM_LEVEL_ID, SCHEDULE_LEVEL_PARAM, ROOF_BASE_LEVEL_PARAM,
+FAMILY_BASE_LEVEL_PARAM, FAMILY_TOP_LEVEL_PARAM, PHASE_CREATED,
+PHASE_DEMOLISHED, ROOM_PHASE, MATERIAL_ID_PARAM and STRUCTURAL_MATERIAL_PARAM.
+Parameter key resolution uses the BuiltInParameter enum and shared Guid overloads;
+it never calls LookupParameter with a display name.
+
+Final P2 repository gate, 2026-11-22: **Summary: 44 passed, 1 failed**.
+All 20 new workbook tests and all existing Data Link, Excel and WPF checks pass.
+The sole failure is the existing real AutoCAD integration at
+`test_autocad_post.py:349`: Core Console exits 1 during startup, and `acad.err`
+records `FATAL ERROR: Problem with setting up current profile.` It never reaches
+the copied drawing. No test was weakened or skipped and no profile/security
+setting was changed. Generated `acad.err` and `Microsoft/` are removed after
+the gate. The complete repository gate is therefore not green in this sandbox.
+Post-write review of DataLinkUI.xaml and ImportPreviewUI.xaml: no findings.

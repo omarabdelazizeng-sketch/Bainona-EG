@@ -24,6 +24,7 @@ from bainona.wpf import OABaseWindow
 from bainona import data_link_logic as logic
 from bainona import data_link_profiles as profiles
 from bainona import data_link_values as values
+from bainona import data_link_xlsx as excel
 import dl_session
 from dl_columns import ColumnsWindow
 
@@ -61,6 +62,8 @@ class DataLinkWindow(OABaseWindow):
         self._editor = None
         self._committing = False
         self._allow_close = False
+        self._reviewing = False
+        self._import_preview = None
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'DataLinkUI.xaml'))
         OABaseWindow.__init__(self)
         self.UI_project.Text = u'Project: {0} · Stage edits, then Apply'.format(handler.title)
@@ -100,13 +103,16 @@ class DataLinkWindow(OABaseWindow):
             self._busy, self._pending = False, data['pending']
             self._unresolved = data['unresolved']
             self._update_controls()
-            if self._refresh_after_idle and not self._pending and not self._unresolved and not self._staged.edits:
+            if self._refresh_after_idle and not self._reviewing and not self._pending and not self._unresolved and not self._staged.edits:
                 self._refresh_after_idle = False
                 self._request('load')
                 return
         elif kind == 'view_changed':
             # The event handler only signals. All refresh reads go to Execute.
             self._commit_active()
+            if self._reviewing:
+                self._refresh_after_idle = True
+                return
             if self._staged.edits:
                 self._refresh_after_idle = True
                 self._message = u'View changed. Apply or clear staged edits before refreshing.'
@@ -123,6 +129,8 @@ class DataLinkWindow(OABaseWindow):
             self._checked.intersection_update(item['id'] for item in self._categories)
             if not data['counts_only']:
                 self._specs = data['specs']
+                self._categories = data['categories']
+                self._selection_empty = False
             self._render_tree()
             if self._profile_pending is not None:
                 self._apply_profile_result(kind)
@@ -142,6 +150,10 @@ class DataLinkWindow(OABaseWindow):
                 self._profile_result_message = None
         elif kind == 'apply':
             self._receive_apply(data)
+        elif kind == 'import':
+            from System import Action
+            self._reviewing = True
+            self.Dispatcher.BeginInvoke(Action(lambda: self._open_import(data)))
         elif kind == 'error':
             self._columns_requested = False
             self._profile_pending = None
@@ -275,12 +287,14 @@ class DataLinkWindow(OABaseWindow):
     def _update_controls(self):
         if not self._ready or self.closed:
             return
-        locked = self._busy or self._pending or self._unresolved
+        locked = self._busy or self._pending or self._unresolved or self._reviewing
         staged = bool(self._staged.edits)
         for control in (self.UI_scope_panel, self.UI_elements_grid):
             control.IsEnabled = not locked
         self.UI_toolbar.IsEnabled = not (self._busy or self._pending)
         self.UI_columns.IsEnabled = bool(self._checked) and not locked and not staged
+        self.UI_export.IsEnabled = bool(self._visible) and not locked and not staged
+        self.UI_import.IsEnabled = not locked and not staged
         for control in (self.UI_scope_model, self.UI_scope_view, self.UI_scope_selection,
                         self.UI_rows_instances, self.UI_rows_types, self.UI_categories_tree,
                         self.UI_load, self.UI_profiles):
@@ -450,6 +464,84 @@ class DataLinkWindow(OABaseWindow):
 
     def UIe_retry(self, sender, args):
         self.handler.retry()
+
+    def UIe_export(self, sender, args):
+        if not self._guard_staged() or self._busy or self._pending or self._unresolved:
+            return
+        # Commit pending debounced search/filter changes before choosing rows.
+        self._search_timer.Stop()
+        self._refresh_grid()
+        if not self._visible:
+            return
+        from Microsoft.Win32 import SaveFileDialog
+        dialog = SaveFileDialog()
+        dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
+        dialog.DefaultExt = '.xlsx'
+        dialog.AddExtension = True
+        dialog.OverwritePrompt = True
+        dialog.FileName = 'Data Link.xlsx'
+        dialog.Title = 'Export visible rows after search and column filters (all ticks)'
+        if dialog.ShowDialog(self):
+            self.handler.submit(('export', dialog.FileName,
+                                 tuple(row['unique_id'] for row in self._visible), self._scope, self._mode))
+
+    def UIe_import(self, sender, args):
+        if not self._guard_staged() or self._busy or self._pending or self._unresolved:
+            return
+        from Microsoft.Win32 import OpenFileDialog
+        dialog = OpenFileDialog()
+        dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
+        dialog.Title = 'Import Data Link workbook -- preview, then stage changes'
+        dialog.CheckFileExists = True
+        if dialog.ShowDialog(self):
+            self.handler.submit(('import', dialog.FileName))
+
+    def _open_import(self, data):
+        if self.closed:
+            return
+        from dl_import import ImportPreviewWindow
+        try:
+            picker = ImportPreviewWindow(data['path'], data['previews'])
+            self._import_preview = picker
+            picker.Owner = self
+            picker.ShowDialog()
+            if picker.result is not None and not self.closed:
+                # Import rows are resolved by UniqueId, even if they were not
+                # loaded in the previous scope. Adopt only on Stage, never Cancel.
+                self._specs = data['specs']
+                self._columns = [logic.column_id(spec) for spec in self._specs]
+                self._choices, self._dropdowns = data['choices'], data['dropdowns']
+                self._staged = values.StagedEdits(data['rows'], self._specs, self._choices)
+                excel.stage_preview(picker.result, self._staged)
+                self.handler.adopt_import(data['rows'],
+                    [dict(spec, choices=self._choices.get(logic.column_id(spec), ())) for spec in self._specs],
+                    data['workbook']['meta']['rows_mode'])
+                self._scope, self._mode = data['workbook']['meta']['scope'], data['workbook']['meta']['rows_mode']
+                self._checked = set(row['category_id'] for row in data['rows'])
+                self._syncing = True
+                for value in ('model', 'view', 'selection'):
+                    getattr(self, 'UI_scope_' + value).IsChecked = value == self._scope
+                self.UI_rows_instances.IsChecked = self._mode == 'instances'
+                self.UI_rows_types.IsChecked = self._mode == 'types'
+                self._syncing = False
+                self._filters.clear()
+                self.UI_elements_search.Text = ''
+                self._ticked.clear()
+                self._set_rows(data['rows'])
+                self._render_tree()
+                self._message = u'Import: {0} cells staged. Review tinted cells, then press Apply.'.format(len(self._staged.edits))
+            else:
+                self._message = u'Import cancelled; no edits staged'
+        except Exception as ex:
+            self._message = u'Import preview: {0}'.format(ex)
+            self.handler._log()
+        finally:
+            self._reviewing = False
+            self._import_preview = None
+            self._update_controls()
+            if self._refresh_after_idle and not self._staged.edits and not self.closed:
+                self._refresh_after_idle = False
+                self._request('load')
 
     def _profile_list(self):
         self._syncing = True
@@ -760,6 +852,8 @@ class DataLinkWindow(OABaseWindow):
         self._message = message
         self._allow_close = True  # Mandatory lifecycle close; never delay a document switch.
         self._update_controls()
+        if self._import_preview is not None:
+            self._import_preview.Close()
         self.Close()
 
     def UIe_closed(self, sender, args):
