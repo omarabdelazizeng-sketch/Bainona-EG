@@ -19,7 +19,7 @@ from Autodesk.Revit.DB import (
 from pyrevit import script as pyscript
 
 from bainona.ids import id_int, make_id, is_invalid
-from bainona.transactions import commit, safe_rollback
+from bainona.transactions import commit, safe_rollback, CommitFailed
 from oa_utils import get_all_sheets
 from bec_sheet_engine import internal_to_mm, match_viewport_title
 from bainona.align_viewports_logic import (
@@ -99,6 +99,28 @@ def _get_view_model_center(view):
     except Exception:
         pass
     return (0.0, 0.0)
+
+
+def _has_sheet_transforms(view, vp):
+    """Revit 2022+ exposes the exact model -> projection -> sheet chain."""
+    return hasattr(vp, 'GetProjectionToSheetTransform') and hasattr(view, 'GetModelToProjectionTransforms')
+
+
+def _model_to_projection(view):
+    """Plan views have one model-to-projection transform (no split regions)."""
+    return view.GetModelToProjectionTransforms()[0].GetModelToProjectionTransform()
+
+
+def _sheet_point_of_model(view, vp, model_pt):
+    """Where model_pt lands on the sheet through this viewport (sheet feet)."""
+    proj = _model_to_projection(view).OfPoint(model_pt)
+    return vp.GetProjectionToSheetTransform().OfPoint(proj)
+
+
+def _model_point_of_sheet(view, vp, sheet_pt):
+    """Model point shown at sheet_pt through this viewport (plan: Z of the view plane)."""
+    proj = vp.GetProjectionToSheetTransform().Inverse.OfPoint(sheet_pt)
+    return _model_to_projection(view).Inverse.OfPoint(proj)
 
 
 def _collect_sheets_data(doc):
@@ -230,6 +252,16 @@ def main():
 
     ref_sheet_center = (ref_vp.GetBoxCenter().X, ref_vp.GetBoxCenter().Y)
     ref_model_center = _get_view_model_center(ref_view)
+    # Exact path: the model point shown at the reference viewport's centre, and
+    # the sheet point where it sits. Every target is moved so that the SAME model
+    # point lands on the SAME sheet point. Independent of crop / annotation crop.
+    exact = _has_sheet_transforms(ref_view, ref_vp)
+    if exact:
+        try:
+            anchor_sheet = ref_vp.GetBoxCenter()
+            anchor_model = _model_point_of_sheet(ref_view, ref_vp, anchor_sheet)
+        except Exception:
+            exact = False
 
     results = []
 
@@ -305,14 +337,25 @@ def main():
                 target_view.RightDirection.Z,
             ))
 
-            target_sheet_xy = compute_target_sheet_center(
-                ref_sheet_center, ref_model_center, tgt_model_center,
-                scale, view_angle
-            )
+            old_box_center = target_vp.GetBoxCenter()
+            method_note = None
+            if exact and _has_sheet_transforms(target_view, target_vp):
+                # Where the anchor model point sits now on this sheet -> shift by the gap.
+                now = _sheet_point_of_model(target_view, target_vp, anchor_model)
+                new_box_center = XYZ(old_box_center.X + (anchor_sheet.X - now.X),
+                                     old_box_center.Y + (anchor_sheet.Y - now.Y), 0.0)
+            else:
+                # Fallback (older API): assumes the viewport box centre is the crop
+                # centre, which is only true with an active crop and a symmetric
+                # annotation crop.
+                target_sheet_xy = compute_target_sheet_center(
+                    ref_sheet_center, ref_model_center, tgt_model_center,
+                    scale, view_angle
+                )
+                new_box_center = XYZ(target_sheet_xy[0], target_sheet_xy[1], 0.0)
+                method_note = 'approximate (crop-centre method)'
 
             # 3. Viewport move
-            old_box_center = target_vp.GetBoxCenter()
-            new_box_center = XYZ(target_sheet_xy[0], target_sheet_xy[1], 0.0)
             target_vp.SetBoxCenter(new_box_center)
 
             # 4. Read back and verify deviations > 0.1 mm
@@ -334,6 +377,8 @@ def main():
                 status_notes.append('Aligned (deviation {0:.2f} mm > 0.1 mm)'.format(dev_mm))
             else:
                 status_notes.append('Aligned')
+            if method_note:
+                status_notes.append(method_note)
 
             # 5. Optional title position match
             if window.result_match_title:
@@ -351,12 +396,16 @@ def main():
                 'result': ' · '.join(status_notes),
             })
 
-        commit_status = commit(t)
-        if commit_status != TransactionStatus.Committed:
-            output.print_md(
-                u'**Error:** Transaction did not commit. Status: {0}'.format(commit_status)
-            )
+        commit(t)  # raises CommitFailed unless Committed
+    except CommitFailed as cf:
+        if cf.status == TransactionStatus.Pending:
+            # Pending: Revit still owns the outcome; no rollback, no further API calls.
+            output.print_md(u'**Stopped:** the transaction is Pending (unresolved failures). '
+                            u'Resolve them in Revit; nothing more was done.')
             return
+        safe_rollback(t)
+        output.print_md(u'**Error:** Transaction did not commit: {0}'.format(cf))
+        return
     except Exception as ex:
         safe_rollback(t)
         output.print_md(u'**Error:** Transaction rolled back due to exception:')

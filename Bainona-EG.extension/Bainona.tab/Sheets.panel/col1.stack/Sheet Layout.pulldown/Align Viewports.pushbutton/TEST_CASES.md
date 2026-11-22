@@ -97,3 +97,10 @@ sits at the SAME SHEET POSITION as on a reference sheet (our own take on DiRoots
 - **TC-10 Light Theme:** Open window in Light theme; verify header logo, Oxanium/IBM Plex fonts, chamfered buttons, DataGrid selection checkboxes, and no clipped labels.
 - **TC-11 Dark Theme:** Set Revit / Bainona theme to Dark; reopen window; verify all text, dropdowns, and borders switch to Dark tokens with zero white boxes.
 - **TC-12 Inline Messages:** Attempting to click Align when no eligible targets are selected surfaces an inline error message in the footer bar; no modal popups appear.
+
+## Added in review (exact alignment)
+
+| ID | Steps | Expected |
+|---|---|---|
+| AV-X1 | Target view with its crop region OFF, or an annotation crop with uneven offsets. Align it to a reference sheet. | A grid intersection visible in both views sits at exactly the same sheet position (check with a detail line on both sheets). The report row has no "approximate" note on Revit 2022+. |
+| AV-X2 | Compare the preview distance with the report. | The preview uses the crop-centre estimate; the report shows the real move. A difference is expected when the crop is off or the annotation crop is uneven. |
