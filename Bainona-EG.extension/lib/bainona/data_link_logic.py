@@ -104,6 +104,8 @@ def write_plan(edits):
 
 
 def spec_label(spec):
+    if spec.get('schedule_heading'):
+        return _text(spec['name'])
     return _text(spec['name']) + (u' · Type' if spec['owner'] == 'type' else u'')
 
 

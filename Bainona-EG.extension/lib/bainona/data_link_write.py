@@ -64,6 +64,8 @@ def _guard(doc, edit, spec):
         raise _CellProblem('Linked document is read-only')
     if spec.get('spatial_readonly'):
         raise _CellProblem('Read-only spatial information')
+    if spec.get('schedule_readonly'):
+        raise _CellProblem(spec['schedule_readonly'])
     element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
     if element is None:
         raise _CellProblem('Element no longer exists')

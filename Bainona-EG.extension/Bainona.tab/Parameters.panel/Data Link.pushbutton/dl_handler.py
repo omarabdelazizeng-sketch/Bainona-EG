@@ -20,6 +20,7 @@ from bainona import data_link_write as writer
 from bainona import data_link_values as values
 from bainona import data_link_xlsx as excel
 from bainona import data_link_rooms as rooms
+from bainona import data_link_schedules as schedules
 from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -63,9 +64,12 @@ class DataLinkHandler(IExternalEventHandler):
         self._loaded_specs, self._loaded_rows = [], []
         self._loaded_mode = 'instances'
         self._loaded_spatial = ''
+        self._loaded_schedule = None
 
-    def _read_rows(self, doc, ids, specs, mode, spatial_mode=None):
-        rows = collect.read_rows(doc, ids, specs, mode)
+    def _read_rows(self, doc, ids, specs, mode, spatial_mode=None, schedule=None):
+        schedule = self._loaded_schedule if schedule is None else schedule
+        rows = (schedules.read_rows(doc, ids, specs) if schedule else
+                collect.read_rows(doc, ids, specs, mode))
         spatial_mode = self._loaded_spatial if spatial_mode is None else spatial_mode
         if spatial_mode:
             rooms.decorate(doc, rows, spatial_mode)
@@ -217,14 +221,25 @@ class DataLinkHandler(IExternalEventHandler):
                     except Exception as ex:
                         cell.update(editable=False, reason=unicode(ex))
         result = excel.export_workbook(path, rows, self._loaded_specs, self._model_identity(doc),
-                                       scope, mode, choices, self._loaded_spatial)
-        result['message'] = u'Exported {rows:,} visible rows / {sheets} category sheets in {seconds:.1f} s'.format(**result)
+                                       scope, mode, choices, self._loaded_spatial, self._loaded_schedule)
+        result['message'] = u'Exported {rows:,} visible rows / {sheets} worksheets in {seconds:.1f} s'.format(**result)
         return result
 
     def _import(self, doc, path):
         workbook = excel.read_import(path, self._model_identity(doc))
         specs = workbook['specs']
         spatial_mode = workbook['meta'].get('spatial_mode', '')
+        schedule = excel.schedule_context(workbook['meta'])
+        if schedule:
+            current_schedule = schedules.resolve(doc, schedule['unique_id'])
+            current = schedules.specs(doc, current_schedule, schedules.element_ids(doc, current_schedule))
+            # File metadata cannot grant writes to a formula/combined/linked
+            # field. Refuse stale definition mappings; export again instead.
+            signature = lambda ss: [(logic.column_id(s), s['key'], s['owner'], s['storage'],
+                                     s.get('schedule_readonly', ''), s.get('schedule_field_type', '')) for s in ss]
+            if signature(specs) != signature(current):
+                raise ValueError('Schedule fields changed since export; export a new workbook')
+            specs = workbook['specs'] = current
         if spatial_mode == 'spaces' and not rooms.collect_ids(doc, 'spaces'):
             raise ValueError('Spaces mode is available only when the model has MEP spaces')
         ids = []
@@ -234,7 +249,7 @@ class DataLinkHandler(IExternalEventHandler):
             element = doc.GetElement(row['unique_id'])
             if element is not None:
                 ids.append(element.Id)
-        rows = self._read_rows(doc, ids, specs, workbook['meta']['rows_mode'], spatial_mode)
+        rows = self._read_rows(doc, ids, specs, workbook['meta']['rows_mode'], spatial_mode, schedule or {})
         choices, dropdowns = collect.element_id_choices(doc, rows, specs)
         cache = {}
 
@@ -280,17 +295,23 @@ class DataLinkHandler(IExternalEventHandler):
                     for flag in (False, True)]
         return dict(path=path, workbook=workbook, rows=rows, specs=specs, choices=choices,
                     dropdowns=dropdowns, previews=previews,
+                    schedules=schedules.catalogue(doc)[0] if schedule else [],
                     categories=collect.collect_categories(doc, ids, workbook['meta']['rows_mode']))
 
-    def adopt_import(self, rows, specs, mode, spatial_mode=''):
+    def adopt_import(self, rows, specs, mode, spatial_mode='', schedule=None):
         """Detached state only, called after Stage; Cancel leaves state intact."""
         self._loaded_rows, self._loaded_specs, self._loaded_mode = rows, specs, mode
         self._loaded_spatial = spatial_mode
+        self._loaded_schedule = schedule
 
     def _load(self, doc, uidoc, request):
         action, scope, mode, category_ids, column_ids = request[:5]
         spatial_mode = request[5] if len(request) > 5 else ''
+        schedule_uid = request[6] if len(request) > 6 else None
         has_spaces = bool(rooms.collect_ids(doc, 'spaces'))
+        if schedule_uid is not None:
+            return self._load_schedule(doc, uidoc, schedule_uid, has_spaces)
+        self._loaded_schedule = None
         if spatial_mode:
             if spatial_mode not in rooms.CATEGORY_IDS or (spatial_mode == 'spaces' and not has_spaces):
                 raise ValueError('Spaces mode is available only when the model has MEP spaces')
@@ -334,6 +355,29 @@ class DataLinkHandler(IExternalEventHandler):
             self._loaded_rows = result['rows']
             self._loaded_mode = mode
         result['timings'] = dict(collect.last_timings)
+        return result
+
+    def _load_schedule(self, doc, uidoc, uid, has_spaces):
+        catalogue, warnings = schedules.catalogue(doc)
+        result = dict(categories=[], view=collect.view_info(doc, uidoc.ActiveView), selection_empty=False,
+                      rows=[], specs=[], scope='model', rows_mode='instances', counts_only=False,
+                      spatial_mode='', has_spaces=has_spaces, schedules=catalogue, schedule=None,
+                      message=u'Choose a regular schedule, then Load rows.')
+        if uid:
+            schedule = schedules.resolve(doc, uid)
+            ids = schedules.element_ids(doc, schedule)
+            columns = schedules.specs(doc, schedule, ids)
+            result.update(specs=columns, rows=schedules.read_rows(doc, ids, columns),
+                          schedule=schedules.info(doc, schedule), message=schedules.NOTE)
+            result['choices'], result['dropdowns'] = collect.element_id_choices(doc, result['rows'], columns)
+            self._loaded_schedule = result['schedule']
+            self._loaded_specs = [dict(s, choices=result['choices'].get(logic.column_id(s), ())) for s in columns]
+            self._loaded_rows = result['rows']
+        else:
+            self._loaded_schedule, self._loaded_specs, self._loaded_rows = None, [], []
+        self._loaded_spatial, self._loaded_mode = '', 'instances'
+        if warnings:
+            result['message'] += u' Could not inspect {0} schedules: {1}'.format(len(warnings), '; '.join(warnings))
         return result
 
     def _apply(self, doc, payload):
@@ -387,7 +431,8 @@ class DataLinkHandler(IExternalEventHandler):
             if element is None:
                 fresh = dict(row, cells={}, error='Element no longer exists')
             else:
-                fresh = collect.read_rows(doc, [element.Id], self._loaded_specs, self._loaded_mode)[0]
+                # Spatial status is decorated once for the complete list below.
+                fresh = self._read_rows(doc, [element.Id], self._loaded_specs, self._loaded_mode, '')[0]
                 if fresh['unique_id'] != row['unique_id']:
                     fresh['previous_unique_id'] = row['unique_id']
             result['rows'].append(fresh)

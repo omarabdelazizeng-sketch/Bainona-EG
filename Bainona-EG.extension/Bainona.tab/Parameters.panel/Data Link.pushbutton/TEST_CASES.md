@@ -410,3 +410,77 @@ Final affected-suite reruns after the blank-cell creation adjustment: 24 P4 test
 file patch tool. Automatic approval review rejected recursive cleanup and then
 exact-file/empty-directory cleanup with `blocked by policy`; `Microsoft/` remains
 with only `Windows/PowerShell/ModuleAnalysisCache`. No security setting changed.
+
+## P5 — Schedules tab (2026-11-22, implemented; pending live test)
+
+Full Revit restart is required for the new shared module. Use a TEST COPY of a
+saved workshared project. This is an element view of a regular schedule, not a
+formatted schedule replica. No live Revit run has been performed for P5.
+
+| ID | Steps | Expected / evidence to record |
+|---|---|---|
+| P501 | Open Schedules; search by an English or Arabic schedule name/category. Load a door schedule with filters and phase settings. | Only regular schedules are offered. Sidebar shows category and the number of element rows loaded. Compare IDs against `FilteredElementCollector(doc, schedule.Id).WhereElementIsNotElementType()`, including a non-itemized schedule. No extra sorting, grouping or total rows. The on-screen note explains this limitation. |
+| P502 | Edit a door's Mark (retain `001`/leading zeros) and a type parameter. Stage a Family : Type change and a parameter edit together. Also try Clear, paste, tick ranges, Select, Show, Isolate and Section Box. | Same shared grid and staging/Apply machinery as Elements. Type value warning says all instances are affected, including instances outside the schedule. Type change runs first; replacement IDs and read-back follow P3. Clear uses the existing discard prompt; model actions use the current view capabilities. Record actual committed/skipped/rolled-back/unresolved outcomes. |
+| P503 | Add Formula, Percentage, Count, combined parameters, Room/FromRoom/ToRoom, material, ProjectInfo and link fields where available; include hidden direct fields and custom ColumnHeading text. | All fields remain in definition order, including hidden fields. Direct instance/type parameters use built-in/shared/project identity and actual owner, never heading/name lookup. Other fields are grey with `Schedule-only field (<type>)`. Formula/Count/Percentage/combined values show an em dash; no schedule calculation is attempted. Other read-only fields display an element/type parameter only if it exists directly there, without following Room/Material/ProjectInfo/link relationships. |
+| P504 | Create key schedules, material takeoffs, sheet/view lists, note blocks, revision and keynote schedules; try an all-linked schedule and a mixed host/link schedule. | Unavailable kinds are not listed, including an all-linked schedule with no editable host rows. Mixed schedules show exactly the host view collector's rows; any link-instance proxies are entirely read-only, including Family : Type. No linked document is opened or traversed. Record actual collector behavior in Revit 2022–2026. |
+| P505 | Export visible filtered door rows. Change Mark and a type value in Excel, calculate/save/reopen, Import, Stage, then Apply. Also change a grey formula cell, damage `_orig`, use another model, and change a schedule field's type/parameter after export. | One visible worksheet named after the schedule (normal Excel sanitizing/31-character limits), plus existing hidden metadata/originals/lookups. Text IDs/leading zeros, grey cells and dropdowns survive real Excel save. Same identity, original integrity, three-way conflicts and per-cell preview rules as Elements. Grey edits are problems; missing/damaged identity/originals refuse import. A changed live mapping or unavailable/deleted schedule refuses import; metadata cannot enable a formula write. No new element rows can be created in a schedule workbook. |
+| P506 | Use a multi-category schedule, an empty regular schedule, shared type-bound parameters reported as Instance fields, grouped/owned/global-driven/read-only parameters, staged tab/selection changes and document switch/close/Reload. | Multi-category rows still export to one schedule worksheet; an empty schedule exports headers. Shared type fields map to the actual type owner. Missing/ambiguous direct owners stay read-only. Existing per-cell guards and the one-event busy queue/lifetime rules still hold; staged edits block source changes. Reload rows after editing a field used by schedule filters to refresh membership. |
+
+Offline acceptance: `python -B dev-scripts/test_data_link_schedules.py` passes
+15 tests. Includes the complete field classification table and unknown types,
+hidden/order/header mapping, shared/project/built-in keys, shared type ownership,
+unavailable schedule kinds, exact view-collector scope, link-proxy guards,
+read-only direct display and placeholders, shared type-first Apply/read-back,
+one-sheet multi-category Excel/originals/grey cells, import/staging, stale
+definition refusal, empty schedules and detached window source/search guards.
+All existing tests and shared stubs remain unchanged.
+
+Rendered from production XAML and cell templates through
+`dev-scripts/render_data_link_schedules.ps1` / `dev-scripts/render_xaml.ps1`.
+Both OFFLINE SAMPLE images were opened and inspected: readable light/dark
+text, visible selected schedule, category/count, staged cells, grey formula/count
+cells, and the element-view limitation note; no clipping at 1500 x 820.
+
+- docs/mockups/data-link/renders/DataLinkUI-P5-light.png
+- docs/mockups/data-link/renders/DataLinkUI-P5-dark.png
+
+### Every Revit API member used by P5
+
+The new schedule boundary uses the following exact members. Optional field
+flags and special-category enum values are capability checked. New collection
+and field mapping were checked against the API references and the
+[Autodesk schedule guide](https://help.autodesk.com/cloudhelp/2025/ESP/Revit-API/files/Revit_API_Developers_Guide/Basic_Interaction_with_Revit_Elements/Views/View_Types/TableView/ViewSchedule/Revit_API_Revit_API_Developers_Guide_Basic_Interaction_with_Revit_Elements_Views_View_Types_TableView_ViewSchedule_Working_with_ViewSchedule_html.html).
+This verifies the API contract, not live IronPython dispatch.
+
+| Path | Exact members used |
+|---|---|
+| Schedule eligibility and rows | `FilteredElementCollector(Document)`, `FilteredElementCollector(Document,ElementId)`, `OfClass(ViewSchedule)`, `WhereElementIsNotElementType()`; `ViewSchedule.Definition`, inherited `IsTemplate`, `Id`, `UniqueId`, `Name`; `ViewSchedule.IsTitleblockRevisionSchedule`, `IsInternalKeynoteSchedule`; `ScheduleDefinition.IsKeySchedule`, `IsMaterialTakeoff`, `CategoryId`, `FamilyId`, `IncludeLinkedFiles`; `RevitLinkInstance` runtime check; `Category.GetCategory(Document,ElementId)`, `Category.Name`; `BuiltInCategory.OST_Sheets`, `OST_Views`, `OST_GenericAnnotation`, `OST_Revisions`, `OST_KeynoteTags`, `OST_RvtLinks`. |
+| Field mapping | `ScheduleDefinition.GetFieldOrder()`, `GetField(ScheduleFieldId)`; `ScheduleField.FieldType`, `ParameterId`, `GetName()`, `ColumnHeading`, `IsHidden`, `IsCombinedParameterField`, `IsCalculatedField`; `ScheduleFieldType` names are compared as text with an Instance/ElementType allowlist; `Document.GetElement(ElementId/string)`; `ParameterElement` / `SharedParameterElement` runtime checks, `SharedParameterElement.GuidValue`. |
+| Shared direct discovery and reads | `Element.Parameters`, `Id`, `UniqueId`, `Category`, `GetTypeId()`, `get_BoundingBox(null)`, `GroupId`, `Name` (existing `Element.Name` getter fallback); `ElementType` runtime check and `FamilyName`; `Category.Id`, `Name`, `Parent`, `AllowsBoundParameters`, `CategoryType`; `CategoryType.Model/Annotation`; `BuiltInCategory.OST_Cameras`; `Parameter.Id`, `Definition`, `IsShared`, `GUID`, `StorageType`, `HasValue`, `IsReadOnly`, `AsString()`, `AsDouble()`, `AsInteger()`, `AsElementId()`, `AsValueString()`, `GetAssociatedGlobalParameter()`; `Definition.Name`, `GetDataType()`, `GetGroupTypeId()`, `ParameterGroup`, `ParameterType`; `ForgeTypeId.TypeId`, `LabelUtils.GetLabelForGroup()/GetLabelFor()`, `SpecTypeId.Boolean.YesNo`, legacy `ParameterType.YesNo`; `ParameterElement.GetDefinition()`, `SharedParameterElement.ShouldHideWhenNoValue()`; `Element.get_Parameter(BuiltInParameter/Guid/Definition)`; `ElementId.Value/IntegerValue` and constructors only via `bainona.ids`. |
+| Shared choices and type column | `FilteredElementCollector.OfClass(Level/Phase/Material)`, `WhereElementIsElementType()`; `Element.GetValidTypes()`, `ChangeTypeId(ElementId)`, `IsValidObject`; `BuiltInParameter.FAMILY_LEVEL_PARAM`, `INSTANCE_REFERENCE_LEVEL_PARAM`, `WALL_BASE_CONSTRAINT`, `WALL_HEIGHT_TYPE`, `ROOM_LEVEL_ID`, `SCHEDULE_LEVEL_PARAM`, `ROOF_BASE_LEVEL_PARAM`, `FAMILY_BASE_LEVEL_PARAM`, `FAMILY_TOP_LEVEL_PARAM`, `PHASE_CREATED`, `PHASE_DEMOLISHED`, `ROOM_PHASE`, `ROOM_PHASE_ID`, `MATERIAL_ID_PARAM`, `STRUCTURAL_MATERIAL_PARAM` (existing capability-checked reference-choice whitelist). |
+| Shared Apply | `Document.IsLinked`, `IsWorkshared`, `GetUnits()`, `Regenerate()`; `WorksharingUtils.GetCheckoutStatus`, `CheckoutStatus.OwnedByOtherUser`; `Definition.VariesAcrossGroups`; `Parameter.Set(string/int/double/ElementId)`, `ClearValue()`; `ForgeTypeId(string)`, `UnitFormatUtils.TryParse(Units,ForgeTypeId,string,out double)`; `Transaction(Document,string)`, `Start()`, `GetName()`, `GetStatus()`, `GetFailureHandlingOptions()`, `SetFailureHandlingOptions()`, `Commit()`, `RollBack()`; `FailureHandlingOptions.SetFailuresPreprocessor()`; `IFailuresPreprocessor.PreprocessFailures()`, `FailuresAccessor.GetFailureMessages()`, `FailureMessageAccessor.GetSeverity()/GetDescriptionText()`, `FailureProcessingResult.Continue`; `SubTransaction(Document)`, `Start()/GetStatus()/Commit()/RollBack()`; `TransactionGroup(Document,string)`, `Start()/GetStatus()/Assimilate()/RollBack()`; `TransactionStatus.Started/Committed/RolledBack/Pending`; `RegenerationFailedException`. |
+| Shared modeless boundary and Excel identity | `IExternalEventHandler.Execute()/GetName()`, `UIApplication.ActiveUIDocument`, `UIDocument.Document/ActiveView`, `Selection.GetElementIds()`, `ExternalEvent.Raise()/Dispose()`, `ExternalEventRequest.Accepted`; `Document.GetHashCode()/Title`, `CreationGUID`, `IsDetached`, `IsModelInCloud`, `IsWorkshared`, `PathName`, `GetCloudModelPath()`, `GetWorksharingCentralModelPath()`; `ModelPath.GetProjectGUID()/GetModelGUID()`, `ModelPathUtils.ConvertModelPathToUserVisiblePath()`; `Application.DocumentClosing`, `DocumentClosingEventArgs.Document`, `UIApplication.ViewActivated`, `ViewActivatedEventArgs.Document`; `View.IsTemplate/Name/CanUseTemporaryVisibilityModes()`, `View3D` runtime check. Existing cross-tab Spaces availability reads `OfCategory(OST_MEPSpaces)`, `WhereElementIsNotElementType()`, `ToElementIds()`. |
+| Shared Select/Show/Isolate/Section Box | `UIDocument.Selection.SetElementIds()`, `ShowElements()`, `RequestViewChange()`; `View.IsTemplate`, `CanUseTemporaryVisibilityModes()`, `IsolateElementsTemporary()`; `BoundingBoxXYZ.Min/Max/Transform`, `Transform.OfPoint()`, `XYZ` constructor and `X/Y/Z`; `Document.GetDefaultElementTypeId(ElementTypeGroup.ViewType3D)`; `FilteredElementCollector.OfClass(View3D/ViewFamilyType)`; `ViewFamilyType.ViewFamily`, `ViewFamily.ThreeDimensional`; `View3D.CreateIsometric()`, `SetSectionBox()`, `IsSectionBoxActive`; `View.Name` assignment and the same checked transactions/ownership guards above. |
+
+API references: [schedule kinds](https://help.autodesk.com/cloudhelp/2024/PTB/Revit-API/files/Revit_API_Developers_Guide/Basic_Interaction_with_Revit_Elements/Views/View_Types/TableView/ViewSchedule/Revit_API_Revit_API_Developers_Guide_Basic_Interaction_with_Revit_Elements_Views_View_Types_TableView_ViewSchedule_Creating_a_Schedule_html.html),
+[ScheduleFieldType and shared ownership](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/9888db7d-00d0-4fd7-a1a9-cdd1fb5fce16.htm),
+[ScheduleDefinition](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/420696e3-f3ec-1a1d-1205-36a8119d81e5.htm),
+[schedule collector](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/6359776d-915e-f8a2-4147-b31024671ee1.htm).
+
+Live gates still pending: all P501–P506 steps, real Excel re-save, phase/filter
+membership, shared type fields, mixed-link collector results, worksharing/group
+and unit guards, type replacement, Pending/failure handling and D3 lifetime.
+No model save/sync, schedule-definition write, formatted table export or
+Sheet Studio change is introduced by P5.
+
+Repository gate: **Summary: 47 passed, 1 failed**. The only failure is the
+unchanged `test_autocad_post.py:349`: Core Console exits before opening the copied
+drawing with `FATAL ERROR: Problem with setting up current profile.` All Data
+Link, existing Excel, Sheet Studio and WPF checks pass. Final affected-suite
+reruns cover the calculated Percentage classification and shared Apply refresh.
+
+Post-write review (2026-11-22): the only changed XAML, DataLinkUI.xaml, is clean;
+no findings. `acad.err` was deleted using the exact-file patch tool. Automatic
+approval review rejected both recursive and exact-file/empty-directory cleanup
+of `Microsoft/` with `blocked by policy`; its PowerShell ModuleAnalysisCache
+remains. No execution-policy or other security setting was changed.

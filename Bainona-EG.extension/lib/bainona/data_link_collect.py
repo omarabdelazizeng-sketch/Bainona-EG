@@ -411,15 +411,35 @@ def element_id_choices(doc, rows, specs):
             dropdowns.append(column)
         else:
             cache_key = 'names'
+        if cls is None and rows and not any(
+                (row.get('cells', {}).get(column) or {}).get('editable') for row in rows):
+            # Read-only everywhere (e.g. a host reference): no model-wide name list.
+            cache_key = 'none'
+            cache.setdefault(cache_key, [])
         if cache_key not in cache:
-            collector = DB.FilteredElementCollector(doc)
-            elements = collector.OfClass(cls) if cls is not None else collector
-            cache[cache_key] = [(_name(element), _id_text(element.Id))
-                                for element in elements if _name(element)]
+            if cls is None:
+                # Unknown target class: name-match across types and instances. Revit
+                # refuses to iterate a collector with no filter (seen live on a door
+                # schedule), so the two complementary Where* filters are required.
+                cache[cache_key] = [(_name(element), _id_text(element.Id))
+                                    for where in ('WhereElementIsElementType', 'WhereElementIsNotElementType')
+                                    for element in getattr(DB.FilteredElementCollector(doc), where)()
+                                    if _name(element)]
+            else:
+                cache[cache_key] = [(_name(element), _id_text(element.Id))
+                                    for element in DB.FilteredElementCollector(doc).OfClass(cls)
+                                    if _name(element)]
         candidates = set(cache[cache_key])
         for row in rows:
             cell = row.get('cells', {}).get(column)
-            if cell and cell.get('raw') is not None and int(cell['raw']) < 0 and cell.get('display'):
+            raw = cell.get('raw') if cell else None
+            if raw in (None, u'', '') or not cell.get('display'):
+                continue  # unset ElementId parameter reads as ''
+            try:
+                negative = int(raw) < 0
+            except (TypeError, ValueError):
+                continue
+            if negative:
                 candidates.add((cell['display'], cell['raw']))
         choices[column] = sorted(candidates)
     return choices, dropdowns
