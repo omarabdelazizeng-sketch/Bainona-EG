@@ -352,6 +352,121 @@ def evaluate(row, rule_set, specs_by_col=None):
 
 
 # =============================================================================
+# EVALUATION FAILURES & BATCH EVALUATION
+# =============================================================================
+
+def record_failure(failures, kind, element_id, error_text):
+    """Record an evaluation failure for an element.
+
+    Remembers count, up to 5 example element ids, and the first error text.
+    """
+    kind_text = _text(kind)
+    if kind_text not in failures:
+        failures[kind_text] = {
+            'kind': kind_text,
+            'count': 0,
+            'example_ids': [],
+            'first_error': _text(error_text)
+        }
+    entry = failures[kind_text]
+    entry['count'] += 1
+    eid_str = _text(element_id)
+    if eid_str and len(entry['example_ids']) < 5 and eid_str not in entry['example_ids']:
+        entry['example_ids'].append(eid_str)
+    if not entry.get('first_error'):
+        entry['first_error'] = _text(error_text)
+
+
+class FilterEvaluationResult(object):
+    """Container for filter evaluation results, failures, and counts."""
+
+    def __init__(self, matches, non_matches, failures, failure_count, total_count=0):
+        self.matches = matches
+        self.non_matches = non_matches
+        self.failures = failures
+        self.failure_count = failure_count
+        self.matched_count = len(matches)
+        self.total_count = total_count
+
+    def __getitem__(self, key):
+        if key == 'matches' or key == 0:
+            return self.matches
+        if key == 'non_matches' or key == 1:
+            return self.non_matches
+        if key == 'failures' or key == 2:
+            return self.failures
+        if key == 'failure_count':
+            return self.failure_count
+        if key == 'matched_count':
+            return self.matched_count
+        if key == 'total_count':
+            return self.total_count
+        raise KeyError(key)
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def __contains__(self, key):
+        return key in ('matches', 'non_matches', 'failures', 'failure_count', 'matched_count', 'total_count')
+
+    def __iter__(self):
+        return iter((self.matches, self.non_matches, self.failures))
+
+    def __len__(self):
+        return 3
+
+    def __repr__(self):
+        return (u"<FilterEvaluationResult matches={0} non_matches={1} failures={2}>"
+                .format(len(self.matches), len(self.non_matches), self.failure_count))
+
+
+def evaluate_rows(rows, rule_set, specs_by_col=None):
+    """Evaluate a rule set across a sequence of row dicts.
+
+    Never crashes the whole filter if a single row or rule evaluation raises.
+    Tracks matches, non-matches, and failed elements.
+    Returns FilterEvaluationResult.
+    """
+    matches = []
+    non_matches = []
+    failures = {}
+    failure_count = 0
+
+    if not rows:
+        return FilterEvaluationResult([], [], failures, 0, 0)
+
+    for row in rows:
+        eid = u''
+        if isinstance(row, dict):
+            eid = row.get('element_id') or row.get('unique_id') or u''
+
+        # If parameter read already recorded an error on this row
+        if isinstance(row, dict) and row.get('error'):
+            record_failure(failures, u'reading a parameter value', eid, row.get('error'))
+            failure_count += 1
+            continue
+
+        try:
+            matched = evaluate(row, rule_set, specs_by_col)
+            if matched:
+                matches.append(row)
+            else:
+                non_matches.append(row)
+        except Exception as ex:
+            record_failure(failures, u'evaluating a rule', eid, text_type(ex))
+            failure_count += 1
+
+    return FilterEvaluationResult(matches, non_matches, failures, failure_count, len(rows))
+
+
+evaluate_filter = evaluate_rows
+run_filter = evaluate_rows
+
+
+# =============================================================================
 # VALIDATION
 # =============================================================================
 
