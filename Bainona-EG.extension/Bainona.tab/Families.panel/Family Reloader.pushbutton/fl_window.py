@@ -18,6 +18,7 @@ import wpf
 from System.Windows import (
     MessageBox,
     MessageBoxButton,
+    MessageBoxResult,
     Thickness,
     VerticalAlignment,
     Visibility,
@@ -44,6 +45,22 @@ from bainona.family_library_logic import (
     evaluate_families_health,
     filter_health_families,
     export_health_report_to_excel,
+)
+from bainona.family_thumbnail_logic import (
+    MODE_COPY,
+    MODE_OVERWRITE,
+    DEFAULT_PREFERRED_VIEW,
+    STYLE_SHADED,
+    STYLE_REALISTIC,
+    STYLE_HIDDEN_LINE,
+    STYLE_CONSISTENT_COLORS,
+    DETAIL_FINE,
+    DETAIL_MEDIUM,
+    DETAIL_COARSE,
+    scan_thumbnail_folder,
+    filter_thumbnail_items,
+    load_settings as load_thumb_settings,
+    save_settings as save_thumb_settings,
 )
 from bainona.family_health_collector import (
     collect_project_families_health,
@@ -96,6 +113,19 @@ class HealthRow(object):
         self.HostKind = item.get('host_kind', 'none')
         self.FindingsText = item.get('findings_text', u'')
         self.HasProblems = item.get('has_problems', False)
+
+
+class ThumbnailRow(object):
+    """View model row for the thumbnails browser DataGrid."""
+    def __init__(self, item, is_selected=True):
+        self.item = item
+        self.IsSelected = is_selected
+        self.FamilyName = item['family_name']
+        self.RelPath = item.get('rel_path', item['family_name'] + '.rfa')
+        self.Size = item.get('size_str', '0 B')
+        self.Modified = item.get('modified_str', '')
+        self.Status = item.get('status_str', 'Ready')
+        self.Path = item['path']
 
 
 class OA_FamilyLibraryWindow(OABaseWindow):
@@ -152,6 +182,50 @@ class OA_FamilyLibraryWindow(OABaseWindow):
 
         # Collect and evaluate health families
         self._init_health_data()
+
+        # Thumbnail state & settings
+        self._thumb_settings = load_thumb_settings()
+        self._scanned_thumb_items = []
+        self._thumbnail_rows = ObservableCollection[ThumbnailRow]()
+        self.UI_grid_thumb.ItemsSource = self._thumbnail_rows
+
+        thumb_src = self._thumb_settings.get('source_folder', '')
+        if thumb_src:
+            self.UI_txt_thumb_source.Text = thumb_src
+
+        thumb_sub = self._thumb_settings.get('include_subfolders', True)
+        self.UI_chk_thumb_subfolders.IsChecked = bool(thumb_sub)
+
+        thumb_mode = self._thumb_settings.get('mode', MODE_COPY)
+        if thumb_mode == MODE_OVERWRITE:
+            self.UI_rad_thumb_overwrite.IsChecked = True
+            self.UI_rad_thumb_copy.IsChecked = False
+            self.UI_pnl_thumb_output.Visibility = Visibility.Collapsed
+        else:
+            self.UI_rad_thumb_copy.IsChecked = True
+            self.UI_rad_thumb_overwrite.IsChecked = False
+            self.UI_pnl_thumb_output.Visibility = Visibility.Visible
+
+        thumb_out = self._thumb_settings.get('output_folder', '')
+        if thumb_out:
+            self.UI_txt_thumb_output.Text = thumb_out
+
+        thumb_view = self._thumb_settings.get('preferred_view_name', DEFAULT_PREFERRED_VIEW)
+        self.UI_txt_thumb_view_name.Text = thumb_view
+
+        thumb_style = self._thumb_settings.get('visual_style', STYLE_SHADED)
+        style_map = {STYLE_SHADED: 0, STYLE_REALISTIC: 1, STYLE_HIDDEN_LINE: 2, STYLE_CONSISTENT_COLORS: 3}
+        self.UI_cmb_thumb_visual_style.SelectedIndex = style_map.get(thumb_style, 0)
+
+        thumb_lvl = self._thumb_settings.get('detail_level', DETAIL_FINE)
+        lvl_map = {DETAIL_FINE: 0, DETAIL_MEDIUM: 1, DETAIL_COARSE: 2}
+        self.UI_cmb_thumb_detail_level.SelectedIndex = lvl_map.get(thumb_lvl, 0)
+
+        self.UI_chk_thumb_fit_view.IsChecked = bool(self._thumb_settings.get('fit_view', True))
+        self.UI_chk_thumb_hide_annotations.IsChecked = bool(self._thumb_settings.get('hide_annotations_and_ref_planes', True))
+
+        if thumb_src and os.path.isdir(thumb_src):
+            self._do_scan_thumbnails(thumb_src)
 
         # Tab selection
         try:
@@ -649,14 +723,116 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             self.UI_btn_action.Content = "Export Families"
         elif self.UI_tabs.SelectedIndex == 1:
             self.UI_btn_action.Content = "Load Selected"
-        else:
+        elif self.UI_tabs.SelectedIndex == 2:
             self.UI_btn_action.Content = "Select Instances"
+        elif self.UI_tabs.SelectedIndex == 3:
+            self.UI_btn_action.Content = "Set Thumbnails"
 
     def UIe_tab_changed(self, sender, e):
         self._update_action_button()
 
+    # =========================================================================
+    # THUMBNAIL TAB LOGIC & EVENT HANDLERS
+    # =========================================================================
+
+    def _do_scan_thumbnails(self, folder_path):
+        """Scan source folder for .rfa families and populate thumbnails grid."""
+        include_subs = bool(self.UI_chk_thumb_subfolders.IsChecked)
+        self._scanned_thumb_items = scan_thumbnail_folder(folder_path, include_subfolders=include_subs)
+        self._rebuild_thumbnail_collection()
+
+    def _rebuild_thumbnail_collection(self):
+        """Filter scanned items and repopulate the thumbnail ObservableCollection."""
+        query = self.UI_txt_thumb_search.Text.strip() if hasattr(self, 'UI_txt_thumb_search') else ''
+        filtered = filter_thumbnail_items(self._scanned_thumb_items, query=query)
+
+        self._thumbnail_rows.Clear()
+        for item in filtered:
+            self._thumbnail_rows.Add(ThumbnailRow(item, is_selected=True))
+
+        self._update_thumbnail_count()
+
+    def _update_thumbnail_count(self):
+        """Update the count label for selected thumbnail families."""
+        total = self._thumbnail_rows.Count
+        checked = sum(1 for r in self._thumbnail_rows if r.IsSelected)
+        self.UI_lbl_thumb_count.Text = u"{0} / {1} families selected".format(checked, total)
+
+    def UIe_btn_browse_thumb_source(self, sender, e):
+        """Browse for a source folder containing family files."""
+        dlg = FolderBrowserDialog()
+        dlg.Description = "Select Source Folder for Families"
+        cur = self.UI_txt_thumb_source.Text.strip()
+        if cur and os.path.isdir(cur):
+            dlg.SelectedPath = cur
+        if dlg.ShowDialog() == DialogResult.OK:
+            chosen = dlg.SelectedPath
+            self.UI_txt_thumb_source.Text = chosen
+            self._thumb_settings['source_folder'] = chosen
+            save_thumb_settings(self._thumb_settings)
+            self._do_scan_thumbnails(chosen)
+
+    def UIe_btn_scan_thumb_source(self, sender, e):
+        """Rescan the current source folder."""
+        folder = self.UI_txt_thumb_source.Text.strip()
+        if folder and os.path.isdir(folder):
+            self._do_scan_thumbnails(folder)
+        else:
+            MessageBox.Show("Please enter or browse to a valid source folder.", "Bainona", MessageBoxButton.OK)
+
+    def UIe_thumb_subfolders_clicked(self, sender, e):
+        """Toggle subfolder scanning and rescan."""
+        folder = self.UI_txt_thumb_source.Text.strip()
+        if folder and os.path.isdir(folder):
+            self._do_scan_thumbnails(folder)
+
+    def UIe_thumb_search_changed(self, sender, e):
+        """Filter thumbnail grid in real-time."""
+        self._rebuild_thumbnail_collection()
+
+    def UIe_btn_thumb_sel_all(self, sender, e):
+        """Check all visible families in the thumbnail grid."""
+        for r in self._thumbnail_rows:
+            r.IsSelected = True
+        self._rebuild_thumbnail_rows_selection()
+
+    def UIe_btn_thumb_sel_none(self, sender, e):
+        """Uncheck all visible families in the thumbnail grid."""
+        for r in self._thumbnail_rows:
+            r.IsSelected = False
+        self._rebuild_thumbnail_rows_selection()
+
+    def _rebuild_thumbnail_rows_selection(self):
+        items = list(self._thumbnail_rows)
+        self._thumbnail_rows.Clear()
+        for item in items:
+            self._thumbnail_rows.Add(item)
+        self._update_thumbnail_count()
+
+    def UIe_thumb_row_check_clicked(self, sender, e):
+        """Checkbox in row clicked."""
+        self._update_thumbnail_count()
+
+    def UIe_rad_thumb_mode_changed(self, sender, e):
+        """Switch between Copy mode and Overwrite mode."""
+        is_copy = bool(self.UI_rad_thumb_copy.IsChecked)
+        self.UI_pnl_thumb_output.Visibility = Visibility.Visible if is_copy else Visibility.Collapsed
+
+    def UIe_btn_browse_thumb_output(self, sender, e):
+        """Browse for an output folder in Copy mode."""
+        dlg = FolderBrowserDialog()
+        dlg.Description = "Select Output Folder for Thumbnails"
+        cur = self.UI_txt_thumb_output.Text.strip()
+        if cur and os.path.isdir(cur):
+            dlg.SelectedPath = cur
+        if dlg.ShowDialog() == DialogResult.OK:
+            chosen = dlg.SelectedPath
+            self.UI_txt_thumb_output.Text = chosen
+            self._thumb_settings['output_folder'] = chosen
+            save_thumb_settings(self._thumb_settings)
+
     def UIe_btn_action(self, sender, e):
-        """Handle primary action (Export or Load) depending on active tab."""
+        """Handle primary action depending on active tab."""
         if self.UI_tabs.SelectedIndex == 0:
             # Export tab
             folder = self.UI_txt_export_folder.Text.strip()
@@ -706,9 +882,79 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             }
             self.Close()
 
-        else:
+        elif self.UI_tabs.SelectedIndex == 2:
             # Health tab
             self._trigger_select_instances()
+
+        elif self.UI_tabs.SelectedIndex == 3:
+            # Thumbnails tab
+            source_folder = self.UI_txt_thumb_source.Text.strip()
+            if not source_folder or not os.path.isdir(source_folder):
+                MessageBox.Show("Please select a valid source folder containing family files (.rfa).", "Bainona", MessageBoxButton.OK)
+                return
+
+            checked_rows = [r for r in self._thumbnail_rows if r.IsSelected]
+            if not checked_rows:
+                MessageBox.Show("Please select at least one family file to set thumbnails.", "Bainona", MessageBoxButton.OK)
+                return
+
+            is_overwrite = bool(self.UI_rad_thumb_overwrite.IsChecked)
+            mode = MODE_OVERWRITE if is_overwrite else MODE_COPY
+
+            output_folder = self.UI_txt_thumb_output.Text.strip() if not is_overwrite else ''
+            if mode == MODE_COPY:
+                if not output_folder:
+                    MessageBox.Show("Please select an output folder for saving thumbnail copies.", "Bainona", MessageBoxButton.OK)
+                    return
+            else:
+                msg = (
+                    "You have selected 'Overwrite originals'.\n\n"
+                    "Each original family file will be backed up to a timestamped backup folder before being modified.\n\n"
+                    "Do you want to proceed with overwriting?"
+                )
+                res = MessageBox.Show(msg, "Bainona -- Overwrite Confirmation", MessageBoxButton.YesNo)
+                if res != MessageBoxResult.Yes:
+                    return
+
+            view_name = self.UI_txt_thumb_view_name.Text.strip() or DEFAULT_PREFERRED_VIEW
+            style_idx = self.UI_cmb_thumb_visual_style.SelectedIndex
+            styles = [STYLE_SHADED, STYLE_REALISTIC, STYLE_HIDDEN_LINE, STYLE_CONSISTENT_COLORS]
+            visual_style = styles[style_idx] if 0 <= style_idx < len(styles) else STYLE_SHADED
+
+            lvl_idx = self.UI_cmb_thumb_detail_level.SelectedIndex
+            levels = [DETAIL_FINE, DETAIL_MEDIUM, DETAIL_COARSE]
+            detail_level = levels[lvl_idx] if 0 <= lvl_idx < len(levels) else DETAIL_FINE
+
+            fit_view = bool(self.UI_chk_thumb_fit_view.IsChecked)
+            hide_ann = bool(self.UI_chk_thumb_hide_annotations.IsChecked)
+            include_subs = bool(self.UI_chk_thumb_subfolders.IsChecked)
+
+            # Persist choices
+            self._thumb_settings['source_folder'] = source_folder
+            self._thumb_settings['include_subfolders'] = include_subs
+            self._thumb_settings['mode'] = mode
+            self._thumb_settings['output_folder'] = output_folder
+            self._thumb_settings['preferred_view_name'] = view_name
+            self._thumb_settings['visual_style'] = visual_style
+            self._thumb_settings['detail_level'] = detail_level
+            self._thumb_settings['fit_view'] = fit_view
+            self._thumb_settings['hide_annotations_and_ref_planes'] = hide_ann
+            save_thumb_settings(self._thumb_settings)
+
+            self.result_action = 'thumbnails'
+            self.result_params = {
+                'source_folder': source_folder,
+                'rfa_paths': [r.Path for r in checked_rows],
+                'mode': mode,
+                'output_folder': output_folder,
+                'preferred_view_name': view_name,
+                'visual_style': visual_style,
+                'detail_level': detail_level,
+                'fit_view': fit_view,
+                'hide_annotations_and_ref_planes': hide_ann,
+                'include_subfolders': include_subs,
+            }
+            self.Close()
 
     def UIe_btn_back_reloader(self, sender, e):
         """Switch back to the main Family Reloader window."""

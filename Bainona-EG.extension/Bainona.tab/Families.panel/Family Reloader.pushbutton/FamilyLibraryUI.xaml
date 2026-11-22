@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Family Library" Height="650" Width="950" MinHeight="550" MinWidth="850"
+        Title="Family Library" Height="680" Width="980" MinHeight="580" MinWidth="880"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen">
 
@@ -261,6 +261,139 @@
                                 <DataGridTextColumn Header="Findings" Binding="{Binding FindingsText}" Width="3*" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- TAB 4: THUMBNAILS -->
+                <TabItem Header="Thumbnails">
+                    <Grid Margin="18,12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Source Folder Picker -->
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Source Folder:" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="UI_txt_thumb_source" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" Padding="6,0" FontFamily="{DynamicResource FontBody}"/>
+                            <Button x:Name="UI_btn_browse_thumb_source" Grid.Column="2" Content="Browse..." Height="28" Width="85" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_thumb_source"/>
+                            <Button x:Name="UI_btn_scan_thumb_source" Grid.Column="3" Content="Rescan" Height="28" Width="75" Margin="6,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_scan_thumb_source"/>
+                            <CheckBox x:Name="UI_chk_thumb_subfolders" Grid.Column="4" Content="Include sub-folders" IsChecked="True" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="14,0,0,0" Click="UIe_thumb_subfolders_clicked"/>
+                        </Grid>
+
+                        <!-- Row 1: Filter bar -->
+                        <Grid Grid.Row="1" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="UI_txt_thumb_search" Width="220" Height="26" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_thumb_search_changed" FontFamily="{DynamicResource FontBody}"/>
+                                <Button Content="Select All" Height="26" Width="85" Margin="10,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_thumb_sel_all"/>
+                                <Button Content="Select None" Height="26" Width="95" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_thumb_sel_none"/>
+                            </StackPanel>
+                            <TextBlock x:Name="UI_lbl_thumb_count" Grid.Column="1" Text="0 / 0 families selected" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Right" FontFamily="{DynamicResource FontMono}" FontSize="12"/>
+                        </Grid>
+
+                        <!-- Row 2: DataGrid of RFA files -->
+                        <DataGrid x:Name="UI_grid_thumb" Grid.Row="2"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserSortColumns="True"
+                                  Background="{DynamicResource BgInput}"
+                                  RowBackground="{DynamicResource BgCard}"
+                                  AlternatingRowBackground="{DynamicResource BgAlt}"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{DynamicResource BorderLight}"
+                                  BorderBrush="{DynamicResource BorderLight}"
+                                  BorderThickness="1"
+                                  Foreground="{DynamicResource TextPrimary}"
+                                  FontFamily="{DynamicResource FontBody}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Select" Width="55" CanUserReorder="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Click="UIe_thumb_row_check_clicked"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Family" Binding="{Binding FamilyName}" Width="2*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Sub-folder / Path" Binding="{Binding RelPath}" Width="2*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Modified" Binding="{Binding Modified}" Width="130" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- Row 3: Options panel -->
+                        <Border Grid.Row="3" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,8,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Options Row 0: Mode Selection -->
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Mode:" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <RadioButton x:Name="UI_rad_thumb_copy" Content="Save copies to output folder" IsChecked="True" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,24,0" Click="UIe_rad_thumb_mode_changed"/>
+                                        <RadioButton x:Name="UI_rad_thumb_overwrite" Content="Overwrite originals — keeps a backup of each" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Click="UIe_rad_thumb_mode_changed"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Options Row 1: Output Folder (Copy Mode) -->
+                                <Grid x:Name="UI_pnl_thumb_output" Grid.Row="1" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Output Folder:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="UI_txt_thumb_output" Grid.Column="1" Height="26" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" Padding="6,0" FontFamily="{DynamicResource FontBody}"/>
+                                    <Button x:Name="UI_btn_browse_thumb_output" Grid.Column="2" Content="Browse..." Height="26" Width="85" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_thumb_output"/>
+                                </Grid>
+
+                                <!-- Options Row 2: View and Graphic Settings -->
+                                <WrapPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Preferred View:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="UI_txt_thumb_view_name" Width="105" Height="26" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" Text="Thumbnail" Margin="0,0,6,0" FontFamily="{DynamicResource FontBody}" ToolTip="Name of 3D view to use if present (fallback: {3D})"/>
+                                    <TextBlock Text="Visual Style:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                    <ComboBox x:Name="UI_cmb_thumb_visual_style" Height="26" Width="135" SelectedIndex="0" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,6,0">
+                                        <ComboBoxItem Content="Shaded"/>
+                                        <ComboBoxItem Content="Realistic"/>
+                                        <ComboBoxItem Content="Hidden line"/>
+                                        <ComboBoxItem Content="Consistent colours"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Detail:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                    <ComboBox x:Name="UI_cmb_thumb_detail_level" Height="26" Width="90" SelectedIndex="0" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,0">
+                                        <ComboBoxItem Content="Fine"/>
+                                        <ComboBoxItem Content="Medium"/>
+                                        <ComboBoxItem Content="Coarse"/>
+                                    </ComboBox>
+                                    <CheckBox x:Name="UI_chk_thumb_fit_view" Content="Fit view to the family" IsChecked="True" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="Frame camera extents to encompass family geometry"/>
+                                    <CheckBox x:Name="UI_chk_thumb_hide_annotations" Content="Hide annotations &amp; ref planes" IsChecked="True" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" ToolTip="Hide annotation categories and reference planes in the 3D preview view"/>
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </TabItem>
             </TabControl>
