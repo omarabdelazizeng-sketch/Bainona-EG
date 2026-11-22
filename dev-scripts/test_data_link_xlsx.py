@@ -397,6 +397,7 @@ class BoundaryTests(unittest.TestCase):
         case=HandlerTests()
         case.setUp()
         handler,mod=case.handler,case.mod
+        case.doc.GetUnits=lambda:types.SimpleNamespace(DecimalSymbol='Dot')
         workbook=dict(rows=[dict(unique_id='u1',type_unique_id='t1',cells=[dict(column_id=COL,text='new',original=['old','old',True],problem='')])],
                       specs=[spec()],meta=dict(rows_mode='instances'))
         case.doc.elements['u1']=types.SimpleNamespace(Id=1)

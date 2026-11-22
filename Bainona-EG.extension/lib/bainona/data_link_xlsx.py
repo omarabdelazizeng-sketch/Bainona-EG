@@ -211,22 +211,52 @@ def _parts(archive):
     return result, epoch1904
 
 
-def _annotations(path, sheet_name):
+def _quantity_number(raw, percent_code, decimal_symbol):
+    """OOXML numbers are invariant; percent formats scale the displayed value.
+
+    Only numeric Double cells use this path. Literal strings (including unit
+    suffixes and escaped/quoted percent symbols) retain the user's exact text.
+    """
+    number = Decimal(raw)
+    if not number.is_finite():
+        raise ValueError('Non-finite Excel number')
+    if percent_code:
+        if re.search(r'\[[<>=]', percent_code):
+            raise ValueError('Conditional Excel percentage format; enter explicit quantity text')
+        code = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', '', percent_code)
+        sections = code.split(';')
+        section = sections[1] if number < 0 and len(sections) > 1 else (
+                  sections[2] if number == 0 and len(sections) > 2 else sections[0])
+        count = section.count('%')
+        if count > 1:
+            raise ValueError('Unsupported Excel percentage format; enter explicit quantity text')
+        if count:
+            return '{0:f}'.format(number * 100).replace('.', decimal_symbol) + '%'
+    return raw.replace('.', decimal_symbol)
+
+
+def _annotations(path, sheet_name, quantity_columns=(), decimal_symbol='.'):
     """Retain special cell kinds without retaining XML trees or dense matrices."""
     result = {}
     with zipfile.ZipFile(path) as archive:
         parts, epoch1904 = _parts(archive)
-        dates = set()
+        dates, percentages = set(), {}
+        quantity_columns = set(quantity_columns)
         if 'xl/styles.xml' in archive.namelist():
             with archive.open('xl/styles.xml') as stream:
                 styles = ET.parse(stream).getroot()
             custom = dict((int(x.get('numFmtId')), x.get('formatCode', '')) for x in styles.iter(NS + 'numFmt'))
+            formats = {9: '0%', 10: '0.00%'}
+            formats.update(custom)
             xfs = styles.find(NS + 'cellXfs')
             for index, xf in enumerate(xfs if xfs is not None else ()):
                 number = int(xf.get('numFmtId', '0'))
                 code = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', '', custom.get(number, '')).lower()
                 if number in tuple(range(14, 23)) + (45, 46, 47) or re.search(r'[ydhs]|m{2}', code):
                     dates.add(index)
+                percent_code = formats.get(number, '')
+                if '%' in re.sub(r'"[^"]*"|\\.', '', percent_code):
+                    percentages[index] = percent_code
         with archive.open(parts[sheet_name]) as stream:
             events = ET.iterparse(stream, events=('start', 'end'))
             unused, root = next(events)
@@ -267,6 +297,12 @@ def _annotations(path, sheet_name):
                             converted = date.isoformat() if date.time() != datetime.time() else date.date().isoformat()
                         except (ValueError, OverflowError):
                             problem = 'Invalid Excel date'
+                    elif kind == 'n' and col in quantity_columns and cached is not None and cached.text:
+                        try:
+                            converted = _quantity_number(cached.text, percentages.get(int(cell.get('s', '0')), ''),
+                                                         decimal_symbol)
+                        except (ValueError, InvalidOperation) as ex:
+                            problem = values.text(ex)
                     if problem or converted is not None:
                         result[(row_index, col)] = (problem, converted)
                 row.clear()
@@ -275,9 +311,11 @@ def _annotations(path, sheet_name):
     return result
 
 
-def read_import(path, identity):
+def read_import(path, identity, decimal_symbol='.'):
     """Refuse missing/mismatched identity or damaged originals before staging."""
     current = _identity(identity)
+    if decimal_symbol not in ('.', ','):
+        raise ValueError('Unsupported document decimal symbol')
     meta = core.read_meta(path)
     try:
         exported = _identity(json.loads(meta.get('model_id', 'null')))
@@ -330,10 +368,11 @@ def read_import(path, identity):
             name, keys = category['sheet'], category['columns']
             if name not in names or keys[:len(FIXED)] != list(FIXED) or any(k not in columns for k in keys[len(FIXED):]):
                 raise ValueError('Category sheet or column mapping missing')
-            annotations = _annotations(path, name)
+            by_column = dict((logic.column_id(s), s) for s in specs)
+            quantities = [i for i, key in enumerate(keys) if key in by_column and by_column[key]['storage'] == 'Double']
+            annotations = _annotations(path, name, quantities, decimal_symbol)
             for index, record in enumerate(core.iter_sheet_rows(path, name)):
                 if index == 0:
-                    by_column = dict((logic.column_id(s), s) for s in specs)
                     expected = list(HEADERS) + [logic.spec_label(by_column[k]) for k in keys[len(FIXED):]]
                     if record != expected:
                         raise ValueError('Column headers or order changed; export a new workbook')
