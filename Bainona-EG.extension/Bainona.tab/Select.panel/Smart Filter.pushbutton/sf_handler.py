@@ -1177,6 +1177,10 @@ class SmartFilterHandler(IExternalEventHandler):
                     failed_count += len(chunk)
 
             assimilate(tg)
+        except CommitFailed as ex:
+            if ex.status != TransactionStatus.Pending:
+                safe_rollback(tg)
+            raise  # Pending: leave the group alone (no further API calls)
         except Exception:
             safe_rollback(tg)
             raise
