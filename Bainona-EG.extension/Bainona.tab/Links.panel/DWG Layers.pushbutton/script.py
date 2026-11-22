@@ -19,6 +19,7 @@ Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit.
 
   - [22.11.2026] pending test -- Toolbar buttons fit their labels and wrap to a second line on a smaller window (they were clipped and overlapped unless maximised); "Show all"/"Hide all" renamed "Show ticked"/"Hide ticked" (they only ever acted on ticked layers).
+  - [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
   - [21.11.2026] 1.0.0.0 pending test -- Initial release: per-view DWG layer visibility, colour and weight with profiles.
 """
 

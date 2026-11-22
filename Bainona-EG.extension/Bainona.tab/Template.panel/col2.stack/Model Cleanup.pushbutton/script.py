@@ -11,6 +11,7 @@ How-To:
 4. Review the per-group report and fresh scan. Undo restores the batch in one step.
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [22.11.2026] pending test -- Initial tool; strict per-item deletion and cascade checks.
 """
 import io

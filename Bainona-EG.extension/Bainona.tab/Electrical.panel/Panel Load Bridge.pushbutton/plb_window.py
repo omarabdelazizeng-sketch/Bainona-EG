@@ -37,6 +37,7 @@ from System.Windows.Controls import DataGridTextColumn, DataGridLength
 from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 
 PATH_SETUP_XAML = os.path.join(os.path.dirname(__file__),
@@ -296,6 +297,8 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._add_classification_columns()
         self._rebuild_collection()
         self.UI_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_grid, lambda item: item.IsSelected,
+                          self._set_panel_ticks)
 
         self.UI_target_label.Text = u'Building into: {0}   ·   Level: {1}' \
                                     u'   ·   Workset: {2}'.format(
@@ -399,8 +402,11 @@ class OA_PanelBridgeWindow(OABaseWindow):
     # ---- private ---------------------------------------------------------
 
     def _set_all(self, value):
-        for r in self._all_rows:
-            r.IsSelected = value
+        self._set_panel_ticks(self._all_rows, value)
+
+    def _set_panel_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
         self._refresh_status_label()
 

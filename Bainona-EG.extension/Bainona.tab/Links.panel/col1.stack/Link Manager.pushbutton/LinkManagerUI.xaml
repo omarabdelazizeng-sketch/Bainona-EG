@@ -83,7 +83,7 @@
 
             <!-- ================= DATAGRID ================= -->
             <Grid Grid.Row="2" Margin="20,15,20,15">
-                <DataGrid x:Name="UI_links_grid"
+                <DataGrid x:Name="UI_links_grid" SelectionMode="Extended"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
                           CanUserSortColumns="False"

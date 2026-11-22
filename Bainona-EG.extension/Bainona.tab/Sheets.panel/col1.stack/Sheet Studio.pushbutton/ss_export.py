@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Export presentation only. Dispatch detached jobs; never export from WPF."""
 import copy
+from bainona.grid_ticks import enable_range_tick
 import json
 import os
 import re
@@ -68,6 +69,9 @@ class ExportMixin(object):
         self._export_rebuilding = False
         self._export_editing = False
         self._export_rows = []
+        self.UI_export_grid.ItemsSource = ObservableCollection[Object]()
+        enable_range_tick(self.UI_export_grid, lambda row: row.IsSelected,
+                          self._set_export_file_ticks)
         self._export_sources = []
         self._export_previous_rows = {}
         state = self.session_state.setdefault('export', {})
@@ -873,32 +877,37 @@ class ExportMixin(object):
         if self._ready and hasattr(self, '_export_rows'):
             self._show_export_rows()
 
-    def UIe_export_tick(self, sender, e):
+    def _set_export_file_ticks(self, items, value, refresh=True):
         self._export_file_selection = True
-        row = sender.DataContext
-        row.IsSelected = bool(sender.IsChecked)
-        if row.data['format'] == 'schedules':
-            for key in row.data['row_keys']:
-                self._export_file_ticks[key] = row.IsSelected
-                self._export_unchecked.discard(key)
-        if row.IsSelected:
-            self._export_unchecked.discard(row.Key)
-        else:
-            self._export_unchecked.add(row.Key)
-        self._update_export_footer()
-        self._capture_export_state()
-
-    def UIe_export_select(self, sender, e):
-        self._export_file_selection = True
-        for row in list(self.UI_export_grid.ItemsSource):
-            row.IsSelected = sender.Tag == 'all' or sender.Tag == 'invert' and not row.IsSelected
-            if row.IsSelected:
+        for row in items:
+            row.IsSelected = value
+            if row.data['format'] == 'schedules':
+                for key in row.data['row_keys']:
+                    self._export_file_ticks[key] = value
+                    self._export_unchecked.discard(key)
+            if value:
                 self._export_unchecked.discard(row.Key)
             else:
                 self._export_unchecked.add(row.Key)
-        self._show_export_rows()
+        if refresh:
+            self.UI_export_grid.Items.Refresh()
         self._update_export_footer()
         self._capture_export_state()
+
+    def UIe_export_tick(self, sender, e):
+        # The clicked checkbox already shows its new state.
+        self._set_export_file_ticks([sender.DataContext], bool(sender.IsChecked), refresh=False)
+
+    def UIe_export_select(self, sender, e):
+        rows = list(self.UI_export_grid.ItemsSource)
+        if sender.Tag == 'invert':
+            checked = [row for row in rows if row.IsSelected]
+            unchecked = [row for row in rows if not row.IsSelected]
+            self._set_export_file_ticks(checked, False, refresh=False)
+            self._set_export_file_ticks(unchecked, True, refresh=False)
+        else:
+            self._set_export_file_ticks(rows, sender.Tag == 'all', refresh=False)
+        self._show_export_rows()
 
     def UIe_export_begin_edit(self, sender, e):
         e.Cancel = e.Column.Header != 'File Name'

@@ -14,6 +14,7 @@ import wpf
 from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'AlignGridsUI.xaml')
 
@@ -62,6 +63,8 @@ class OA_AlignGridsWindow(OABaseWindow):
         self._collection = ObservableCollection[ViewItem]()
         self._rebuild_collection()
         self.UI_views_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_views_grid, lambda row: row.IsSelected,
+                          self._set_view_ticks)
 
         self._setup_filter_combo()
         self._setup_reference_combo()
@@ -106,6 +109,12 @@ class OA_AlignGridsWindow(OABaseWindow):
             return list(self._all_views)
         return [v for v in self._all_views if v.ViewType == ftype]
 
+    def _set_view_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
+        self._rebuild_collection()
+        self._refresh_status_label()
+
     def _rebuild_collection(self):
         """Refill the grid honoring the type filter. Call after any code-side
         IsSelected change (toolbar buttons) so the grid re-renders."""
@@ -147,16 +156,10 @@ class OA_AlignGridsWindow(OABaseWindow):
         self._rebuild_collection()
 
     def UIe_btn_select_all(self, sender, e):
-        for item in self._visible_items():
-            item.IsSelected = True
-        self._rebuild_collection()
-        self._refresh_status_label()
+        self._set_view_ticks(self._visible_items(), True)
 
     def UIe_btn_select_none(self, sender, e):
-        for item in self._visible_items():
-            item.IsSelected = False
-        self._rebuild_collection()
-        self._refresh_status_label()
+        self._set_view_ticks(self._visible_items(), False)
 
     def UIe_row_check_clicked(self, sender, e):
         self._refresh_status_label()

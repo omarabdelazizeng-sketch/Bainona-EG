@@ -415,18 +415,29 @@ class WindowBehaviorTests(unittest.TestCase):
         self.assertEqual(layout['UI_placeholders_grid'], saved)
         self.assertEqual(layout['UI_sheets_grid']['Name'], {'width': 271, 'order': 4})
 
-    def test_select_links_and_space_share_the_id_set(self):
+    def test_select_links_and_range_tick_callback_share_the_id_set(self):
         win = self.make_window()
         win._visible = [NS(Id=1, IsSelected=False), NS(Id=2, IsSelected=True)]
         win._ticked_ids = {2, 99}
-        win._refresh_ticks = lambda: None
+        refreshes = []
+        win._refresh_ticks = lambda: refreshes.append(True)
         win.UI_sheets_grid = NS(SelectedItems=win._visible)
         win.UIe_select_visible.__wrapped__(win, NS(Tag='invert'), None)
         self.assertEqual(win._ticked_ids, {1, 99})
         event = NS(Key='Space', Handled=False)
         win.UIe_grid_key_down.__wrapped__(win, win.UI_sheets_grid, event)
+        # The existing handler leaves Sheets Space for the shared helper.
+        self.assertFalse(event.Handled)
+        self.assertEqual(win._ticked_ids, {1, 99})
+        refreshes[:] = []
+        win._set_sheet_ticks(win._visible, True)
         self.assertEqual(win._ticked_ids, {1, 2, 99})
-        self.assertTrue(event.Handled)
+        self.assertTrue(all(row.IsSelected for row in win._visible))
+        self.assertEqual(refreshes, [True])
+        win._set_sheet_ticks(win._visible, False)
+        self.assertEqual(win._ticked_ids, {99})
+        self.assertTrue(all(not row.IsSelected for row in win._visible))
+        self.assertEqual(refreshes, [True, True])
 
     def test_all_inherited_handlers_log_traceback_and_surface_failure(self):
         class Base:

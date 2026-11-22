@@ -18,6 +18,7 @@ from System.Windows import Visibility
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from oa_utils import pick_files
 import standards_catalog
 
@@ -73,6 +74,8 @@ class OA_LineWeightsWindow(OABaseWindow):
 
         self._collection = ObservableCollection[TargetRow]()
         self.UI_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_grid, lambda row: row.IsSelected,
+                          self._set_target_ticks)
 
         self.standard_items = [
             CheckItem(item.key, item.label, item.default_checked)
@@ -86,6 +89,11 @@ class OA_LineWeightsWindow(OABaseWindow):
     # =========================================================================
     # CALLED BY THE HANDLER (runs on the Revit UI thread -- direct updates OK)
     # =========================================================================
+
+    def _set_target_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
+        self.refresh_rows()
 
     def refresh_rows(self):
         self._collection.Clear()

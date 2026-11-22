@@ -18,6 +18,7 @@ How-To:
 6. Switch to Visualize to colour-code views and create legends, or Contains to filter by spatial boundaries.
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- Phase 2: Visualize by parameter with legend, and Contains by room, space, area or scope box
 - [21.11.2026] pending test -- First build: rule-based element filter
 """
