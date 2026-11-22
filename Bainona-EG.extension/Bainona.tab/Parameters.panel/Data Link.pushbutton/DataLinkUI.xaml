@@ -55,6 +55,9 @@
                                     <RadioButton x:Name="UI_scope_model" GroupName="ElementScope" Content="Whole model" IsChecked="True" Margin="0,0,0,9" Checked="UIe_scope"/>
                                     <RadioButton x:Name="UI_scope_view" GroupName="ElementScope" Content="Active view" Margin="0,0,0,9" Checked="UIe_scope"/>
                                     <RadioButton x:Name="UI_scope_selection" GroupName="ElementScope" Content="Current selection" Margin="0,0,0,15" Checked="UIe_scope"/>
+                                    <CheckBox x:Name="UI_include_links" Content="Include linked models" Click="UIe_include_links" Margin="0,0,0,7"/>
+                                    <TextBlock Text="v1: top-level instances only. Ticked links use their whole document; host scope applies only to this model." TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,0,0,6"/>
+                                    <ListBox x:Name="UI_link_list" Visibility="Collapsed" MaxHeight="112" Background="{DynamicResource BgAlt}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" ToolTipService.ShowOnDisabled="True" Margin="0,0,0,8"/>
                                     <Border Height="1" Background="{DynamicResource BorderLight}" Margin="0,0,0,13"/>
                                     <TextBlock Text="ROWS ARE" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,9"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
@@ -155,7 +158,7 @@
                                 <DataGrid x:Name="UI_elements_grid" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" RowHeight="36" ColumnHeaderHeight="36" FrozenColumnCount="2" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" Sorting="UIe_sort" BeginningEdit="UIe_begin_edit" PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit" PreviewTextInput="UIe_grid_text" PreviewKeyDown="UIe_grid_key" LostFocus="UIe_grid_focus_lost"/>
                                 <TextBlock x:Name="UI_empty" Text="Tick categories on the left, then Load rows" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
                             </Grid>
-                            <TextBlock x:Name="UI_grid_hint" Grid.Row="4" Text="Enter / Tab to stage · Esc cancels cell · Ctrl+V pastes one column · Type edits affect all instances" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="UI_grid_hint" Grid.Row="4" Text="Linked rows are read-only · Model actions require host rows only · Type edits affect all host instances" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,10,0,0"/>
                         </Grid>
                     </Grid>
                 <Grid Grid.Row="1" x:Name="UI_find_workspace" Visibility="Collapsed">

@@ -477,6 +477,7 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
         rows, total = [], len(element_ids)
         for index, eid in enumerate(element_ids):
             row = {'unique_id': u'', 'element_id': u'', 'category': u'',
+                   'source': u'This model',
                    'category_id': u'', 'family': u'', 'type': u'', 'type_id': u'',
                    'type_unique_id': u'',
                    'has_geometry': False, 'is_type': rows_mode == 'types', 'cells': {}}

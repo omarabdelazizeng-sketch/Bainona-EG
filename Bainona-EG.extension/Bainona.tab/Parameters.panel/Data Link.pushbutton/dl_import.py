@@ -40,6 +40,7 @@ class ImportPreviewWindow(OABaseWindow):
         self.UI_stage_summary.Text = u'{0} cells / {1} new unplaced rows · then press Apply'.format(count, new_count)
         self.UI_skipped.Text = u'{0} problem cells and {1} missing rows skipped · hover status for details'.format(
             result['counts']['problem'], result['counts']['rows_not_found'])
+        self.UI_skipped.Text += u' · {0} linked rows ignored (read-only)'.format(result['counts'].get('linked_ignored', 0))
         if new_count:
             self.UI_skipped.Text += u' · Level is information only; new unplaced rooms/spaces have no level until placed in Revit.'
 
@@ -50,7 +51,9 @@ class ImportPreviewWindow(OABaseWindow):
             getattr(self, 'UI_filter_' + name).SetResourceReference(FrameworkElement.StyleProperty,
                 'BrandPrimaryButton' if self._filter == status else 'BrandSecondaryButton')
         for key, count in result['counts'].items():
-            getattr(self, 'UI_count_' + key).Text = str(count)
+            control = getattr(self, 'UI_count_' + key, None)
+            if control is not None:
+                control.Text = str(count)
         self.UI_count_new_unplaced.Text = str(result['counts'].get('new_unplaced', 0))
         self._table = DataTable()
         for key in ('Key', 'Element', 'Category', 'Parameter', 'RevitValue', 'FileValue', 'Status', 'Detail', 'Resolution'):

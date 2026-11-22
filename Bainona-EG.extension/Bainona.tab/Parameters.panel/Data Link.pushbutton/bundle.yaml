@@ -18,7 +18,10 @@ tooltip: |
   9. Schedules: search and load a regular schedule; edit direct fields. Grouping, sorting and totals are not reproduced.
   10. Find & Replace: choose text columns from the loaded source, Preview, then Stage. Return to the source to review; Apply writes to Revit.
 
+  11. Elements: Include linked models, tick top-level placements, then load. Linked rows are read-only; model actions require host rows only.
+
   Last Updates:
+  - [22.11.2026] pending test -- P6: top-level linked rows, Source, read-only Excel and identity/writer guards
   - [22.11.2026] pending test -- P7: Find & Replace preview and bulk text edits through shared grid staging
   - [22.11.2026] pending test -- P5: regular schedule element view, direct field editing and single-sheet Excel round trip
   - [22.11.2026] pending test -- P3: Family / Type selector, type-first Apply and Excel type changes

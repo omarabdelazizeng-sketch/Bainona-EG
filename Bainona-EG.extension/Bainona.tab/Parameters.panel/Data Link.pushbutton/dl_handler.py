@@ -21,6 +21,7 @@ from bainona import data_link_values as values
 from bainona import data_link_xlsx as excel
 from bainona import data_link_rooms as rooms
 from bainona import data_link_schedules as schedules
+from bainona import data_link_links as links
 from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -197,17 +198,14 @@ class DataLinkHandler(IExternalEventHandler):
 
     def _export(self, doc, request):
         unused, path, unique_ids, scope, mode = request
-        ids = []
-        for uid in unique_ids:
-            element = doc.GetElement(uid)
-            if element is None:
-                raise ValueError('An exported row was deleted; reload rows first')
-            ids.append(element.Id)
-        rows = self._read_rows(doc, ids, self._loaded_specs, mode)
-        choices, unused = collect.element_id_choices(doc, rows, self._loaded_specs)
+        rows = self._read_identities(doc, unique_ids, self._loaded_specs, mode)
+        host_rows = [row for row in rows if not logic.is_linked(row)]
+        choices, unused = collect.element_id_choices(doc, host_rows, self._loaded_specs)
         # Use the P1b guards for GREY styling too, including type ownership,
         # formula/key schedule/global parameter and group restrictions.
         for row in rows:
+            if logic.is_linked(row):
+                continue
             for spec in self._loaded_specs:
                 col = logic.column_id(spec)
                 cell = row.get('cells', {}).get(col)
@@ -224,6 +222,28 @@ class DataLinkHandler(IExternalEventHandler):
                                        scope, mode, choices, self._loaded_spatial, self._loaded_schedule)
         result['message'] = u'Exported {rows:,} visible rows / {sheets} worksheets in {seconds:.1f} s'.format(**result)
         return result
+
+    def _read_identities(self, doc, identities, specs, mode):
+        """Fresh per-document reads; restore the exact filtered export order."""
+        groups = {}
+        for key in identities:
+            link_uid, uid = logic.split_row_key(key)
+            groups.setdefault(link_uid, []).append(uid)
+        rows = []
+        for link_uid, unique_ids in groups.items():
+            source, link = links.resolve(doc, link_uid) if link_uid else (doc, None)
+            ids = []
+            for uid in unique_ids:
+                element = source.GetElement(uid)
+                if element is None:
+                    raise ValueError('An exported row was deleted; reload rows first')
+                ids.append(element.Id)
+            if link:
+                rows.extend(links.read_rows(dict(doc=source, ids=ids, link=link), specs, mode))
+            else:
+                rows.extend(self._read_rows(doc, ids, specs, mode))
+        by_key = dict((logic.row_key(row), row) for row in rows)
+        return [by_key[key] for key in identities]
 
     def _import(self, doc, path):
         units = doc.GetUnits()
@@ -247,7 +267,7 @@ class DataLinkHandler(IExternalEventHandler):
             raise ValueError('Spaces mode is available only when the model has MEP spaces')
         ids = []
         for row in workbook['rows']:
-            if row.get('is_new'):
+            if row.get('is_new') or logic.is_linked(row):
                 continue
             element = doc.GetElement(row['unique_id'])
             if element is not None:
@@ -311,6 +331,7 @@ class DataLinkHandler(IExternalEventHandler):
         action, scope, mode, category_ids, column_ids = request[:5]
         spatial_mode = request[5] if len(request) > 5 else ''
         schedule_uid = request[6] if len(request) > 6 else None
+        link_uids = request[7] if len(request) > 7 else ()
         has_spaces = bool(rooms.collect_ids(doc, 'spaces'))
         if schedule_uid is not None:
             return self._load_schedule(doc, uidoc, schedule_uid, has_spaces)
@@ -332,27 +353,32 @@ class DataLinkHandler(IExternalEventHandler):
                 self._loaded_specs = [dict(s, choices=result['choices'].get(logic.column_id(s), ())) for s in chosen]
                 self._loaded_rows, self._loaded_mode, self._loaded_spatial = result['rows'], 'instances', spatial_mode
             return result
-        ids = collect.scope_element_ids(doc, uidoc, scope)
-        categories = collect.collect_categories(doc, ids, mode)
+        link_catalogue = links.catalogue(doc)
+        available_links = set(r['unique_id'] for r in link_catalogue if r['enabled'])
+        unavailable = set(link_uids) - available_links
+        link_uids = tuple(uid for uid in link_uids if uid in available_links)
+        sources = links.batches(doc, uidoc, scope, link_uids) if link_uids else [
+            dict(doc=doc, ids=collect.scope_element_ids(doc, uidoc, scope), link=None)]
+        categories = links.categories(sources, mode) if link_uids else collect.collect_categories(doc, sources[0]['ids'], mode)
         result = {'categories': categories, 'view': collect.view_info(doc, uidoc.ActiveView),
                   'selection_empty': scope == 'selection' and not uidoc.Selection.GetElementIds().Count,
                   'rows': [], 'specs': [], 'scope': scope, 'rows_mode': mode,
                   'counts_only': not category_ids, 'has_spaces': has_spaces, 'spatial_mode': ''}
+        result['links'] = link_catalogue
+        if unavailable:
+            result['message'] = u'{0} selected link instances unavailable; skipped. Refresh linked models.'.format(len(unavailable))
         self._loaded_spatial = ''
         if not category_ids:
             return result
-        if mode == 'types':
-            ids = collect.collect_type_ids(doc, category_ids)
-        else:
-            wanted = set(category_ids)
-            ids = [eid for eid in ids
-                   if unicode(id_int(doc.GetElement(eid).Category.Id)) in wanted]
-        specs = logic.with_type_spec(collect.discover_parameters(doc, ids, mode))
+        for batch in sources:
+            links.choose_categories(batch, category_ids, mode)
+        specs = links.discover(sources, mode)
         result['specs'] = specs
         if action == 'load':
             chosen = logic.with_type_spec(logic.order_specs(specs, column_ids))
-            result['rows'] = collect.read_rows(doc, ids, chosen, mode)
-            result['choices'], result['dropdowns'] = collect.element_id_choices(doc, result['rows'], chosen)
+            result['rows'] = [row for batch in sources for row in links.read_rows(batch, chosen, mode)]
+            host_rows = [row for row in result['rows'] if not logic.is_linked(row)]
+            result['choices'], result['dropdowns'] = collect.element_id_choices(doc, host_rows, chosen)
             self._loaded_specs = [dict(spec, choices=result['choices'].get(logic.column_id(spec), ()))
                                   for spec in chosen]
             self._loaded_rows = result['rows']
@@ -406,7 +432,7 @@ class DataLinkHandler(IExternalEventHandler):
         return result
 
     def _refresh_applied(self, doc, payload, result):
-        edits = values.thaw_edits(payload)
+        edits = [edit for edit in values.thaw_edits(payload) if not logic.is_linked(edit)]
         affected = set(edit['unique_id'] for edit in edits)
         type_ids = set(edit['type_unique_id'] for edit in edits
                        if edit['column_id'].endswith('|type'))
@@ -424,7 +450,7 @@ class DataLinkHandler(IExternalEventHandler):
                         if row.get('type_unique_id') in type_ids)
         rows = []
         for row in self._loaded_rows:
-            if row['unique_id'] not in affected:
+            if logic.is_linked(row) or row['unique_id'] not in affected:
                 rows.append(row)
                 continue
             if row.get('is_new') and row['unique_id'] not in replacements:
@@ -443,9 +469,12 @@ class DataLinkHandler(IExternalEventHandler):
         if self._loaded_spatial:
             rooms.decorate(doc, rows, self._loaded_spatial)
         self._loaded_rows = rows
-        result['choices'], result['dropdowns'] = collect.element_id_choices(doc, rows, self._loaded_specs)
+        result['choices'], result['dropdowns'] = collect.element_id_choices(
+            doc, [row for row in rows if not logic.is_linked(row)], self._loaded_specs)
 
     def _model_action(self, doc, uidoc, action, unique_ids):
+        if any(unicode(uid).startswith(logic.LINK_PREFIX) for uid in unique_ids):
+            raise ValueError('Linked element: model actions are unavailable in v1; untick linked rows')
         elements, missing, types, geometryless = [], 0, 0, 0
         for uid in set(unique_ids):
             element = doc.GetElement(uid)

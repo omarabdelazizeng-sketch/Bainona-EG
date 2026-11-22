@@ -67,7 +67,7 @@ def parse(text_value, spec, cell, choices=()):
 
 def freeze_edits(edits):
     """Immutable external-event payload, with lossless original raw text."""
-    return tuple((e['unique_id'], e['column_id'], e['text'],
+    return tuple((logic.row_key(e), e['column_id'], e['text'],
                   repr(e['original_raw']) if isinstance(e['original_raw'], float) else text(e['original_raw']),
                   '1' if e['original_has_value'] else '0', e.get('type_unique_id', u''))
                  for e in edits)
@@ -82,7 +82,7 @@ def thaw_edits(payload):
 
 class StagedEdits(object):
     def __init__(self, rows, specs, choices=None):
-        self.rows = dict((row['unique_id'], row) for row in rows if row['unique_id'])
+        self.rows = dict((logic.row_key(row), row) for row in rows if row['unique_id'])
         self.specs = dict((logic.column_id(spec), spec) for spec in specs)
         self.choices = choices or {}
         self.edits = {}
@@ -97,6 +97,8 @@ class StagedEdits(object):
     def stage(self, unique_id, column_id, value, validate=True):
         key = (unique_id, column_id)
         row = self.rows.get(unique_id, {})
+        if logic.is_linked(row):
+            return False
         cell = row.get('cells', {}).get(column_id)
         if cell is None or not cell.get('editable') or column_id not in self.specs:
             return False
@@ -145,8 +147,10 @@ class StagedEdits(object):
         def target(uid):
             edit = self.edits.get((uid, logic.TYPE_COLUMN), {})
             return edit.get('value') or self.rows.get(uid, {}).get('type_id')
+        if logic.is_linked(self.rows.get(unique_id, {})):
+            return 0
         typ = target(unique_id)
-        return sum(1 for uid in self.rows if typ and target(uid) == typ)
+        return sum(1 for uid in self.rows if typ and not logic.is_linked(self.rows[uid]) and target(uid) == typ)
 
     def tooltip(self, unique_id, column_id):
         key = (unique_id, column_id)
@@ -175,7 +179,7 @@ class StagedEdits(object):
         lines = list(lines)
         if lines and lines[-1] == u'':
             lines.pop()
-        ids = [row['unique_id'] for row in visible_rows]
+        ids = [logic.row_key(row) for row in visible_rows]
         if start_uid not in ids:
             return u'No current row'
         targets = ids[ids.index(start_uid):]
