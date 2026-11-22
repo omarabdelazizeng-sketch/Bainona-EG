@@ -404,9 +404,9 @@
                     <TextBlock Text="View Manager" Style="{DynamicResource OAWindowTitle}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
-                    <Button Content="&#x2212;" Click="UIe_header_btn_minimize" Style="{DynamicResource HeaderButtonStyle}" Width="44" ToolTip="Minimize"/>
-                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize" Style="{DynamicResource HeaderButtonStyle}" FontSize="20" Width="44" ToolTip="Maximize"/>
-                    <Button Content="&#x2715;" Click="UIe_header_btn_close" Style="{DynamicResource HeaderCloseButtonStyle}" Width="44" ToolTip="Close"/>
+                    <Button Height="28" Content="&#x2212;" Click="UIe_header_btn_minimize" Style="{DynamicResource HeaderButtonStyle}" Width="44" ToolTip="Minimize"/>
+                    <Button Height="28" x:Name="UI_btn_maximize" Content="&#x25A1;" Click="UIe_header_btn_maximize" Style="{DynamicResource HeaderButtonStyle}" FontSize="20" Width="44" ToolTip="Maximize"/>
+                    <Button Height="28" Content="&#x2715;" Click="UIe_header_btn_close" Style="{DynamicResource HeaderCloseButtonStyle}" Width="44" ToolTip="Close"/>
                 </StackPanel>
             </Grid>
 
@@ -417,7 +417,9 @@
             <!-- ─────────────────────────────────────── -->
             <!--  VIEWS GRID                             -->
             <!-- ─────────────────────────────────────── -->
-            <Grid Grid.Row="1">
+            <TabControl Grid.Row="1" x:Name="UI_tabs" SelectionChanged="UIe_tabs_changed">
+            <TabItem Header="Views">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="42"/>   <!-- Toolbar row 1: actions -->
                     <RowDefinition Height="34"/>   <!-- Toolbar row 2: type filter -->
@@ -434,30 +436,30 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="↻ Reload"
+                                    <Button Height="28" Content="↻ Reload"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="0,0,4,0"
                                             ToolTip="Reload all views from the model (discards pending changes)"
                                             Click="UIe_btn_reload_click"/>
                                     <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
-                                    <Button Content="✓ All"
+                                    <Button Height="28" Content="✓ All"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="4,0,4,0"
                                             ToolTip="Select all visible rows"
                                             Click="UIe_btn_select_all_click"/>
-                                    <Button Content="✗ None"
+                                    <Button Height="28" Content="✗ None"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="0,0,4,0"
                                             ToolTip="Deselect all rows"
                                             Click="UIe_btn_deselect_click"/>
                                     <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
-                                    <Button Content="✎ Rename…"
+                                    <Button Height="28" Content="✎ Rename…"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="4,0,4,0"
                                             ToolTip="Rename selected views (edit name, prefix, suffix)"
                                             Click="UIe_btn_rename_click"/>
                                     <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderMedium}" Margin="4,0"/>
-                                    <Button Content="Export CSV"
+                                    <Button Height="28" Content="Export CSV"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="4,0,4,0"
                                             ToolTip="Export all views to a CSV file"
                                             Click="UIe_btn_export_csv_click"/>
-                                    <Button Content="Import CSV"
+                                    <Button Height="28" Content="Import CSV"
                                             Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0" Margin="0,0,4,0"
                                             ToolTip="Import edits from a CSV file"
                                             Click="UIe_btn_import_csv_click"/>
@@ -484,17 +486,17 @@
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
                                         Margin="8,0">
-                                <Button Content="All"         Tag=""             Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BrandNavy}" Foreground="{DynamicResource TextOnNavy}" Click="UIe_type_filter_click"/>
-                                <Button Content="3D"          Tag="3D"           Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Floor Plan"  Tag="Floor Plan"   Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Ceiling Plan" Tag="Ceiling Plan" Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Section"     Tag="Section"      Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Elevation"   Tag="Elevation"    Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Detail"      Tag="Detail"       Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Drafting"    Tag="Drafting"     Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Legend"      Tag="Legend"       Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Schedule"    Tag="Schedule"     Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
-                                <Button Content="Sheet"       Tag="Sheet"        Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="All"         Tag=""             Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BrandNavy}" Foreground="{DynamicResource TextOnNavy}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="3D"          Tag="3D"           Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Floor Plan"  Tag="Floor Plan"   Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Ceiling Plan" Tag="Ceiling Plan" Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Section"     Tag="Section"      Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Elevation"   Tag="Elevation"    Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Detail"      Tag="Detail"       Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Drafting"    Tag="Drafting"     Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Legend"      Tag="Legend"       Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Schedule"    Tag="Schedule"     Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
+                                <Button Height="28" Content="Sheet"       Tag="Sheet"        Style="{DynamicResource BrandSecondaryButton}" Padding="9,0" MinHeight="24" FontSize="10" Margin="0,0,4,0" Background="{DynamicResource BgAlt}" Foreground="{DynamicResource TextMuted}" Click="UIe_type_filter_click"/>
                             </StackPanel>
                         </Border>
 
@@ -626,8 +628,179 @@
 
                             </DataGrid.Columns>
                         </DataGrid>
+            </Grid>
+            </TabItem>
+            <TabItem Header="View Templates">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,8">
+                        <Button Content="Tick all" Tag="all" Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_tick"/>
+                        <Button Content="Tick none" Tag="none" Height="30" Margin="0,0,12,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_tick"/>
+                        <Button Content="Duplicate" Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_duplicate"/>
+                        <Button Content="Delete…" Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_templates_delete"/>
+                        <Button Content="Rename…" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_rename_open"/>
+                        <TextBlock Text="Actions use ticked rows. Edits stay staged until Apply Templates." Margin="18,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                    </WrapPanel>
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                        <TextBox x:Name="UI_template_search" Width="220" Height="28" Margin="0,0,8,0" ToolTip="Search template names" TextChanged="UIe_templates_filter"/>
+                        <ComboBox x:Name="UI_template_type" Width="155" Height="28" Margin="0,0,8,0" SelectionChanged="UIe_templates_filter"/>
+                        <ComboBox x:Name="UI_template_discipline" Width="170" Height="28" Margin="0,0,12,0" SelectionChanged="UIe_templates_filter"/>
+                        <CheckBox x:Name="UI_template_has_views" Content="Has associated views" VerticalAlignment="Center" Margin="0,0,14,0" Click="UIe_templates_filter"/>
+                        <CheckBox x:Name="UI_template_hide_unchecked" Content="Hide Unchecked" VerticalAlignment="Center" Click="UIe_templates_filter"/>
+                    </WrapPanel>
+                    <Border Grid.Row="2" x:Name="UI_template_rename" Visibility="Collapsed" Padding="10" Margin="0,0,0,8" Background="{DynamicResource BgAlt}">
+                        <WrapPanel>
+                            <TextBlock Text="Find" VerticalAlignment="Center"/><TextBox x:Name="UI_template_find" Width="130" Height="28" Margin="6,0,12,0"/>
+                            <TextBlock Text="Replace" VerticalAlignment="Center"/><TextBox x:Name="UI_template_replace" Width="130" Height="28" Margin="6,0,12,0"/>
+                            <TextBlock Text="Prefix" VerticalAlignment="Center"/><TextBox x:Name="UI_template_prefix" Width="110" Height="28" Margin="6,0,12,0"/>
+                            <TextBlock Text="Suffix" VerticalAlignment="Center"/><TextBox x:Name="UI_template_suffix" Width="110" Height="28" Margin="6,0,12,0"/>
+                            <Button Content="Stage rename" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_rename"/>
+                        </WrapPanel>
+                    </Border>
+                    <Border Grid.Row="3" x:Name="UI_delete_confirm" Visibility="Collapsed" Padding="10" Margin="0,0,0,8" BorderThickness="1" BorderBrush="{DynamicResource BrandWarning}" Background="{DynamicResource BgAlt}">
+                        <WrapPanel>
+                            <TextBlock x:Name="UI_delete_message" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="UI_delete_remove" Margin="16,0" VerticalAlignment="Center"/>
+                            <Button Content="Stage delete" Tag="confirm" Height="28" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_templates_delete_confirm"/>
+                            <Button Content="Cancel" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_templates_delete_confirm"/>
+                        </WrapPanel>
+                    </Border>
+                    <DataGrid Grid.Row="4" x:Name="UI_templates_grid" CanUserAddRows="False" CanUserDeleteRows="False" BeginningEdit="UIe_tabs_begin_edit" CellEditEnding="UIe_tabs_cell_ending">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="ToolTip" Value="{Binding Error}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandWarning}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Error}" Value=""><Setter Property="BorderThickness" Value="0"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Delete}" Value="True"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="✓" Width="40" IsReadOnly="True">
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                    <CheckBox IsChecked="{Binding Checked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_tabs_check_changed"/>
+                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Template name" Binding="{Binding Name, Mode=TwoWay}" Width="*" MinWidth="220"/>
+                            <DataGridTextColumn Header="View type" Binding="{Binding Type}" IsReadOnly="True" Width="125"/>
+                            <DataGridComboBoxColumn Header="Discipline" SelectedItemBinding="{Binding Discipline, Mode=TwoWay}" ItemsSource="{StaticResource Disciplines}" Width="140" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Scale" Binding="{Binding Scale, Mode=TwoWay}" Width="75"/>
+                            <DataGridComboBoxColumn Header="Detail level" SelectedItemBinding="{Binding Detail, Mode=TwoWay}" ItemsSource="{StaticResource DetailLevels}" Width="110" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Views using it" Binding="{Binding Users}" IsReadOnly="True" Width="100"/>
+                            <DataGridTemplateColumn Header="Delete" IsReadOnly="True" Width="65">
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                    <TextBlock VerticalAlignment="Center">
+                                        <TextBlock.Style><Style TargetType="TextBlock">
+                                            <Style.Triggers><DataTrigger Binding="{Binding Delete}" Value="True"><Setter Property="Text" Value="Delete"/></DataTrigger></Style.Triggers>
+                                        </Style></TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Validation" Binding="{Binding Error}" IsReadOnly="True" Width="200"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Template Transfer">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <TextBlock Text="Source template" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <ComboBox x:Name="UI_transfer_source" Width="420" Height="30" SelectionChanged="UIe_transfer_changed"/>
+                        <TextBlock Text="Tick compatible targets below, review the preview, then Apply Transfer." Margin="18,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Background="{DynamicResource BgAlt}" Padding="16">
+                            <StackPanel>
+                                <TextBlock Text="WHAT TO COPY" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,16"/>
+                                <CheckBox x:Name="UI_copy_categories" Content="V/G category overrides" IsChecked="True" Margin="0,0,0,6" Click="UIe_transfer_changed"/>
+                                <TextBlock Text="Model + annotation, including visibility" Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="20,0,0,18"/>
+                                <CheckBox x:Name="UI_copy_filters" Content="Filters" Margin="0,0,0,8" Click="UIe_transfer_changed"/>
+                                <ComboBox x:Name="UI_transfer_mode" Height="30" Margin="0,0,0,18" SelectionChanged="UIe_transfer_changed"/>
+                                <CheckBox x:Name="UI_copy_links" Content="Linked-model display settings" Margin="0,0,0,18" ToolTipService.ShowOnDisabled="True" Click="UIe_transfer_changed"/>
+                                <CheckBox x:Name="UI_copy_range" Content="View range (plans only)" Margin="0,0,0,18" ToolTipService.ShowOnDisabled="True" Click="UIe_transfer_changed"/>
+                                <CheckBox x:Name="UI_copy_detail" Content="Detail level" Margin="0,0,0,18" Click="UIe_transfer_changed"/>
+                                <CheckBox x:Name="UI_copy_scale" Content="Scale" Margin="0,0,0,18" Click="UIe_transfer_changed"/>
+                                <CheckBox x:Name="UI_copy_style" Content="Visual style" Margin="0,0,0,18" Click="UIe_transfer_changed"/>
+                                <TextBlock Text="Each target gets its own transaction. A failed target is reported while the others continue. The batch has one Undo entry." TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Column="2" x:Name="UI_transfer_targets" CanUserAddRows="False" CanUserDeleteRows="False" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="44" CellEditEnding="UIe_tabs_cell_ending">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="✓" Width="40" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <CheckBox IsChecked="{Binding Checked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Compatible}" ToolTip="{Binding Reason}" ToolTipService.ShowOnDisabled="True" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Target template" Binding="{Binding Name}" IsReadOnly="True" Width="200"/>
+                                <DataGridTextColumn Header="View type" Binding="{Binding Type}" IsReadOnly="True" Width="110"/>
+                                <DataGridTextColumn Header="Preview per target" Binding="{Binding Preview}" IsReadOnly="True" Width="*">
+                                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="6"/><Setter Property="ToolTip" Value="{Binding Reason}"/></Style></DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </Grid>
-
+                </Grid>
+            </TabItem>
+            <TabItem Header="View Range">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="Tick all editable" Tag="all" Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ranges_tick"/>
+                        <Button Content="Tick none" Height="30" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_ranges_tick"/>
+                        <TextBlock Text="Set column" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="UI_range_batch_column" Width="140" Height="30" Margin="0,0,8,0" SelectionChanged="UIe_range_batch_column"/>
+                        <ComboBox x:Name="UI_range_batch_level" Width="190" Height="30" Margin="0,0,8,0"/>
+                        <TextBox x:Name="UI_range_batch_offset" Width="150" Height="30" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Length in selected units; explicit unit suffixes are accepted"/>
+                        <Button Content="Stage for ticked" Height="30" Margin="0,0,18,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_range_batch"/>
+                        <TextBlock Text="Offsets" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="UI_range_units" Width="130" Height="30" SelectionChanged="UIe_range_units"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="Plans and plan templates · Red rows are excluded from Apply · Template-controlled views are read-only · Upward plans use upward depth" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,10"/>
+                    <DataGrid Grid.Row="2" x:Name="UI_ranges_grid" CanUserAddRows="False" CanUserDeleteRows="False" FrozenColumnCount="4" BeginningEdit="UIe_tabs_begin_edit" CellEditEnding="UIe_tabs_cell_ending">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="ToolTip" Value="{Binding Error}"/>
+                                <Setter Property="IsEnabled" Value="False"/>
+                                <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrandWarning}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Error}" Value=""><Setter Property="BorderThickness" Value="0"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Controlled}" Value=""><Setter Property="IsEnabled" Value="True"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="✓" Width="40" IsReadOnly="True">
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                    <CheckBox IsChecked="{Binding Checked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="UIe_tabs_check_changed"/>
+                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Plan / template" Binding="{Binding Name}" Width="200" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="75" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Template control" Binding="{Binding Controlled}" Width="240" IsReadOnly="True"/>
+                            <DataGridComboBoxColumn Header="Top level" SelectedItemBinding="{Binding TopLevel, Mode=TwoWay}" Width="155" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Top offset" Binding="{Binding TopOffset, Mode=TwoWay}" Width="100"/>
+                            <DataGridComboBoxColumn Header="Cut level" SelectedItemBinding="{Binding CutLevel, Mode=TwoWay}" Width="155" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Cut offset" Binding="{Binding CutOffset, Mode=TwoWay}" Width="100"/>
+                            <DataGridComboBoxColumn Header="Bottom level" SelectedItemBinding="{Binding BottomLevel, Mode=TwoWay}" Width="155" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Bottom offset" Binding="{Binding BottomOffset, Mode=TwoWay}" Width="100"/>
+                            <DataGridComboBoxColumn Header="Depth level" SelectedItemBinding="{Binding DepthLevel, Mode=TwoWay}" Width="155" ElementStyle="{StaticResource ComboDisplay}" EditingElementStyle="{StaticResource ComboEditing}"/>
+                            <DataGridTextColumn Header="Depth offset" Binding="{Binding DepthOffset, Mode=TwoWay}" Width="100"/>
+                            <DataGridTextColumn Header="Validation" Binding="{Binding Error}" Width="250" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            </TabControl>
 
             <!-- ══════════════════════════════════════════════════ -->
             <!--  ROW 2 — STATUS BAR                                -->
@@ -676,14 +849,15 @@
                                    Foreground="{DynamicResource TextMuted}" FontSize="10" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Reload all tabs" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_tabs_reload"/>
                         <Button Content="Cancel"
                                 Style="{DynamicResource BrandSecondaryButton}" FontSize="11" Padding="10,0"
-                                Width="78" Height="30" Margin="0,0,8,0"
+                                Width="78" Height="30" Margin="0,0,8,0" IsCancel="True"
                                 Click="UIe_btn_cancel_click"/>
                         <Button x:Name="UI_btn_apply"
                                 Content="Apply Changes"
                                 Style="{DynamicResource BrandPrimaryButton}" FontSize="11" Padding="10,0"
-                                Width="118" Height="30"
+                                Width="138" Height="30" IsDefault="True"
                                 Click="UIe_btn_apply_click"/>
                     </StackPanel>
                 </Grid>

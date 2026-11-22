@@ -1,0 +1,189 @@
+{
+  "UI_templates_grid": [
+    {
+      "Id": 1001,
+      "Checked": true,
+      "Name": "ARC - 001 - General Plan",
+      "Type": "FloorPlan",
+      "Discipline": "Architectural",
+      "Scale": "100",
+      "Detail": "Fine",
+      "Users": 24,
+      "Delete": false,
+      "Error": "",
+      "_IsDirty": true
+    },
+    {
+      "Id": 1002,
+      "Checked": false,
+      "Name": "ARC - 002 - Reflected Ceiling",
+      "Type": "CeilingPlan",
+      "Discipline": "Architectural",
+      "Scale": "50",
+      "Detail": "Medium",
+      "Users": 12,
+      "Delete": false,
+      "Error": "",
+      "_IsDirty": false
+    },
+    {
+      "Id": 1003,
+      "Checked": true,
+      "Name": "STR - 001 - Framing",
+      "Type": "EngineeringPlan",
+      "Discipline": "Structural",
+      "Scale": "100",
+      "Detail": "Fine",
+      "Users": 8,
+      "Delete": false,
+      "Error": "",
+      "_IsDirty": false
+    },
+    {
+      "Id": 1004,
+      "Checked": false,
+      "Name": "Duplicate:name",
+      "Type": "FloorPlan",
+      "Discipline": "Architectural",
+      "Scale": "0",
+      "Detail": "Fine",
+      "Users": 0,
+      "Delete": false,
+      "Error": "Name contains prohibited characters: :",
+      "_IsDirty": true
+    }
+  ],
+  "UI_transfer_targets": [
+    {
+      "Id": 1001,
+      "Checked": false,
+      "Compatible": false,
+      "Name": "ARC - General Plan (source)",
+      "Type": "FloorPlan",
+      "Reason": "Source cannot target itself.",
+      "Preview": "Select a different template in the same view type family."
+    },
+    {
+      "Id": 1002,
+      "Checked": true,
+      "Compatible": true,
+      "Name": "ARC - Working Plan",
+      "Type": "FloorPlan",
+      "Reason": "",
+      "Preview": "Write categories: 182"
+    },
+    {
+      "Id": 1003,
+      "Checked": true,
+      "Compatible": true,
+      "Name": "ARC - Coordination Plan",
+      "Type": "FloorPlan",
+      "Reason": "",
+      "Preview": "Write categories: 182"
+    },
+    {
+      "Id": 1004,
+      "Checked": false,
+      "Compatible": false,
+      "Name": "ARC - Reflected Ceiling",
+      "Type": "CeilingPlan",
+      "Reason": "Different view type family.",
+      "Preview": "Select a different template in the same view type family."
+    }
+  ],
+  "UI_ranges_grid": [
+    {
+      "Id": 2001,
+      "Checked": true,
+      "Name": "L01 - General Plan",
+      "Kind": "View",
+      "Type": "FloorPlan",
+      "Controlled": "",
+      "Error": "",
+      "_IsDirty": true,
+      "TopLevel": "L01 [3001]",
+      "TopOffset": "2300 mm",
+      "CutLevel": "L01 [3001]",
+      "CutOffset": "1200 mm",
+      "BottomLevel": "L01 [3001]",
+      "BottomOffset": "0 mm",
+      "DepthLevel": "L01 [3001]",
+      "DepthOffset": "-150 mm"
+    },
+    {
+      "Id": 2002,
+      "Checked": false,
+      "Name": "L02 - General Plan",
+      "Kind": "View",
+      "Type": "FloorPlan",
+      "Controlled": "controlled by ARC - General Plan",
+      "Error": "",
+      "_IsDirty": false,
+      "TopLevel": "L02 [3002]",
+      "TopOffset": "2300 mm",
+      "CutLevel": "L02 [3002]",
+      "CutOffset": "1200 mm",
+      "BottomLevel": "L02 [3002]",
+      "BottomOffset": "0 mm",
+      "DepthLevel": "L02 [3002]",
+      "DepthOffset": "-150 mm"
+    },
+    {
+      "Id": 2003,
+      "Checked": false,
+      "Name": "L03 - Ceiling Plan",
+      "Kind": "View",
+      "Type": "FloorPlan",
+      "Controlled": "",
+      "Error": "Cut plane is above Top.",
+      "_IsDirty": true,
+      "TopLevel": "L03 [3003]",
+      "TopOffset": "2300 mm",
+      "CutLevel": "L03 [3003]",
+      "CutOffset": "2800 mm",
+      "BottomLevel": "L03 [3003]",
+      "BottomOffset": "0 mm",
+      "DepthLevel": "L03 [3003]",
+      "DepthOffset": "-150 mm"
+    },
+    {
+      "Id": 2004,
+      "Checked": false,
+      "Name": "ARC - General Plan Template",
+      "Kind": "Template",
+      "Type": "FloorPlan",
+      "Controlled": "",
+      "Error": "",
+      "_IsDirty": false,
+      "TopLevel": "L04 [3004]",
+      "TopOffset": "2300 mm",
+      "CutLevel": "L04 [3004]",
+      "CutOffset": "1200 mm",
+      "BottomLevel": "L04 [3004]",
+      "BottomOffset": "0 mm",
+      "DepthLevel": "L04 [3004]",
+      "DepthOffset": "-150 mm"
+    }
+  ],
+  "UI_views_grid": [
+    {
+      "ElementId": 3001,
+      "ViewName": "L01 - General Plan",
+      "ViewTypeName": "Floor Plan",
+      "DetailLevelStr": "Fine",
+      "DisciplineStr": "Architectural",
+      "ScaleStr": "1:100",
+      "ViewTemplateName": "<None>",
+      "VisualStyleStr": "Hidden Line",
+      "TitleOnSheet": "Ground floor",
+      "AssociatedLevel": "L01",
+      "AnnotationCrop": "Yes",
+      "CropView": "Yes",
+      "CropVisible": "No",
+      "SectionBox": "No",
+      "ScopeBoxName": "<None>",
+      "FarClipping": "No",
+      "_IsDirty": true
+    }
+  ]
+}

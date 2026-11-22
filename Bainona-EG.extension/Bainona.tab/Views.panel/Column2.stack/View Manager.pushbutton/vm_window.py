@@ -2,7 +2,6 @@
 # View Manager -- main window class
 # Author: Omar Abdelaziz
 
-from bainona.transactions import commit, safe_rollback
 import codecs
 import os
 import re
@@ -13,6 +12,7 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('System.Windows.Forms')
 
+from pyrevit import script as pyscript
 import wpf
 from System import Action
 from System.Windows.Forms import (
@@ -21,9 +21,7 @@ from System.Windows.Forms import (
     DialogResult as WinDialogResult,
 )
 
-from Autodesk.Revit.DB import ElementId, Transaction
 from Autodesk.Revit.UI import TaskDialog
-from pyrevit import script as pyscript
 
 from bainona.ids import make_id
 
@@ -41,8 +39,7 @@ from vm_constants import (
     DISCIPLINE_MAP,
     VISUAL_STYLE_MAP,
 )
-from vm_writers import apply_row_to_view
-from vm_operations import rename_views
+from vm_tabs_window import ViewManagerTabsMixin, _records
 from vm_tables import build_views_datatable
 from vm_dialogs import OA_RenameDialog
 from bainona.wpf import OABaseWindow
@@ -68,7 +65,7 @@ _IMPORT_EDITABLE = {
 }
 
 
-class OA_ViewManagerWindow(OABaseWindow):
+class OA_ViewManagerWindow(ViewManagerTabsMixin, OABaseWindow):
     """
     OA-Tools View Manager main window.
 
@@ -82,11 +79,18 @@ class OA_ViewManagerWindow(OABaseWindow):
         re-entrancy that crashes Revit.
       - Status updates are always deferred via Dispatcher.BeginInvoke so they
         never run mid-event.
-      - Apply: one bulk Transaction over all dirty rows, then grid rebuild.
-      - Template apply: a separate Transaction (does not go through the dirty set).
+      - Apply closes with a detached payload; script.py writes and reopens.
+      - Extra tabs stage their own edits without changing the Views grid.
     """
 
-    def __init__(self):
+    def __init__(self, session=None):
+        session = session or {}
+        self.result_action = None
+        self.result_payload = None
+        self.result_session = None
+        self._document = doc
+        self._tabs_ready = False
+        self._range_unit_index = session.get("range_unit_index", 0)
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_ViewManagerWindow, self).__init__()   # injects OAStyles
 
@@ -102,6 +106,31 @@ class OA_ViewManagerWindow(OABaseWindow):
 
         self.Closing += self._on_closing
         self._initial_load()
+        self._active_type_filter = session.get('type_filter', '')
+        self._search_text = session.get('search', '')
+        self.UI_views_search.Text = self._search_text
+        if session.get('views'):
+            by_id = dict((int(r['ElementId']), r) for r in self._dt_views.Rows)
+            for saved in session['views']:
+                row = by_id.get(int(saved['ElementId']))
+                if row is not None:
+                    # Overlay only staged cells on the freshly read model. A
+                    # transfer in another tab may have changed untouched cells.
+                    old = session['view_originals'][int(row['ElementId'])]
+                    for field in _IMPORT_EDITABLE:
+                        if saved[field] != old[field]:
+                            row[field] = saved[field]
+                            self._original_values[int(row['ElementId'])][field] = old[field]
+                    row['_IsDirty'] = saved['_IsDirty']
+                    if row['_IsDirty']:
+                        self._dirty_ids.add(int(row['ElementId']))
+        self._apply_grid_filter()
+        for child in self.UI_type_filter_bar.Children:
+            active = (str(child.Tag) if child.Tag is not None else '') == self._active_type_filter
+            child.Background = self.TryFindResource('BrandNavy' if active else 'BgAlt')
+            child.Foreground = self.TryFindResource('TextOnNavy' if active else 'TextMuted')
+        self._init_tabs(session)
+        self._update_status()
 
     # =========================================================================
     # [A] SETUP -- initial data load
@@ -197,7 +226,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         try:
             total   = self._dt_views.Rows.Count if self._dt_views else 0
             sel     = self.UI_views_grid.SelectedItems.Count
-            dirty   = len(self._dirty_ids)
+            dirty   = len(self._dirty_ids) + self._tab_pending()
             self.UI_lbl_sel_count.Text     = str(sel)
             self.UI_lbl_total_count.Text   = str(total)
             self.UI_lbl_mod_count.Text     = str(dirty)
@@ -342,40 +371,11 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('Change the name, prefix, or suffix.')
             return
 
-        source_views = []
-        for dr in selected_rows:
-            eid = int(dr['ElementId'])
-            v   = doc.GetElement(make_id(eid))
-            if v:
-                source_views.append(v)
-
-        output.print_md('**[6-G] Renaming {0} view(s)...**'.format(len(source_views)))
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
-        success_messages = []
-        try:
-            t.Start()
-            renamed, errors = rename_views(doc, source_views, prefix, suffix, success_messages, new_name)
-            commit(t)
-            for message in success_messages:
-                output.print_md(message)
-            output.print_md('**[6-G] Transaction committed -- OK**')
-        except Exception as ex:
-            try:
-                safe_rollback(t)
-                output.print_md('**[6-G] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-G]:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('BEC Error [Rename]', str(ex))
-            return
-
-        self._rebuild_views_grid()
-        output.print_md('---')
-        output.print_md(
-            '## Rename Summary\n| | |\n|---|---|\n'
-            '| Renamed | {0} |\n| Errors  | {1} |'.format(renamed, errors))
+        # The old Views rename UI remains unchanged; only dispatch moves out.
+        self._queue_action('rename', {
+            'ids': [int(dr['ElementId']) for dr in selected_rows],
+            'prefix': prefix, 'suffix': suffix, 'new_name': new_name,
+        })
 
     # =========================================================================
     # [H] CSV EXPORT / IMPORT
@@ -541,15 +541,30 @@ class OA_ViewManagerWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_btn_apply_click(self, sender, e):
-        """Commits all pending changes to the model in a single bulk Transaction."""
-        success = self._apply_all_changes()
-        if success:
-            self._rebuild_views_grid()
+        if self.UI_tabs.SelectedIndex > 0:
+            self._apply_tabs()
+            return
+        if not self._commit_grid(self.UI_views_grid):
+            return
+        rows = [r for r in _records(self._dt_views) if int(r['ElementId']) in self._dirty_ids]
+        if not rows:
+            self._alert('No pending changes to apply.')
+            return
+        self._queue_action('views', {'rows': rows, 'originals': self._original_values,
+                                   'templates': self._template_dict, 'scope_boxes': self._scope_box_dict})
 
     def _on_closing(self, sender, e):
-        if self._dirty_ids and not self._confirm(
-                '{0} pending change(s) will be discarded. Continue?'.format(
-                    len(self._dirty_ids))):
+        if self.result_action:
+            return
+        if self._tabs_ready:
+            for grid in (self.UI_views_grid, self.UI_templates_grid, self.UI_ranges_grid):
+                if not self._commit_grid(grid):
+                    e.Cancel = True
+                    return
+            self._refresh_tabs()
+        pending = len(self._dirty_ids) + self._tab_pending()
+        if pending and not self._confirm(
+                '{0} pending change(s) will be discarded. Continue?'.format(pending)):
             e.Cancel = True
 
     def UIe_btn_cancel_click(self, sender, e):
@@ -560,87 +575,3 @@ class OA_ViewManagerWindow(OABaseWindow):
     # =========================================================================
     # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
     # and UIe_header_btn_maximize are inherited from OABaseWindow.
-
-    # =========================================================================
-    # [K] TRANSACTION -- bulk apply all dirty rows
-    # =========================================================================
-
-    def _apply_all_changes(self):
-        """
-        One bulk Transaction over every dirty row.
-        Returns True on success (or nothing to apply), False on transaction failure.
-        """
-        if not self._dirty_ids:
-            self._alert('No pending changes to apply.')
-            output.print_md('**[6-K] No pending changes.**')
-            return False
-
-        rows_to_apply = []
-        for dr in self._dt_views.Rows:
-            eid = int(dr['ElementId'])
-            if eid in self._dirty_ids:
-                rows_to_apply.append((eid, dr))
-
-        output.print_md('**[6-K] Applying {0} modified view(s)...**'.format(len(rows_to_apply)))
-
-        success_count = 0
-        warning_count = 0
-        error_count   = 0
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Batch Apply')
-        success_messages = []
-        try:
-            t.Start()
-            output.print_md('**[6-K] Transaction started -- OK**')
-
-            for eid, dr in rows_to_apply:
-                view_elem = doc.GetElement(make_id(eid))
-                if view_elem is None:
-                    output.print_md('**[WARN] View ID {0} not found -- skipped.**'.format(eid))
-                    error_count += 1
-                    continue
-                try:
-                    reasons = apply_row_to_view(
-                        view_elem, dr,
-                        self._template_dict,
-                        self._scope_box_dict,
-                        self._original_values[eid]
-                    )
-                    if reasons:
-                        output.print_md('**[WARN] {0} -- {1}**'.format(
-                            str(dr['ViewName']), '; '.join(reasons)))
-                        warning_count += 1
-                    else:
-                        success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
-                        success_count += 1
-                except Exception as row_ex:
-                    output.print_md('**[WARN] {0} -- {1}**'.format(
-                        str(dr['ViewName']), str(row_ex)))
-                    error_count += 1
-
-            commit(t)
-            for message in success_messages:
-                output.print_md(message)
-            output.print_md('**[6-K] Transaction committed -- OK**')
-
-        except Exception as ex:
-            try:
-                safe_rollback(t)
-                output.print_md('**[6-K] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-K] Bulk apply failed:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('BEC Error [View Manager]', str(ex))
-            return False
-
-        self._dirty_ids.clear()
-        output.print_md('---')
-        output.print_md(
-            '## Apply Summary\n'
-            '| | |\n|---|---|\n'
-            '| Applied OK       | {0} |\n'
-            '| Warnings         | {1} |\n'
-            '| Errors / skipped | {2} |'.format(success_count, warning_count, error_count)
-        )
-        return True
