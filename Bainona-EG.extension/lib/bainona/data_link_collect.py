@@ -42,7 +42,7 @@ def _name(element):
     except Exception:
         # IronPython cannot always invoke the ElementType.Name getter.
         from Autodesk.Revit import DB
-        return _text(DB.Element.Name.GetValue(element))
+        return _text(DB.Element.Name.__get__(element))
 
 
 def _check_mode(rows_mode):
