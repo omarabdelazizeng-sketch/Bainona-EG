@@ -4,7 +4,7 @@ Manage, create, revise, and batch-export sheets from a single unified workspace.
 
 !!! info "At a glance"
     - **Ribbon:** Bainona → Sheets → Sheet Studio
-    - **Use it to:** stage and batch-edit sheet numbers and parameters, manage placeholders, assign revisions in a matrix, plan new sheets, and export to PDF/CAD/BIM formats with AutoCAD clean-up and issue registers
+    - **Use it to:** stage and batch-edit sheet numbers and parameters, manage placeholders, assign revisions in a matrix, remove revision clouds, plan new sheets, and export to PDF/CAD/BIM formats with AutoCAD clean-up, IDS failing element inspection, and issue registers
     - **Revit:** 2022 – 2026
 
 <div class="bec-video">
@@ -202,6 +202,27 @@ The **Revisions** tab provides a central matrix for managing project revisions a
 !!! tip "Additional revisions vs clouds"
     Revit permits a sheet to have both a revision cloud and an additional revision entry for the same revision sequence. A `✓` without a lock indicates that the revision is assigned through the sheet's *Revisions on Sheet* table.
 
+#### Remove Revision Clouds (Revision Remover)
+
+!!! warning "Pending live Revit verification"
+    The **Remove Clouds** utility was added overnight and passes offline test cases. Live verification in Revit is pending. Always verify cloud deletions on a detached model first.
+
+Revit prevents a revision from being unassigned in the matrix if any revision clouds for that revision remain on the sheet or its placed viewports. The **Remove Clouds** feature removes revision clouds and their hosted tags directly from Sheet Studio while preserving the underlying revision definition and sheet assignment:
+
+1. On the **Revisions** tab, click **Remove Clouds…** on the toolbar.
+2. In the dialog, filter candidate revision clouds:
+    - **Revision:** Select the target project revision sequence.
+    - **Sheets:** Choose *All sheets*, *Ticked sheets*, or a specific sheet.
+    - **Views:** Choose *All views*, *Sheet views only*, or *Model views only*.
+3. Tag deletion option:
+    - Tick **Delete revision tags hosted on these clouds** (checked by default) to remove associated revision tags along with the cloud boundaries. Untick to preserve the text tags while deleting the cloud geometry.
+    - The live counter displays the deletion scope (e.g. *"4 clouds (3 tags) will be deleted"*).
+4. Safe two-click confirmation:
+    - Click **Delete Clouds** once: the button switches to `BrandDangerButton` styling and re-labels to **Delete N clouds** with inline confirmation (no disruptive modal popups).
+    - Click a second time to execute: Sheet Studio deletes the eligible revision clouds in a single transaction.
+    - Workshared models: Clouds or views checked out by another team member are safely skipped and reported in the completion log with the owner's name.
+    - Sheet Studio reopens with the Revisions matrix updated, unlocking the revision cells so they can now be unassigned if desired.
+
 ---
 
 ### Export
@@ -272,6 +293,25 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
 <video controls preload="none" playsinline poster="@site/assets/videos/sheet-studio/s7-issue-ifc.jpg" src="@site/assets/videos/sheet-studio/s7-issue-ifc.mp4"></video>
 <div class="bec-video__label"><b>Video · 0:38</b><span>Record an export as an issue, open the Issue Register, read the IDS report</span></div>
 </div>
+
+#### Select Failing Elements (IFC + IDS Check)
+
+!!! warning "Pending live Revit verification"
+    The **Failing Elements** selector for IFC + IDS validation was added overnight and passes offline test suites. Live verification in Revit is pending.
+
+When publishing IFC files, validating model data against an Information Delivery Specification (IDS) XML rule file identifies non-compliant elements before submittal. Sheet Studio connects external IFC validation errors directly back to the native Revit model:
+
+1. On the **Export** tab, check the **IFC** format.
+2. Under IFC options, tick **Check against IDS** and browse to your client or project `.ids` file.
+3. Export the queue. In addition to the IFC model, Sheet Studio generates an Excel IDS report and displays the validation status strip (e.g. `IDS: 42 passed, 3 failed`).
+4. The **Failing elements…** button becomes active. Click it to open the IDS Failures inspector (`IdsFailuresUI.xaml`).
+5. Inspect non-compliant IFC entities:
+    - The table displays Specification, Facet (Property, Classification, Entity, Material), Expected Value, Actual Value, IFC GlobalId, Entity Type, and Revit Element Mapping status (`Yes (Id: <id>)` in green for matched Revit elements, `No (not found)` for unmapped entities).
+    - Use the **Specification** filter to isolate specific validation rules.
+6. Resolve failing elements in the model:
+    - **Select in Revit:** Tick failing elements and click **Select in Revit**. The dialog closes and immediately selects those elements in the active Revit canvas via `Selection.SetElementIds`, allowing you to inspect parameters in the Properties Palette.
+    - **Isolate in new 3D view:** Tick failing elements and click **Isolate in new 3D view**. In a single transaction, Sheet Studio creates a dedicated isometric 3D view named `IDS failures <yyyy-MM-dd HH-MM>`, activates it, and applies temporary view isolation to the failing elements.
+    - Sheet Studio reopens on the Export tab with a confirmation banner summarizing selected or isolated elements.
 
 !!! note "Navisworks Exporter required for NWC"
     NWC export requires the Autodesk Navisworks Exporter utility to be installed. If the exporter is missing, the NWC option is disabled and an explanatory tooltip is shown.

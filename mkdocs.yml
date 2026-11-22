@@ -99,18 +99,22 @@ nav:
   - Tools:
       - Coordination:
           - Builder Work Manager: tools/coordination/builder-work-manager.md
+          - Workset Rules: tools/coordination/workset-rules.md
       - Links:
           - Link Manager: tools/links/link-manager.md
           - Sync Link Coords: tools/links/sync-link-coords.md
           - Link to All Sites: tools/links/link-to-all-sites.md
           - Site Audit: tools/links/site-audit.md
           - Recovering Shared Sites: tools/links/shared-coords-recovery.md
+          - DWG Layers: tools/links/dwg-layers.md
       - Sheets:
           - Sheet Studio: tools/sheets/sheet-studio.md
           - Sheet Layout:
               - Align Grids: tools/sheets/sheet-layout/align-grids.md
+              - Align Viewports: tools/sheets/sheet-layout/align-viewports.md
               - Position Crop: tools/sheets/sheet-layout/position-crop.md
               - Match Title: tools/sheets/sheet-layout/match-title.md
+          - Excel Table: tools/sheets/excel-table.md
       - Template:
           - Renamer:
               - Shared Params: tools/template/renamer/shared-params.md
@@ -135,14 +139,24 @@ nav:
               - Symbol & Detail Catalog: tools/template/legends/symbol-detail-catalog.md
           - Standards Manager:
               - Update Line Weights: tools/template/standards-manager/update-line-weights.md
+          - Merge & Purge Styles: tools/template/merge-purge-styles.md
+          - Model Cleanup: tools/template/model-cleanup.md
       - Views:
           - View Manager: tools/views/view-manager.md
           - Views From Levels: tools/views/views-from-levels.md
+          - Room Views: tools/views/room-views.md
       - Model:
           - RampBuilder: tools/model/ramp-builder.md
           - Tread Numbers: tools/model/tread-numbers.md
+          - Renumber: tools/model/renumber.md
       - Parameters:
           - Batch SP Import: tools/parameters/batch-sp-import.md
+          - Data Link: tools/parameters/data-link.md
+          - Parameter Link: tools/parameters/parameter-link.md
+          - Parameter Extractor: tools/parameters/parameter-extractor.md
+      - Select:
+          - Smart Filter: tools/select/smart-filter.md
+          - 3D Ruler: tools/select/3d-ruler.md
       - Families:
           - Family Reloader: tools/families/family-reloader.md
       - Dev:
