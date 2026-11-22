@@ -20,7 +20,7 @@ from System.ComponentModel import ListSortDirection
 from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming, Clipboard
 from System.Windows.Controls import (DataGridLength, CheckBox, TextBlock, TreeViewItem,
                                     DataGridTextColumn, DataGridTemplateColumn,
-                                    TextBox, ComboBox, DataGridEditAction, DataGridEditingUnit)
+                                    TextBox, ComboBox, ListBoxItem, DataGridEditAction, DataGridEditingUnit)
 from System.Windows.Controls.Primitives import ToggleButton
 from System.Windows.Data import Binding
 from System.Windows.Input import Key, Keyboard, ModifierKeys
@@ -34,6 +34,7 @@ from bainona import data_link_profiles as profiles
 from bainona import data_link_values as values
 from bainona import data_link_xlsx as excel
 from bainona import data_link_rooms as rooms
+from bainona import data_link_find as find
 import dl_session
 from dl_columns import ColumnsWindow
 
@@ -78,8 +79,14 @@ class DataLinkWindow(OABaseWindow):
         self._allow_close = False
         self._reviewing = False
         self._import_preview = None
+        self._find_active = False
+        self._find_result = None
+        self._find_columns = []
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'DataLinkUI.xaml'))
         OABaseWindow.__init__(self)
+        # The shared dictionaries load after XAML parsing. Derive the detached
+        # column container style before any items are generated/seal it.
+        self.UI_find_columns.ItemContainerStyle.BasedOn = self.FindResource(clr.GetClrType(ListBoxItem))
         self.UI_project.Text = u'Project: {0} · Stage edits, then Apply'.format(handler.title)
         self.UI_scope_selection.IsChecked = self._scope == 'selection'
         self.UI_scope_model.IsChecked = self._scope == 'model'
@@ -250,6 +257,7 @@ class DataLinkWindow(OABaseWindow):
         self._syncing = False
 
     def _set_rows(self, rows, resolve_columns=False):
+        self._invalidate_find()
         self._rows = rows
         self._row_by_id = dict((row['unique_id'], row) for row in rows if row['unique_id'])
         self._ticked.intersection_update(self._row_by_id)
@@ -287,6 +295,8 @@ class DataLinkWindow(OABaseWindow):
         self._display = dict((item['Key'], item) for item in table.DefaultView)
         self._paint_edits()
         self._refresh_grid()
+        if getattr(self, '_find_active', False):
+            self._render_find_columns()
 
     def _refresh_grid(self):
         self._commit_active()
@@ -346,7 +356,10 @@ class DataLinkWindow(OABaseWindow):
                         self.UI_load, self.UI_profiles):
             control.IsEnabled = not locked and not staged
         self.UI_clear.IsEnabled = staged and not locked
-        self.UI_tabs.IsEnabled = not locked and not staged
+        self.UI_tabs.IsEnabled = not locked
+        source_tab = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
+        for index in range(3):
+            self.UI_tabs.Items[index].IsEnabled = not staged or index == source_tab
         self.UI_room_sidebar.IsEnabled = not locked and not staged
         self.UI_schedule_sidebar.IsEnabled = not locked and not staged
         self.UI_schedule_load.IsEnabled = bool(self._schedule_uid) and not locked and not staged
@@ -368,6 +381,8 @@ class DataLinkWindow(OABaseWindow):
         if new_count:
             counts += u' · {0} new unplaced rows staged'.format(new_count)
         self.UI_status.Text = counts + (u' · {0}'.format(self._message) if self._message else u'')
+        if getattr(self, '_find_active', False):
+            self._update_find_controls(locked)
 
     def UIe_scope(self, sender, args):
         if not self._ready or self._syncing:
@@ -471,6 +486,7 @@ class DataLinkWindow(OABaseWindow):
                 self._ticked.discard(uid)
             if uid in self._display:
                 self._display[uid]['Ticked'] = checked
+        self._invalidate_find()
         self._update_controls()
 
     def UIe_tick_all(self, sender, args):
@@ -518,11 +534,35 @@ class DataLinkWindow(OABaseWindow):
     def UIe_tab(self, sender, args):
         if not self._ready or self._syncing or args.OriginalSource != self.UI_tabs:
             return
+        source_tab = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
+        if self.UI_tabs.SelectedIndex == 3:
+            self._commit_active()
+            self._find_active = True
+            self.UI_data_workspace.Visibility = Visibility.Collapsed
+            self.UI_find_workspace.Visibility = Visibility.Visible
+            self.UI_profile_prompt.Visibility = Visibility.Collapsed
+            self._render_find_columns()
+            self._invalidate_find()
+            self._update_controls()
+            return
+        if getattr(self, '_find_active', False) and self.UI_tabs.SelectedIndex == source_tab:
+            self._commit_active()
+            # Returning from Find is navigation within the same detached data.
+            # Keep the rows, tick set, columns, filters and StagedEdits instance.
+            self._find_active = False
+            self.UI_find_workspace.Visibility = Visibility.Collapsed
+            self.UI_data_workspace.Visibility = Visibility.Visible
+            self._update_controls()
+            return
         if not self._guard_staged():
             self._syncing = True
-            self.UI_tabs.SelectedIndex = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
+            self.UI_tabs.SelectedIndex = 3 if getattr(self, '_find_active', False) else source_tab
             self._syncing = False
             return
+        if getattr(self, '_find_active', False):
+            self._find_active = False
+            self.UI_find_workspace.Visibility = Visibility.Collapsed
+            self.UI_data_workspace.Visibility = Visibility.Visible
         if self._spatial_mode:
             self._room_columns[self._spatial_mode] = list(self._columns)
         elif not self._schedule_mode:
@@ -545,6 +585,105 @@ class DataLinkWindow(OABaseWindow):
         self._specs = []
         self._set_rows([])
         self._request('load')
+
+    def _render_find_columns(self):
+        chosen = set(item['Id'] for item in self.UI_find_columns.SelectedItems)
+        # Match the parameter columns present in the source grid, including the
+        # fixed spatial columns. Numeric/reference columns remain visibly excluded.
+        self._find_columns = find.column_options(self._specs, self._fields)
+        table = DataTable()
+        for name in ('Id', 'Label', 'Reason'):
+            table.Columns.Add(name, String)
+        table.Columns.Add('Eligible', Boolean)
+        for item in self._find_columns:
+            table.Rows.Add(item['id'], item['label'], item['reason'], item['eligible'])
+        self._syncing = True
+        try:
+            self.UI_find_columns.ItemsSource = table.DefaultView
+            for item in table.DefaultView:
+                if item['Eligible'] and item['Id'] in chosen:
+                    self.UI_find_columns.SelectedItems.Add(item)
+        finally:
+            self._syncing = False
+
+    def _invalidate_find(self):
+        self._find_result = None
+        if not getattr(self, '_find_active', False):
+            return
+        self.UI_find_preview.ItemsSource = None
+        self.UI_find_stage.IsEnabled = False
+        self.UI_find_counts.Text = u'Preview to see matched, changed and skipped cells.'
+        self.UI_find_empty.Visibility = Visibility.Visible
+        self.UI_find_empty.Text = u'Choose columns and a rule, then Preview.'
+
+    def _update_find_controls(self, locked):
+        label = (u'Schedules · ' + values.text((self._schedule_info or {}).get('name')) if self._schedule_mode else
+                 u'Rooms & Spaces · ' + self._spatial_mode.title() if self._spatial_mode else u'Elements')
+        ticked = sum(1 for row in self._rows if row['unique_id'] in self._ticked)
+        self.UI_find_source.Text = u'{0}\n{1:,} loaded rows · {2:,} ticked'.format(label, len(self._rows), ticked)
+        self.UI_find_workspace.IsEnabled = not locked
+        self.UI_find_options.IsEnabled = not locked
+        match = max(0, self.UI_find_match.SelectedIndex)
+        action = max(0, self.UI_find_action.SelectedIndex)
+        self.UI_find_text.IsEnabled = match < 4
+        self.UI_find_value.IsEnabled = action != 3
+        selected = bool(self.UI_find_columns.SelectedItems.Count)
+        self.UI_find_run.IsEnabled = selected and bool(self._rows) and not locked
+        self.UI_find_stage.IsEnabled = bool(self._find_result and self._find_result['counts']['will_change']) and not locked
+
+    def UIe_find_changed(self, sender, args):
+        # SelectedIndex/Text changes fire during wpf.LoadComponent as well.
+        if not self._ready or self._syncing:
+            return
+        self._invalidate_find()
+        self._update_controls()
+
+    def UIe_find_preview(self, sender, args):
+        if not self._ready or not self._find_active or self._busy or self._pending or self._unresolved or self._reviewing:
+            return
+        self._commit_active()
+        self._invalidate_find()
+        try:
+            result = find.preview(self._staged, self._rows,
+                [item['Id'] for item in self.UI_find_columns.SelectedItems],
+                find.MATCHES[self.UI_find_match.SelectedIndex], self.UI_find_text.Text,
+                find.ACTIONS[self.UI_find_action.SelectedIndex], self.UI_find_value.Text,
+                bool(self.UI_find_case.IsChecked), bool(self.UI_find_ticked.IsChecked), self._ticked)
+            table = DataTable()
+            for name in ('Element', 'Column', 'Current', 'New', 'Status', 'Reason'):
+                table.Columns.Add(name, String)
+            labels = {'change': u'Will change', 'readonly': u'Skipped read-only',
+                      'cannot_clear': u'Cannot clear', 'unchanged': u'Unchanged'}
+            for record in result['cells']:
+                table.Rows.Add(record['element'], record['column'], record['current'], record['new'],
+                               labels[record['status']], record['reason'])
+            self._find_result = result
+            self.UI_find_preview.ItemsSource = table.DefaultView
+            self.UI_find_counts.Text = (u'{scoped_rows:,} rows · {matched:,} matched · {will_change:,} will change · '
+                u'{readonly:,} skipped read-only · {unchanged:,} unchanged\n'
+                u'{cannot_clear:,} cannot clear · {missing:,} missing cells · {excluded_cells:,} non-text cells skipped').format(**result['counts'])
+            self.UI_find_empty.Visibility = Visibility.Collapsed if result['cells'] else Visibility.Visible
+            self.UI_find_empty.Text = u'No matching cells in this scope.'
+        except ValueError as ex:
+            self.UI_find_counts.Text = values.text(ex)
+        self._update_controls()
+
+    def UIe_find_stage(self, sender, args):
+        if not self._ready or not self._find_active or self._busy or self._pending or self._unresolved or self._reviewing:
+            return
+        self._commit_active()
+        if self._find_result is None:
+            return
+        try:
+            count = find.stage_preview(self._find_result, self._staged)
+            self._paint_edits()
+            self._message = u'Find & Replace: {0:,} cells staged. Return to the source tab to review, then Apply.'.format(count)
+            if self._staged.problems:
+                self._message += u' Resolve {0:,} problem cells before Apply.'.format(len(self._staged.problems))
+        except ValueError as ex:
+            self._message = values.text(ex)
+            self._invalidate_find()
+        self._update_controls()
 
     def _render_schedules(self):
         self._syncing = True
@@ -699,6 +838,9 @@ class DataLinkWindow(OABaseWindow):
                 self._spatial_mode = data['workbook']['meta'].get('spatial_mode', '')
                 self._schedule_info = excel.schedule_context(data['workbook']['meta'])
                 self._schedule_mode = bool(self._schedule_info)
+                self._find_active = False
+                self.UI_find_workspace.Visibility = Visibility.Collapsed
+                self.UI_data_workspace.Visibility = Visibility.Visible
                 if self._schedule_info:
                     self._schedule_uid = self._schedule_info['unique_id']
                 self._syncing = True
@@ -903,6 +1045,7 @@ class DataLinkWindow(OABaseWindow):
                 self._committing = False
 
     def _paint_edits(self):
+        self._invalidate_find()
         for row in self._rows:
             uid = row['unique_id']
             item = self._display.get(row.get('_ui_key', uid))
@@ -1003,6 +1146,9 @@ class DataLinkWindow(OABaseWindow):
             self._discard_prompt('clear')
 
     def _discard_prompt(self, action):
+        if getattr(self, '_find_active', False):
+            # The existing discard prompt lives above the source grid.
+            self.UI_tabs.SelectedIndex = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
         self._prompt_action = action
         self.UI_prompt_label.Text = u'Discard {0} staged cells{1}?'.format(
             len(self._staged.edits), u' and close' if action == 'close' else u'')
