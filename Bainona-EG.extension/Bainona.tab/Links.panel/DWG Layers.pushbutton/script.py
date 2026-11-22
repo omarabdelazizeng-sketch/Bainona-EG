@@ -62,6 +62,10 @@ __revit__ = __revit__  # noqa: F821
 # DATA EXTRACTION (READ-ONLY)
 # =============================================================================
 
+class _PendingStop(Exception):
+    """A commit came back Pending: stop the batch and make no further Revit API calls."""
+
+
 def _is_template_controlling_vg(template):
     """Return True if the view template controls V/G Overrides for Imported categories."""
     if not template:
@@ -285,6 +289,9 @@ def _apply_changes(doc, target_view_ids, changes, output):
                 commit(t)
 
             except CommitFailed as cf:
+                if getattr(cf, 'status', None) == 4:
+                    # Pending: Revit still owns the outcome; no rollback, no further API calls.
+                    raise _PendingStop(cf)
                 safe_rollback(t)
                 view_ok = False
                 report_rows.append({
@@ -294,10 +301,6 @@ def _apply_changes(doc, target_view_ids, changes, output):
                     'change': 'Failed',
                     'status': 'Commit failed: {0}'.format(cf),
                 })
-                # A Pending commit stops the entire batch
-                if getattr(cf, 'status', None) == 4:
-                    safe_rollback(tg)
-                    raise
 
             except Exception as ex:
                 safe_rollback(t)
@@ -342,6 +345,8 @@ def _apply_changes(doc, target_view_ids, changes, output):
 
         assimilate(tg)
 
+    except _PendingStop:
+        raise  # leave the group alone after Pending
     except Exception:
         safe_rollback(tg)
         raise
@@ -386,6 +391,9 @@ def _reset_overrides(doc, target_view_ids, reset_layers, output):
                 commit(t)
 
             except CommitFailed as cf:
+                if getattr(cf, 'status', None) == 4:
+                    # Pending: Revit still owns the outcome; no rollback, no further API calls.
+                    raise _PendingStop(cf)
                 safe_rollback(t)
                 view_ok = False
                 report_rows.append({
@@ -395,9 +403,6 @@ def _reset_overrides(doc, target_view_ids, reset_layers, output):
                     'change': 'Failed',
                     'status': 'Commit failed: {0}'.format(cf),
                 })
-                if getattr(cf, 'status', None) == 4:
-                    safe_rollback(tg)
-                    raise
 
             except Exception as ex:
                 safe_rollback(t)
@@ -422,6 +427,8 @@ def _reset_overrides(doc, target_view_ids, reset_layers, output):
 
         assimilate(tg)
 
+    except _PendingStop:
+        raise  # leave the group alone after Pending
     except Exception:
         safe_rollback(tg)
         raise
@@ -474,6 +481,10 @@ def main():
                 reset_layers = window.result_reset_layers
                 report_rows = _reset_overrides(doc, target_view_ids, reset_layers, output)
 
+        except _PendingStop as ex:
+            output.print_md('### Stopped: a DWG Layers commit is Pending (unresolved failures)')
+            output.print_md('Resolve the failures in Revit. Nothing more was done; the result is not known yet.')
+            break
         except Exception as ex:
             output.print_md('### Error applying DWG layer changes\n`{0}`'.format(ex))
             output.print_md(traceback.format_exc())
