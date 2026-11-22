@@ -253,7 +253,7 @@
                                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                                      BorderBrush="{DynamicResource BorderLight}" FontFamily="{DynamicResource FontBody}"
                                      Padding="6,0" TextChanged="UIe_txt_search_changed"/>
-                            <Button Content="&#x2715;" Width="24" Height="26" Margin="4,0,0,0"
+                            <Button Content="Clear" Width="62" Height="26" Margin="4,0,0,0"
                                     Style="{DynamicResource BrandSecondaryButton}" ToolTip="Clear search filter"
                                     Click="UIe_btn_clear_search"/>
                         </StackPanel>
@@ -261,7 +261,7 @@
 
                     <!-- Parameters DataGrid -->
                     <DataGrid x:Name="UI_params_grid" Grid.Row="2"
-                              AutoGenerateColumns="False"
+                              AutoGenerateColumns="False" HorizontalScrollBarVisibility="Auto"
                               CanUserAddRows="False"
                               CanUserSortColumns="True"
                               Background="{DynamicResource BgCard}"
@@ -293,7 +293,7 @@
 
                         <DataGrid.Columns>
                             <!-- Checkbox Select -->
-                            <DataGridTemplateColumn Header="Sel" Width="40" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn Header="" Width="36" CanUserReorder="False" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
@@ -317,7 +317,7 @@
                             </DataGridTemplateColumn>
 
                             <!-- Parameter Name (Editable) -->
-                            <DataGridTemplateColumn Header="Parameter Name" Width="210">
+                            <DataGridTemplateColumn Header="Parameter Name" Width="200">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
@@ -362,7 +362,7 @@
                             </DataGridTemplateColumn>
 
                             <!-- Visible (CheckBox) -->
-                            <DataGridTemplateColumn Header="Visible" Width="60">
+                            <DataGridTemplateColumn Header="Visible" Width="66">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding Visible, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
@@ -374,7 +374,7 @@
                             </DataGridTemplateColumn>
 
                             <!-- User Modifiable (CheckBox) -->
-                            <DataGridTemplateColumn Header="Modifiable" Width="75">
+                            <DataGridTemplateColumn Header="Modifiable" Width="90">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding UserModifiable, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
@@ -386,7 +386,7 @@
                             </DataGridTemplateColumn>
 
                             <!-- Description (Editable) -->
-                            <DataGridTemplateColumn Header="Description / Tooltip" Width="*">
+                            <DataGridTemplateColumn Header="Description / Tooltip" Width="220">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
@@ -400,11 +400,11 @@
                             </DataGridTemplateColumn>
 
                             <!-- GUID (Read-only Mono) -->
-                            <DataGridTextColumn Header="GUID" Binding="{Binding Guid}" Width="250" IsReadOnly="True"
+                            <DataGridTextColumn Header="GUID" Binding="{Binding Guid}" Width="270" IsReadOnly="True"
                                                 ElementStyle="{StaticResource CellMono}"/>
 
                             <!-- Copy GUID Button -->
-                            <DataGridTemplateColumn Header="Copy" Width="55" CanUserResize="False">
+                            <DataGridTemplateColumn Header="Copy" Width="64" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Content="Copy" Height="22" Padding="6,0" FontSize="10"
