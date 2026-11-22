@@ -290,7 +290,7 @@ def run():
 
     # Parameter descriptors for picker
     param_descriptors = [
-        {'key': 'builtin:' + str(int(BuiltInParameter.ALL_MODEL_COMMENTS)), 'name': 'Comments'},
+        {'key': 'builtin:' + str(int(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)), 'name': 'Comments'},
         {'key': 'builtin:' + str(int(BuiltInParameter.ALL_MODEL_MARK)), 'name': 'Mark'},
         {'key': 'builtin:' + str(int(BuiltInParameter.ALL_MODEL_TYPE_NAME)), 'name': 'Type Name'},
         {'key': 'builtin:' + str(int(BuiltInParameter.PHASE_CREATED)), 'name': 'Phase Created'},
