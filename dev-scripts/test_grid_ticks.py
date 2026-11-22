@@ -107,7 +107,16 @@ class Grid(Visual):
         self.CurrentCell = CellInfo(items[0], self.Columns[0]) if items else CellInfo()
         self.IsKeyboardFocusWithin = True
         self.IsEnabled = True
+        self.IsVisible = True
         self.PreviewKeyDown = Event()
+        self.deferred = []
+        self.Dispatcher = types.SimpleNamespace(
+            BeginInvoke=lambda priority, action: self.deferred.append((priority, action)))
+
+    def run_deferred(self):
+        pending, self.deferred = self.deferred, []
+        for _priority, action in pending:
+            action()
 
     def Focus(self):
         self.IsKeyboardFocusWithin = True
@@ -127,12 +136,17 @@ class Row(object):
 
 class RangeTickTests(unittest.TestCase):
     def setUp(self):
-        self.keyboard = types.SimpleNamespace(Modifiers=0, FocusedElement=None)
+        self.keyboard = types.SimpleNamespace(
+            Modifiers=0, FocusedElement=None,
+            Focus=lambda element: setattr(element, 'IsKeyboardFocusWithin', True))
         self.placeholder = object()
         self.errors = []
         parent = lambda node: getattr(node, 'parent', None)
         modules = {
-            'System': {'Object': types.SimpleNamespace(ReferenceEquals=lambda a, b: a is b)},
+            'System': {'Object': types.SimpleNamespace(ReferenceEquals=lambda a, b: a is b),
+                       'Action': lambda fn: fn},
+            'System.Windows.Threading': {
+                'DispatcherPriority': types.SimpleNamespace(ContextIdle='ContextIdle')},
             'System.Windows': {
                 'ContentElement': ContentElement,
                 'ContentOperations': types.SimpleNamespace(GetParent=lambda node: node.Parent),
@@ -199,6 +213,29 @@ class RangeTickTests(unittest.TestCase):
         self.assertEqual(self.calls[-1], (rows[:2], False))
         self.assertEqual(self.after_calls, [True, True])
         self.assertFalse(rows[2].ticked)
+
+    def test_focus_restored_after_layout_drops_it(self):
+        # Live Revit 2025: the row rebuild finished on the next layout pass and
+        # left keyboard focus on no element, so the next Space was lost.
+        rows = [Row(False), Row(False)]
+        grid = Grid(rows)
+        self.wire(grid)
+        self.assertTrue(self.press(grid).Handled)
+        self.assertEqual([p for p, _a in grid.deferred], ['ContextIdle'])
+        grid.IsKeyboardFocusWithin = False   # layout pass detaches the focused cell
+        grid.run_deferred()
+        self.assertTrue(grid.IsKeyboardFocusWithin)
+        self.assertTrue(self.press(grid).Handled)
+        self.assertEqual([r.ticked for r in rows], [False, False])
+
+    def test_no_refocus_when_grid_did_not_have_focus(self):
+        rows = [Row(False)]
+        grid = Grid(rows)
+        grid.IsKeyboardFocusWithin = False
+        self.wire(grid, refresh=False)
+        self.press(grid)
+        self.assertEqual(grid.deferred, [])
+        self.assertFalse(grid.IsKeyboardFocusWithin)
 
     def test_cells_deduplicated_and_exact_columns_restored(self):
         for unit in ('Cell', 'CellOrRowHeader'):
