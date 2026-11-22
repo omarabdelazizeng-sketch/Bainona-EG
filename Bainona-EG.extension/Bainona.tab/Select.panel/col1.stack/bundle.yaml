@@ -1,0 +1,4 @@
+# Explicit order (pyRevit otherwise uses os.listdir order). A stack holds max 3.
+layout:
+  - Smart Filter
+  - 3D Ruler

@@ -14,7 +14,7 @@ from test_data_link_values import row, spec, values
 from bainona import data_link_logic as logic
 import run_checks
 
-TOOL = os.path.join(run_checks.ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'Data Link.pushbutton')
+TOOL = os.path.join(run_checks.ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'col1.stack', 'Data Link.pushbutton')
 
 
 def detached_window_class():

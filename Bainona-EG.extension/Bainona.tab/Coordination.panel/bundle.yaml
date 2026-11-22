@@ -1,0 +1,3 @@
+# Items not listed in `layout` are NOT created (pyRevit rule).
+layout:
+  - col1
