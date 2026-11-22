@@ -18,6 +18,7 @@ CHECKS = (
     ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
     ('test_merge_purge.py', os.path.join('dev-scripts', 'test_merge_purge.py')),
     ('test_model_cleanup.py', os.path.join('dev-scripts', 'test_model_cleanup.py')),
+    ('test_project_params.py', os.path.join('dev-scripts', 'test_project_params.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
     ('test_sheet_studio_logic.py', os.path.join('dev-scripts', 'test_sheet_studio_logic.py')),
     ('test_data_link_logic.py', os.path.join('dev-scripts', 'test_data_link_logic.py')),
