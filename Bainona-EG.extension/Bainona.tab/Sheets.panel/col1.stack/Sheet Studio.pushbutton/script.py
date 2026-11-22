@@ -652,6 +652,10 @@ def main():
                             t2.Start()
                             new_view.IsolateElementsTemporary(clr_ids)
                             commit(t2)
+                        except CommitFailed as cf2:
+                            if cf2.status != TransactionStatus.Pending:
+                                safe_rollback(t2)
+                            # Pending: no further API calls (no retry outside a transaction).
                         except Exception:
                             safe_rollback(t2)
                             try:
