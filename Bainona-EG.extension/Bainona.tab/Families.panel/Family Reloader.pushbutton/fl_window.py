@@ -30,6 +30,7 @@ from System.Windows.Controls import (
     TreeViewItem,
 )
 from System.Collections.ObjectModel import ObservableCollection
+from System.Windows import FontWeights
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
 from bainona.wpf import OABaseWindow
@@ -41,6 +42,8 @@ from bainona.family_library_logic import (
     POLICY_SKIP,
     POLICY_OVERWRITE,
     POLICY_SUFFIX,
+)
+from bainona.family_health_logic import (
     evaluate_families_health,
     filter_health_families,
     export_health_report_to_excel,
@@ -229,7 +232,7 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             cat_tb.VerticalAlignment = VerticalAlignment.Center
             cat_tb.Text = u"{0} ({1})".format(cat_name, len(fams))
             cat_tb.SetResourceReference(TextBlock.ForegroundProperty, 'TextPrimary')
-            cat_tb.FontWeight = cat_tb.FontWeight.Bold
+            cat_tb.FontWeight = FontWeights.Bold
 
             cat_sp.Children.Add(cat_cb)
             cat_sp.Children.Add(cat_tb)
@@ -653,6 +656,12 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             self.UI_btn_action.Content = "Select Instances"
 
     def UIe_tab_changed(self, sender, e):
+        # Inner ComboBox SelectionChanged events bubble up to the TabControl, and
+        # XAML SelectedIndex fires them inside LoadComponent before UI_tabs exists.
+        if not hasattr(self, 'UI_tabs') or not hasattr(self, 'UI_btn_action'):
+            return
+        if e is not None and getattr(e, 'OriginalSource', None) is not self.UI_tabs:
+            return
         self._update_action_button()
 
     def UIe_btn_action(self, sender, e):
