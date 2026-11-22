@@ -413,6 +413,10 @@ class OA_DwgLayersWindow(OABaseWindow):
         return 'all'
 
     def _rebuild_layers_grid(self):
+        # Selection handlers fire while the window is still being built (XAML
+        # IsSelected, _setup_dwg_list's SelectedIndex): the grid does not exist yet.
+        if not hasattr(self, '_layer_collection'):
+            return
         dwg_filter = self._get_current_dwg_filter()
         vis_filter = self._get_current_visibility_filter()
         search_txt = self.UI_txt_search.Text.strip() if hasattr(self, 'UI_txt_search') else ''
