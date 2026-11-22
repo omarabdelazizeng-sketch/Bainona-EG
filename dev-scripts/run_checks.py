@@ -16,6 +16,7 @@ CHECKS = (
     ('test_rb_geometry.py', os.path.join('dev-scripts', 'test_rb_geometry.py')),
     ('test_ramp_standards.py', os.path.join('dev-scripts', 'test_ramp_standards.py')),
     ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
+    ('test_merge_purge.py', os.path.join('dev-scripts', 'test_merge_purge.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
     ('test_sheet_studio_logic.py', os.path.join('dev-scripts', 'test_sheet_studio_logic.py')),
     ('test_data_link_logic.py', os.path.join('dev-scripts', 'test_data_link_logic.py')),

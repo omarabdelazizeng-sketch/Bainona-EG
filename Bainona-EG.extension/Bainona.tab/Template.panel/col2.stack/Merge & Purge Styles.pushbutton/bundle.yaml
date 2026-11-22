@@ -1,0 +1,19 @@
+title: Merge & Purge Styles
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Merge duplicate annotation/graphic styles and delete unused styles.
+  Duplicate groups are suggestions; review the replacement you choose.
+
+  How-To:
+  1. Choose a kind, search, and review usage within the stated scan scope.
+  2. Choose Replace with for each source, or tick unused styles for purge.
+  3. Review the staged plan and pattern warning. Click the action twice to confirm.
+  4. Review the per-source report. Undo restores the completed action.
+
+  Last Updates:
+  - [22.11.2026] pending test -- Initial tool; verified per source before deletion.
+author: Omar Abdelaziz
+min_revit_ver: 2022
+max_revit_ver: 2026

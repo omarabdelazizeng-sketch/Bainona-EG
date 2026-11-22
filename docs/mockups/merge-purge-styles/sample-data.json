@@ -1,0 +1,13 @@
+{
+  "UI_styles": [
+    {"Name":"Office Notes 2.5 mm  [31021]","Uses":184,"Group":"G01","Builtin":"","CanMerge":true,"TargetId":31022,"Targets":[{"Id":null,"Label":"Replace with..."},{"Id":31022,"Label":"Office Notes 2.5 mm [31022]"}],"CanPurge":false,"Purge":false},
+    {"Name":"Office Notes 2.5 mm copy  [31022]","Uses":12,"Group":"G01","Builtin":"","CanMerge":true,"TargetId":null,"Targets":[{"Id":null,"Label":"Replace with..."}],"CanPurge":false,"Purge":false},
+    {"Name":"Office Notes 3.5 mm  [31023]","Uses":48,"Group":"","Builtin":"","CanMerge":true,"TargetId":null,"Targets":[{"Id":null,"Label":"Replace with..."}],"CanPurge":false,"Purge":false},
+    {"Name":"Legacy Notes 001  [31024]","Uses":0,"Group":"","Builtin":"","CanMerge":false,"TargetId":null,"Targets":[{"Id":null,"Label":"Replace with..."}],"CanPurge":true,"Purge":true},
+    {"Name":"Protected built-in style  [-42]","Uses":7,"Group":"","Builtin":"Yes","CanMerge":false,"TargetId":null,"Targets":[{"Id":null,"Label":"Replace with..."}],"CanPurge":false,"Purge":false}
+  ],
+  "UI_plan": [
+    {"Kind":"Text types","Source":"Office Notes 2.5 mm [31021]","Target":"Office Notes 2.5 mm copy [31022]","Uses":184},
+    {"Kind":"Text types","Source":"Legacy Notes 001 [31024]","Target":"Delete unused","Uses":0}
+  ]
+}
