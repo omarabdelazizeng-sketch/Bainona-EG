@@ -691,7 +691,7 @@ def execute_thumbnails(app, params):
                     # Find ViewFamilyType for 3D views
                     vft_id = None
                     for vft in FilteredElementCollector(fam_doc).OfClass(ViewFamilyType):
-                        if vft.ViewFamily == ViewFamily.ThreeD:
+                        if vft.ViewFamily == ViewFamily.ThreeDimensional:
                             vft_id = vft.Id
                             break
 
