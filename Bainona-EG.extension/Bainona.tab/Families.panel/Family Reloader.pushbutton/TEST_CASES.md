@@ -143,4 +143,72 @@ Tool version under test: 1.0.1.0
   - If 0 families ticked: warning message box prompts to select at least one family.
   - If families ticked: window closes, `script.py` selects all instances of those families in Revit (`uidoc.Selection.SetElementIds`, no transaction), and window reopens on the Health tab with status reporting selected instance count.
 
+## Family Thumbnails (pending test, 22.11.2026)
+
+### Navigation & UI Controls (FT-2)
+- [ ] In Family Library dialog, switch to the "Thumbnails" tab.
+- [ ] Primary action button in footer updates to read "Set Thumbnails".
+- [ ] Select or browse to a source folder via "Browse...":
+  - Path is stored and persisted in `%APPDATA%\Bainona\family_thumbnail.json`.
+  - Grid automatically scans and displays all `.rfa` files in the folder.
+- [ ] "Include sub-folders" checkbox:
+  - Checked (default): recursively lists families across subdirectories, showing relative path in "Sub-folder / Path" column.
+  - Unchecked: lists only `.rfa` files residing directly at the top level of the source folder.
+- [ ] Revit backup files (`*.0001.rfa`) are filtered out during folder scan.
+- [ ] Real-time search box filters families by stem name or relative path.
+- [ ] "Select All" / "Select None" checks / unchecks all visible family rows.
+- [ ] Count label updates dynamically (`N / M families selected`).
+- [ ] Mode radio buttons:
+  - "Save copies to output folder" (default): Output folder row is visible; results will be saved to separate destination.
+  - "Overwrite originals — keeps a backup of each": Output folder row is collapsed; prompts confirmation before running.
+- [ ] View & graphic options:
+  - Preferred view name (default "Thumbnail", fallback `{3D}`).
+  - Visual style dropdown (Shaded [default], Realistic, Hidden line, Consistent colours).
+  - Detail level dropdown (Fine [default], Medium, Coarse).
+  - "Fit view to the family" checkbox (checked by default).
+  - "Hide annotations & ref planes" checkbox (checked by default).
+
+### Copies Mode on 3 Families (FT-3)
+- [ ] Prepare 3 test families in source folder:
+  - Family A: contains a dedicated 3D view named "Thumbnail".
+  - Family B: contains only default 3D view named "{3D}".
+  - Family C: contains no 3D views (e.g. only 2D plan/elevation views).
+- [ ] Pick output folder (e.g. `D:\TestThumbnails\Output`).
+- [ ] Keep default mode "Save copies to output folder", visual style "Shaded", detail level "Fine".
+- [ ] Tick all 3 families and click "Set Thumbnails":
+  - Family A uses its "Thumbnail" view for preview.
+  - Family B uses its default "{3D}" view for preview.
+  - Family C creates a temporary isometric 3D view, sets display style and detail level, and hides annotations/reference planes.
+  - All 3 files are saved to `<output folder>/<rel_path>`. Original files remain completely unmodified.
+  - Temporary SaveAs `.0001.rfa` files created next to the outputs are automatically removed.
+  - Summary table in pyRevit output panel displays: `File | View Used | Result | Target Path | Backup Path`.
+  - Window reopens on Thumbnails tab with status line: `Thumbnails finished: 3 saved, 0 skipped, 0 failed.`.
+- [ ] Inspect generated `.rfa` files in Windows Explorer (Extra Large Icons) and in Revit's native "Load Family" file dialog:
+  - All 3 families display clear, correctly framed 3D shaded thumbnails without annotations or reference planes.
+
+### Overwrite Mode with Automatic Backup (FT-3)
+- [ ] Select a test family in source folder.
+- [ ] Choose "Overwrite originals — keeps a backup of each".
+- [ ] Click "Set Thumbnails":
+  - Confirmation dialog pops warning of in-place overwrite with automatic backup.
+  - Click "No" -> dialog aborts without modifying any files.
+  - Click "Yes" -> tool proceeds.
+- [ ] Before modifying the family, tool copies the original file to `<source_folder>/_thumbnail_backup_<yyyymmdd-HHMMSS>/<rel_path>` and verifies matching byte size.
+- [ ] Family file is saved in place with new thumbnail preview.
+- [ ] Verify backup file exists in the timestamped backup folder and is identical to the original pre-run file.
+- [ ] Verify original file on disk now displays the updated thumbnail preview in Windows Explorer.
+
+### Read-Only File Handling (FT-3)
+- [ ] Mark one `.rfa` file in the source folder as read-only via Windows file properties (`attrib +r file.rfa`).
+- [ ] Run in "Overwrite originals" mode:
+  - Read-only file is identified and skipped (`Skipped: Read-only file`).
+  - Remaining writable files in the batch continue processing without interruption.
+  - Summary table reports `Skipped: Read-only file` for the protected file.
+  - Window reopens with status reporting `N saved, 1 skipped, 0 failed`.
+
+### Transaction Safety & Document Independence (FT-3)
+- [ ] Active project document is never touched or dirtied by thumbnail operations (all work occurs on independent family documents opened via `app.OpenDocumentFile`).
+- [ ] If a family document transaction encounters `TransactionStatus.Pending`, the tool halts that specific file (closing without saving) and continues with the next family file.
+
+
 

@@ -59,6 +59,12 @@ How-To (Family Health):
 2. Filter by category, search, toggle "Problems only", or click summary metrics.
 3. Click "Export to Excel..." for a full audit report, or tick families and click "Select Instances".
 
+How-To (Thumbnails):
+
+1. In Family Library, switch to "Thumbnails" tab and pick a source folder.
+2. Choose mode (Save copies [default] or Overwrite with backup), output folder, view name and graphics.
+3. Tick families and click "Set Thumbnails" to batch-set preview images.
+
 _____________________________________________________________________
 TODO:
 [FEATURE] Dry-run mode -- report what would change without saving
@@ -73,7 +79,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
-- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library, browse/load families from library, and read-only Family Health report with Excel export and instance selection.
+- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library, browse/load families from library, read-only Family Health report with Excel export and instance selection, and batch family thumbnail preview generator.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
@@ -98,6 +104,7 @@ _____________________________________________________________________
 
 from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
+import time
 
 from Autodesk.Revit.DB import (
     Transaction,
@@ -107,6 +114,14 @@ from Autodesk.Revit.DB import (
     IFamilyLoadOptions,
     FamilySource,
     SaveAsOptions,
+    FilteredElementCollector,
+    View3D,
+    ViewFamilyType,
+    ViewFamily,
+    DisplayStyle,
+    ViewDetailLevel,
+    CategoryType,
+    BuiltInCategory,
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import forms
@@ -123,6 +138,24 @@ from bainona.ids import make_id
 from bainona.family_library_logic import (
     build_export_target_path,
     resolve_existing_file_policy,
+)
+from bainona.family_thumbnail_logic import (
+    MODE_COPY,
+    MODE_OVERWRITE,
+    DEFAULT_PREFERRED_VIEW,
+    DEFAULT_FALLBACK_VIEW,
+    STYLE_SHADED,
+    STYLE_REALISTIC,
+    STYLE_HIDDEN_LINE,
+    STYLE_CONSISTENT_COLORS,
+    DETAIL_FINE,
+    DETAIL_MEDIUM,
+    DETAIL_COARSE,
+    plan_thumbnail_jobs,
+    choose_thumbnail_view,
+    backup_original_file,
+    cleanup_revit_backups,
+    list_revit_backups,
 )
 from fr_window import OA_FamilyReloaderWindow
 from fl_window import OA_FamilyLibraryWindow
@@ -518,6 +551,314 @@ def execute_load_from_library(doc, params):
 
 
 # =============================================================================
+# STEP 4d-2 -- FAMILY LIBRARY: BATCH SET THUMBNAILS
+# =============================================================================
+
+def execute_thumbnails(app, params):
+    """
+    Batch-set preview thumbnail images for selected .rfa families (FT-3).
+    Writes FILES only, never the active project document.
+    One file at a time, never inside an API transaction for open/save/close.
+    In overwrite mode: copy original to backup folder and verify size first.
+    Open fam_doc -> find or create view in ONE Transaction -> SaveAsOptions(PreviewViewId=view.Id) -> SaveAs -> Close(False).
+    Delete temporary SaveAs .0001.rfa backups.
+    Report summary table.
+    """
+    source_folder = params.get('source_folder', '')
+    rfa_paths     = params.get('rfa_paths', [])
+    mode          = params.get('mode', MODE_COPY)
+    output_folder = params.get('output_folder', '')
+    pref_view     = params.get('preferred_view_name', DEFAULT_PREFERRED_VIEW)
+    visual_style  = params.get('visual_style', STYLE_SHADED)
+    detail_lvl    = params.get('detail_level', DETAIL_FINE)
+    fit_view      = params.get('fit_view', True)
+    hide_ann      = params.get('hide_annotations_and_ref_planes', True)
+
+    output.print_md('---')
+    output.print_md('## Set Family Thumbnails')
+    output.print_md('**Mode:** `{0}` | **Source:** `{1}` | **Target:** `{2}`'.format(
+        mode, source_folder, output_folder if mode == MODE_COPY else '(overwrite with backup)'))
+    output.print_md('**Preferred View:** `{0}` | **Style:** `{1}` | **Detail:** `{2}` | **Fit View:** `{3}` | **Hide Annotations:** `{4}`'.format(
+        pref_view, visual_style, detail_lvl, fit_view, hide_ann))
+
+    # Map visual style to Revit DisplayStyle
+    style_map = {
+        STYLE_SHADED: DisplayStyle.Shading,
+        STYLE_REALISTIC: DisplayStyle.Realistic,
+        STYLE_HIDDEN_LINE: DisplayStyle.HL,
+        STYLE_CONSISTENT_COLORS: DisplayStyle.ConsistentColors,
+    }
+    target_display_style = style_map.get(visual_style, DisplayStyle.Shading)
+
+    # Map detail level to Revit ViewDetailLevel
+    lvl_map = {
+        DETAIL_FINE: ViewDetailLevel.Fine,
+        DETAIL_MEDIUM: ViewDetailLevel.Medium,
+        DETAIL_COARSE: ViewDetailLevel.Coarse,
+    }
+    target_detail_level = lvl_map.get(detail_lvl, ViewDetailLevel.Fine)
+
+    # Plan jobs
+    jobs = plan_thumbnail_jobs(
+        rfa_paths,
+        output_folder=output_folder,
+        mode=mode,
+        source_folder=source_folder
+    )
+
+    results = []
+    total = len(jobs)
+
+    for idx, job in enumerate(jobs, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
+
+        file_name = os.path.basename(job['source_path'])
+        output.print_md('&nbsp;&nbsp;&nbsp;Processing [{0}/{1}]: {2}'.format(idx, total, file_name))
+
+        # Check for pre-job skips (e.g. Revit backup or read-only)
+        if job['status'] == 'skip':
+            skip_msg = 'Skipped: {0}'.format(job['skip_reason'])
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[SKIP] {0}'.format(job['skip_reason']))
+            results.append({
+                'file': file_name,
+                'view': '-',
+                'result': skip_msg,
+                'target': job['target_path'] or '-',
+                'backup': job['backup_path'] or '-',
+            })
+            continue
+
+        file_start_time = time.time()
+
+        # In overwrite mode: create backup first and verify size
+        if mode == MODE_OVERWRITE and job['backup_path']:
+            bk_ok, bk_err = backup_original_file(job['source_path'], job['backup_path'])
+            if not bk_ok:
+                err_msg = 'Failed: backup error ({0})'.format(bk_err)
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Backup copy failed: {0}'.format(bk_err))
+                results.append({
+                    'file': file_name,
+                    'view': '-',
+                    'result': err_msg,
+                    'target': job['target_path'] or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+                continue
+
+        # Open family document (NEVER inside an API transaction)
+        fam_doc = None
+        try:
+            try:
+                fam_doc = app.OpenDocumentFile(job['source_path'])
+            except Exception:
+                mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(job['source_path'])
+                opts = OpenOptions()
+                opts.Audit = False
+                fam_doc = app.OpenDocumentFile(mp, opts)
+        except Exception as ex:
+            err_msg = 'Failed: open failed ({0})'.format(str(ex).split('\n')[0])
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] OpenDocumentFile failed: {0}'.format(err_msg))
+            results.append({
+                'file': file_name,
+                'view': '-',
+                'result': err_msg,
+                'target': job['target_path'] or '-',
+                'backup': job['backup_path'] or '-',
+            })
+            continue
+
+        view_used_label = '-'
+        target_path = job['target_path']
+
+        try:
+            # Find or create view and configure graphics in ONE Transaction inside fam_doc
+            t = Transaction(fam_doc, "Set Family Thumbnail View")
+            try:
+                t.Start()
+
+                # Collect existing non-template 3D views in fam_doc
+                existing_3d_views = []
+                for v in FilteredElementCollector(fam_doc).OfClass(View3D):
+                    if not v.IsTemplate:
+                        existing_3d_views.append(v)
+
+                choice_kind, chosen_view = choose_thumbnail_view(existing_3d_views, preferred_name=pref_view)
+
+                if choice_kind == 'create_temp':
+                    # Find ViewFamilyType for 3D views
+                    vft_id = None
+                    for vft in FilteredElementCollector(fam_doc).OfClass(ViewFamilyType):
+                        if vft.ViewFamily == ViewFamily.ThreeD:
+                            vft_id = vft.Id
+                            break
+
+                    if not vft_id:
+                        raise Exception("No 3D ViewFamilyType found to create temporary isometric view")
+
+                    chosen_view = View3D.CreateIsometric(fam_doc, vft_id)
+                    view_used_label = 'Created 3D (Isometric)'
+                elif choice_kind == 'named':
+                    view_used_label = chosen_view.Name
+                else:  # default_3d
+                    view_used_label = '{3D}'
+
+                # Visual style
+                try:
+                    chosen_view.DisplayStyle = target_display_style
+                except Exception:
+                    pass
+
+                # Detail level
+                try:
+                    chosen_view.DetailLevel = target_detail_level
+                except Exception:
+                    pass
+
+                # Fit view: ensure crop box is disabled so Revit thumbnail frames full extents
+                if fit_view:
+                    try:
+                        chosen_view.CropBoxActive = False
+                        chosen_view.CropBoxVisible = False
+                    except Exception:
+                        pass
+
+                # Hide annotations and reference planes
+                if hide_ann:
+                    # 1. AreAnnotationCategoriesHidden if available
+                    if hasattr(chosen_view, 'AreAnnotationCategoriesHidden'):
+                        try:
+                            chosen_view.AreAnnotationCategoriesHidden = True
+                        except Exception:
+                            pass
+
+                    # 2. Key built-in reference plane and dimension categories
+                    for bic in (
+                        BuiltInCategory.OST_CLines,
+                        BuiltInCategory.OST_Dimensions,
+                        BuiltInCategory.OST_WeakDims,
+                        BuiltInCategory.OST_ReferenceLines,
+                    ):
+                        try:
+                            cat = fam_doc.Settings.Categories.get_Item(bic)
+                            if cat and chosen_view.CanCategoryBeHidden(cat.Id):
+                                chosen_view.SetCategoryHidden(cat.Id, True)
+                        except Exception:
+                            pass
+
+                    # 3. All Annotation category types in Settings.Categories
+                    try:
+                        for cat in fam_doc.Settings.Categories:
+                            if cat.CategoryType == CategoryType.Annotation:
+                                if chosen_view.CanCategoryBeHidden(cat.Id):
+                                    chosen_view.SetCategoryHidden(cat.Id, True)
+                    except Exception:
+                        pass
+
+                commit(t)
+
+            except CommitFailed as cf:
+                if cf.status == TransactionStatus.Pending:
+                    # Pending commit inside a family stops that file (close without saving)
+                    # and the run continues with the next file (it is a separate document).
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[HALTED] Transaction Pending in {0} (unresolved). Closing without saving; continuing next file.'.format(file_name))
+                    results.append({
+                        'file': file_name,
+                        'view': '-',
+                        'result': 'Failed: Transaction Pending (unresolved)',
+                        'target': target_path or '-',
+                        'backup': job['backup_path'] or '-',
+                    })
+                    continue
+                else:
+                    safe_rollback(t)
+                    err_msg = 'Failed: commit failed ({0})'.format(str(cf).split('\n')[0])
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(err_msg))
+                    results.append({
+                        'file': file_name,
+                        'view': '-',
+                        'result': err_msg,
+                        'target': target_path or '-',
+                        'backup': job['backup_path'] or '-',
+                    })
+                    continue
+            except Exception as ex:
+                safe_rollback(t)
+                err_msg = 'Failed: view setup error ({0})'.format(str(ex).split('\n')[0])
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] View setup failed: {0}'.format(err_msg))
+                results.append({
+                    'file': file_name,
+                    'view': '-',
+                    'result': err_msg,
+                    'target': target_path or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+                continue
+
+            # SaveAs (NEVER inside an API transaction)
+            try:
+                tdir = os.path.dirname(target_path)
+                if tdir and not os.path.isdir(tdir):
+                    try:
+                        os.makedirs(tdir)
+                    except Exception:
+                        pass
+
+                save_opts = SaveAsOptions()
+                save_opts.PreviewViewId = chosen_view.Id
+                save_opts.OverwriteExistingFile = True
+                save_opts.MaximumBackups = 1
+
+                backups_before = list_revit_backups(target_path)
+                fam_doc.SaveAs(target_path, save_opts)
+
+                # Remove only the .0001.rfa backups this SaveAs created next to the target
+                cleanup_revit_backups(target_path, before=backups_before)
+
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Saved preview (view: {0}) &rarr; `{1}`'.format(view_used_label, target_path))
+                results.append({
+                    'file': file_name,
+                    'view': view_used_label,
+                    'result': 'Saved',
+                    'target': target_path,
+                    'backup': job['backup_path'] or '-',
+                })
+            except Exception as ex:
+                err_msg = 'Failed: SaveAs failed ({0})'.format(str(ex).split('\n')[0])
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] SaveAs failed: {0}'.format(err_msg))
+                results.append({
+                    'file': file_name,
+                    'view': view_used_label,
+                    'result': err_msg,
+                    'target': target_path or '-',
+                    'backup': job['backup_path'] or '-',
+                })
+
+        finally:
+            # Always close fam_doc with False (never save on close; SaveAs already did)
+            if fam_doc:
+                try:
+                    fam_doc.Close(False)
+                except Exception:
+                    pass
+
+    # Print summary table
+    output.print_md('---')
+    output.print_md(
+        '### Thumbnails Summary\n\n'
+        '| File | View Used | Result | Target Path | Backup Path |\n'
+        '|---|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` | `{4}` |'.format(
+            r['file'], r['view'], r['result'], r['target'], r['backup']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
 # STEP 4e -- EXECUTE BATCH RELOAD WORKFLOW
 # =============================================================================
 
@@ -746,6 +1087,16 @@ def main():
                     )
                 except Exception as ex:
                     lib_status = "Select instances error: {0}".format(str(ex))
+                continue
+
+            if lib_win.result_action == 'thumbnails':
+                lib_tab = 3
+                results = execute_thumbnails(app, lib_win.result_params)
+                saved   = sum(1 for r in results if r['result'] == 'Saved')
+                skipped = sum(1 for r in results if r['result'].startswith('Skipped'))
+                failed  = sum(1 for r in results if r['result'].startswith('Failed'))
+                lib_status = "Thumbnails finished: {0} saved, {1} skipped, {2} failed.".format(
+                    saved, skipped, failed)
                 continue
 
 
