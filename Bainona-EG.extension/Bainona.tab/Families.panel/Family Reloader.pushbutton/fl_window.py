@@ -160,7 +160,9 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             pass
         self._update_action_button()
 
-        if status_message:
+        if self._health_error:
+            self.UI_status_label.Text = self._health_error
+        elif status_message:
             self.UI_status_label.Text = status_message
         else:
             self.UI_status_label.Text = "Ready."
@@ -471,10 +473,22 @@ class OA_FamilyLibraryWindow(OABaseWindow):
     # =========================================================================
 
     def _init_health_data(self):
-        """Collect all families for health inspection and run checks."""
-        self._health_families = collect_project_families_health(self.doc)
-        self._health_families, self._health_summary = evaluate_families_health(self._health_families)
+        """Collect all families for health inspection and run checks.
+
+        A collection failure must not produce a report (0 instances would mark
+        every family as a purge candidate) and must not break the other tabs:
+        show the error and leave the Health tab empty."""
+        try:
+            families = collect_project_families_health(self.doc)
+        except Exception as ex:
+            self._health_error = u'Family Health could not read the model: {0}'.format(ex)
+            families = []
+        else:
+            self._health_error = None
+        self._health_families, self._health_summary = evaluate_families_health(families)
         self._populate_health_ui()
+        if self._health_error:
+            self.UI_status_label.Text = self._health_error
 
     def _populate_health_ui(self):
         """Populate health summary strip and categories."""

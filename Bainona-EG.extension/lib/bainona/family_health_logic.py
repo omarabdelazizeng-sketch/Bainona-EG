@@ -392,6 +392,14 @@ def evaluate_families_health(families, max_types=DEFAULT_MAX_TYPES, only_placed_
         cat = fam.get('category', u'(root)')
         cat_fams = by_category.get(cat, [])
 
+        if fam.get('id') == -1:
+            # Collector placeholder for families it could not read: shown, never judged.
+            fam['findings'] = []
+            fam['findings_text'] = u'Could not be read; not checked'
+            fam['has_problems'] = True
+            fam['has_warnings'] = True
+            continue
+
         findings = []
 
         # 1. No instances

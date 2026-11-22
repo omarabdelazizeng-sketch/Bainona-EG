@@ -45,22 +45,18 @@ def collect_project_families_health(doc):
     # -------------------------------------------------------------------------
     # PASS 1: Count instances in ONE pass over all FamilyInstance elements
     # -------------------------------------------------------------------------
+    # No exception swallowing here: a partial count would mark families as
+    # unused (purge candidates). Let a failure reach the caller instead.
     instance_counts = {}
-    try:
-        fi_collector = FilteredElementCollector(doc).OfClass(FamilyInstance)
-        for fi in fi_collector:
-            try:
-                sym_id = id_int(fi.GetTypeId())
-                instance_counts[sym_id] = instance_counts.get(sym_id, 0) + 1
-            except Exception:
-                pass
-    except Exception:
-        pass
+    for fi in FilteredElementCollector(doc).OfClass(FamilyInstance):
+        sym_id = id_int(fi.GetTypeId())
+        instance_counts[sym_id] = instance_counts.get(sym_id, 0) + 1
 
     # -------------------------------------------------------------------------
     # PASS 2: Collect all Family elements in the document
     # -------------------------------------------------------------------------
     families = []
+    skipped = []
     try:
         fam_collector = FilteredElementCollector(doc).OfClass(Family)
         for fam in fam_collector:
@@ -140,9 +136,16 @@ def collect_project_families_health(doc):
                 )
                 families.append(row)
             except Exception:
-                pass
+                skipped.append(fam_id if 'fam_id' in locals() else None)
     except Exception:
-        pass
+        raise
+    if skipped:
+        # Surface skipped families as a row so the report is never silently short.
+        families.append(make_family_health_row(
+            id=-1, name=u'({0} families could not be read)'.format(len(skipped)),
+            category=u'(unreadable)', is_in_place=False, is_editable=False,
+            type_count=0, unused_type_count=0, instance_count=None,
+            nested_family_count=None, is_shared=False, host_kind='none', type_names=[]))
 
     families.sort(key=lambda x: (x.get('category', u'').lower(), x.get('name', u'').lower()))
     return families

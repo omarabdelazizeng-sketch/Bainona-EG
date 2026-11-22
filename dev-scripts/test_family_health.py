@@ -329,5 +329,16 @@ class TestFamilyHealthLogic(unittest.TestCase):
         self.assertEqual(summary['by_check'][CHECK_NO_INSTANCES], 200)
 
 
+
+class TestUnreadablePlaceholder(unittest.TestCase):
+    def test_placeholder_row_is_shown_but_never_judged(self):
+        ph = make_family_health_row(id=-1, name=u'(2 families could not be read)', category=u'(unreadable)',
+                                    instance_count=None, type_names=[])
+        fams, summary = evaluate_families_health([ph])
+        self.assertEqual(fams[0]['findings'], [])
+        self.assertTrue(fams[0]['has_problems'])
+        self.assertEqual(summary['by_check'][CHECK_NO_INSTANCES], 0)
+
+
 if __name__ == '__main__':
     unittest.main()
