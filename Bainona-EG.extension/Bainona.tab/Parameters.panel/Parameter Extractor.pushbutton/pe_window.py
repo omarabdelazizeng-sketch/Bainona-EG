@@ -211,13 +211,14 @@ class ParameterExtractorWindow(OABaseWindow):
     def _filter_categories(self):
         query = (self.UI_cat_search.Text or u'').strip().lower()
         self._categories_collection.Clear()
-        selected_count = 0
         for item in self._all_categories:
             if not query or query in item.Name.lower():
                 self._categories_collection.Add(item)
-            if item.IsSelected:
-                selected_count += 1
-        self.UI_categories_count.Text = u' ({0}/{1} selected)'.format(
+        self._update_category_count()
+
+    def _update_category_count(self):
+        selected_count = len([c for c in self._all_categories if c.IsSelected])
+        self.UI_categories_count.Text = u' ({0}/{1})'.format(
             selected_count, len(self._all_categories))
 
     def _refresh_available_parameters(self):
@@ -293,7 +294,12 @@ class ParameterExtractorWindow(OABaseWindow):
         self._filter_categories()
 
     def UIe_category_toggled(self, sender, e):
-        self._filter_categories()
+        # Wired to Click, not Checked/Unchecked: a rebuilt list's checkboxes
+        # raise Checked when their binding loads, which re-entered this handler
+        # and multiplied the list (one click on 20 categories gave 400 rows).
+        # The TwoWay binding has already updated IsSelected, so the list is
+        # not rebuilt here.
+        self._update_category_count()
         self._refresh_available_parameters()
         self._refresh_preview()
 
