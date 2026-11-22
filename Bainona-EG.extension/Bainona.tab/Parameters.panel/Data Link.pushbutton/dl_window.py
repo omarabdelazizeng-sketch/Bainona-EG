@@ -9,9 +9,16 @@ import clr
 clr.AddReference('System.Data')
 from System import AppDomain, Boolean, String, TimeSpan
 from System.Data import DataTable
+# ListSortDirection lives in System.ComponentModel.TypeConverter on .NET 8
+# (Revit 2025+) and in System.dll on .NET Framework (Revit 2022-2024).
+for _asm in ('System.ComponentModel.TypeConverter', 'System'):
+    try:
+        clr.AddReference(_asm)
+    except Exception:  # noqa: BLE001 -- absent on the other runtime, by design
+        pass
 from System.ComponentModel import ListSortDirection
 from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming, Clipboard
-from System.Windows.Controls import (CheckBox, TextBlock, TreeViewItem,
+from System.Windows.Controls import (DataGridLength, CheckBox, TextBlock, TreeViewItem,
                                     DataGridTextColumn, DataGridTemplateColumn,
                                     TextBox, ComboBox, DataGridEditAction, DataGridEditingUnit)
 from System.Windows.Controls.Primitives import ToggleButton
@@ -178,7 +185,7 @@ class DataLinkWindow(OABaseWindow):
         if hasattr(self, '_header_tick'):
             self._header_tick.Click -= self.UIe_tick_all
         tick = DataGridTemplateColumn()
-        tick.Width = 34
+        tick.Width = DataGridLength(34)
         tick.IsReadOnly = True
         self._header_tick = CheckBox()
         self._header_tick.IsThreeState = True
@@ -220,7 +227,7 @@ class DataLinkWindow(OABaseWindow):
             col.Header = labels[index] if index < len(labels) else key
             col.SortMemberPath = key
             col.IsReadOnly = bool(fixed_field or (self._spatial_mode and key in rooms.READ_ONLY))
-            col.Width = (100 if index == 0 else 135 if self._spatial_mode and key != rooms.NAME else 170)
+            col.Width = DataGridLength(100 if index == 0 else 135 if self._spatial_mode and key != rooms.NAME else 170)
             self._grid_keys[col] = key
             grid.Columns.Add(col)
         self._syncing = True
