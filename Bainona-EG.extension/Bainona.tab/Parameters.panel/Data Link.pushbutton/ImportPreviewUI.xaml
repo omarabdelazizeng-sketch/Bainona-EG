@@ -51,13 +51,14 @@
             <Grid Grid.Row="1" Margin="18,16,18,12">
                 <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
-                    <UniformGrid Columns="6">
+                    <UniformGrid Columns="7">
                         <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_rows_matched" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource TextPrimary}"/><TextBlock Text="Rows matched" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                         <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10" ToolTip="Rows no longer found in the model are excluded from staging."><StackPanel><TextBlock x:Name="UI_count_rows_not_found" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandWarning}"/><TextBlock Text="Rows not found" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                         <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_change" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandSuccess}"/><TextBlock Text="Cells to change" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                         <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_already_matching" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource TextPrimary}"/><TextBlock Text="Already matching" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                         <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_conflict" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandCaution}"/><TextBlock Text="Conflicts" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                         <Border Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_problem" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandWarning}"/><TextBlock Text="Problems" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
+                        <Border Padding="14,10"><StackPanel><TextBlock x:Name="UI_count_new_unplaced" Text="0" FontFamily="{DynamicResource FontHeading}" FontSize="25" Foreground="{DynamicResource BrandSuccess}"/><TextBlock Text="New (unplaced)" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,3,0,0"/></StackPanel></Border>
                     </UniformGrid>
                 </Border>
                 <DockPanel Grid.Row="1" Margin="0,13,0,12">
@@ -71,6 +72,7 @@
                         <Button x:Name="UI_filter_changes" Click="UIe_filter" Tag="change" Content="Changes" Height="28" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"/>
                         <Button x:Name="UI_filter_conflicts" Click="UIe_filter" Tag="conflict" Content="Conflicts" Height="28" Padding="12,0" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"/>
                         <Button x:Name="UI_filter_problems" Click="UIe_filter" Tag="problem" Content="Problems" Height="28" Padding="12,0" Style="{DynamicResource BrandSecondaryButton}"/>
+                        <Button x:Name="UI_filter_new" Click="UIe_filter" Tag="new" Content="New (unplaced)" Height="28" Padding="12,0" Margin="6,0,0,0" Style="{DynamicResource BrandSecondaryButton}"/>
                     </StackPanel>
                 </DockPanel>
                 <Grid Grid.Row="3"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -86,7 +88,7 @@
                         <DataGridTextColumn Header="Parameter" Binding="{Binding Parameter}" Width="133" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
                         <DataGridTextColumn Header="Value in Revit" Binding="{Binding RevitValue}" Width="155" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
                         <DataGridTextColumn Header="Value in file" Binding="{Binding FileValue}" Width="*" MinWidth="160" IsReadOnly="True" ElementStyle="{DynamicResource CellText}"/>
-                        <DataGridTemplateColumn Header="Status" Width="90" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{DynamicResource PreviewPill}"><TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold"/></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Status" Width="132" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{DynamicResource PreviewPill}"><TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold"/></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Resolve conflict" Width="146"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Grid>
                                 <TextBlock Text="—" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center">
@@ -102,7 +104,7 @@
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid></Grid>
-                <TextBlock Grid.Row="4" x:Name="UI_skipped" Text="Problem cells and missing rows are skipped · hover status for details" Foreground="{DynamicResource BrandCaution}" FontSize="11" Margin="0,10,0,0"/>
+                <TextBlock Grid.Row="4" x:Name="UI_skipped" Text="Problem cells and missing rows are skipped · hover status for details" Foreground="{DynamicResource BrandCaution}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
             </Grid>
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,11">
                 <DockPanel>

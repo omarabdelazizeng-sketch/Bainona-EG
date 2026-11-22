@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation
 from bainona import xlsx_core as core
 from bainona import data_link_logic as logic
 from bainona import data_link_values as values
+from bainona import data_link_rooms as rooms
 
 VERSION = '1.0.0.0'
 SCHEMA = 'data-link-1'
@@ -67,17 +68,24 @@ class _Styles(object):
         return 2  # xlsx_core grey text style
 
 
-def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None):
+def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None, spatial_mode=''):
     """Export only supplied (filtered, ordered) rows; publish atomically."""
     started = time.time()
     identity = _identity(identity)
     choices = choices or {}
-    if not rows or any(not row.get('unique_id') or row.get('error') for row in rows):
+    if (not rows and not spatial_mode) or any(not row.get('unique_id') or row.get('error') for row in rows):
         raise ValueError('Export requires readable rows with UniqueIds')
     if len(set(row['unique_id'] for row in rows)) != len(rows):
         raise ValueError('Duplicate row identity')
     columns = [logic.column_id(spec) for spec in specs]
     groups, order = {}, []
+    if spatial_mode:
+        if spatial_mode not in rooms.CATEGORY_IDS or rows_mode != 'instances':
+            raise ValueError('Invalid Rooms & Spaces export mode')
+        category = rooms.CATEGORY_IDS[spatial_mode]
+        if any(r['category_id'] != category for r in rows):
+            raise ValueError('Spatial export contains another category')
+        groups[category], order = [], [category]
     for row in rows:
         category = row['category_id']
         if category not in groups:
@@ -85,11 +93,11 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
             order.append(category)
         groups[category].append(row)
     names = core.make_unique_sheet_names(['_orig', '_meta', '_lookups'] +
-                                         [groups[key][0]['category'] for key in order])[3:]
+                                         [spatial_mode.title() if spatial_mode else groups[key][0]['category'] for key in order])[3:]
     sheets, catalogue = [], []
     for category, name in zip(order, names):
         members = groups[category]
-        selected = [spec for spec in specs if any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
+        selected = [spec for spec in specs if spatial_mode or any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
         ids = [logic.column_id(spec) for spec in selected]
         validations = {}
         for index, spec in enumerate(selected, len(FIXED)):
@@ -138,6 +146,8 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
                 columns=_json([dict((k, v) for k, v in spec.items() if k != 'choices') for spec in specs]),
                 original_count=values.text(len(rows)),
                 original_hash=original_hash, export_filter='Visible rows after search and column filters')
+    if spatial_mode:
+        meta['spatial_mode'] = spatial_mode
     # Excel truncates individual text cells above 32767 characters on re-save.
     # Large parameter catalogues are stored in bounded _meta cells instead.
     for key in ('columns', 'categories'):
@@ -263,6 +273,14 @@ def read_import(path, identity):
                 meta[key] = u''.join(meta[key + '_{0:04d}'.format(i)]
                                     for i in range(int(meta[key + '_parts'])))
         specs, catalogue = json.loads(meta['columns']), json.loads(meta['categories'])
+        spatial_mode = meta.get('spatial_mode', '')
+        if spatial_mode and (spatial_mode not in rooms.CATEGORY_IDS or meta.get('rows_mode') != 'instances'):
+            raise ValueError('Invalid spatial mode')
+        if spatial_mode:
+            required = set(logic.column_id(s) for s in rooms.fixed_specs(spatial_mode))
+            if not required.issubset(logic.column_id(s) for s in specs):
+                raise ValueError('Missing fixed spatial columns')
+            specs = rooms.chosen_specs(specs, [logic.column_id(s) for s in specs], spatial_mode)
         if meta.get('scope') not in ('model', 'view', 'selection') or meta.get('rows_mode') not in ('instances', 'types'):
             raise ValueError('Scope or row mode damaged')
         columns = [logic.column_id(s) for s in specs]
@@ -301,22 +319,28 @@ def read_import(path, identity):
                     continue
                 record += [''] * max(0, len(keys) - len(record))
                 uid = record[1]
-                if not uid or uid in seen or uid not in originals:
+                is_new = bool(spatial_mode and not uid and not record[0])
+                if not is_new and (not uid or uid in seen or uid not in originals):
                     raise ValueError('Missing, duplicated or unexported UniqueId: ' + uid)
+                if spatial_mode and not is_new and not record[0]:
+                    raise ValueError('Existing spatial rows require both Element ID and UniqueId; blank both to create')
+                if spatial_mode and category['category_id'] != rooms.CATEGORY_IDS[spatial_mode]:
+                    raise ValueError('Wrong category for spatial workbook')
+                uid = 'new:{0}:{1}'.format(name, index + 1) if is_new else uid
                 seen.add(uid)
-                original = originals[uid]
+                original = [uid, category['category_id'], ''] if is_new else originals[uid]
                 if original[1] != category['category_id']:
                     raise ValueError('Row moved to a different category sheet')
                 cells = []
                 for column, key in enumerate(keys[len(FIXED):], len(FIXED)):
                     problem, converted = annotations.get((index, column), ('', None))
-                    baseline = json.loads(original[positions[key]])
+                    baseline = None if is_new else json.loads(original[positions[key]])
                     if baseline is not None and (not isinstance(baseline, list) or len(baseline) != 3):
                         raise ValueError('Original cell damaged')
                     cells.append(dict(column_id=key, text=converted if converted is not None else record[column],
                                       original=baseline, problem=problem))
                 rows.append(dict(unique_id=uid, element_id=record[0], category=record[2],
-                                 type_unique_id=original[2], cells=cells))
+                                 type_unique_id=original[2], cells=cells, is_new=is_new))
         return dict(rows=rows, specs=specs, meta=meta)
     except (KeyError, TypeError, IndexError, ValueError) as ex:
         raise ValueError('Invalid Data Link workbook: ' + values.text(ex))
@@ -329,7 +353,8 @@ def _equal(a, b, storage):
     return a == b
 
 
-def preview(workbook, current_rows, choices=None, blank_clears=False, validate=None):
+def preview(workbook, current_rows, choices=None, blank_clears=False, validate=None,
+            creation_context=None, validate_new=None):
     """Pure three-way decisions; validate(row,spec,text) runs on API thread.
 
     validate returns (parsed, clear, problem); its detached results can be
@@ -338,11 +363,50 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     by_uid = dict((r['unique_id'], r) for r in current_rows)
     specs = dict((logic.column_id(s), s) for s in workbook['specs'])
     counts = dict(rows_matched=0, rows_not_found=0, change=0, already_matching=0, conflict=0, problem=0)
+    spatial_mode = workbook['meta'].get('spatial_mode', '')
+    creations = []
+    occupied = set((creation_context or {}).get('occupied', ()))
+    if spatial_mode:
+        counts['new_unplaced'] = 0
     review, typed = [], {}
     # Type parameters on rows changing type target the NEW type. Include
     # unchanged cells too so converging rows cannot silently disagree.
     target_types = {}
     for file_row in workbook['rows']:
+        if file_row.get('is_new'):
+            fields = dict((c['column_id'], c['text']) for c in file_row['cells'])
+            record = dict(unique_id=file_row['unique_id'], mode=spatial_mode,
+                          phase=fields.get(rooms.PHASE, ''), level=fields.get(rooms.LEVEL, ''),
+                          parameters=dict((col, text) for col, text in fields.items()
+                                          if col not in rooms.READ_ONLY and (text != '' or blank_clears)))
+            ctx = creation_context or {}
+            phase_id, problems = rooms.validate_new(record, ctx.get('phases', ()), ctx.get('levels', ()), occupied)
+            record['phase_id'] = phase_id
+            problems.extend(c['problem'] for c in file_row['cells'] if c['problem'])
+            if not creation_context:
+                problems.append('Creation requires live model validation')
+            for col, text in record['parameters'].items():
+                spec = specs[col]
+                if spec['owner'] != 'instance' or spec.get('spatial_readonly') or col == logic.TYPE_COLUMN:
+                    problems.append(logic.spec_label(spec) + ': cannot set this column on a new row')
+                elif validate_new:
+                    problem = validate_new(spec, text)
+                    if problem:
+                        problems.append(logic.spec_label(spec) + ': ' + problem)
+                else:
+                    unused, unused_clear, problem = values.parse(text, spec, {}, (choices or {}).get(col, ()))
+                    if problem or spec['storage'] == 'Double':
+                        problems.append(problem or 'Quantity requires document-unit TryParse validation')
+            if not problems:
+                creations.append(record)
+                counts['new_unplaced'] += 1
+            review.append(dict(unique_id=file_row['unique_id'], column_id=rooms.CREATE_COLUMN, text='',
+                               status='problem' if problems else 'new', type_unique_id='', element='(new)',
+                               category=spatial_mode.title(), parameter='Create unplaced ' + spatial_mode.rstrip('s'),
+                               current='', file=u'{0} · {1} · {2}'.format(fields.get(rooms.NUMBER, ''), fields.get(rooms.NAME, ''), record['phase']),
+                               problem='; '.join(problems), resolution='Keep Revit',
+                               detail='Level is information only; unplaced rooms/spaces have no level until placed in Revit.'))
+            continue
         row = by_uid.get(file_row['unique_id'])
         if row is None:
             continue
@@ -354,6 +418,8 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
                 if not problem:
                     target_types[row['unique_id']] = 'type-id:' + tid
     for file_row in workbook['rows']:
+        if file_row.get('is_new'):
+            continue  # Creation was reviewed above; it is not a missing model row.
         row = by_uid.get(file_row['unique_id'])
         if row is None or row.get('error'):
             counts['rows_not_found'] += 1
@@ -433,12 +499,15 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     for cell in review:
         if cell['status'] in counts:
             counts[cell['status']] += 1
-    return dict(counts=counts, cells=[c for c in review if c['status'] not in ('unchanged', 'already_matching')])
+    return dict(counts=counts, cells=[c for c in review if c['status'] not in ('unchanged', 'already_matching')],
+                creations=creations)
 
 
 def stage_preview(result, staging):
     """Use the same staging API as manual edits; no Revit writes."""
     count = 0
+    for record in result.get('creations', ()):
+        staging.stage_new(record)
     for cell in result['cells']:
         if cell['status'] == 'change' or (cell['status'] == 'conflict' and cell['resolution'] == 'Take file'):
             if staging.stage(cell['unique_id'], cell['column_id'], cell['text'], validate=False):

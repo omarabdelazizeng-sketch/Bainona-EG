@@ -35,19 +35,23 @@ class ImportPreviewWindow(OABaseWindow):
         result = self._current()
         count = sum(1 for cell in result['cells'] if cell['status'] == 'change' or
                     (cell['status'] == 'conflict' and cell['resolution'] == 'Take file'))
-        self.UI_stage_changes.IsEnabled = count > 0
-        self.UI_stage_summary.Text = u'{0} cells to stage · then press Apply in Data Link'.format(count)
+        new_count = len(result.get('creations', ()))
+        self.UI_stage_changes.IsEnabled = count + new_count > 0
+        self.UI_stage_summary.Text = u'{0} cells / {1} new unplaced rows · then press Apply'.format(count, new_count)
         self.UI_skipped.Text = u'{0} problem cells and {1} missing rows skipped · hover status for details'.format(
             result['counts']['problem'], result['counts']['rows_not_found'])
+        if new_count:
+            self.UI_skipped.Text += u' · Level is information only; new unplaced rooms/spaces have no level until placed in Revit.'
 
     def _refresh(self):
         self._ready = False
         result = self._current()
-        for name, status in (('all', 'all'), ('changes', 'change'), ('conflicts', 'conflict'), ('problems', 'problem')):
+        for name, status in (('all', 'all'), ('changes', 'change'), ('conflicts', 'conflict'), ('problems', 'problem'), ('new', 'new')):
             getattr(self, 'UI_filter_' + name).SetResourceReference(FrameworkElement.StyleProperty,
                 'BrandPrimaryButton' if self._filter == status else 'BrandSecondaryButton')
         for key, count in result['counts'].items():
             getattr(self, 'UI_count_' + key).Text = str(count)
+        self.UI_count_new_unplaced.Text = str(result['counts'].get('new_unplaced', 0))
         self._table = DataTable()
         for key in ('Key', 'Element', 'Category', 'Parameter', 'RevitValue', 'FileValue', 'Status', 'Detail', 'Resolution'):
             self._table.Columns.Add(key, String)
@@ -58,8 +62,8 @@ class ImportPreviewWindow(OABaseWindow):
             key = str(index)
             self._cells[key] = cell
             self._table.Rows.Add(key, cell['element'], cell['category'], cell['parameter'],
-                                 cell['current'], cell['file'], cell['status'].title(),
-                                 cell['problem'] or ('Changed in Revit since export' if cell['status'] == 'conflict' else
+                                 cell['current'], cell['file'], 'New (unplaced)' if cell['status'] == 'new' else cell['status'].title(),
+                                 cell['problem'] or cell.get('detail') or ('Changed in Revit since export' if cell['status'] == 'conflict' else
                                                     'Stage this value; Apply rechecks it'), cell['resolution'])
         self.UI_import_grid.ItemsSource = self._table.DefaultView
         self.UI_review_count.Text = u'{0} cells shown'.format(len(self._cells))

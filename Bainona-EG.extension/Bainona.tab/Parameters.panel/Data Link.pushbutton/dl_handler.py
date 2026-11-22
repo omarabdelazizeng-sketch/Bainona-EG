@@ -6,6 +6,7 @@ All subsequent collection and model actions run in Execute. Lifecycle callbacks
 only compare document identity and notify the UI; refresh is queued to Execute.
 """
 from collections import deque
+import math
 import traceback
 
 from Autodesk.Revit import DB
@@ -18,6 +19,7 @@ from bainona import data_link_logic as logic
 from bainona import data_link_write as writer
 from bainona import data_link_values as values
 from bainona import data_link_xlsx as excel
+from bainona import data_link_rooms as rooms
 from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback, CommitFailed, TransactionStatus
 
@@ -60,6 +62,14 @@ class DataLinkHandler(IExternalEventHandler):
         self._subscriptions = []
         self._loaded_specs, self._loaded_rows = [], []
         self._loaded_mode = 'instances'
+        self._loaded_spatial = ''
+
+    def _read_rows(self, doc, ids, specs, mode, spatial_mode=None):
+        rows = collect.read_rows(doc, ids, specs, mode)
+        spatial_mode = self._loaded_spatial if spatial_mode is None else spatial_mode
+        if spatial_mode:
+            rooms.decorate(doc, rows, spatial_mode)
+        return rows
 
     def GetName(self):
         return 'Bainona -- Data Link'
@@ -189,7 +199,7 @@ class DataLinkHandler(IExternalEventHandler):
             if element is None:
                 raise ValueError('An exported row was deleted; reload rows first')
             ids.append(element.Id)
-        rows = collect.read_rows(doc, ids, self._loaded_specs, mode)
+        rows = self._read_rows(doc, ids, self._loaded_specs, mode)
         choices, unused = collect.element_id_choices(doc, rows, self._loaded_specs)
         # Use the P1b guards for GREY styling too, including type ownership,
         # formula/key schedule/global parameter and group restrictions.
@@ -207,19 +217,24 @@ class DataLinkHandler(IExternalEventHandler):
                     except Exception as ex:
                         cell.update(editable=False, reason=unicode(ex))
         result = excel.export_workbook(path, rows, self._loaded_specs, self._model_identity(doc),
-                                       scope, mode, choices)
+                                       scope, mode, choices, self._loaded_spatial)
         result['message'] = u'Exported {rows:,} visible rows / {sheets} category sheets in {seconds:.1f} s'.format(**result)
         return result
 
     def _import(self, doc, path):
         workbook = excel.read_import(path, self._model_identity(doc))
         specs = workbook['specs']
+        spatial_mode = workbook['meta'].get('spatial_mode', '')
+        if spatial_mode == 'spaces' and not rooms.collect_ids(doc, 'spaces'):
+            raise ValueError('Spaces mode is available only when the model has MEP spaces')
         ids = []
         for row in workbook['rows']:
+            if row.get('is_new'):
+                continue
             element = doc.GetElement(row['unique_id'])
             if element is not None:
                 ids.append(element.Id)
-        rows = collect.read_rows(doc, ids, specs, workbook['meta']['rows_mode'])
+        rows = self._read_rows(doc, ids, specs, workbook['meta']['rows_mode'], spatial_mode)
         choices, dropdowns = collect.element_id_choices(doc, rows, specs)
         cache = {}
 
@@ -243,23 +258,63 @@ class DataLinkHandler(IExternalEventHandler):
 
         # BOTH checkbox states are parsed here. The dialog later switches
         # detached results only; there are no Revit calls during ShowDialog.
-        previews = [excel.preview(workbook, rows, choices, flag, validate) for flag in (False, True)]
+        creation_context = rooms.context(doc, spatial_mode) if spatial_mode else None
+
+        def validate_new(spec, text):
+            if getattr(doc, 'IsLinked', False) or getattr(doc, 'IsReadOnly', False):
+                return 'Document is read-only'
+            parsed, clear, problem = values.parse(text, spec, {}, choices.get(logic.column_id(spec), ()))
+            if not problem and spec['storage'] == 'Double':
+                try:
+                    actual = DB.ForgeTypeId(spec['data_type'])
+                    success, parsed = DB.UnitFormatUtils.TryParse(doc.GetUnits(), actual, text)
+                    if not success:
+                        problem = 'Cannot parse quantity in document units'
+                    elif math.isnan(parsed) or math.isinf(parsed):
+                        problem = 'Quantity must be finite'
+                except Exception as ex:
+                    problem = unicode(ex)
+            return problem
+
+        previews = [excel.preview(workbook, rows, choices, flag, validate, creation_context, validate_new)
+                    for flag in (False, True)]
         return dict(path=path, workbook=workbook, rows=rows, specs=specs, choices=choices,
                     dropdowns=dropdowns, previews=previews,
                     categories=collect.collect_categories(doc, ids, workbook['meta']['rows_mode']))
 
-    def adopt_import(self, rows, specs, mode):
+    def adopt_import(self, rows, specs, mode, spatial_mode=''):
         """Detached state only, called after Stage; Cancel leaves state intact."""
         self._loaded_rows, self._loaded_specs, self._loaded_mode = rows, specs, mode
+        self._loaded_spatial = spatial_mode
 
     def _load(self, doc, uidoc, request):
-        action, scope, mode, category_ids, column_ids = request
+        action, scope, mode, category_ids, column_ids = request[:5]
+        spatial_mode = request[5] if len(request) > 5 else ''
+        has_spaces = bool(rooms.collect_ids(doc, 'spaces'))
+        if spatial_mode:
+            if spatial_mode not in rooms.CATEGORY_IDS or (spatial_mode == 'spaces' and not has_spaces):
+                raise ValueError('Spaces mode is available only when the model has MEP spaces')
+            ids = rooms.collect_ids(doc, spatial_mode)
+            available = collect.discover_parameters(doc, ids, 'instances')
+            specs = rooms.chosen_specs(available, [logic.column_id(s) for s in available], spatial_mode)
+            chosen = rooms.chosen_specs(specs, column_ids, spatial_mode)
+            result = dict(categories=[], view=collect.view_info(doc, uidoc.ActiveView), selection_empty=False,
+                          rows=[], specs=specs, scope='model', rows_mode='instances', counts_only=False,
+                          spatial_mode=spatial_mode, has_spaces=has_spaces)
+            if action == 'load':
+                result['rows'] = collect.read_rows(doc, ids, chosen, 'instances')
+                result['message'] = rooms.decorate(doc, result['rows'], spatial_mode)
+                result['choices'], result['dropdowns'] = collect.element_id_choices(doc, result['rows'], chosen)
+                self._loaded_specs = [dict(s, choices=result['choices'].get(logic.column_id(s), ())) for s in chosen]
+                self._loaded_rows, self._loaded_mode, self._loaded_spatial = result['rows'], 'instances', spatial_mode
+            return result
         ids = collect.scope_element_ids(doc, uidoc, scope)
         categories = collect.collect_categories(doc, ids, mode)
         result = {'categories': categories, 'view': collect.view_info(doc, uidoc.ActiveView),
                   'selection_empty': scope == 'selection' and not uidoc.Selection.GetElementIds().Count,
                   'rows': [], 'specs': [], 'scope': scope, 'rows_mode': mode,
-                  'counts_only': not category_ids}
+                  'counts_only': not category_ids, 'has_spaces': has_spaces, 'spatial_mode': ''}
+        self._loaded_spatial = ''
         if not category_ids:
             return result
         if mode == 'types':
@@ -286,6 +341,9 @@ class DataLinkHandler(IExternalEventHandler):
         result = {'report': report, 'rows': [], 'choices': {}, 'dropdowns': []}
         counts = report['counts']
         result['message'] = u'Apply: {committed} committed; {rolled_back} rolled back; {skipped} skipped; {unresolved} unresolved'.format(**counts)
+        if report.get('created'):
+            result['message'] += u' · {0} new unplaced: {1}'.format(len(report['created']),
+                                     ', '.join(r['element_id'] for r in report['created']))
         if report['unresolved']:
             result['message'] += u' · Stopped. Resolve Revit failures and restart Revit.'
             return result  # Pending / regeneration failure: absolutely no refresh.
@@ -306,6 +364,8 @@ class DataLinkHandler(IExternalEventHandler):
         type_ids = set(edit['type_unique_id'] for edit in edits
                        if edit['column_id'].endswith('|type'))
         replacements = result['report'].get('replacements', {})
+        replacements = dict(replacements)
+        replacements.update((r['source_unique_id'], r['unique_id']) for r in result['report'].get('created', ()))
         for edit in edits:
             if edit['column_id'] == logic.TYPE_COLUMN:
                 element = doc.GetElement(replacements.get(edit['unique_id'], edit['unique_id']))
@@ -320,6 +380,9 @@ class DataLinkHandler(IExternalEventHandler):
             if row['unique_id'] not in affected:
                 rows.append(row)
                 continue
+            if row.get('is_new') and row['unique_id'] not in replacements:
+                rows.append(row)  # Failed creations remain reviewable and staged.
+                continue
             element = doc.GetElement(replacements.get(row['unique_id'], row['unique_id']))
             if element is None:
                 fresh = dict(row, cells={}, error='Element no longer exists')
@@ -329,6 +392,8 @@ class DataLinkHandler(IExternalEventHandler):
                     fresh['previous_unique_id'] = row['unique_id']
             result['rows'].append(fresh)
             rows.append(fresh)
+        if self._loaded_spatial:
+            rooms.decorate(doc, rows, self._loaded_spatial)
         self._loaded_rows = rows
         result['choices'], result['dropdowns'] = collect.element_id_choices(doc, rows, self._loaded_specs)
 

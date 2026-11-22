@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Modeless detached grid and staging; every Revit operation is queued."""
 import os
+import json
 from pyrevit import script  # Must precede wpf.
 from pyrevit.coreutils import envvars
 import wpf
@@ -25,6 +26,7 @@ from bainona import data_link_logic as logic
 from bainona import data_link_profiles as profiles
 from bainona import data_link_values as values
 from bainona import data_link_xlsx as excel
+from bainona import data_link_rooms as rooms
 import dl_session
 from dl_columns import ColumnsWindow
 
@@ -37,6 +39,9 @@ class DataLinkWindow(OABaseWindow):
         self.handler = handler  # Roots handler and ExternalEvent with the window.
         self._scope = handler.initial_scope
         self._mode = 'instances'
+        self._spatial_mode = ''
+        self._room_columns = {'rooms': [], 'spaces': []}
+        self._element_state = None
         self._categories, self._rows, self._specs = [], [], []
         self._checked, self._ticked = set(), set()
         self._columns, self._visible = [], []
@@ -86,9 +91,11 @@ class DataLinkWindow(OABaseWindow):
     def _request(self, action, categories=None):
         if not self._guard_staged():
             return
-        self.handler.submit((action, self._scope, self._mode,
-                             tuple(sorted(self._checked) if categories is None else categories),
-                             tuple(self._columns)))
+        request = (action, self._scope, self._mode,
+                   tuple(sorted(self._checked) if categories is None else categories), tuple(self._columns))
+        if getattr(self, '_spatial_mode', ''):
+            request += (self._spatial_mode,)
+        self.handler.submit(request)
 
     def load_counts(self):
         self._request('load', ())
@@ -123,6 +130,7 @@ class DataLinkWindow(OABaseWindow):
                 self._request('load')
             return
         elif kind in ('load', 'discover'):
+            self.UI_rooms_spaces.IsEnabled = data.get('has_spaces', False)
             self._categories = data['categories']
             self._view = data['view']
             self._selection_empty = data['selection_empty']
@@ -146,8 +154,10 @@ class DataLinkWindow(OABaseWindow):
                 self._staged = values.StagedEdits(data['rows'], self._specs, self._choices)
                 self._set_rows(data['rows'], resolve_columns=not data['counts_only'])
                 errors = sum(1 for row in self._rows if row.get('error'))
-                self._message = self._profile_result_message or (u'{0} unreadable rows'.format(errors) if errors else u'')
+                self._message = self._profile_result_message or data.get('message') or (u'{0} unreadable rows'.format(errors) if errors else u'')
                 self._profile_result_message = None
+                if self._spatial_mode:
+                    self._room_filter_lists()
         elif kind == 'apply':
             self._receive_apply(data)
         elif kind == 'import':
@@ -183,13 +193,18 @@ class DataLinkWindow(OABaseWindow):
             grid.AddHandler(ToggleButton.ClickEvent, self._tick_delegate)
             self._tick_wired = True
         self._grid_keys = {}
-        self._fields = list(logic.FIXED_FIELDS) + [logic.TYPE_COLUMN] + self._columns
-        labels = ['Element ID', 'Category', 'Family', 'Type']
-        labels.append('Family : Type')
+        if self._spatial_mode:
+            fixed = rooms.fixed_specs(self._spatial_mode)
+            self._fields = ['element_id', 'status'] + [logic.column_id(s) for s in fixed] + self._columns
+            labels = ['Element ID', 'Status'] + [s['name'] for s in fixed]
+        else:
+            self._fields = list(logic.FIXED_FIELDS) + [logic.TYPE_COLUMN] + self._columns
+            labels = ['Element ID', 'Category', 'Family', 'Type', 'Family : Type']
         labels += [logic.spec_label(spec) for spec in logic.order_specs(self._specs, self._columns)]
         # Unknown profile columns are removed before reaching this point.
         for index, key in enumerate(self._fields):
-            if index < 4:
+            fixed_field = key in logic.FIXED_FIELDS or key == 'status'
+            if fixed_field:
                 col = DataGridTextColumn()
                 col.Binding = Binding('C{0}'.format(index))
                 col.ElementStyle = self.FindResource('MonoCell' if index == 0 else 'CellText')
@@ -204,8 +219,8 @@ class DataLinkWindow(OABaseWindow):
                 col.CellEditingTemplate = XamlReader.Parse(editor_markup)
             col.Header = labels[index] if index < len(labels) else key
             col.SortMemberPath = key
-            col.IsReadOnly = index < 4
-            col.Width = 100 if index == 0 else 170
+            col.IsReadOnly = bool(fixed_field or (self._spatial_mode and key in rooms.READ_ONLY))
+            col.Width = (100 if index == 0 else 135 if self._spatial_mode and key != rooms.NAME else 170)
             self._grid_keys[col] = key
             grid.Columns.Add(col)
         self._syncing = True
@@ -222,8 +237,11 @@ class DataLinkWindow(OABaseWindow):
         if resolve_columns:
             self._columns = [key for key in self._columns if key in available]
         self._columns = [key for key in self._columns if key != logic.TYPE_COLUMN]
+        spatial_fixed = set(logic.column_id(s) for s in rooms.fixed_specs(self._spatial_mode)) if self._spatial_mode else set()
+        self._columns = [key for key in self._columns if key not in spatial_fixed]
         self._filters = dict((key, value) for key, value in self._filters.items()
-                             if key in logic.FIXED_FIELDS or key == logic.TYPE_COLUMN or key in self._columns)
+                             if key in logic.FIXED_FIELDS or key == logic.TYPE_COLUMN or key == 'status'
+                             or key in spatial_fixed or key in self._columns)
         self._build_columns()
         table = DataTable()
         table.Columns.Add('Key', String)
@@ -252,13 +270,14 @@ class DataLinkWindow(OABaseWindow):
 
     def _refresh_grid(self):
         self._commit_active()
-        self._visible = logic.search_rows(self._rows, self.UI_elements_search.Text, self._columns)
+        self._visible = logic.search_rows(self._rows, self.UI_elements_search.Text, self._fields)
         self._visible = logic.filter_rows(self._visible, self._filters)
         if self._sort:
             self._visible = logic.sort_rows(self._visible, self._sort, self._descending)
         self.UI_elements_grid.ItemsSource = [self._display[row['_ui_key']] for row in self._visible]
         self.UI_empty.Visibility = Visibility.Collapsed if self._visible else Visibility.Visible
-        self.UI_empty.Text = (u'Nothing is selected in Revit' if self._selection_empty else
+        self.UI_empty.Text = (u'No rooms/spaces to show. Adjust filters, or export a template to add unplaced rows.' if self._spatial_mode else
+                              u'Nothing is selected in Revit' if self._selection_empty else
                               u'Tick categories on the left, then Load rows' if not self._checked else
                               u'No rows to show. Load rows or adjust the search and filters.')
         self._update_controls()
@@ -296,14 +315,16 @@ class DataLinkWindow(OABaseWindow):
         for control in (self.UI_scope_panel, self.UI_elements_grid):
             control.IsEnabled = not locked
         self.UI_toolbar.IsEnabled = not (self._busy or self._pending)
-        self.UI_columns.IsEnabled = bool(self._checked) and not locked and not staged
-        self.UI_export.IsEnabled = bool(self._visible) and not locked and not staged
+        self.UI_columns.IsEnabled = bool(self._checked or self._spatial_mode) and not locked and not staged
+        self.UI_export.IsEnabled = bool(self._visible or self._spatial_mode) and not locked and not staged
         self.UI_import.IsEnabled = not locked and not staged
         for control in (self.UI_scope_model, self.UI_scope_view, self.UI_scope_selection,
                         self.UI_rows_instances, self.UI_rows_types, self.UI_categories_tree,
                         self.UI_load, self.UI_profiles):
             control.IsEnabled = not locked and not staged
         self.UI_clear.IsEnabled = staged and not locked
+        self.UI_tabs.IsEnabled = not locked and not staged
+        self.UI_room_sidebar.IsEnabled = not locked and not staged
         self.UI_apply.IsEnabled = staged and not self._staged.problems and not locked
         self.UI_apply.ToolTip = u'Resolve problem cells first' if self._staged.problems else u'Apply staged values to Revit'
         self.UI_retry.Visibility = Visibility.Visible if self._pending and not self._busy else Visibility.Collapsed
@@ -317,7 +338,10 @@ class DataLinkWindow(OABaseWindow):
         visible = [row['unique_id'] for row in self._visible if row['unique_id'] and not row.get('error')]
         ticked = sum(1 for uid in visible if uid in self._ticked)
         self._header_tick.IsChecked = None if 0 < ticked < len(visible) else bool(visible) and ticked == len(visible)
-        counts = logic.status_text(len(self._rows), len(self._visible), len(self._ticked), len(self._staged.edits))
+        new_count = sum(1 for uid, col in self._staged.edits if col == rooms.CREATE_COLUMN)
+        counts = logic.status_text(len(self._rows), len(self._visible), len(self._ticked), len(self._staged.edits) - new_count)
+        if new_count:
+            counts += u' · {0} new unplaced rows staged'.format(new_count)
         self.UI_status.Text = counts + (u' · {0}'.format(self._message) if self._message else u'')
 
     def UIe_scope(self, sender, args):
@@ -367,7 +391,8 @@ class DataLinkWindow(OABaseWindow):
     def _open_columns(self):
         if self.closed:
             return
-        picker = ColumnsWindow(self._specs, self._columns)
+        fixed = set(logic.column_id(s) for s in rooms.fixed_specs(self._spatial_mode)) if self._spatial_mode else set()
+        picker = ColumnsWindow([s for s in self._specs if logic.column_id(s) not in fixed], self._columns)
         picker.Owner = self
         picker.ShowDialog()
         if picker.result is not None:
@@ -448,11 +473,97 @@ class DataLinkWindow(OABaseWindow):
     def UIe_filter_clear(self, sender, args):
         self._filters.clear()
         self.UI_filter_value.SelectedIndex = 0
+        if self._spatial_mode:
+            self._room_filter_lists()
+        self._refresh_grid()
+
+    def _spatial_layout(self):
+        spatial = bool(self._spatial_mode)
+        self.UI_element_sidebar.Visibility = Visibility.Collapsed if spatial else Visibility.Visible
+        self.UI_room_sidebar.Visibility = Visibility.Visible if spatial else Visibility.Collapsed
+        self.UI_profiles_panel.Visibility = Visibility.Collapsed if spatial else Visibility.Visible
+        self.UI_data_heading.Text = self._spatial_mode.upper() if spatial else 'ELEMENT DATA'
+        self.UI_grid_hint.Text = (u'Edit Number / Name and added parameters · Phase, Level and Area are read-only · New rows are reviewed before Apply'
+                                  if spatial else u'Enter / Tab to stage · Esc cancels cell · Ctrl+V pastes one column · Type edits affect all instances')
+
+    def UIe_tab(self, sender, args):
+        if not self._ready or self._syncing or args.OriginalSource != self.UI_tabs:
+            return
+        if not self._guard_staged():
+            self._syncing = True
+            self.UI_tabs.SelectedIndex = 1 if self._spatial_mode else 0
+            self._syncing = False
+            return
+        if self._spatial_mode:
+            self._room_columns[self._spatial_mode] = list(self._columns)
+        else:
+            self._element_state = (self._scope, self._mode, set(self._checked), list(self._columns))
+        if self.UI_tabs.SelectedIndex == 1:
+            self._spatial_mode = 'spaces' if self.UI_room_mode.SelectedIndex == 1 else 'rooms'
+            self._scope, self._mode, self._checked = 'model', 'instances', set()
+            self._columns = list(self._room_columns[self._spatial_mode])
+        else:
+            self._spatial_mode = ''
+            self._scope, self._mode, self._checked, self._columns = self._element_state or ('model', 'instances', set(), [])
+        self._spatial_layout()
+        self._filters.clear()
+        self._sort, self._anchor = None, None
+        self._ticked.clear()
+        self._specs = []
+        self._set_rows([])
+        self._request('load')
+
+    def UIe_room_mode(self, sender, args):
+        if not self._ready or self._syncing or not self._spatial_mode:
+            return
+        if not self._guard_staged():
+            self._syncing = True
+            sender.SelectedIndex = 1 if self._spatial_mode == 'spaces' else 0
+            self._syncing = False
+            return
+        self._room_columns[self._spatial_mode] = list(self._columns)
+        self._spatial_mode = 'spaces' if sender.SelectedIndex == 1 else 'rooms'
+        self._columns = list(self._room_columns[self._spatial_mode])
+        self._filters.clear()
+        self._sort = None
+        self._ticked.clear()
+        self._spatial_layout()
+        self._set_rows([])
+        self._request('load')
+
+    def _room_filter_lists(self):
+        self._syncing = True
+        removed = False
+        try:
+            for control, col, label in ((self.UI_room_status, 'status', 'All statuses'),
+                                        (self.UI_room_level, rooms.LEVEL, 'All levels'),
+                                        (self.UI_room_phase, rooms.PHASE, 'All phases')):
+                items = [label] + logic.distinct_values(self._rows, col)
+                control.ItemsSource = items
+                selected = next(iter(self._filters.get(col, ())), label)
+                control.SelectedIndex = items.index(selected) if selected in items else 0
+                if selected not in items:
+                    self._filters.pop(col, None)
+                    removed = True
+        finally:
+            self._syncing = False
+        if removed:
+            self._refresh_grid()
+
+    def UIe_room_filter(self, sender, args):
+        if not self._ready or self._syncing or sender.SelectedIndex < 0:
+            return
+        col = 'status' if sender == self.UI_room_status else rooms.LEVEL if sender == self.UI_room_level else rooms.PHASE
+        if sender.SelectedIndex == 0:
+            self._filters.pop(col, None)
+        else:
+            self._filters[col] = set([sender.SelectedItem])
         self._refresh_grid()
 
     def _action(self, action):
         self._commit_active()
-        self.handler.submit((action, tuple(sorted(self._ticked))))
+        self.handler.submit((action, tuple(sorted(uid for uid in self._ticked
+                             if not self._row_by_id.get(uid, {}).get('is_new')))))
 
     def UIe_select(self, sender, args):
         self._action('select')
@@ -475,7 +586,7 @@ class DataLinkWindow(OABaseWindow):
         # Commit pending debounced search/filter changes before choosing rows.
         self._search_timer.Stop()
         self._refresh_grid()
-        if not self._visible:
+        if not self._visible and not self._spatial_mode:
             return
         from Microsoft.Win32 import SaveFileDialog
         dialog = SaveFileDialog()
@@ -513,13 +624,20 @@ class DataLinkWindow(OABaseWindow):
                 # Import rows are resolved by UniqueId, even if they were not
                 # loaded in the previous scope. Adopt only on Stage, never Cancel.
                 self._specs = data['specs']
+                self._spatial_mode = data['workbook']['meta'].get('spatial_mode', '')
+                self._syncing = True
+                self.UI_tabs.SelectedIndex = 1 if self._spatial_mode else 0
+                self.UI_room_mode.SelectedIndex = 1 if self._spatial_mode == 'spaces' else 0
+                self._syncing = False
+                self._spatial_layout()
+                imported_rows = data['rows'] + [rooms.staged_row(r, self._specs) for r in picker.result.get('creations', ())]
                 self._columns = [logic.column_id(spec) for spec in self._specs if logic.column_id(spec) != logic.TYPE_COLUMN]
                 self._choices, self._dropdowns = data['choices'], data['dropdowns']
-                self._staged = values.StagedEdits(data['rows'], self._specs, self._choices)
+                self._staged = values.StagedEdits(imported_rows, self._specs, self._choices)
                 excel.stage_preview(picker.result, self._staged)
-                self.handler.adopt_import(data['rows'],
+                self.handler.adopt_import(imported_rows,
                     [dict(spec, choices=self._choices.get(logic.column_id(spec), ())) for spec in self._specs],
-                    data['workbook']['meta']['rows_mode'])
+                    data['workbook']['meta']['rows_mode'], self._spatial_mode)
                 self._scope, self._mode = data['workbook']['meta']['scope'], data['workbook']['meta']['rows_mode']
                 self._checked = set(row['category_id'] for row in data['rows'])
                 self._syncing = True
@@ -531,9 +649,13 @@ class DataLinkWindow(OABaseWindow):
                 self._filters.clear()
                 self.UI_elements_search.Text = ''
                 self._ticked.clear()
-                self._set_rows(data['rows'])
+                self._set_rows(imported_rows)
+                if self._spatial_mode:
+                    self._room_filter_lists()
                 self._render_tree()
-                self._message = u'Import: {0} cells staged. Review tinted cells, then press Apply.'.format(len(self._staged.edits))
+                new_count = len(picker.result.get('creations', ()))
+                self._message = u'Import: {0} cells / {1} new unplaced rows staged. Review, then press Apply.'.format(
+                    len(self._staged.edits) - new_count, new_count)
             else:
                 self._message = u'Import cancelled; no edits staged'
         except Exception as ex:
@@ -639,6 +761,10 @@ class DataLinkWindow(OABaseWindow):
         if self._prompt_action in ('clear', 'close'):
             closing = self._prompt_action == 'close'
             self._staged.clear()
+            if any(row.get('is_new') for row in self._rows):
+                self._set_rows([row for row in self._rows if not row.get('is_new')])
+                self.handler.adopt_import(self._rows, self.handler._loaded_specs, self._mode,
+                                          getattr(self, '_spatial_mode', ''))
             self._paint_edits()
             self.UI_profile_prompt.Visibility = Visibility.Collapsed
             self._prompt_action = None
@@ -703,7 +829,7 @@ class DataLinkWindow(OABaseWindow):
             if item is None:
                 continue
             for index, col in enumerate(self._fields):
-                if index < 4:
+                if col in logic.FIXED_FIELDS or col == 'status':
                     continue
                 key = (uid, col)
                 edit = self._staged.edits.get(key)
@@ -711,7 +837,7 @@ class DataLinkWindow(OABaseWindow):
                 item['C' + str(index)] = (edit['text'] if edit else
                                           u'—' if state == 'absent' else logic.cell_text(row, col))
                 item['S' + str(index)] = ('problem' if key in self._staged.problems else
-                                          'staged' if edit else state)
+                                          'staged' if edit or row.get('is_new') else state)
                 cell = row.get('cells', {}).get(col, {})
                 item['R' + str(index)] = (self._staged.tooltip(uid, col) or cell.get('reason') or
                                           (u'Not on this element' if state == 'absent' else u''))
@@ -775,7 +901,7 @@ class DataLinkWindow(OABaseWindow):
         args.Handled = True
         current = sender.CurrentCell
         col = self._grid_keys.get(current.Column)
-        if (col not in self._columns and col != logic.TYPE_COLUMN) or current.Item is None:
+        if (col not in self._fields or col in logic.FIXED_FIELDS or col == 'status') or current.Item is None:
             return
         uid = current.Item['Key']
         self._commit_active()
@@ -840,12 +966,18 @@ class DataLinkWindow(OABaseWindow):
             if cell['status'] == 'committed' or cell['reason'] == 'Already matches':
                 continue
             if key in previous:
+                if key[1] == 'create|instance':
+                    self._staged.stage_new(json.loads(previous[key]['text']))
+                    self._staged.external_problems[key] = cell['reason']
+                    continue
                 target_key = (replacements.get(key[0], key[0]), key[1])
                 self._staged.stage(target_key[0], target_key[1], previous[key]['text'])
                 if target_key in self._staged.edits:
                     self._staged.external_problems[target_key] = cell['reason']
         self._staged.validate()
         self._set_rows(rows)
+        if getattr(self, '_spatial_mode', ''):
+            self._room_filter_lists()
 
     def UIe_key(self, sender, args):
         if args.Key == Key.Escape:

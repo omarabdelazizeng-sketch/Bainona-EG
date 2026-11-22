@@ -6,11 +6,13 @@ Pending leaves the API alone (including no refresh/rollback/dispose); retained
 handles keep its transaction/group alive until Revit finishes failure handling.
 """
 import math
+import json
 from collections import OrderedDict
 
 from bainona import data_link_collect as collect
 from bainona import data_link_logic as logic
 from bainona import data_link_values as values
+from bainona import data_link_rooms as rooms
 from bainona.ids import id_int, make_id
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed, TransactionStatus
 
@@ -60,6 +62,8 @@ def _guard(doc, edit, spec):
     from Autodesk.Revit import DB
     if getattr(doc, 'IsLinked', False):
         raise _CellProblem('Linked document is read-only')
+    if spec.get('spatial_readonly'):
+        raise _CellProblem('Read-only spatial information')
     element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
     if element is None:
         raise _CellProblem('Element no longer exists')
@@ -236,6 +240,106 @@ def _print(output, message):
             pass
 
 
+def _set_parameter(doc, param, spec, desired, clear):
+    """Shared typed setter/read-back for existing cells AND new spatial rows."""
+    accepted = (param.ClearValue() if clear else
+                param.Set(make_id(desired)) if spec['storage'] == 'ElementId' else param.Set(desired))
+    if accepted is False:
+        raise _CellProblem('Revit rejected the value')
+    doc.Regenerate()
+    if not (not param.HasValue if clear else
+            param.HasValue and _equal(_raw(param), desired, spec['storage'])):
+        raise _CellProblem('Read-back mismatch; cell rolled back')
+
+
+def _fresh_choices(doc, rows, specs):
+    """Re-collect positive references; preserve only observed negative choices."""
+    choices, unused = collect.element_id_choices(doc, rows, specs)
+    for spec in specs:
+        col = logic.column_id(spec)
+        negatives = [(name, cid) for name, cid in spec.get('choices', ()) if int(cid) < 0]
+        if negatives:
+            choices[col] = list(set(choices.get(col, ())) | set(negatives))
+    return choices
+
+
+def _verify_created(doc, edit, by_col):
+    element = doc.GetElement(edit['_resolved_uid'])
+    if element is None or element.Location is not None:
+        raise _Stop('Created unplaced element could not be re-resolved')
+    phase = collect.resolve_parameter(doc, element, dict(key=rooms.PHASE.split('|')[0], owner='instance'))
+    if phase is None or _raw(phase) != edit['_creation']['phase_id']:
+        raise _Stop('Created element phase read-back mismatch')
+    for col, desired, clear in edit['_checks']:
+        spec = by_col[col]
+        owner, param = _guard(doc, dict(unique_id=edit['_resolved_uid']), spec)
+        if not (not param.HasValue if clear else
+                param.HasValue and _equal(_raw(param), desired, spec['storage'])):
+            raise _Stop('Created parameter post-commit read-back mismatch')
+
+
+def _create_chunk(doc, chunk, by_col, choices, output, report, mark):
+    from Autodesk.Revit import DB
+    from Autodesk.Revit.Exceptions import RegenerationFailedException
+    tx = DB.Transaction(doc, 'Data Link: Create {0} unplaced rows'.format(len(chunk)))
+    try:
+        if tx.Start() != TransactionStatus.Started:
+            raise _Stop('Could not start creation chunk')
+        options = tx.GetFailureHandlingOptions()
+        logger = _logger(output)
+        tx.SetFailureHandlingOptions(options.SetFailuresPreprocessor(logger))
+        for edit in chunk:
+            record = edit['_creation']
+            phase = doc.GetElement(make_id(record['phase_id']))
+            if not isinstance(phase, DB.Phase) or collect._name(phase) != record['phase']:
+                raise _CellProblem('Phase changed since import; reimport the file')
+            factory = doc.Create
+            method = getattr(factory, 'NewRoom' if record['mode'] == 'rooms' else 'NewSpace', None)
+            if method is None:
+                raise _CellProblem('Unplaced creation is unavailable in this Revit version')
+            element = method(phase)
+            if element is None:
+                raise _CellProblem('Revit did not create an unplaced element')
+            uid = values.text(element.UniqueId)
+            edit['_resolved_uid'], edit['_checks'] = uid, []
+            for col, text in sorted(record['parameters'].items()):
+                spec = by_col.get(col)
+                if spec is None or spec['owner'] != 'instance' or col in rooms.READ_ONLY or col == logic.TYPE_COLUMN:
+                    raise _CellProblem('Unsupported creation parameter: ' + col)
+                owner, param = _guard(doc, dict(unique_id=uid), spec)
+                desired, clear = _desired(doc, {'text': text}, spec, param, choices.get(col, ()))
+                _set_parameter(doc, param, spec, desired, clear)
+                edit['_checks'].append((col, desired, clear))
+        _commit(tx, 'Data Link: Create unplaced chunk')
+        # Counts and ids are provisional until group assimilation too.
+        for edit in chunk:
+            _verify_created(doc, edit, by_col)
+            element = doc.GetElement(edit['_resolved_uid'])
+            detail = dict(source_unique_id=edit['unique_id'], unique_id=edit['_resolved_uid'],
+                          element_id=values.text(id_int(element.Id)), mode=edit['_creation']['mode'])
+            report['created'].append(detail)
+            mark([edit], 'committed', 'Created unplaced element ' + detail['element_id'])
+    except RegenerationFailedException:
+        safe_rollback(tx)
+        raise
+    except Exception as ex:
+        if ((isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending) or
+                (isinstance(ex, _Stop) and ex.pending)):
+            _pending_handles.append(tx)
+            raise _Stop('Unresolved creation transaction (Pending)', True)
+        if isinstance(ex, _Stop):
+            safe_rollback(tx)
+            raise
+        _rollback(tx)
+        if len(chunk) == 1:
+            mark(chunk, 'rolled_back', ex, True)
+        else:
+            report['retries'] += 1
+            middle = len(chunk) // 2
+            _create_chunk(doc, chunk[:middle], by_col, choices, output, report, mark)
+            _create_chunk(doc, chunk[middle:], by_col, choices, output, report, mark)
+
+
 def apply(doc, edits, specs, output):
     """Return one final outcome per requested cell, plus counts/retry/stop data.
 
@@ -246,7 +350,7 @@ def apply(doc, edits, specs, output):
     from Autodesk.Revit.Exceptions import RegenerationFailedException
     edits = values.thaw_edits(edits)
     by_col = dict((logic.column_id(spec), spec) for spec in specs)
-    report = {'cells': [], 'retries': 0, 'stopped': False, 'unresolved': False, 'replacements': {}}
+    report = {'cells': [], 'retries': 0, 'stopped': False, 'unresolved': False, 'replacements': {}, 'created': []}
     records = {}
     for edit in edits:
         record = dict(unique_id=edit['unique_id'], column_id=edit['column_id'],
@@ -269,7 +373,36 @@ def apply(doc, edits, specs, output):
 
     group = None
     try:
-        type_edits, parameter_edits = logic.write_plan(edits)
+        creation_edits = [e for e in edits if e['column_id'] == rooms.CREATE_COLUMN]
+        valid_creations, contexts = [], {}
+        for edit in creation_edits:
+            try:
+                if getattr(doc, 'IsLinked', False) or getattr(doc, 'IsReadOnly', False):
+                    raise _CellProblem('Document is read-only')
+                record = json.loads(edit['text'])
+                mode = record['mode']
+                if mode not in rooms.CATEGORY_IDS:
+                    raise _CellProblem('Unknown room/space mode')
+                if mode not in contexts:
+                    contexts[mode] = rooms.context(doc, mode)
+                ctx = contexts[mode]
+                phase_id, problems = rooms.validate_new(record, ctx['phases'], ctx['levels'], ctx['occupied'])
+                if problems or phase_id != record.get('phase_id'):
+                    raise _CellProblem('; '.join(problems) or 'Phase identity changed since import')
+                edit['_creation'] = record
+                valid_creations.append(edit)
+            except RegenerationFailedException:
+                raise
+            except Exception as ex:
+                mark([edit], 'skipped', ex, True)
+        if valid_creations:
+            creation_choices = _fresh_choices(doc, [], specs)
+            group = DB.TransactionGroup(doc, 'Data Link: Apply')
+            if group.Start() != TransactionStatus.Started:
+                raise _Stop('Could not start Apply transaction group')
+            for index in range(0, len(valid_creations), CHUNK_SIZE):
+                _create_chunk(doc, valid_creations[index:index + CHUNK_SIZE], by_col, creation_choices, output, report, mark)
+        type_edits, parameter_edits = logic.write_plan([e for e in edits if e['column_id'] != rooms.CREATE_COLUMN])
         changing = set(e['unique_id'] for e in type_edits)
         parameters_by_uid = {}
         for edit in parameter_edits:
@@ -294,9 +427,10 @@ def apply(doc, edits, specs, output):
         if type_edits:
             catalogue = collect.type_catalogue(doc)
             type_labels = dict((tid, label) for label, tid in catalogue[0])
-            group = DB.TransactionGroup(doc, 'Data Link: Apply')
-            if group.Start() != TransactionStatus.Started:
-                raise _Stop('Could not start Apply transaction group')
+            if group is None:
+                group = DB.TransactionGroup(doc, 'Data Link: Apply')
+                if group.Start() != TransactionStatus.Started:
+                    raise _Stop('Could not start Apply transaction group')
             for edit in type_edits:
                 uid = edit['unique_id']
                 same_row = parameters_by_uid.get(uid, ())
@@ -339,15 +473,7 @@ def apply(doc, edits, specs, output):
         row_ids = [doc.GetElement(e.get('_resolved_uid', e['unique_id'])) for e in parameter_edits]
         row_ids = [element.Id for element in row_ids if element is not None]
         rows = collect.read_rows(doc, row_ids, specs, 'instances')
-        choices, unused = collect.element_id_choices(doc, rows, specs)
-        for spec in specs:
-            # Negative choices (Auto, By Category, etc.) have no document
-            # element to re-collect. Keep only actual choices observed on this
-            # same column at load, including rows which were not edited.
-            col = logic.column_id(spec)
-            negatives = [(name, cid) for name, cid in spec.get('choices', ()) if int(cid) < 0]
-            if negatives:
-                choices[col] = list(set(choices.get(col, ())) | set(negatives))
+        choices = _fresh_choices(doc, rows, specs)
         targets = OrderedDict()
         for edit in parameter_edits:
             spec = by_col.get(edit['column_id'])
@@ -419,15 +545,7 @@ def apply(doc, edits, specs, output):
                             owner, param = _guard(doc, first, spec)
                             touched.extend(eligible)
                             desired, clear = first['_desired'], first['_clear']
-                            accepted = (param.ClearValue() if clear else
-                                        param.Set(make_id(desired)) if spec['storage'] == 'ElementId' else
-                                        param.Set(desired))
-                            if accepted is False:
-                                raise _CellProblem('Revit rejected the value')
-                            doc.Regenerate()
-                            if not (not param.HasValue if clear else
-                                    param.HasValue and _equal(_raw(param), desired, spec['storage'])):
-                                raise _CellProblem('Read-back mismatch; cell rolled back')
+                            _set_parameter(doc, param, spec, desired, clear)
                             _commit(sub_local, 'Data Link: cell')
                             local_results.append((eligible, 'committed', u'', False))
                             verified.append((first, eligible, spec))
@@ -495,6 +613,9 @@ def apply(doc, edits, specs, output):
             for edit in edits:
                 if records[(edit['unique_id'], edit['column_id'])]['status'] != 'committed':
                     continue
+                if edit['column_id'] == rooms.CREATE_COLUMN:
+                    _verify_created(doc, edit, by_col)
+                    continue
                 spec = by_col[edit['column_id']]
                 if edit['column_id'] == logic.TYPE_COLUMN:
                     element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
@@ -540,6 +661,9 @@ def apply(doc, edits, specs, output):
                 elif record['status'] == 'unresolved':
                     record['reason'] = u'Not attempted: {0}'.format(ex)
         report['stop_reason'] = values.text(ex)
+    # Never expose provisional ids from a Pending or rolled-back group.
+    committed_sources = set(c['unique_id'] for c in report['cells'] if c['status'] == 'committed')
+    report['created'] = [r for r in report['created'] if r['source_unique_id'] in committed_sources]
     report['counts'] = dict((status, sum(1 for cell in report['cells'] if cell['status'] == status))
                             for status in ('committed', 'rolled_back', 'skipped', 'unresolved'))
     _print(output, u'Data Link Apply: {0}'.format(report['counts']))

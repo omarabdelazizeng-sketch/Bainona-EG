@@ -388,7 +388,7 @@ def element_id_choices(doc, rows, specs):
                    'WALL_BASE_CONSTRAINT', 'WALL_HEIGHT_TYPE', 'ROOM_LEVEL_ID',
                    'SCHEDULE_LEVEL_PARAM', 'ROOF_BASE_LEVEL_PARAM',
                    'FAMILY_BASE_LEVEL_PARAM', 'FAMILY_TOP_LEVEL_PARAM')),
-        ('Phase', ('PHASE_CREATED', 'PHASE_DEMOLISHED', 'ROOM_PHASE')),
+        ('Phase', ('PHASE_CREATED', 'PHASE_DEMOLISHED', 'ROOM_PHASE', 'ROOM_PHASE_ID')),
         ('Material', ('MATERIAL_ID_PARAM', 'STRUCTURAL_MATERIAL_PARAM')))
     by_key = {}
     for class_name, names in reference_groups:

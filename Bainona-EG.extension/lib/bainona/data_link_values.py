@@ -89,6 +89,11 @@ class StagedEdits(object):
         self.problems = {}
         self.external_problems = {}
 
+    def stage_new(self, record):
+        from bainona import data_link_rooms as rooms
+        edit = rooms.creation_edit(record)
+        self.edits[(edit['unique_id'], edit['column_id'])] = edit
+
     def stage(self, unique_id, column_id, value, validate=True):
         key = (unique_id, column_id)
         row = self.rows.get(unique_id, {})
@@ -118,6 +123,8 @@ class StagedEdits(object):
                 if not problem:
                     type_targets[key[0]] = parsed
         for key, edit in self.edits.items():
+            if key[1] == 'create|instance':
+                continue
             uid, col = key
             row, spec = self.rows[uid], self.specs[col]
             parsed, clear, problem = parse(edit['text'], spec, row['cells'][col], self.choices.get(col, ()))

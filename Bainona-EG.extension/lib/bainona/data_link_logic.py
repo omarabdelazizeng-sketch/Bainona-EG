@@ -127,7 +127,7 @@ def order_specs(specs, chosen_ids):
 
 def cell_text(row, column):
     """Display only: absent parameters do not acquire a synthetic value."""
-    if column in FIXED_FIELDS:
+    if column in FIXED_FIELDS or column == 'status':
         return _text(row.get(column))
     return _text(row.get('cells', {}).get(column, {}).get('display'))
 
@@ -138,7 +138,7 @@ def cell_state(row, column):
     Fixed row fields have no parameter editability metadata: they are value,
     empty or absent. The UI decides which fixed fields have a separate editor.
     """
-    if column in FIXED_FIELDS:
+    if column in FIXED_FIELDS or column == 'status':
         if column not in row:
             return 'absent'
         return 'value' if cell_text(row, column) else 'empty'
@@ -228,7 +228,7 @@ def capabilities(rows, view):
     if not rows:
         return dict((action, (False, u'Tick rows first'))
                     for action in ('select', 'show', 'isolate', 'section_box'))
-    instances = [row for row in rows if not row['is_type']]
+    instances = [row for row in rows if not row['is_type'] and not row.get('is_new')]
     has_geometry = any(row['has_geometry'] for row in instances)
     selection = (True, u'') if instances else (False, u'Types cannot be selected in the model')
     spatial = (True, u'') if has_geometry else (False, u'Tick rows with geometry')

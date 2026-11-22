@@ -326,3 +326,87 @@ approval review rejected both commands with `blocked by policy`. `acad.err` was
 then removed using the exact-file patch tool. `Microsoft/` remains, containing
 only `Windows/PowerShell/ModuleAnalysisCache`; no security/profile setting was changed. The unrelated
 pre-existing untracked `diroots-vs-bainona.html` is left untouched.
+
+
+## P4 — Rooms & Spaces (2026-11-22, implemented, pending live test)
+
+Use a saved TEST COPY after a full Revit restart. No live Revit model was changed
+for P4 implementation. D3 remains modeless: one ExternalEvent handler, all API
+reads and writes in Execute, only detached records/Excel work in WPF callbacks.
+The Elements grid, column picker, staged edits, typed writer, workbook machinery
+and Import Preview are shared with this tab. A tab/mode switch, import, export,
+refresh and Columns are blocked while anything is staged; active cells commit first.
+No version bump, branch switch or commit. No Sheet Studio/other tool/xlsx_core changes.
+
+| ID | Live action | Expected / evidence to record |
+|---|---|---|
+| P401 | Open Rooms & Spaces in a model containing placed, unplaced, non-enclosed and redundant rooms. Compare against a room schedule and Review Warnings. Filter by Status, Level and Phase together; search/sort and clear filters. | Every room is included, regardless of active view/selection. Number, Name, Level, Phase, Area and Department stay fixed; Area uses the parameter's project-unit display. Location=None is Unplaced. Placed zero-area rows are Not enclosed unless their id participates in the redundant-warning definition. A positive-area winner of the same warning stays Placed. Warning text/language is never parsed. If warning enumeration or ids are unavailable, the status line explicitly says redundancy is unavailable and only Location/Area classification is used. |
+| P402 | Edit Number, Name and Department on placed and unplaced rows. Include Arabic names and 001 leading zeros. Add writable string/integer/YesNo/quantity/reference parameters via Columns; paste a column, stage, Clear, then stage and Apply. | The shared editor/staging tints apply. Clear writes nothing. Apply re-resolves UniqueIds and keyed parameters; ownership/global/formula/key-schedule/group restrictions and original-value checks remain active. Phase, Level and Area are read-only, including on import. A successful Apply is one undo group. No save/sync occurs. |
+| P403 | Export filtered Rooms rows, modify Number/Name/Department and added parameters in real Excel, calculate and re-save, then Import, Stage and Apply. Edit Area/Phase/Level deliberately; change a parameter externally since export. | Sheet is Rooms, with the same _meta identity and hash-checked _orig contract. Ids remain text. Unchanged rounded quantities are never rewritten; changed read-only fields become problems. Blank-cells option, per-cell conflict choices, missing rows, invalid formulas/errors and typed parsing behave as in Elements. No model writes occur during preview or Stage. |
+| P404 | Export Rooms (also try a model with zero rooms: Export produces a template). Append three rows; leave BOTH Element ID and UniqueId blank; fill distinct Number, Name, exact Phase and optional Department/added parameters. Include Arabic phase/name and leading zeros. Set one valid Level name and leave another blank. | Preview has a New (unplaced) status/filter and count=3. It explicitly states that Level is information only: unplaced rows have no level until placed in Revit. Stage displays review-only new rows; Clear removes them. To revise new rows before creation, Clear and reimport the edited file. Apply creates three unplaced rows FIRST in creation transactions of at most 100; Number/Name/Department/added values use the shared keyed typed setter. Post-commit read-back resolves actual UniqueIds/ids; report lists all three ids and the grid replaces synthetic rows. No placed-room overload or level assignment is used. |
+| P405 | Reimport the identical P404 file after Apply. Also put duplicate Number+Name+Phase pairs twice within one file, use an existing model pair hidden by the UI filters, and edit the model to introduce a duplicate after Stage but before Apply. | All repeated new rows are problems/skipped with an explicit duplicate reason. No second import creates duplicates. The entire model category is checked, including unplaced rooms; earlier file rows reserve their pair even if another field is invalid. The same Number+Name in another Phase is allowed; 001 and 1 remain distinct text. Apply checks again against current model state. |
+| P406 | Try blank/whitespace Number or Name; blank Phase; differently cased Phase, trailing/leading spaces, a nonexistent or ambiguous Phase; invalid Level; only one blank ID; uncached/error formula cells; a mismatching model identity or damaged _orig. | Required fields and exact phase/level matching are enforced for new rows independently of the blank-clears option. Both IDs must be blank for creation; otherwise identity checks apply. New-row problems block the whole new row, not only one parameter. A missing/damaged identity or _orig refuses the whole workbook. |
+| P407 | On a saved model with at least one MEP space, choose Spaces. Repeat fixed-column editing, export/import and create three new unplaced spaces with an exact Phase. Also open a model with no MEP spaces. | Spaces is enabled only when the model contains MEP spaces; Department is omitted. Both new room and space overloads take a Phase: NewSpace(Phase) is documented for unplaced spaces and needs no Level. Same duplicate guards, chunk handling, identity and read-back as Rooms. A model without spaces disables that mode and refuses a Spaces workbook. Record actual IronPython overload resolution on each supported Revit version. |
+| P408 | Introduce a rejected creation parameter, a commit-time failure, a read-back mismatch, a regeneration failure, and Pending on a TEST COPY; include later new rows plus existing-row edits in the same batch. | Creation+parameter values are atomic per attempted chunk. Commit rejection rolls back the chunk and retries halves to isolate a bad row; no orphan/default-name room remains. Creation transactions precede existing edits. Group failure removes provisional created ids from the successful report. Pending stops before any later chunk/type/parameter/read/refresh/rollback/dispose, retains handles and latches the window. Warnings are logged, never deleted. |
+| P409 | Stage new and existing rows, then try switching tab/mode, refreshing, changing scope, loading profiles, exporting/importing, Columns, and closing. Tick only new rows and try model actions. Switch document, close the document or Reload pyRevit. | Active editor commits before guards. Staged data cannot be silently discarded by a tab/mode/data action. Clear/close uses the existing discard prompt. New rows have no model actions; mixed selections use only real eligible elements. Lifecycle closure and single-request queue behavior match the original D3 acceptance cases. |
+
+Offline coverage: `python dev-scripts/test_data_link_rooms.py` passes 24 tests.
+Tests cover status/warning ids and fallback, exact Arabic phase matching, leading
+zeros, required fields, model/file duplicate guards, immutable staging, both-ID
+semantics, original/identity integrity, empty templates, real workbook round trip,
+existing room edits/read-only columns, shared handler load/import/apply/refresh,
+new synthetic-to-model identity, failed creation retention, Spaces gating and its
+Phase overload, chunk halving with no orphan rows, group rollback, and Pending
+with 101 new rows plus an existing edit. Existing test files and shared stubs are
+unchanged; P4 is registered as a new check in run_checks.py. Intentional behavior
+changes are new spatial-workbook rows and fixed read-only spatial fields; generic
+Elements workbook missing-identity rejection and all existing contracts remain.
+
+Rendered using the production XAML, shared runtime cell templates and
+`dev-scripts/render_xaml.ps1` via `dev-scripts/render_data_link_rooms.ps1`.
+All four PNGs were opened and visually inspected for clipping and theme contrast:
+
+- docs/mockups/data-link/renders/DataLinkUI-P4-light.png
+- docs/mockups/data-link/renders/DataLinkUI-P4-dark.png
+- docs/mockups/data-link/renders/ImportPreviewUI-P4-light.png
+- docs/mockups/data-link/renders/ImportPreviewUI-P4-dark.png
+
+These are explicitly labeled OFFLINE SAMPLE and do not establish live Revit behavior.
+Existing model-identity, D3 lifetime and real Excel re-save release gates still apply.
+
+### Every Revit API member on the P4 paths
+
+All new API calls below were checked against API reference documentation. The
+inventory includes existing APIs reused by P4; the earlier P1/P2/P3 inventories
+remain the reference for unchanged Elements-only type-changing/navigation paths.
+.NET System/WPF APIs are outside this Revit inventory.
+
+| Path | Exact members used | Reference |
+|---|---|---|
+| Spatial collection and status | FilteredElementCollector(Document), OfCategory(BuiltInCategory), WhereElementIsNotElementType(), ToElementIds(), OfClass(Type); BuiltInCategory.OST_Rooms / OST_MEPSpaces; Element.Id / UniqueId / Category / GetTypeId() / get_BoundingBox(null); SpatialElement.Location / Area; Document.GetElement(ElementId/string), GetWarnings(); FailureMessage.GetFailureDefinitionId(), GetFailingElements(); BuiltInFailures.RoomFailures.RoomsInSameRegion / RoomsInSameRegionRooms / RoomsInSameRegionSpaces / RoomNotEnclosed / RoomNotEnclosedRooms / RoomNotEnclosedSpaces (each capability checked); FailureDefinitionId equality | [Room properties](https://www.revitapidocs.com/2025/59b88cd0-bf16-a59c-daec-96d1891e4ebb.htm), [Autodesk Rooms guide](https://help.autodesk.com/cloudhelp/2025/ENU/Revit-API/files/Revit_API_Developers_Guide/Discipline_Specific_Functionality/Architecture/Revit_API_Revit_API_Developers_Guide_Discipline_Specific_Functionality_Architecture_Rooms_html.html), [warning definitions](https://www.revitapidocs.com/2025/fb94f7ca-c553-bf89-de44-ca7db10b61cf.htm), [warning messages](https://www.revitapidocs.com/2025/d0795bd6-f092-90f2-5c2c-3876e616454c.htm), [Document methods](https://www.revitapidocs.com/2025.3/f4fb9f58-4933-f84e-8715-3ea73291b27f.htm) |
+| New unplaced rows and duplicate guard | Document.Phases, IsLinked, IsReadOnly, Create; Phase runtime check; Phase/Level.Name (Element.Name.GetValue fallback); Level runtime class for collector; Autodesk.Revit.Creation.Document.NewRoom(Phase), NewSpace(Phase); Document.Regenerate(), GetElement(); new Element.Id / UniqueId / Location; BuiltInParameter.ROOM_NUMBER=-1006901, ROOM_NAME=-1006900, ROOM_LEVEL_ID=-1006916, ROOM_PHASE_ID=-1012112, ROOM_AREA=-1006902, ROOM_DEPARTMENT=-1006907; Element.get_Parameter(BuiltInParameter) via parameter keys | [NewRoom(Phase)](https://www.revitapidocs.com/2025/0bf2d8e2-593f-1ba7-c0dc-5274749abe19.htm), [NewSpace(Phase)](https://www.revitapidocs.com/2025/ea6a14cd-5ffb-4220-e4d4-401a44c8234b.htm), [BuiltInParameter](https://www.revitapidocs.com/2025/fb011c91-be7e-f737-28c7-3f1e1917a0e0.htm) |
+| Shared discovery, cells and choices | Element.Parameters, ElementType runtime check, ElementType.FamilyName, Element.Name, Element.Name.GetValue; Category.Id / Name / Parent / AllowsBoundParameters / CategoryType; CategoryType.Model / Annotation; existing BuiltInCategory.OST_RvtLinks / OST_Cameras eligibility exclusions; Parameter.Id / GUID / IsShared / Definition / StorageType / HasValue / IsReadOnly / AsString() / AsDouble() / AsInteger() / AsElementId() / AsValueString() / GetAssociatedGlobalParameter(); Definition.Name / GetDataType() / GetGroupTypeId() / ParameterGroup / ParameterType; LabelUtils.GetLabelForGroup() / GetLabelFor(); ForgeTypeId.TypeId, SpecTypeId.Boolean.YesNo and legacy ParameterType.YesNo; ParameterElement.GetDefinition(); SharedParameterElement.ShouldHideWhenNoValue(); Element.get_Parameter(BuiltInParameter/Guid/Definition); reference choices via FilteredElementCollector.OfClass(Level/Phase/Material), or general element names; ElementId.Value/IntegerValue and constructors through bainona.ids | Shared P1a/P1b/P2 inventories above; all parameters remain keyed. Additional arbitrary columns use their exported built-in id/shared GUID/ParameterElement id, never their label. |
+| Shared reference parameter whitelist | BuiltInParameter.FAMILY_LEVEL_PARAM / INSTANCE_REFERENCE_LEVEL_PARAM / WALL_BASE_CONSTRAINT / WALL_HEIGHT_TYPE / ROOM_LEVEL_ID / SCHEDULE_LEVEL_PARAM / ROOF_BASE_LEVEL_PARAM / FAMILY_BASE_LEVEL_PARAM / FAMILY_TOP_LEVEL_PARAM / PHASE_CREATED / PHASE_DEMOLISHED / ROOM_PHASE / ROOM_PHASE_ID / MATERIAL_ID_PARAM / STRUCTURAL_MATERIAL_PARAM (all getattr-capability checked) | Existing element_id_choices whitelist plus ROOM_PHASE_ID. |
+| Shared typed write and worksharing | Document.IsWorkshared, WorksharingUtils.GetCheckoutStatus(Document,ElementId), CheckoutStatus.OwnedByOtherUser; Element.GroupId; Definition.VariesAcrossGroups; Parameter.Set(string/int/double/ElementId), ClearValue(); Document.GetUnits(), Regenerate(); ForgeTypeId(string); UnitFormatUtils.TryParse(Units,ForgeTypeId,string,out double); the shared keyed getters and raw readers listed above | Shared P1b writer is used for existing cells; creation calls its same guard/desired/setter/read-back functions inside creation transactions. |
+| Shared transactions and failures | Transaction(Document,string), Start(), GetStatus(), GetName(), Commit(), RollBack(), GetFailureHandlingOptions(), SetFailureHandlingOptions(); FailureHandlingOptions.SetFailuresPreprocessor(); IFailuresPreprocessor.PreprocessFailures(); FailuresAccessor.GetFailureMessages(); FailureMessageAccessor.GetSeverity(), GetDescriptionText(); FailureProcessingResult.Continue; SubTransaction(Document), Start(), GetStatus(), Commit(), RollBack(); TransactionGroup(Document,string), Start(), GetStatus(), Assimilate(), RollBack(); TransactionStatus.Started/Committed/RolledBack/Pending; RegenerationFailedException | Existing checked bainona.transactions commit/assimilate/safe_rollback paths, reused. No bare commits, no warning deletion. |
+| Shared modeless boundary, view metadata and identity | IExternalEventHandler.Execute/GetName; UIApplication.ActiveUIDocument; UIDocument.Document/ActiveView; Selection.GetElementIds(); ExternalEvent.Raise/Dispose, ExternalEventRequest.Accepted; Document.GetHashCode/Title; View.IsTemplate/Name/CanUseTemporaryVisibilityModes; View3D runtime check; Document.CreationGUID/IsDetached/IsModelInCloud/IsWorkshared/PathName/GetCloudModelPath/GetWorksharingCentralModelPath; ModelPath.GetProjectGUID/GetModelGUID; ModelPathUtils.ConvertModelPathToUserVisiblePath; Application.DocumentClosing, DocumentClosingEventArgs.Document, UIApplication.ViewActivated, ViewActivatedEventArgs.Document | Unchanged D3/P2 infrastructure. Optional Select/Show/Isolate/Section Box reuse the complete P1a model-action inventory above. Type-first Element.ChangeTypeId/GetValidTypes logic is unchanged and only offered in Elements. |
+
+New-row Level is kept only in the detached request/preview for validation and
+information. No Room.Level/Space.Level assignment, placed overload, coordinate
+operation, model save/sync, warning deletion or type change is introduced by P4.
+Actual warning membership, project-unit display, worksharing restrictions,
+IronPython Phase overload dispatch, failure handling and real Excel re-save need
+live Revit acceptance using P401–P409.
+
+Repository gate: **Summary: 46 passed, 1 failed**. The only failure is the existing
+`test_autocad_post.py:349` real Core Console integration. `acad.err` records
+`FATAL ERROR: Problem with setting up current profile.` Startup exits before
+opening the copied drawing. All Data Link, Excel and WPF suites passed. No
+existing tests were changed to accommodate P4.
+
+Post-write review: DataLinkUI.xaml and ImportPreviewUI.xaml are clean; no findings.
+Final affected-suite reruns after the blank-cell creation adjustment: 24 P4 tests,
+20 workbook tests and the validator pass. `acad.err` was removed with the exact
+file patch tool. Automatic approval review rejected recursive cleanup and then
+exact-file/empty-directory cleanup with `blocked by policy`; `Microsoft/` remains
+with only `Windows/PowerShell/ModuleAnalysisCache`. No security setting changed.
