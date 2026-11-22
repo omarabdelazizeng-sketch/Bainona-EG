@@ -445,7 +445,8 @@
             </Border>
 
             <!-- ================= INLINE OVERLAY 1: UNSAVED CHANGES DIALOG ================= -->
-            <Grid x:Name="UI_panel_unsaved_confirm" Grid.RowSpan="4" Background="#80000000" Visibility="Collapsed">
+            <Grid x:Name="UI_panel_unsaved_confirm" Grid.RowSpan="4" Visibility="Collapsed">
+                <Rectangle Fill="{DynamicResource BgPage}" Opacity="0.85"/>
                 <Border Width="480" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BrandCaution}"
                         BorderThickness="2" CornerRadius="4" Padding="24">
@@ -469,7 +470,8 @@
             </Grid>
 
             <!-- ================= INLINE OVERLAY 2: FIND & REPLACE ================= -->
-            <Grid x:Name="UI_panel_find_replace" Grid.RowSpan="4" Background="#80000000" Visibility="Collapsed">
+            <Grid x:Name="UI_panel_find_replace" Grid.RowSpan="4" Visibility="Collapsed">
+                <Rectangle Fill="{DynamicResource BgPage}" Opacity="0.85"/>
                 <Border Width="650" Height="480" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}"
                         BorderThickness="1" CornerRadius="4" Padding="20">
@@ -530,7 +532,8 @@
             </Grid>
 
             <!-- ================= INLINE OVERLAY 3: MOVE TO GROUP ================= -->
-            <Grid x:Name="UI_panel_move_group" Grid.RowSpan="4" Background="#80000000" Visibility="Collapsed">
+            <Grid x:Name="UI_panel_move_group" Grid.RowSpan="4" Visibility="Collapsed">
+                <Rectangle Fill="{DynamicResource BgPage}" Opacity="0.85"/>
                 <Border Width="420" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}"
                         BorderThickness="1" CornerRadius="4" Padding="20">
@@ -551,7 +554,8 @@
             </Grid>
 
             <!-- ================= INLINE OVERLAY 4: GROUP NAME PROMPT ================= -->
-            <Grid x:Name="UI_panel_group_name" Grid.RowSpan="4" Background="#80000000" Visibility="Collapsed">
+            <Grid x:Name="UI_panel_group_name" Grid.RowSpan="4" Visibility="Collapsed">
+                <Rectangle Fill="{DynamicResource BgPage}" Opacity="0.85"/>
                 <Border Width="420" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}"
                         BorderThickness="1" CornerRadius="4" Padding="20">
