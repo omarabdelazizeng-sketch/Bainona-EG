@@ -68,17 +68,34 @@ class _Styles(object):
         return 2  # xlsx_core grey text style
 
 
-def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None, spatial_mode=''):
+def schedule_context(meta):
+    """Optional P5 source. Existing element/spatial workbook schema is unchanged."""
+    if not meta.get('schedule'):
+        return None
+    try:
+        source = json.loads(meta['schedule'])
+        if (not isinstance(source, dict) or not source.get('unique_id') or not source.get('name')
+                or meta.get('spatial_mode') or meta.get('rows_mode') != 'instances'):
+            raise ValueError('Invalid schedule source')
+        return source
+    except (ValueError, TypeError):
+        raise ValueError('Invalid schedule source; export again')
+
+
+def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None, spatial_mode='', schedule=None):
     """Export only supplied (filtered, ordered) rows; publish atomically."""
     started = time.time()
     identity = _identity(identity)
     choices = choices or {}
-    if (not rows and not spatial_mode) or any(not row.get('unique_id') or row.get('error') for row in rows):
+    if (not rows and not spatial_mode and not schedule) or any(not row.get('unique_id') or row.get('error') for row in rows):
         raise ValueError('Export requires readable rows with UniqueIds')
     if len(set(row['unique_id'] for row in rows)) != len(rows):
         raise ValueError('Duplicate row identity')
     columns = [logic.column_id(spec) for spec in specs]
     groups, order = {}, []
+    if schedule:
+        schedule_context(dict(schedule=_json(schedule), spatial_mode=spatial_mode, rows_mode=rows_mode))
+        groups['schedule'], order = [], ['schedule']
     if spatial_mode:
         if spatial_mode not in rooms.CATEGORY_IDS or rows_mode != 'instances':
             raise ValueError('Invalid Rooms & Spaces export mode')
@@ -87,17 +104,18 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
             raise ValueError('Spatial export contains another category')
         groups[category], order = [], [category]
     for row in rows:
-        category = row['category_id']
+        category = 'schedule' if schedule else row['category_id']
         if category not in groups:
             groups[category] = []
             order.append(category)
         groups[category].append(row)
     names = core.make_unique_sheet_names(['_orig', '_meta', '_lookups'] +
-                                         [spatial_mode.title() if spatial_mode else groups[key][0]['category'] for key in order])[3:]
+                                         [schedule['name'] if schedule else spatial_mode.title() if spatial_mode
+                                          else groups[key][0]['category'] for key in order])[3:]
     sheets, catalogue = [], []
     for category, name in zip(order, names):
         members = groups[category]
-        selected = [spec for spec in specs if spatial_mode or any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
+        selected = [spec for spec in specs if spatial_mode or schedule or any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
         ids = [logic.column_id(spec) for spec in selected]
         validations = {}
         for index, spec in enumerate(selected, len(FIXED)):
@@ -148,6 +166,8 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
                 original_hash=original_hash, export_filter='Visible rows after search and column filters')
     if spatial_mode:
         meta['spatial_mode'] = spatial_mode
+    if schedule:
+        meta['schedule'] = _json(schedule)
     # Excel truncates individual text cells above 32767 characters on re-save.
     # Large parameter catalogues are stored in bounded _meta cells instead.
     for key in ('columns', 'categories'):
@@ -273,6 +293,9 @@ def read_import(path, identity):
                 meta[key] = u''.join(meta[key + '_{0:04d}'.format(i)]
                                     for i in range(int(meta[key + '_parts'])))
         specs, catalogue = json.loads(meta['columns']), json.loads(meta['categories'])
+        schedule = schedule_context(meta)
+        if schedule and (len(catalogue) != 1 or catalogue[0]['category_id'] != 'schedule'):
+            raise ValueError('Invalid schedule worksheet mapping')
         spatial_mode = meta.get('spatial_mode', '')
         if spatial_mode and (spatial_mode not in rooms.CATEGORY_IDS or meta.get('rows_mode') != 'instances'):
             raise ValueError('Invalid spatial mode')
@@ -329,7 +352,7 @@ def read_import(path, identity):
                 uid = 'new:{0}:{1}'.format(name, index + 1) if is_new else uid
                 seen.add(uid)
                 original = [uid, category['category_id'], ''] if is_new else originals[uid]
-                if original[1] != category['category_id']:
+                if not schedule and original[1] != category['category_id']:
                     raise ValueError('Row moved to a different category sheet')
                 cells = []
                 for column, key in enumerate(keys[len(FIXED):], len(FIXED)):

@@ -47,6 +47,8 @@ class DataLinkWindow(OABaseWindow):
         self._scope = handler.initial_scope
         self._mode = 'instances'
         self._spatial_mode = ''
+        self._schedule_mode, self._schedule_uid, self._schedule_info = False, '', None
+        self._schedules, self._schedule_items = [], []
         self._room_columns = {'rooms': [], 'spaces': []}
         self._element_state = None
         self._categories, self._rows, self._specs = [], [], []
@@ -100,7 +102,9 @@ class DataLinkWindow(OABaseWindow):
             return
         request = (action, self._scope, self._mode,
                    tuple(sorted(self._checked) if categories is None else categories), tuple(self._columns))
-        if getattr(self, '_spatial_mode', ''):
+        if getattr(self, '_schedule_mode', False):
+            request += ('', self._schedule_uid)
+        elif getattr(self, '_spatial_mode', ''):
             request += (self._spatial_mode,)
         self.handler.submit(request)
 
@@ -137,6 +141,12 @@ class DataLinkWindow(OABaseWindow):
                 self._request('load')
             return
         elif kind in ('load', 'discover'):
+            if 'schedules' in data:
+                self._schedules = data['schedules']
+                self._schedule_info = data['schedule']
+                self._columns = [logic.column_id(s) for s in data['specs'] if logic.column_id(s) != logic.TYPE_COLUMN]
+                self._render_schedules()
+                self._schedule_summary(len(data['rows']))
             self.UI_rooms_spaces.IsEnabled = data.get('has_spaces', False)
             self._categories = data['categories']
             self._view = data['view']
@@ -204,6 +214,9 @@ class DataLinkWindow(OABaseWindow):
             fixed = rooms.fixed_specs(self._spatial_mode)
             self._fields = ['element_id', 'status'] + [logic.column_id(s) for s in fixed] + self._columns
             labels = ['Element ID', 'Status'] + [s['name'] for s in fixed]
+        elif self._schedule_mode:
+            self._fields = ['element_id', 'family', 'type', logic.TYPE_COLUMN] + self._columns
+            labels = ['Element ID', 'Family', 'Type', 'Family : Type']
         else:
             self._fields = list(logic.FIXED_FIELDS) + [logic.TYPE_COLUMN] + self._columns
             labels = ['Element ID', 'Category', 'Family', 'Type', 'Family : Type']
@@ -283,7 +296,8 @@ class DataLinkWindow(OABaseWindow):
             self._visible = logic.sort_rows(self._visible, self._sort, self._descending)
         self.UI_elements_grid.ItemsSource = [self._display[row['_ui_key']] for row in self._visible]
         self.UI_empty.Visibility = Visibility.Collapsed if self._visible else Visibility.Visible
-        self.UI_empty.Text = (u'No rooms/spaces to show. Adjust filters, or export a template to add unplaced rows.' if self._spatial_mode else
+        self.UI_empty.Text = (u'Choose a regular schedule on the left, then Load rows.' if self._schedule_mode else
+                              u'No rooms/spaces to show. Adjust filters, or export a template to add unplaced rows.' if self._spatial_mode else
                               u'Nothing is selected in Revit' if self._selection_empty else
                               u'Tick categories on the left, then Load rows' if not self._checked else
                               u'No rows to show. Load rows or adjust the search and filters.')
@@ -322,8 +336,10 @@ class DataLinkWindow(OABaseWindow):
         for control in (self.UI_scope_panel, self.UI_elements_grid):
             control.IsEnabled = not locked
         self.UI_toolbar.IsEnabled = not (self._busy or self._pending)
-        self.UI_columns.IsEnabled = bool(self._checked or self._spatial_mode) and not locked and not staged
-        self.UI_export.IsEnabled = bool(self._visible or self._spatial_mode) and not locked and not staged
+        self.UI_columns.IsEnabled = bool(self._checked or self._spatial_mode) and not self._schedule_mode and not locked and not staged
+        self.UI_columns.ToolTip = (u'All schedule fields are shown in definition order, including hidden fields.'
+                                   if self._schedule_mode else u'Choose parameter columns')
+        self.UI_export.IsEnabled = bool(self._visible or self._spatial_mode or (self._schedule_mode and self._schedule_info)) and not locked and not staged
         self.UI_import.IsEnabled = not locked and not staged
         for control in (self.UI_scope_model, self.UI_scope_view, self.UI_scope_selection,
                         self.UI_rows_instances, self.UI_rows_types, self.UI_categories_tree,
@@ -332,6 +348,8 @@ class DataLinkWindow(OABaseWindow):
         self.UI_clear.IsEnabled = staged and not locked
         self.UI_tabs.IsEnabled = not locked and not staged
         self.UI_room_sidebar.IsEnabled = not locked and not staged
+        self.UI_schedule_sidebar.IsEnabled = not locked and not staged
+        self.UI_schedule_load.IsEnabled = bool(self._schedule_uid) and not locked and not staged
         self.UI_apply.IsEnabled = staged and not self._staged.problems and not locked
         self.UI_apply.ToolTip = u'Resolve problem cells first' if self._staged.problems else u'Apply staged values to Revit'
         self.UI_retry.Visibility = Visibility.Visible if self._pending and not self._busy else Visibility.Collapsed
@@ -416,6 +434,7 @@ class DataLinkWindow(OABaseWindow):
     def UIe_search_tick(self, sender, args):
         self._search_timer.Stop()
         self._render_tree()
+        self._render_schedules()
         self._refresh_grid()
 
     def UIe_sort(self, sender, args):
@@ -486,11 +505,14 @@ class DataLinkWindow(OABaseWindow):
 
     def _spatial_layout(self):
         spatial = bool(self._spatial_mode)
-        self.UI_element_sidebar.Visibility = Visibility.Collapsed if spatial else Visibility.Visible
+        schedule = self._schedule_mode
+        self.UI_element_sidebar.Visibility = Visibility.Collapsed if spatial or schedule else Visibility.Visible
         self.UI_room_sidebar.Visibility = Visibility.Visible if spatial else Visibility.Collapsed
-        self.UI_profiles_panel.Visibility = Visibility.Collapsed if spatial else Visibility.Visible
-        self.UI_data_heading.Text = self._spatial_mode.upper() if spatial else 'ELEMENT DATA'
-        self.UI_grid_hint.Text = (u'Edit Number / Name and added parameters · Phase, Level and Area are read-only · New rows are reviewed before Apply'
+        self.UI_schedule_sidebar.Visibility = Visibility.Visible if schedule else Visibility.Collapsed
+        self.UI_profiles_panel.Visibility = Visibility.Collapsed if spatial or schedule else Visibility.Visible
+        self.UI_data_heading.Text = 'SCHEDULE ELEMENTS' if schedule else self._spatial_mode.upper() if spatial else 'ELEMENT DATA'
+        self.UI_grid_hint.Text = (u'Element view · Grouping, sorting and totals are not reproduced · Hidden fields included · Type edits affect all instances' if schedule else
+                                  u'Edit Number / Name and added parameters · Phase, Level and Area are read-only · New rows are reviewed before Apply'
                                   if spatial else u'Enter / Tab to stage · Esc cancels cell · Ctrl+V pastes one column · Type edits affect all instances')
 
     def UIe_tab(self, sender, args):
@@ -498,17 +520,21 @@ class DataLinkWindow(OABaseWindow):
             return
         if not self._guard_staged():
             self._syncing = True
-            self.UI_tabs.SelectedIndex = 1 if self._spatial_mode else 0
+            self.UI_tabs.SelectedIndex = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
             self._syncing = False
             return
         if self._spatial_mode:
             self._room_columns[self._spatial_mode] = list(self._columns)
-        else:
+        elif not self._schedule_mode:
             self._element_state = (self._scope, self._mode, set(self._checked), list(self._columns))
+        self._schedule_mode = self.UI_tabs.SelectedIndex == 2
         if self.UI_tabs.SelectedIndex == 1:
             self._spatial_mode = 'spaces' if self.UI_room_mode.SelectedIndex == 1 else 'rooms'
             self._scope, self._mode, self._checked = 'model', 'instances', set()
             self._columns = list(self._room_columns[self._spatial_mode])
+        elif self._schedule_mode:
+            self._spatial_mode = ''
+            self._scope, self._mode, self._checked, self._columns = 'model', 'instances', set(), []
         else:
             self._spatial_mode = ''
             self._scope, self._mode, self._checked, self._columns = self._element_state or ('model', 'instances', set(), [])
@@ -519,6 +545,45 @@ class DataLinkWindow(OABaseWindow):
         self._specs = []
         self._set_rows([])
         self._request('load')
+
+    def _render_schedules(self):
+        self._syncing = True
+        try:
+            query = logic._fold(self.UI_schedule_search.Text).strip()
+            self._schedule_items = [s for s in self._schedules if query in logic._fold(s['name'] + ' ' + s['category'])]
+            self.UI_schedule_list.ItemsSource = [s['name'] for s in self._schedule_items]
+            self.UI_schedule_list.SelectedIndex = next((i for i, s in enumerate(self._schedule_items)
+                                                       if s['unique_id'] == self._schedule_uid), -1)
+            self.UI_schedule_count.Text = u'{0} regular schedules'.format(len(self._schedule_items))
+        finally:
+            self._syncing = False
+
+    def _schedule_summary(self, count=None):
+        info = self._schedule_info
+        self.UI_schedule_summary.Text = (u'{0}\n{1:,} element rows loaded'.format(info['category'], count if count is not None else len(self._rows))
+                                         if info else u'Choose a schedule to load its elements.')
+
+    def UIe_schedule_search(self, sender, args):
+        if self._ready:
+            self._search_timer.Stop()
+            self._search_timer.Start()
+
+    def UIe_schedule(self, sender, args):
+        if not self._ready or self._syncing or sender.SelectedIndex < 0:
+            return
+        if not self._guard_staged():
+            self._render_schedules()
+            return
+        self._schedule_uid = self._schedule_items[sender.SelectedIndex]['unique_id']
+        self._schedule_info = None
+        self._specs, self._columns = [], []
+        self._filters.clear()
+        self._sort, self._anchor = None, None
+        self._ticked.clear()
+        self._set_rows([])
+        self._schedule_summary()
+        self._message = u'Schedule changed. Click Load rows.'
+        self._update_controls()
 
     def UIe_room_mode(self, sender, args):
         if not self._ready or self._syncing or not self._spatial_mode:
@@ -593,7 +658,7 @@ class DataLinkWindow(OABaseWindow):
         # Commit pending debounced search/filter changes before choosing rows.
         self._search_timer.Stop()
         self._refresh_grid()
-        if not self._visible and not self._spatial_mode:
+        if not self._visible and not self._spatial_mode and not (getattr(self, '_schedule_mode', False) and self._schedule_info):
             return
         from Microsoft.Win32 import SaveFileDialog
         dialog = SaveFileDialog()
@@ -632,8 +697,12 @@ class DataLinkWindow(OABaseWindow):
                 # loaded in the previous scope. Adopt only on Stage, never Cancel.
                 self._specs = data['specs']
                 self._spatial_mode = data['workbook']['meta'].get('spatial_mode', '')
+                self._schedule_info = excel.schedule_context(data['workbook']['meta'])
+                self._schedule_mode = bool(self._schedule_info)
+                if self._schedule_info:
+                    self._schedule_uid = self._schedule_info['unique_id']
                 self._syncing = True
-                self.UI_tabs.SelectedIndex = 1 if self._spatial_mode else 0
+                self.UI_tabs.SelectedIndex = 2 if self._schedule_mode else 1 if self._spatial_mode else 0
                 self.UI_room_mode.SelectedIndex = 1 if self._spatial_mode == 'spaces' else 0
                 self._syncing = False
                 self._spatial_layout()
@@ -644,7 +713,7 @@ class DataLinkWindow(OABaseWindow):
                 excel.stage_preview(picker.result, self._staged)
                 self.handler.adopt_import(imported_rows,
                     [dict(spec, choices=self._choices.get(logic.column_id(spec), ())) for spec in self._specs],
-                    data['workbook']['meta']['rows_mode'], self._spatial_mode)
+                    data['workbook']['meta']['rows_mode'], self._spatial_mode, self._schedule_info)
                 self._scope, self._mode = data['workbook']['meta']['scope'], data['workbook']['meta']['rows_mode']
                 self._checked = set(row['category_id'] for row in data['rows'])
                 self._syncing = True
@@ -659,6 +728,10 @@ class DataLinkWindow(OABaseWindow):
                 self._set_rows(imported_rows)
                 if self._spatial_mode:
                     self._room_filter_lists()
+                if self._schedule_mode:
+                    self._schedules = data.get('schedules', self._schedules)
+                    self._render_schedules()
+                    self._schedule_summary()
                 self._render_tree()
                 new_count = len(picker.result.get('creations', ()))
                 self._message = u'Import: {0} cells / {1} new unplaced rows staged. Review, then press Apply.'.format(

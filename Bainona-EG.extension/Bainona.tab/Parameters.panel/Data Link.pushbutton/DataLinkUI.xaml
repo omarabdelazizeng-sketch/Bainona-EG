@@ -42,7 +42,7 @@
                 <TabControl x:Name="UI_tabs" SelectedIndex="0" SelectionChanged="UIe_tab" BorderThickness="0" Padding="0" Background="{DynamicResource BgCard}">
                     <TabItem Header="Elements" Padding="26,12"/>
                     <TabItem Header="Rooms &amp; Spaces" Padding="26,12"/>
-                    <TabItem Header="Schedules" IsEnabled="False" Padding="26,12" ToolTip="Coming in a later update"/>
+                    <TabItem Header="Schedules" Padding="26,12"/>
                     <TabItem Header="Find &amp; Replace" IsEnabled="False" Padding="26,12" ToolTip="Coming in a later update"/>
                 </TabControl>
                 <Grid Grid.Row="1">
@@ -95,6 +95,26 @@
                                 <TextBlock Text="Includes placed, unplaced and zero-area rows." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
                                 <TextBlock Text="Excel: blank both IDs to create unplaced rows. Phase, Number and Name are required. Level is information only until placed in Revit." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,14,0,0"/>
                             </StackPanel>
+                        </Border>
+                        <Border x:Name="UI_schedule_sidebar" Visibility="Collapsed" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,1,0" Padding="16">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="REGULAR SCHEDULES" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,12"/>
+                                    <TextBox x:Name="UI_schedule_search" Height="32" ToolTip="Search schedule names and categories" TextChanged="UIe_schedule_search"/>
+                                    <TextBlock Text="Search by name or category" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,6,0,10"/>
+                                    <TextBlock x:Name="UI_schedule_count" Text="0 regular schedules" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,10"/>
+                                </StackPanel>
+                                <ListBox Grid.Row="1" x:Name="UI_schedule_list" SelectionChanged="UIe_schedule" Background="{DynamicResource BgAlt}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Padding="3,8" ToolTip="{Binding}"/></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                                <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                                    <Button x:Name="UI_schedule_load" Content="Load rows" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_load"/>
+                                    <TextBlock x:Name="UI_schedule_summary" Text="Choose a schedule to load its elements." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,10,0,12"/>
+                                    <TextBlock Text="Direct instance and type fields are editable. Other fields are read-only; formulas show an em dash." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Key schedules, material takeoffs, sheet/view lists, note blocks, revision/keynote and linked-only schedules are unavailable." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                </StackPanel>
+                            </Grid>
                         </Border>
                         <Grid Grid.Column="1" Margin="18,16,18,12">
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
