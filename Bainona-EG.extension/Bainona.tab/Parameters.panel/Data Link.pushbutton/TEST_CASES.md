@@ -484,3 +484,111 @@ no findings. `acad.err` was deleted using the exact-file patch tool. Automatic
 approval review rejected both recursive and exact-file/empty-directory cleanup
 of `Microsoft/` with `blocked by policy`; its PowerShell ModuleAnalysisCache
 remains. No execution-policy or other security setting was changed.
+
+## P7 — Find & Replace (2026-11-22, implemented; pending live test)
+
+Full Revit restart is required for the new shared `data_link_find` module.
+Use a TEST COPY of a saved workshared project. No live Revit execution has
+been performed for P7. Version remains 1.0.0.0. No commits were made.
+
+Scope is **all rows loaded from the current Elements, Rooms & Spaces or
+Schedules source**, including search/filter-hidden rows. This is stated in
+the sidebar. Ticked-only is an intersection with loaded rows; zero ticks means
+zero rows. Only parameter columns present in that source grid are offered.
+The Find tab retains the same detached rows and StagedEdits object. You may
+return to that source with staged edits; switching to a different source stays
+blocked. Preview and Stage do not submit an ExternalEvent or write to Revit.
+
+Literal Unicode semantics: empty means zero characters (unset/None displays
+empty); whitespace remains text. Case-insensitive matching uses simple
+one-character lowercase, never casefold or normalization; Arabic spelling,
+diacritics and leading zeros are preserved. Contains replaces all
+non-overlapping occurrences; Exact replaces the whole value; Starts/Ends
+replace the matching edge. Replace under either empty predicate replaces the
+whole value. Empty Find is refused for Contains/Starts/Ends. Prefix/Suffix are
+added only if that edge is not already present under the chosen case rule.
+Replacement text is literal, including backslashes, regex symbols and `$`.
+
+Clear is deliberately gated by the detached cell's `can_clear` flag, as
+requested. Under the existing collector that flag identifies supported shared
+hide-when-no-value parameters; ordinary Comments/Mark will usually be skipped
+by Clear. **Set to with an empty constant still follows normal typed String
+editing** and can set ordinary writable text to `''`. P7 does not change
+`data_link_values.parse`, ClearValue semantics or the Apply protocol: String
+empty text uses `Parameter.Set(string)`, not a new ClearValue write path.
+
+| ID | Steps | Expected / evidence to record |
+|---|---|---|
+| P701 | Elements: load doors and add Comments. Use values `old old`, `OLD 001`, `keep`; select Comments, Contains `old`, Replace `new`, case off. Preview, Stage, return to Elements, then Apply. | Preview proposes `new new` and `new 001`; `keep` is unmatched. Preview/Stage leave Revit unchanged. Source cells show normal staged tint and original-value tooltip. Apply uses the existing report/read-back. Case on only matches lowercase `old`. |
+| P702 | Load door Mark with `001`, `OA-002`, `003`. Choose Is not empty, Prefix `OA-`; Preview and Stage twice. Repeat with Suffix `-A`. | Leading zeros stay text. Prefix becomes `OA-001`, `OA-002`, `OA-003`; the second run is unchanged. Suffix behaves likewise. Re-entering Find reads existing staged values; it does not replace them with the loaded baseline. |
+| P703 | Add a writable shared hide-when-no-value String, a read-only String and ordinary Comments. Use Is not empty / Clear, then Is empty / Set to `001`. Also try Set to with empty text on ordinary Comments. | Clear changes only cells with `can_clear=True`, counts non-clearable and read-only skips separately, and lists their reasons. Empty Set to on writable Strings follows the existing typed-edit semantics. Empty/unset originals preserve raw and HasValue baselines. No numeric clear or guessed zero/id is offered. |
+| P704 | Tick two loaded doors, enable Ticked loaded rows only, select Comments and Mark, Preview and Stage. Clear all ticks and Preview again. Apply after reviewing the source. | Only the two loaded ticked rows and chosen String columns participate. No ticks produces zero rows and disables Stage. Filter/search-hidden loaded rows remain in scope when ticked; unchecked scope processes all loaded rows. Rows outside the loaded source are untouched. |
+| P705 | Comments: `باب 001 باب`, `بَاب`, `أ`, `ا`. Contains `باب` / Replace `غرفة`; test Exact, Starts with, Ends with, both case states, and empty/not-empty predicates. | First value becomes `غرفة 001 غرفة`; diacritics and Alef variants are not normalized. Arabic, whitespace, IDs and zeros survive Preview, Stage and live read-back. Starts/Ends replace only the matching edge. Contains/Starts/Ends with empty Find show a validation message. |
+| P706 | Rooms & Spaces: load rooms, then spaces when available. Use Number, Name, Department and an added String. Return to source with staged changes. Repeat from a regular door schedule with custom headings and hidden fields. | Fixed and added spatial String columns use the same staging. Level/Phase/Area, Integer, Double, ElementId/Family : Type and Yes-No show visible exclusion reasons and cannot be chosen. Schedule-only/read-only String cells are counted and skipped. Original source tab, rows, columns, ticks and filters are preserved on return. New imported creation rows remain review-only. |
+| P707 | Stage a typed Comments edit before entering Find. Transform it, then Set to the original loaded value. Mix a typed Family : Type change and a Find edit to a type String; try incompatible values for the same type on different rows. | Find previews the typed value. Returning to the original removes that edit. Other edits survive. Type conflicts are highlighted by the same StagedEdits validation and disable Apply. Warnings explain all instances are affected. Type-first Apply behavior is unchanged. |
+| P708 | Preview, change any Find input/column/ticked-only toggle, then attempt Stage. Stage edits, use Clear edits, and close with staged edits. Try switching to another source. | Rule changes discard the old preview and disable Stage until Preview runs again. Stage cannot reuse a stale text/permission snapshot. Clear/close return to the source and display the existing discard prompt. Other source tabs remain blocked until Apply/Clear; the current source and Find remain navigable. |
+| P709 | Stage a Find edit; before Apply change the same parameter in Revit, or have another user acquire the owner. Test group/global-driven/formula-controlled cells. Trigger busy/denied Raise and document switch/close/Reload using the existing D3 acceptance steps. | Same original-value, owner, storage, group/global/read-only and document checks as typed edits. Committed/skipped/rolled-back/unresolved are reported by the existing writer. No Find action bypasses the queue or accesses a cached Revit object. Pending stops all subsequent API work exactly as before. |
+| P710 | Open in both themes at normal and minimum size. Use many columns/rows, multi-selection, horizontal preview scrolling, long String values and keyboard navigation; hover truncated values and reasons. | Theme tokens, shared ListBoxItem style, disabled numeric columns, preview counts and current/new text remain readable. Grids virtualize. Light/dark production-XAML evidence is saved below and was visually inspected offline; live IronPython event binding remains pending. |
+
+Offline acceptance: `python -B dev-scripts/test_data_link_find.py` passes 29
+tests covering text semantics, loaded/ticked/multi-column scope, exclusion and
+skip counts, shared staging/baselines/type validation, stale-preview rejection,
+source navigation, initialization/busy guards and the unchanged Apply payload.
+A stateful integration test sends the P7 payload into the real existing writer
+against its existing Revit fake: zero writes/transactions before Apply; one
+commit, one concurrent-value skip and one ownership skip after Apply.
+`test_data_link_find_wpf.ps1` checks actual WPF multi-selection, excluded-column
+container enablement and preview bindings in both themes; it is in run_checks.
+
+Production-XAML previews, explicitly marked OFFLINE SAMPLE, are generated with
+`dev-scripts/render_data_link_find.ps1`, which uses `render_xaml.ps1`:
+
+- docs/mockups/data-link/renders/DataLinkUI-P7-light.png
+- docs/mockups/data-link/renders/DataLinkUI-P7-dark.png
+
+Both images were opened and inspected at 1500 x 820. Shared themed selection,
+Arabic/leading-zero values, current/new columns, statuses, exclusion reasons
+and action buttons are readable. Parameter columns scroll vertically and the
+preview scrolls horizontally for long reasons; no work-area text is clipped.
+
+### Every Revit API member used by P7
+
+**New direct members: none.** `data_link_find.py` imports only the pure values
+and logic modules. The new WPF handlers read detached dictionaries/DataTables,
+stage through `StagedEdits.stage(..., validate=False)` and validate once. They
+do not import Autodesk types, submit requests, open transactions or read models.
+The pre-existing Apply button still submits the same immutable edit tuples to
+the same single handler. `data_link_write.py` and transaction/Pending handling
+are unchanged. No new Revit API behavior requires a guessed capability.
+
+The existing **String Apply path** reused by P7 calls the following members
+(all are existing members, not additions in this phase):
+
+| Boundary | Exact members |
+|---|---|
+| Queue and document | `IExternalEventHandler.Execute/GetName`, `ExternalEvent.Raise/Dispose`, `ExternalEventRequest.Accepted`, `UIApplication.ActiveUIDocument`, `UIDocument.Document`, `Document.GetHashCode/Title`, `Application.DocumentClosing`, `DocumentClosingEventArgs.Document`, `UIApplication.ViewActivated`, `ViewActivatedEventArgs.Document`. |
+| Re-resolution and permission | `Document.GetElement(string/ElementId)`, `IsLinked`, `IsWorkshared`; `Element.Id`, `UniqueId`, `GetTypeId()`, `GroupId`, `ElementType` runtime check; `WorksharingUtils.GetCheckoutStatus`, `CheckoutStatus.OwnedByOtherUser`; `Element.get_Parameter(BuiltInParameter/Guid/Definition)`; `BuiltInParameter` from stored identity; `Parameter.Id`, `IsReadOnly`, `StorageType`, `GetAssociatedGlobalParameter()`, `Definition`; `Definition.VariesAcrossGroups`; `ParameterElement.GetDefinition()` and `SharedParameterElement` runtime check; `SharedParameterElement.ShouldHideWhenNoValue()`; `Parameter.IsShared`, `ClearValue` capability check. `ElementId.Value/IntegerValue` and constructors stay behind `bainona.ids`. |
+| Typed String write/read-back | `Parameter.AsString()`, `HasValue`, `Set(string)`; `Document.Regenerate()`. P7 never calls `ClearValue()` directly; it stages empty String text through the existing parser. Existing non-String edits staged alongside Find can still use the unchanged typed setter paths listed in P1b/P5 above. |
+| Transactions and failures | `TransactionGroup(Document,string)`, `Start/GetStatus/Assimilate/RollBack`; `Transaction(Document,string)`, `Start/GetName/GetStatus/GetFailureHandlingOptions/SetFailureHandlingOptions/Commit/RollBack`; `SubTransaction(Document)`, `Start/GetStatus/Commit/RollBack`; `FailureHandlingOptions.SetFailuresPreprocessor`; `IFailuresPreprocessor.PreprocessFailures`, `FailuresAccessor.GetFailureMessages`, `FailureMessageAccessor.GetSeverity/GetDescriptionText`, `FailureProcessingResult.Continue`; `TransactionStatus.Started/Committed/RolledBack/Pending`; `RegenerationFailedException`. All commit/rollback operations retain the existing checked helpers and halving retry. |
+
+Loading the source, type changes, import/export identity, source refresh and
+optional model-action buttons retain the complete P1a/P3/P4/P5 inventories
+above; P7 does not add a second implementation of any of them. Live gates are
+P701–P710, especially IronPython Unicode/event dispatch, staged source
+navigation and prompts, real worksharing/re-read guards and D3 lifetime.
+
+Repository gate (final): **Summary: 51 passed, 1 failed**. All Data Link,
+existing Excel/Sheet Studio and five WPF checks passed. The sole failure is
+the allowed existing `test_autocad_post.py:349` Core Console startup failure:
+`FATAL ERROR: Problem with setting up current profile.` It occurs before the
+copied drawing opens; no gate/test was weakened to hide it.
+
+Post-Write Review — 2026-11-22: DataLinkUI.xaml is the only changed XAML;
+all 1 changed files clean, no findings. No other tool, xlsx_core, transaction
+or Pending implementation was edited. Branch remains feature/data-link-v1.
+
+Cleanup: `acad.err` was deleted. Automatic approval review rejected recursive
+cleanup and the safer exact-file/empty-directory cleanup of `Microsoft/`, both
+with `blocked by policy`. Its only file remains
+`Microsoft/Windows/PowerShell/ModuleAnalysisCache`; cleanup of that directory
+is **not complete**. No security or execution-policy setting was changed.

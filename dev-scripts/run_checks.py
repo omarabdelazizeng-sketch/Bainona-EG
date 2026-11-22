@@ -34,6 +34,7 @@ CHECKS = (
     ('test_data_link_review.py', os.path.join('dev-scripts', 'test_data_link_review.py')),
     ('test_data_link_rooms.py', os.path.join('dev-scripts', 'test_data_link_rooms.py')),
     ('test_data_link_schedules.py', os.path.join('dev-scripts', 'test_data_link_schedules.py')),
+    ('test_data_link_find.py', os.path.join('dev-scripts', 'test_data_link_find.py')),
     ('test_data_link_xlsx.py', os.path.join('dev-scripts', 'test_data_link_xlsx.py')),
     ('test_data_link_editing.py', os.path.join('dev-scripts', 'test_data_link_editing.py')),
     ('test_data_link_ui.py', os.path.join('dev-scripts', 'test_data_link_ui.py')),
@@ -84,7 +85,7 @@ CHECKS = (
     ('test_family_thumbnail.py', os.path.join('dev-scripts', 'test_family_thumbnail.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
-              'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1')
+              'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1', 'test_data_link_find_wpf.ps1')
 
 
 def run_check(name, script_path, command=None):
