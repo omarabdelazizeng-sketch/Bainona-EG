@@ -1,0 +1,34 @@
+{
+  "UI_rooms": [
+    {
+      "IsSelected": true,
+      "CanSelect": true,
+      "Tooltip": "",
+      "Number": "001",
+      "Name": "Meeting Room",
+      "Level": "Level 01",
+      "Area": "24.50",
+      "Placement": "Placed"
+    },
+    {
+      "IsSelected": true,
+      "CanSelect": true,
+      "Tooltip": "",
+      "Number": "002",
+      "Name": "Office",
+      "Level": "Level 01",
+      "Area": "18.00",
+      "Placement": "Placed"
+    },
+    {
+      "IsSelected": false,
+      "CanSelect": false,
+      "Tooltip": "Room is not placed",
+      "Number": "003",
+      "Name": "Unplaced room",
+      "Level": "<Unplaced>",
+      "Area": "0.00",
+      "Placement": "Unplaced"
+    }
+  ]
+}
