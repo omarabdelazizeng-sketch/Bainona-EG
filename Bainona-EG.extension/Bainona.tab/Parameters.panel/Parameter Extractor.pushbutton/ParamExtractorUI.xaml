@@ -107,7 +107,7 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <CheckBox IsChecked="{Binding IsSelected}" Margin="4,3" Checked="UIe_category_toggled" Unchecked="UIe_category_toggled">
+                                    <CheckBox IsChecked="{Binding IsSelected}" Margin="4,3" Click="UIe_category_toggled">
                                         <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
                                     </CheckBox>
                                 </DataTemplate>
@@ -150,7 +150,7 @@
                                             <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding Group}" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="+ Add" Style="{DynamicResource BrandSecondaryButton}" Width="44" Height="22"
+                                        <Button Grid.Column="1" Content="+ Add" Style="{DynamicResource BrandSecondaryButton}" Width="68" Height="22"
                                                 Click="UIe_add_property_clicked" Tag="{Binding Id}"/>
                                     </Grid>
                                 </DataTemplate>
