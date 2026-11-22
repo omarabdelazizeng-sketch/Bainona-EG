@@ -1,0 +1,9 @@
+{
+  "UI_import_grid": [
+    {"Element":"491913","Category":"Doors","Parameter":"Comments","RevitValue":"Door 01","FileValue":"باب المدخل 001","Status":"Change","Detail":"Ready to stage","Resolution":"Keep Revit"},
+    {"Element":"491914","Category":"Doors","Parameter":"Mark","RevitValue":"0021","FileValue":"00021","Status":"Conflict","Detail":"Changed in Revit since export","Resolution":"Keep Revit"},
+    {"Element":"491915","Category":"Walls","Parameter":"Width · Type","RevitValue":"200 mm","FileValue":"250 mm","Status":"Conflict","Detail":"Affects every instance of this type","Resolution":"Take file"},
+    {"Element":"491916","Category":"Rooms","Parameter":"Number","RevitValue":"R001","FileValue":"#VALUE!","Status":"Problem","Detail":"Excel error cell","Resolution":"Keep Revit"},
+    {"Element":"9223372036854775806","Category":"Rooms","Parameter":"Department","RevitValue":"East","FileValue":"Emergency","Status":"Change","Detail":"Ready to stage","Resolution":"Keep Revit"}
+  ]
+}
