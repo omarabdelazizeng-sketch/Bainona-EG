@@ -239,7 +239,8 @@ def _scan_families(doc, group):
         if group == 'families' and total == 0:
             rows.append(_row(family, group, '0 instances; symbols: {0}'.format(
                 ', '.join(text_type(i) for i in symbols) or '(none)'),
-                allowed=[id_int(family.Id)] + symbols, in_place=bool(family.IsInPlace),
+                allowed=_family_allowed(doc, family, symbols),
+                internal_ids=_family_internals(doc, family, symbols), in_place=bool(family.IsInPlace),
                 type_referenced=_family_cat(family) in referenced_cats))
         elif group == 'family_types' and total > 0:
             for sid in symbols:
@@ -248,9 +249,33 @@ def _scan_families(doc, group):
                     if symbol is None:
                         raise RuntimeError('Family symbol missing during scan.')
                     rows.append(_row(symbol, group, '{0}; other symbols retain {1} instances'.format(
-                        _name(family), total), in_place=bool(family.IsInPlace),
+                        _name(family), total), allowed=[sid] + _internals(symbol),
+                        internal_ids=_internals(symbol),
+                        in_place=bool(family.IsInPlace),
                         type_referenced=_family_cat(family) in referenced_cats))
     return rows
+
+
+def _internals(element):
+    """A type's own category-less sub-elements (Merge & Purge scanner's rule)."""
+    if _style_scanner is None:
+        return []
+    return _style_scanner._internal_ids(element)
+
+
+def _family_internals(doc, family, symbols):
+    internals = list(_internals(family))
+    for sid in symbols:
+        symbol = doc.GetElement(make_id(sid))
+        if symbol is not None:
+            internals.extend(_internals(symbol))
+    return sorted(set(internals))
+
+
+def _family_allowed(doc, family, symbols):
+    """Family + its symbols + their own internals. Anything else Revit would
+    cascade into (seen live: view family types, a dimension type) stays refused."""
+    return sorted(set([id_int(family.Id)] + list(symbols) + _family_internals(doc, family, symbols)))
 
 
 def _family_cat(family):
@@ -292,7 +317,10 @@ def _scan_group(doc, uidoc, group):
             element = doc.GetElement(make_id(style['id']))
             if element is None:
                 raise RuntimeError('Style missing during scan.')
-            rows.append(_row(element, group, RULES[group], signature=style['signature']))
+            allowed = list(style.get('allowed_ids') or [style['id']])
+            rows.append(_row(element, group, RULES[group], signature=style['signature'],
+                             allowed=allowed,
+                             internal_ids=[i for i in allowed if i != style['id']]))
         return rows
     return _scan_spatial(doc, group)
 

@@ -19,7 +19,7 @@ import os
 from bainona.ids import id_int, make_id
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed
 from bainona.merge_purge_logic import (
-    KINDS, style_row, validate_plan, validate_deleted_ids, text_type)
+    KINDS, style_row, validate_plan, validate_deleted_ids, owned_internal_ids, text_type)
 
 __title__ = 'Merge & Purge Styles'
 __author__ = 'Omar Abdelaziz'
@@ -101,6 +101,25 @@ def _signature(element, kind):
     return None
 
 
+def _internal_ids(element):
+    """The type's own category-less sub-elements that Revit deletes with it."""
+    try:
+        dependents = element.GetDependentElements(None)
+    except Exception:  # noqa: BLE001 -- older API / fake: fall back to the strict set
+        return []
+    doc = element.Document
+    triples = []
+    for eid in dependents:
+        dep = doc.GetElement(eid)
+        if dep is not None:
+            try:
+                name = text_type(DB.Element.Name.__get__(dep) or '')
+            except Exception:  # noqa: BLE001 -- unreadable name: treat as named (excluded)
+                name = None
+            triples.append((id_int(eid), dep.GetType().Name, dep.Category is not None, name))
+    return owned_internal_ids(id_int(element.Id), triples)
+
+
 def _definitions(doc, kind):
     rows = []
     if kind == 'line_style':
@@ -142,7 +161,7 @@ def _definitions(doc, kind):
             # A missing definition only disables signature matching, NEVER usage scanning.
             signature = None
         row = style_row(kind, sid, _name(element), 0, builtin, signature, subtype)
-        row.update(delete_id=sid, allowed_ids=[sid])
+        row.update(delete_id=sid, allowed_ids=[sid] + _internal_ids(element))
         rows.append(row)
     if kind == 'line_pattern':
         sid = id_int(DB.LinePatternElement.GetSolidPatternId())
