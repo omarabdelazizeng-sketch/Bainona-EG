@@ -33,6 +33,17 @@ run live in Revit 2025 on a test copy (2026-11-22), which found and fixed the cr
   prefix / start / step / pad / suffix and tokens such as `{Level}`.
 - **Workset Rules** (Coordination): assign elements to user worksets by ordered rules (category, family
   and type patterns, level, parameter conditions), previewed before writing.
+- **Relinquish All Mine (Coordination panel, `pending test`, tool version
+  1.0.0.0).** Releases every element and workset you have borrowed in one
+  or many workshared central models, with no project open (works from the
+  Revit start screen). Each ticked central is opened with all worksets
+  closed, synchronized with every relinquish option on, then closed.
+  Runs in every Revit version pyRevit runs in, 2024 to 2027.
+- Safety: a central saved in another Revit version is never opened (it
+  would be upgraded); a picked local copy shows its central unticked and
+  says so; a model open in this session, as a local or as a link, is
+  skipped, even when it was opened through a mapped drive and listed
+  through its UNC path; a document that was already open is never closed.
 ### Fixed
 - Live-test fixes before merge: Revit 2025 / IronPython crashes (`ListSortDirection` needs
   `System.ComponentModel.TypeConverter`, `DataGridLength` for column widths, `Element.Name` read via

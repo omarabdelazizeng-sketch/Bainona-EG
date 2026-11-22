@@ -54,8 +54,8 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge'])
         self.assertEqual(by_name['Select']['buttons'], ['Smart Filter', '3D Ruler'])
         self.assertEqual(by_name['Select']['count'], 2)
-        self.assertEqual(by_name['Coordination']['buttons'], ['Builder Work Manager', 'Workset Rules'])
-        self.assertEqual(by_name['Coordination']['count'], 2)
+        self.assertEqual(by_name['Coordination']['buttons'], ['Builder Work Manager', 'Relinquish All Mine', 'Workset Rules'])
+        self.assertEqual(by_name['Coordination']['count'], 3)
         self.assertEqual(by_name['Sheets']['count'], 6)  # Sheet Studio + Sheet Layout (4) + Excel Table; Creator/Manager retired
         self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
         self.assertEqual(by_name['Template']['count'], 22)
