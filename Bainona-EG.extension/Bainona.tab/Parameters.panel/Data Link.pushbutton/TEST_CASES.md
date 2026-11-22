@@ -592,3 +592,153 @@ cleanup and the safer exact-file/empty-directory cleanup of `Microsoft/`, both
 with `blocked by policy`. Its only file remains
 `Microsoft/Windows/PowerShell/ModuleAnalysisCache`; cleanup of that directory
 is **not complete**. No security or execution-policy setting was changed.
+
+## P6 - Linked models (2026-11-22, pending live Revit 2025 test)
+
+Implementation uses the existing D3 modeless window and its single external
+event handler. Only detached link records, composite keys and row snapshots
+cross the boundary. All link reads use `GetLinkDocument()` and that returned
+document. No link is loaded/reloaded, opened, saved or modified by Data Link.
+Only **top-level link instances** are supported in v1; nested instances and
+types are excluded, with no traversal into nested documents.
+
+The Elements host scope remains Whole model / Active view / Current selection.
+Each ticked link contributes its **whole document**, explicitly stated beside
+the link checklist; a linked visibility/selection scope is not inferred. Each
+placement is listed separately with its instance name, the number of placements
+of that link type and its load status. Unloaded, unreadable and unplaced links
+stay visible and disabled with a reason. Links becoming unavailable on refresh
+are unticked and reported. Profiles retain the exact link-instance UniqueIds;
+missing/unavailable instances are reported without name-based substitution.
+Rooms & Spaces and Schedules retain their existing host collection rules.
+Find & Replace operates on the loaded Elements rows, including linked rows.
+
+The detached row retains the element's actual `unique_id` and adds the host
+placement's `link_unique_id`. `row_key()` encodes a linked identity as `link:`
+plus a JSON pair of these two text ids; host keys remain unchanged. That key is
+used for ticks, DataTable keys, staging indexes, Find scope, requests and
+workbook originals. Non-shared ParameterElement ids are document-local too:
+linked project parameter columns use `linked:<placement UniqueId>:parameter:<id>`
+and are resolved back to a definition only in their own document. Built-in
+and shared-GUID columns remain comparable across documents.
+
+**Chosen safe model-action option:** Select, Show, Isolate **and Section Box**
+are disabled whenever any ticked row is linked, including mixed host/link
+ticks. The tooltip says `Linked element` and explains how to enable host
+actions again. The handler rejects a forged linked action before resolving
+any element. `Reference.CreateLinkReference` is not used in v1.
+
+Linked fixed fields, parameter cells, absent cells and Family : Type all show
+read-only state with reason `Linked element`. Staging and Find enforce identity
+even if a stale cell claims `editable=True`. `freeze_edits` preserves an
+explicit link part in the existing six-field wire format. The writer rejects
+linked identities for parameter/type/creation requests before any lookup,
+catalogue read or transaction; both parameter and type guards independently
+refuse them. A mixed payload can still commit eligible host edits. Existing
+transaction helpers, halving retry and Pending handling are unchanged.
+
+Excel keeps existing parameter column positions and appends **Source** and
+**Link Instance UniqueId**. Actual element UniqueIds remain visible as text;
+`_orig` uses composite row keys, covered by the existing integrity hash.
+Every exported linked cell uses the existing grey read-only style. This is
+the workbook's existing informational read-only convention, not password
+protection; edited linked rows are ignored by import. Changing a Source label
+cannot grant writes. Legacy host workbooks without the appended columns remain
+readable. Import Preview reports `N linked rows ignored (read-only)` for both
+blank-cell modes; it does not require the link to remain loaded. It never resolves linked element
+ids in the host, stages linked rows or treats them as new spatial rows.
+
+### Live acceptance - real AMSO model with its one existing link
+
+Use a **test copy** of AMSO in Revit 2025, retaining its one actual RVT link.
+Restart Revit after installing the shared module. Record host/link names,
+placement UniqueId, actual element UniqueId, category, counts, and screenshots.
+The cases below are **not run** in this implementation session. Extra-placement,
+unload/reload and host-write cases belong only in the test copy.
+
+| ID | Steps | Expected / evidence to record |
+|---|---|---|
+| P601 | Open Data Link on AMSO. Enable Include linked models. Inspect its one link and hover the item. Tick it, choose a category present in the link and load rows. | One top-level placement is listed with its actual name, Instances count and Loaded status. Source is `This model` for host rows and the instance name for link rows. No model/link writes occur on load. Record the actual counts. |
+| P602 | Compare category counts with links off, with the actual link ticked and with it unticked. Test a category absent from the host and present in the link. | Counts include exactly the selected placements. Link-only categories and parameters can be chosen and loaded. No additional category is guessed from a name. |
+| P603 | With the link ticked, use Active view and Current selection; compare against Whole model. | Only host rows follow the host scope. Ticked link rows continue to cover that complete linked document. The UI explains this and the top-level-only v1 boundary. |
+| P604 | Inspect host/link rows with a writable String, read-only parameter, type parameter and Family : Type. Try double-click, typing, dropdown and Ctrl+V across a host/link boundary. | Every link cell stays grey and read-only with `Linked element`, including fixed identity fields. Linked Family : Type never opens an editor. Paste stages only eligible host cells and reports skipped cells. Host editing remains unchanged. |
+| P605 | Tick only a linked row, then mixed host/link rows. Hover Select, Show, Isolate and Section Box. Untick links and retry host actions. | All four actions are disabled with a linked-element reason for linked/mixed ticks. Host-only capability behavior is unchanged. No link transform, selection or geometry transaction is attempted. |
+| P606 | Export visible host and link rows after a Source search/filter. Open and re-save in real Excel; edit both a host String and linked String/type cells. Import with both blank options. | Visible rows only; Source/placement identity remain text, linked rows grey. Preview reports the exact linked-row ignored count, zero linked changes/conflicts/problems, and eligible host changes only. Stage then Apply changes only the host test-copy value; read back both documents. |
+| P607 | Export linked rows, close Data Link, unload the link manually in the test copy, reopen Data Link and import that workbook. Also test an unreadable/closed-workset link. | Unavailable links remain listed disabled with a reason. Import counts linked rows as ignored without needing their documents, never stages them and does not resolve their element ids in the host. A previously selected unavailable link is skipped with a message on refresh. |
+| P608 | In the test copy, place a second instance of the same RVT link; tick one placement, then both. Load a category containing the same source element. | Category counts scale by selected placement, and both rows coexist even though element UniqueId and Element ID match. Source follows each actual instance name. Ticks/search/filter/Find scope do not overwrite the other placement or a host row. |
+| P609 | Include a top-level link that contains a loaded nested attachment (use a separate test fixture if AMSO has none). | Only top-level placements are selectable. Nested RevitLinkInstances exposed in the host are excluded by `RevitLinkType.IsNestedLink`; no nested document traversal or rows appear. |
+| P610 | Switch to Types with the AMSO link ticked. Choose a linked category containing placed and unplaced types; export it. | Both types appear per selected placement, with correct family/type labels and Source; all linked type/Family : Type cells remain read-only in grid and grey in Excel. |
+| P611 | Load a host and linked String column with matching text; enter Find & Replace. Preview all loaded rows and then ticked-only for one linked placement. Stage the mixed preview. | Every matching linked cell counts as skipped read-only with `Linked element`. Distinct placements are counted independently. Only host cells are staged; original baselines and Apply checks remain unchanged. |
+| P612 | Save/load a profile with links, category and columns. Test the old host-only profile format and a saved placement that is now unavailable. | Exact placement selections are restored; old profiles remain compatible. Missing/unavailable links are reported and removed; no substitute is matched by name. Staged edits block link toggles/ticks, scope changes and profile load. |
+| P613 | In the test copy, use a host and link project parameter whose non-shared ParameterElement ids happen to match, or use a controlled fixture. Compare type/shared/built-in columns. | Non-shared project parameter columns never alias across documents or placements. Built-in/shared reads use each element's own document. A host edit cannot target a linked parameter definition. |
+| P614 | Test both themes at normal/minimum size, many links/rows, rapid clicks and link unload between load/export. Repeat document switch/close and pyRevit Reload D3 cases. | Readable source/reasons, scrolling and grey rows; one queued request at a time, explicit stale-link/export error, no retained Revit objects or background Revit calls. Window lifetime remains the existing D3 behavior. |
+
+### Offline evidence and renders
+
+`python -B dev-scripts/test_data_link_links.py` covers 25 fake tests: composite
+and 64-bit/text identities, repeated placements, document provenance, disabled
+links/nested exclusion, full handler load, category/type counts, project
+parameter namespaces, immutable requests/profiles, grid/paste/Find guards,
+forged writer requests and mixed host/link payloads, Excel styles/originals,
+edited Source labels, ignored linked import, unavailable links and direct
+handler action rejection. These fakes do not establish live API acceptance.
+
+`dev-scripts/render_data_link_links.ps1` uses `render_xaml.ps1`, production XAML
+and the actual shared cell templates. Both 1500 x 820 fixture previews were
+opened and visually inspected: link checklist/disabled reason, Source, grey
+fixed and parameter cells, host/link distinction and disabled model buttons
+are readable in both themes. Samples are labelled OFFLINE SAMPLE.
+
+- docs/mockups/data-link/renders/DataLinkUI-P6-light.png
+- docs/mockups/data-link/renders/DataLinkUI-P6-dark.png
+
+### Every Revit API member used by P6
+
+Direct members in the new link adapter and changed source-resolution paths:
+
+| Boundary | Exact members |
+|---|---|
+| Link inventory | `FilteredElementCollector(Document)`, `OfClass(Type)`, `RevitLinkType` / `RevitLinkInstance` runtime types, `RevitLinkType.IsNestedLink`, `RevitLinkType.IsLoaded(Document, ElementId)`, `Element.Id`, `UniqueId`, `Name` (IronPython fallback `Element.Name.__get__`), `GetTypeId()`, `Document.GetElement(ElementId/string)`, `RevitLinkInstance.GetLinkDocument()`. |
+| Linked whole-document scope | `FilteredElementCollector(Document).WhereElementIsNotElementType()`; `Element.Category`; instance/category/type readers below. All collectors have an explicit filter before iteration. |
+| Host scope/identity | Existing `UIDocument.Selection.GetElementIds()`, `UIDocument.ActiveView.Id`, `FilteredElementCollector(Document, ElementId)`, `WhereElementIsNotElementType()`; `Document.CreationGUID`, `IsDetached`, `IsModelInCloud`, `GetCloudModelPath()`, `ModelPath.GetProjectGUID()/GetModelGUID()`, `IsWorkshared`, `GetWorksharingCentralModelPath()`, `ModelPathUtils.ConvertModelPathToUserVisiblePath()`, `PathName`, `GetUnits()`, `Units.DecimalSymbol`, `DecimalSymbol.Comma`. |
+
+Reused typed collector/type discovery members (existing implementations):
+
+| Boundary | Exact members |
+|---|---|
+| Categories/types/geometry | `Category.Id`, `Name`, `Parent`, `AllowsBoundParameters`, `CategoryType`; `CategoryType.Model/Annotation`; `BuiltInCategory.OST_RvtLinks/OST_Cameras`; `ElementType`, `View`, `ViewSheet`, `View3D` runtime checks; `WhereElementIsElementType()`, `Element.GetTypeId()/GetValidTypes()/get_BoundingBox(None)`, `ElementType.FamilyName`, `Element.GroupId`; `Document.IsLinked/IsWorkshared`, `WorksharingUtils.GetCheckoutStatus`, `CheckoutStatus.OwnedByOtherUser`. |
+| Parameter identity and reads | `Element.Parameters`, `get_Parameter(BuiltInParameter/Guid/Definition)`; `Parameter.Definition`, `IsShared`, `GUID`, `Id`, `StorageType`, `HasValue`, `IsReadOnly`, `AsString()/AsDouble()/AsInteger()/AsElementId()/AsValueString()`, `GetAssociatedGlobalParameter()`; `Definition.Name`, `GetDataType()`, `GetGroupTypeId()` and legacy `ParameterGroup/ParameterType`; `ForgeTypeId.TypeId`, `SpecTypeId.Boolean.YesNo`, `SpecTypeId.Number`, legacy `ParameterType.YesNo`; `LabelUtils.GetLabelForGroup()/GetLabelFor()`; `ParameterElement.GetDefinition()`, `SharedParameterElement.ShouldHideWhenNoValue()` and the `Parameter.ClearValue` capability check; `UnitFormatUtils.Format(Document.GetUnits(), ForgeTypeId, double, bool)`. `ElementId.Value/IntegerValue` and constructors remain behind `bainona.ids`. |
+| View capability snapshot | `View.IsTemplate`, `CanUseTemporaryVisibilityModes()`, `Name`; `View3D` runtime check. Linked actions invoke none of `SetElementIds`, `ShowElements`, `IsolateElementsTemporary`, `SetSectionBox` or `Reference.CreateLinkReference`. |
+| Modeless routing | Existing `IExternalEventHandler.Execute/GetName`, `ExternalEvent.Raise/Dispose`, `ExternalEventRequest.Accepted`, `UIApplication.ActiveUIDocument`, `UIDocument.Document`, `Document.GetHashCode/Title`, `Application.DocumentClosing`, `DocumentClosingEventArgs.Document`, `UIApplication.ViewActivated`, `ViewActivatedEventArgs.Document`. |
+
+The writer's new `_refuse_link` is pure identity logic and calls **no Revit API**.
+Host typed setters, `ChangeTypeId`, worksharing, checked transactions, failures
+and Pending retain the full pre-existing inventories in P1b/P3/P4/P5/P7 above.
+No linked document is passed to them. P6 adds no transaction, setter, shared
+coordinate or link-management write member.
+
+API references checked: [GetLinkDocument and its no-transaction restriction](https://www.revitapidocs.com/2025/6f81c365-15d9-06b8-48ef-df84914fec60.htm),
+[IsNestedLink](https://www.revitapidocs.com/2025.3/cae32f75-fc08-8625-650a-dc6427d3b985.htm),
+[RevitLinkType and IsLoaded](https://www.revitapidocs.com/2025/2204a5ab-6476-df41-116d-23dbe3cb5407.htm),
+[Autodesk's Revit Links guide](https://help.autodesk.com/cloudhelp/2025/CHS/Revit-API/files/Revit_API_Developers_Guide/Advanced_Topics/Linked_Files/Revit_API_Revit_API_Developers_Guide_Advanced_Topics_Linked_Files_Revit_Links_html.html).
+
+Final P6 gate: **Summary: 52 passed, 1 failed**. All Data Link suites (including
+the 25 P6 fake tests), existing Excel/Sheet Studio checks and all five WPF
+checks pass. The sole failure is the allowed existing
+`test_autocad_post.py:349` startup failure. `acad.err` confirms
+`FATAL ERROR: Problem with setting up current profile.` before a drawing is
+opened. No check was weakened or skipped to hide it.
+
+Post-Write Review - 2026-11-22: `DataLinkUI.xaml` is the only changed XAML;
+all 1 changed files clean, no findings. Renders were regenerated and inspected
+after the final UI changes. No other tool, xlsx_core or transaction/Pending
+implementation was edited. The writer change is the link-identity refusal
+guard; no link writes were tested or attempted. Branch remains
+`feature/data-link-v1`; no commit or branch switch.
+
+P6 cleanup **blocked**: automatic approval review rejected the exact-file and
+empty-directory deletion of `acad.err` and `Microsoft/` with `blocked by policy`.
+It also rejected the narrower single-file deletion of `acad.err`. Both remain;
+the only observed file under `Microsoft/` is
+`Microsoft/Windows/PowerShell/ModuleAnalysisCache`. No security or execution
+policy was changed, and deletion was not attempted through another route.

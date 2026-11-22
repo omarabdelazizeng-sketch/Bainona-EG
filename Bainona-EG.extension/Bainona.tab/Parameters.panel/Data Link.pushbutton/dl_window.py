@@ -17,10 +17,10 @@ for _asm in ('System.ComponentModel.TypeConverter', 'System'):
     except Exception:  # noqa: BLE001 -- absent on the other runtime, by design
         pass
 from System.ComponentModel import ListSortDirection
-from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming, Clipboard
+from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming, TextWrapping, Clipboard
 from System.Windows.Controls import (DataGridLength, CheckBox, TextBlock, TreeViewItem,
                                     DataGridTextColumn, DataGridTemplateColumn,
-                                    TextBox, ComboBox, ListBoxItem, DataGridEditAction, DataGridEditingUnit)
+                                    TextBox, ComboBox, ListBoxItem, DataGridEditAction, DataGridEditingUnit, ToolTipService)
 from System.Windows.Controls.Primitives import ToggleButton
 from System.Windows.Data import Binding
 from System.Windows.Input import Key, Keyboard, ModifierKeys
@@ -53,6 +53,8 @@ class DataLinkWindow(OABaseWindow):
         self._room_columns = {'rooms': [], 'spaces': []}
         self._element_state = None
         self._categories, self._rows, self._specs = [], [], []
+        self._links, self._link_checked = [], set()
+        self._include_links = False
         self._checked, self._ticked = set(), set()
         self._columns, self._visible = [], []
         self._filters, self._view, self._row_by_id = {}, {}, {}
@@ -113,6 +115,8 @@ class DataLinkWindow(OABaseWindow):
             request += ('', self._schedule_uid)
         elif getattr(self, '_spatial_mode', ''):
             request += (self._spatial_mode,)
+        elif getattr(self, '_include_links', False):
+            request += ('', None, tuple(sorted(self._link_checked)))
         self.handler.submit(request)
 
     def load_counts(self):
@@ -148,6 +152,13 @@ class DataLinkWindow(OABaseWindow):
                 self._request('load')
             return
         elif kind in ('load', 'discover'):
+            if 'links' in data:
+                self._links = data['links']
+                missing_links = self._link_checked - set(r['unique_id'] for r in self._links if r['enabled'])
+                if self._profile_pending is not None and self._include_links and missing_links:
+                    self._profile_warnings.append(u'Unavailable link instances: ' + u', '.join(sorted(missing_links)))
+                self._link_checked.intersection_update(r['unique_id'] for r in self._links if r['enabled'])
+                self._render_links()
             if 'schedules' in data:
                 self._schedules = data['schedules']
                 self._schedule_info = data['schedule']
@@ -219,31 +230,26 @@ class DataLinkWindow(OABaseWindow):
         self._grid_keys = {}
         if self._spatial_mode:
             fixed = rooms.fixed_specs(self._spatial_mode)
-            self._fields = ['element_id', 'status'] + [logic.column_id(s) for s in fixed] + self._columns
-            labels = ['Element ID', 'Status'] + [s['name'] for s in fixed]
+            self._fields = ['element_id', 'source', 'status'] + [logic.column_id(s) for s in fixed] + self._columns
+            labels = ['Element ID', 'Source', 'Status'] + [s['name'] for s in fixed]
         elif self._schedule_mode:
-            self._fields = ['element_id', 'family', 'type', logic.TYPE_COLUMN] + self._columns
-            labels = ['Element ID', 'Family', 'Type', 'Family : Type']
+            self._fields = ['element_id', 'source', 'family', 'type', logic.TYPE_COLUMN] + self._columns
+            labels = ['Element ID', 'Source', 'Family', 'Type', 'Family : Type']
         else:
-            self._fields = list(logic.FIXED_FIELDS) + [logic.TYPE_COLUMN] + self._columns
-            labels = ['Element ID', 'Category', 'Family', 'Type', 'Family : Type']
+            self._fields = ['element_id', 'source'] + list(logic.FIXED_FIELDS[1:]) + [logic.TYPE_COLUMN] + self._columns
+            labels = ['Element ID', 'Source', 'Category', 'Family', 'Type', 'Family : Type']
         labels += [logic.spec_label(spec) for spec in logic.order_specs(self._specs, self._columns)]
         # Unknown profile columns are removed before reaching this point.
         for index, key in enumerate(self._fields):
-            fixed_field = key in logic.FIXED_FIELDS or key == 'status'
-            if fixed_field:
-                col = DataGridTextColumn()
-                col.Binding = Binding('C{0}'.format(index))
-                col.ElementStyle = self.FindResource('MonoCell' if index == 0 else 'CellText')
-            else:
-                col = DataGridTemplateColumn()
-                col.CellTemplate = XamlReader.Parse('''<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Padding="6,0" Margin="-6,-2" Height="36" ToolTip="{Binding R%d}"><Border.Style><Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding S%d}" Value="readonly"><Setter Property="Background" Value="{DynamicResource BgAlt}"/><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="absent"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="staged"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="problem"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding C%d}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Border></DataTemplate>''' % (index, index, index, index, index, index))
-                tag = 'ComboBox' if key == logic.TYPE_COLUMN or key in self._dropdowns else 'TextBox'
-                extra = ' IsEditable="True" IsTextSearchEnabled="False"' if tag == 'ComboBox' else ''
-                if key == logic.TYPE_COLUMN:
-                    extra = ' IsEditable="False" IsTextSearchEnabled="True"'
-                editor_markup = '<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><{0} Text="{{Binding C{1}, Mode=OneWay}}" Height="32" VerticalContentAlignment="Center"{2}/></DataTemplate>'.format(tag, index, extra)
-                col.CellEditingTemplate = XamlReader.Parse(editor_markup)
+            fixed_field = key in logic.FIXED_FIELDS or key in ('source', 'status')
+            col = DataGridTemplateColumn()
+            col.CellTemplate = XamlReader.Parse('''<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Padding="6,0" Margin="-6,-2" Height="36" ToolTip="{Binding R%d}"><Border.Style><Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding S%d}" Value="readonly"><Setter Property="Background" Value="{DynamicResource BgAlt}"/><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="absent"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="staged"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="problem"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding C%d}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Border></DataTemplate>''' % (index, index, index, index, index, index))
+            tag = 'ComboBox' if key == logic.TYPE_COLUMN or key in self._dropdowns else 'TextBox'
+            extra = ' IsEditable="True" IsTextSearchEnabled="False"' if tag == 'ComboBox' else ''
+            if key == logic.TYPE_COLUMN:
+                extra = ' IsEditable="False" IsTextSearchEnabled="True"'
+            editor_markup = '<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><{0} Text="{{Binding C{1}, Mode=OneWay}}" Height="32" VerticalContentAlignment="Center"{2}/></DataTemplate>'.format(tag, index, extra)
+            col.CellEditingTemplate = XamlReader.Parse(editor_markup)
             col.Header = labels[index] if index < len(labels) else key
             col.SortMemberPath = key
             col.IsReadOnly = bool(fixed_field or (self._spatial_mode and key in rooms.READ_ONLY))
@@ -259,7 +265,7 @@ class DataLinkWindow(OABaseWindow):
     def _set_rows(self, rows, resolve_columns=False):
         self._invalidate_find()
         self._rows = rows
-        self._row_by_id = dict((row['unique_id'], row) for row in rows if row['unique_id'])
+        self._row_by_id = dict((logic.row_key(row), row) for row in rows if logic.row_key(row))
         self._ticked.intersection_update(self._row_by_id)
         available = set(logic.column_id(spec) for spec in self._specs)
         if resolve_columns:
@@ -268,7 +274,7 @@ class DataLinkWindow(OABaseWindow):
         spatial_fixed = set(logic.column_id(s) for s in rooms.fixed_specs(self._spatial_mode)) if self._spatial_mode else set()
         self._columns = [key for key in self._columns if key not in spatial_fixed]
         self._filters = dict((key, value) for key, value in self._filters.items()
-                             if key in logic.FIXED_FIELDS or key == logic.TYPE_COLUMN or key == 'status'
+                             if key in logic.FIXED_FIELDS or key == logic.TYPE_COLUMN or key in ('source', 'status')
                              or key in spatial_fixed or key in self._columns)
         self._build_columns()
         table = DataTable()
@@ -280,14 +286,14 @@ class DataLinkWindow(OABaseWindow):
                 table.Columns.Add(prefix + str(index), String)
         table.BeginLoadData()
         for ordinal, row in enumerate(rows):
-            key = row['unique_id'] or 'error:{0}'.format(ordinal)
+            key = logic.row_key(row) or 'error:{0}'.format(ordinal)
             row['_ui_key'] = key
-            values = [key, key in self._ticked, bool(row['unique_id']) and not row.get('error')]
+            values = [key, key in self._ticked, bool(logic.row_key(row)) and not row.get('error')]
             for column in self._fields:
                 state = logic.cell_state(row, column)
                 cell = row.get('cells', {}).get(column, {})
-                reason = (u'Not on this element' if state == 'absent' else
-                          cell.get('reason') or self._staged.tooltip(row['unique_id'], column))
+                reason = (u'Linked element' if logic.is_linked(row) else u'Not on this element' if state == 'absent' else
+                          cell.get('reason') or self._staged.tooltip(logic.row_key(row), column))
                 values.extend([u'—' if state == 'absent' else logic.cell_text(row, column), state, reason])
             table.Rows.Add(*values)
         table.EndLoadData()
@@ -338,6 +344,52 @@ class DataLinkWindow(OABaseWindow):
         self.UI_category_count.Text = '{0} checked'.format(len(self._checked))
         self.UI_scope_summary.Text = u'{0:,} {1} in scope'.format(sum(item['count'] for item in self._categories), self._mode)
 
+    def _render_links(self):
+        self.UI_link_list.Items.Clear()
+        for record in self._links:
+            box = CheckBox()
+            text = TextBlock()
+            text.Text = u'{0}\nInstances: {1} · {2}{3}'.format(record['name'], record['instance_count'],
+                record['status'], u' · ' + record['reason'] if record['reason'] else u'')
+            text.TextWrapping = TextWrapping.Wrap
+            box.Content, box.Tag = text, record['unique_id']
+            box.IsChecked = record['unique_id'] in self._link_checked
+            box.IsEnabled = record['enabled']
+            box.ToolTip = record['reason'] or u'Linked rows are read-only'
+            ToolTipService.SetShowOnDisabled(box, True)
+            box.Margin = Thickness(0, 5, 0, 5)
+            box.Click += self.UIe_link_tick
+            self.UI_link_list.Items.Add(box)
+        self.UI_link_list.Visibility = Visibility.Visible if self._include_links else Visibility.Collapsed
+
+    def UIe_include_links(self, sender, args):
+        if not self._ready or self._syncing:
+            return
+        if not self._guard_staged():
+            sender.IsChecked = self._include_links
+            return
+        self._include_links = bool(sender.IsChecked)
+        self._linked_scope_changed()
+
+    def UIe_link_tick(self, sender, args):
+        if not self._ready or self._syncing:
+            return
+        if not self._guard_staged():
+            sender.IsChecked = sender.Tag in self._link_checked
+            return
+        if sender.IsChecked:
+            self._link_checked.add(sender.Tag)
+        else:
+            self._link_checked.discard(sender.Tag)
+        self._linked_scope_changed()
+
+    def _linked_scope_changed(self):
+        self._ticked.clear()
+        self._filters.clear()
+        self._set_rows([])
+        self._render_links()
+        self.load_counts()
+
     def _update_controls(self):
         if not self._ready or self.closed:
             return
@@ -353,7 +405,7 @@ class DataLinkWindow(OABaseWindow):
         self.UI_import.IsEnabled = not locked and not staged
         for control in (self.UI_scope_model, self.UI_scope_view, self.UI_scope_selection,
                         self.UI_rows_instances, self.UI_rows_types, self.UI_categories_tree,
-                        self.UI_load, self.UI_profiles):
+                        self.UI_load, self.UI_profiles, self.UI_include_links, self.UI_link_list):
             control.IsEnabled = not locked and not staged
         self.UI_clear.IsEnabled = staged and not locked
         self.UI_tabs.IsEnabled = not locked
@@ -373,7 +425,7 @@ class DataLinkWindow(OABaseWindow):
             enabled, reason = caps[action]
             button.IsEnabled = enabled and not locked
             button.ToolTip = u'Working…' if locked else reason or action.replace('_', ' ').title() + ' ticked elements'
-        visible = [row['unique_id'] for row in self._visible if row['unique_id'] and not row.get('error')]
+        visible = [logic.row_key(row) for row in self._visible if logic.row_key(row) and not row.get('error')]
         ticked = sum(1 for uid in visible if uid in self._ticked)
         self._header_tick.IsChecked = None if 0 < ticked < len(visible) else bool(visible) and ticked == len(visible)
         new_count = sum(1 for uid, col in self._staged.edits if col == rooms.CREATE_COLUMN)
@@ -472,7 +524,7 @@ class DataLinkWindow(OABaseWindow):
             return
         modifiers = Keyboard.Modifiers
         use_range = bool(modifiers & (ModifierKeys.Shift | ModifierKeys.Control))
-        ids = [row['unique_id'] for row in self._visible if row['unique_id'] and not row.get('error')]
+        ids = [logic.row_key(row) for row in self._visible if logic.row_key(row) and not row.get('error')]
         targets = logic.tick_range(ids, self._anchor, uid) if use_range else [uid]
         self._tick(targets, uid not in self._ticked)
         self._anchor = uid
@@ -490,8 +542,8 @@ class DataLinkWindow(OABaseWindow):
         self._update_controls()
 
     def UIe_tick_all(self, sender, args):
-        self._tick([row['unique_id'] for row in self._visible
-                    if row['unique_id'] and not row.get('error')], bool(sender.IsChecked))
+        self._tick([logic.row_key(row) for row in self._visible
+                    if logic.row_key(row) and not row.get('error')], bool(sender.IsChecked))
 
     def UIe_filter_column(self, sender, args):
         if self._syncing or sender.SelectedIndex < 0:
@@ -529,7 +581,7 @@ class DataLinkWindow(OABaseWindow):
         self.UI_data_heading.Text = 'SCHEDULE ELEMENTS' if schedule else self._spatial_mode.upper() if spatial else 'ELEMENT DATA'
         self.UI_grid_hint.Text = (u'Element view · Grouping, sorting and totals are not reproduced · Hidden fields included · Type edits affect all instances' if schedule else
                                   u'Edit Number / Name and added parameters · Phase, Level and Area are read-only · New rows are reviewed before Apply'
-                                  if spatial else u'Enter / Tab to stage · Esc cancels cell · Ctrl+V pastes one column · Type edits affect all instances')
+                                  if spatial else u'Linked rows are read-only · Model actions require host rows only · Type edits affect all host instances')
 
     def UIe_tab(self, sender, args):
         if not self._ready or self._syncing or args.OriginalSource != self.UI_tabs:
@@ -619,7 +671,7 @@ class DataLinkWindow(OABaseWindow):
     def _update_find_controls(self, locked):
         label = (u'Schedules · ' + values.text((self._schedule_info or {}).get('name')) if self._schedule_mode else
                  u'Rooms & Spaces · ' + self._spatial_mode.title() if self._spatial_mode else u'Elements')
-        ticked = sum(1 for row in self._rows if row['unique_id'] in self._ticked)
+        ticked = sum(1 for row in self._rows if logic.row_key(row) in self._ticked)
         self.UI_find_source.Text = u'{0}\n{1:,} loaded rows · {2:,} ticked'.format(label, len(self._rows), ticked)
         self.UI_find_workspace.IsEnabled = not locked
         self.UI_find_options.IsEnabled = not locked
@@ -809,7 +861,7 @@ class DataLinkWindow(OABaseWindow):
         dialog.Title = 'Export visible rows after search and column filters (all ticks)'
         if dialog.ShowDialog(self):
             self.handler.submit(('export', dialog.FileName,
-                                 tuple(row['unique_id'] for row in self._visible), self._scope, self._mode))
+                                 tuple(logic.row_key(row) for row in self._visible), self._scope, self._mode))
 
     def UIe_import(self, sender, args):
         if not self._guard_staged() or self._busy or self._pending or self._unresolved:
@@ -878,6 +930,7 @@ class DataLinkWindow(OABaseWindow):
                 new_count = len(picker.result.get('creations', ()))
                 self._message = u'Import: {0} cells / {1} new unplaced rows staged. Review, then press Apply.'.format(
                     len(self._staged.edits) - new_count, new_count)
+                self._message += u' · {0} linked rows ignored (read-only)'.format(picker.result['counts'].get('linked_ignored', 0))
             else:
                 self._message = u'Import cancelled; no edits staged'
         except Exception as ex:
@@ -916,6 +969,9 @@ class DataLinkWindow(OABaseWindow):
             self._profile_warnings = warnings
             self._syncing = True
             self._scope, self._mode = profile['scope'], profile['rows_mode']
+            self._include_links = profile.get('include_links', False)
+            self._link_checked = set(profile.get('link_unique_ids', ()))
+            self.UI_include_links.IsChecked = self._include_links
             for value in ('model', 'view', 'selection'):
                 getattr(self, 'UI_scope_' + value).IsChecked = value == self._scope
             self.UI_rows_instances.IsChecked = self._mode == 'instances'
@@ -1013,7 +1069,9 @@ class DataLinkWindow(OABaseWindow):
                     self.UI_prompt_confirm.Content = 'Confirm overwrite'
                     return
                 profile = {'version': 1, 'name': name, 'scope': self._scope, 'rows_mode': self._mode,
-                           'category_ids': sorted(self._checked), 'column_ids': list(self._columns)}
+                           'category_ids': sorted(self._checked), 'column_ids': list(self._columns),
+                           'include_links': getattr(self, '_include_links', False),
+                           'link_unique_ids': sorted(getattr(self, '_link_checked', ()))}
                 profiles.save_profile(profile, path)
                 self._message = u'Profile saved'
             self.UI_profile_prompt.Visibility = Visibility.Collapsed
@@ -1047,12 +1105,12 @@ class DataLinkWindow(OABaseWindow):
     def _paint_edits(self):
         self._invalidate_find()
         for row in self._rows:
-            uid = row['unique_id']
+            uid = logic.row_key(row)
             item = self._display.get(row.get('_ui_key', uid))
             if item is None:
                 continue
             for index, col in enumerate(self._fields):
-                if col in logic.FIXED_FIELDS or col == 'status':
+                if col in logic.FIXED_FIELDS or col in ('source', 'status'):
                     continue
                 key = (uid, col)
                 edit = self._staged.edits.get(key)
@@ -1062,14 +1120,14 @@ class DataLinkWindow(OABaseWindow):
                 item['S' + str(index)] = ('problem' if key in self._staged.problems else
                                           'staged' if edit or row.get('is_new') else state)
                 cell = row.get('cells', {}).get(col, {})
-                item['R' + str(index)] = (self._staged.tooltip(uid, col) or cell.get('reason') or
+                item['R' + str(index)] = (u'Linked element' if logic.is_linked(row) else self._staged.tooltip(uid, col) or cell.get('reason') or
                                           (u'Not on this element' if state == 'absent' else u''))
 
     def UIe_begin_edit(self, sender, args):
         uid = args.Row.Item['Key']
         col = self._grid_keys.get(args.Column)
         cell = self._row_by_id.get(uid, {}).get('cells', {}).get(col)
-        args.Cancel = not bool(cell and cell.get('editable'))
+        args.Cancel = logic.is_linked(self._row_by_id.get(uid, {})) or not bool(cell and cell.get('editable'))
 
     def _find_editor(self, root):
         if isinstance(root, (TextBox, ComboBox)):
@@ -1124,7 +1182,7 @@ class DataLinkWindow(OABaseWindow):
         args.Handled = True
         current = sender.CurrentCell
         col = self._grid_keys.get(current.Column)
-        if (col not in self._fields or col in logic.FIXED_FIELDS or col == 'status') or current.Item is None:
+        if (col not in self._fields or col in logic.FIXED_FIELDS or col in ('source', 'status')) or current.Item is None:
             return
         uid = current.Item['Key']
         self._commit_active()
@@ -1180,8 +1238,8 @@ class DataLinkWindow(OABaseWindow):
             self._unresolved = True
             return
         previous = dict(self._staged.edits)
-        fresh = dict((row.get('previous_unique_id', row['unique_id']), row) for row in data['rows'])
-        rows = [fresh.get(row['unique_id'], row) for row in self._rows]
+        fresh = dict((row.get('previous_unique_id', logic.row_key(row)), row) for row in data['rows'])
+        rows = [fresh.get(logic.row_key(row), row) for row in self._rows]
         replacements = data['report'].get('replacements', {})
         if replacements:
             self._ticked = set(replacements.get(uid, uid) for uid in self._ticked)

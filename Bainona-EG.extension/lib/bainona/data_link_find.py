@@ -99,12 +99,12 @@ def transform(current, match, needle, action, replacement=u'', case_sensitive=Fa
 
 
 def current_text(staging, row, col):
-    edit = staging.edits.get((row['unique_id'], col))
+    edit = staging.edits.get((logic.row_key(row), col))
     return values.text(edit['text'] if edit else row['cells'][col].get('display'))
 
 
 def _readonly(row, spec, cell):
-    return (row.get('error') or (u'Linked element' if row.get('is_linked') else u'') or
+    return ((u'Linked element' if logic.is_linked(row) else u'') or row.get('error') or
             (u'New rows are review-only until Apply' if row.get('is_new') else u'') or
             spec.get('schedule_readonly') or
             (u'Read-only spatial information' if spec.get('spatial_readonly') else u'') or
@@ -130,7 +130,7 @@ def preview(staging, rows, column_ids, match, needle=u'', action='replace', repl
                   action=action)
     ticked, seen = set(ticked_ids), set()
     for row in rows:
-        uid = row.get('unique_id')
+        uid = logic.row_key(row)
         if not uid or uid in seen or (ticked_only and uid not in ticked):
             continue
         seen.add(uid)

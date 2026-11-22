@@ -35,6 +35,12 @@ class _CellProblem(Exception):
     pass
 
 
+def _refuse_link(edit):
+    """Identity is the authority, independent of cached cell permissions."""
+    if logic.is_linked(edit) or values.text(edit.get('_resolved_uid')).startswith(logic.LINK_PREFIX):
+        raise _CellProblem('Linked element')
+
+
 def _raw(param):
     storage = str(param.StorageType)
     if storage == 'Double':
@@ -66,6 +72,7 @@ def _readback_equal(actual, wanted, storage):
 
 def _guard(doc, edit, spec):
     """Re-resolve row AND type by UniqueId; no cached Parameter permission."""
+    _refuse_link(edit)
     from Autodesk.Revit import DB
     if getattr(doc, 'IsLinked', False):
         raise _CellProblem('Linked document is read-only')
@@ -106,6 +113,7 @@ def _guard(doc, edit, spec):
 
 def _type_guard(doc, edit, catalogue=None, type_labels=None):
     """Fresh permission, exact label and per-element validity at Apply/import."""
+    _refuse_link(edit)
     element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
     if element is None:
         raise _CellProblem('Element no longer exists')
@@ -379,6 +387,20 @@ def apply(doc, edits, specs, output):
         for edit in items:
             record = records[(edit['unique_id'], edit['column_id'])]
             record.update(status=status, reason=values.text(reason), problem=problem)
+
+    # Reject before ANY element lookup, catalogue read, creation or transaction.
+    # Covers type changes and forged creation requests as well as parameters.
+    eligible = []
+    for edit in edits:
+        try:
+            _refuse_link(edit)
+            eligible.append(edit)
+        except _CellProblem as ex:
+            mark([edit], 'skipped', ex, True)
+    edits = eligible
+    if not edits:
+        report['counts'] = dict(committed=0, rolled_back=0, skipped=len(report['cells']), unresolved=0)
+        return report
 
     group = None
     try:

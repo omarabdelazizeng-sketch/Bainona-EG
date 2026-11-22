@@ -26,6 +26,8 @@ VERSION = '1.0.0.0'
 SCHEMA = 'data-link-1'
 FIXED = ('element_id', 'unique_id', 'category', 'family', 'type')
 HEADERS = ('Element ID', 'UniqueId', 'Category', 'Family', 'Type')
+LINK_FIELDS = ('source', 'link_unique_id')
+LINK_HEADERS = ('Source', 'Link Instance UniqueId')
 NS = '{' + core.NS_SPREADSHEET + '}'
 
 
@@ -61,6 +63,8 @@ class _Styles(object):
 
     def __contains__(self, position):
         row, column = position
+        if logic.is_linked(self.rows[row]) or column >= len(FIXED) + len(self.specs):
+            return True
         return column >= len(FIXED) and not self.rows[row].get('cells', {}).get(
             logic.column_id(self.specs[column - len(FIXED)]), {}).get('editable', False)
 
@@ -89,7 +93,9 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
     choices = choices or {}
     if (not rows and not spatial_mode and not schedule) or any(not row.get('unique_id') or row.get('error') for row in rows):
         raise ValueError('Export requires readable rows with UniqueIds')
-    if len(set(row['unique_id'] for row in rows)) != len(rows):
+    if any(logic.is_linked(row) and not row.get('link_unique_id') for row in rows):
+        raise ValueError('Linked rows require a link instance UniqueId')
+    if len(set(logic.row_key(row) for row in rows)) != len(rows):
         raise ValueError('Duplicate row identity')
     columns = [logic.column_id(spec) for spec in specs]
     groups, order = {}, []
@@ -130,22 +136,24 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
 
         def data_rows(members=members, ids=ids):
             for row in members:
-                yield [values.text(row.get(field)) for field in FIXED] + [logic.cell_text(row, col) for col in ids]
+                yield ([values.text(row.get(field)) for field in FIXED] +
+                       [logic.cell_text(row, col) for col in ids] +
+                       [logic.cell_text(row, 'source'), values.text(row.get('link_unique_id'))])
 
         # WorksheetSpec's constructor copies style dictionaries. Assign this
         # lazy mapping afterwards; rows are single-use streaming generators.
-        sheet = core.WorksheetSpec(name, headers=list(HEADERS) + [logic.spec_label(s) for s in selected],
-                                   read_only_cols=range(len(FIXED)), validations=validations,
-                                   column_widths=dict((i, 24 if i != 1 else 44) for i in range(len(FIXED) + len(ids))))
+        sheet = core.WorksheetSpec(name, headers=list(HEADERS) + [logic.spec_label(s) for s in selected] + list(LINK_HEADERS),
+                                   read_only_cols=list(range(len(FIXED))) + [len(FIXED) + len(ids), len(FIXED) + len(ids) + 1], validations=validations,
+                                   column_widths=dict((i, 24 if i != 1 else 44) for i in range(len(FIXED) + len(ids) + 2)))
         sheet.rows = data_rows()
         sheet.cell_styles = _Styles(members, selected)
         sheets.append(sheet)
-        catalogue.append(dict(sheet=name, category_id=category, columns=list(FIXED) + ids))
+        catalogue.append(dict(sheet=name, category_id=category, columns=list(FIXED) + ids + list(LINK_FIELDS)))
     digest = hashlib.sha256()
 
     def originals():
         for row in rows:
-            record = [row['unique_id'], row['category_id'], row.get('type_unique_id', '')]
+            record = [logic.row_key(row), row['category_id'], row.get('type_unique_id', '')]
             record += [_json(_baseline(row, col)) for col in columns]
             if any(len(value) > 32767 for value in record):
                 raise ValueError('Original cell exceeds the Excel text limit (32767 characters)')
@@ -366,21 +374,27 @@ def read_import(path, identity, decimal_symbol='.'):
         rows, seen = [], set()
         for category in catalogue:
             name, keys = category['sheet'], category['columns']
-            if name not in names or keys[:len(FIXED)] != list(FIXED) or any(k not in columns for k in keys[len(FIXED):]):
+            linked_columns = keys[-2:] == list(LINK_FIELDS)
+            parameter_keys = keys[len(FIXED):-2] if linked_columns else keys[len(FIXED):]
+            if name not in names or keys[:len(FIXED)] != list(FIXED) or any(k not in columns for k in parameter_keys):
                 raise ValueError('Category sheet or column mapping missing')
             by_column = dict((logic.column_id(s), s) for s in specs)
             quantities = [i for i, key in enumerate(keys) if key in by_column and by_column[key]['storage'] == 'Double']
             annotations = _annotations(path, name, quantities, decimal_symbol)
             for index, record in enumerate(core.iter_sheet_rows(path, name)):
                 if index == 0:
-                    expected = list(HEADERS) + [logic.spec_label(by_column[k]) for k in keys[len(FIXED):]]
+                    expected = list(HEADERS) + [logic.spec_label(by_column[k]) for k in parameter_keys] + (list(LINK_HEADERS) if linked_columns else [])
                     if record != expected:
                         raise ValueError('Column headers or order changed; export a new workbook')
                     continue
                 if not any(record):
                     continue
                 record += [''] * max(0, len(keys) - len(record))
-                uid = record[1]
+                element_uid = record[1]
+                link_uid = record[len(FIXED) + len(parameter_keys) + 1] if linked_columns else ''
+                uid = logic.row_key(dict(unique_id=element_uid, link_unique_id=link_uid)) if element_uid else ''
+                if link_uid and not element_uid:
+                    raise ValueError('Linked row is missing its element UniqueId')
                 is_new = bool(spatial_mode and not uid and not record[0])
                 if not is_new and (not uid or uid in seen or uid not in originals):
                     raise ValueError('Missing, duplicated or unexported UniqueId: ' + uid)
@@ -394,14 +408,16 @@ def read_import(path, identity, decimal_symbol='.'):
                 if not schedule and original[1] != category['category_id']:
                     raise ValueError('Row moved to a different category sheet')
                 cells = []
-                for column, key in enumerate(keys[len(FIXED):], len(FIXED)):
+                for column, key in enumerate(parameter_keys, len(FIXED)):
                     problem, converted = annotations.get((index, column), ('', None))
                     baseline = None if is_new else json.loads(original[positions[key]])
                     if baseline is not None and (not isinstance(baseline, list) or len(baseline) != 3):
                         raise ValueError('Original cell damaged')
                     cells.append(dict(column_id=key, text=converted if converted is not None else record[column],
                                       original=baseline, problem=problem))
-                rows.append(dict(unique_id=uid, element_id=record[0], category=record[2],
+                rows.append(dict(unique_id=uid if is_new else element_uid, link_unique_id=link_uid,
+                                 is_linked=bool(link_uid), source=record[-2] if linked_columns else 'This model',
+                                 element_id=record[0], category=record[2],
                                  type_unique_id=original[2], cells=cells, is_new=is_new))
         return dict(rows=rows, specs=specs, meta=meta)
     except (KeyError, TypeError, IndexError, ValueError) as ex:
@@ -422,7 +438,7 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     validate returns (parsed, clear, problem); its detached results can be
     cached by the caller for checkbox recalculation inside the preview dialog.
     """
-    by_uid = dict((r['unique_id'], r) for r in current_rows)
+    by_uid = dict((logic.row_key(r), r) for r in current_rows)
     specs = dict((logic.column_id(s), s) for s in workbook['specs'])
     counts = dict(rows_matched=0, rows_not_found=0, change=0, already_matching=0, conflict=0, problem=0)
     spatial_mode = workbook['meta'].get('spatial_mode', '')
@@ -435,6 +451,8 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     # unchanged cells too so converging rows cannot silently disagree.
     target_types = {}
     for file_row in workbook['rows']:
+        if logic.is_linked(file_row):
+            continue
         if file_row.get('is_new'):
             fields = dict((c['column_id'], c['text']) for c in file_row['cells'])
             record = dict(unique_id=file_row['unique_id'], mode=spatial_mode,
@@ -480,6 +498,9 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
                 if not problem:
                     target_types[row['unique_id']] = 'type-id:' + tid
     for file_row in workbook['rows']:
+        if logic.is_linked(file_row):
+            counts['linked_ignored'] = counts.get('linked_ignored', 0) + 1
+            continue
         if file_row.get('is_new'):
             continue  # Creation was reviewed above; it is not a missing model row.
         row = by_uid.get(file_row['unique_id'])

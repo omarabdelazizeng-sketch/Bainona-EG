@@ -6,6 +6,7 @@ Revit/WPF objects or Sheet Studio helpers are used here.
 """
 import re
 import unicodedata
+import json
 
 try:
     text_type = unicode
@@ -21,6 +22,36 @@ TYPE_SPEC = dict(key='type', owner='instance', name='Family : Type',
                  storage='ElementId', data_type='', group='Identity')
 BLANK = u'(blank)'
 _DIGIT_SPLIT = re.compile(u'(\\d+)', re.UNICODE)
+LINK_PREFIX = u'link:'
+
+
+def row_key(row):
+    """Host keys stay compatible; link keys encode BOTH actual UniqueIds.
+
+    A JSON pair avoids delimiter collisions and keeps ids as lossless text in
+    DataTables, immutable requests and workbook originals. Never use this key
+    as a Document.GetElement argument before splitting it.
+    """
+    uid, link = _text(row.get('unique_id')), _text(row.get('link_unique_id'))
+    return LINK_PREFIX + _text(json.dumps([link, uid], ensure_ascii=False,
+                              separators=(',', ':'))) if link else uid
+
+
+def split_row_key(key):
+    key = _text(key)
+    if not key.startswith(LINK_PREFIX):
+        return u'', key
+    pair = json.loads(key[len(LINK_PREFIX):])
+    if (not isinstance(pair, list) or len(pair) != 2 or
+            any(not isinstance(v, text_type) or not v for v in pair)):
+        raise ValueError('Invalid linked row identity')
+    return tuple(pair)
+
+
+def is_linked(row):
+    # Fail closed even for a malformed serialized link identity in a request.
+    return bool(row.get('link_unique_id') or row.get('is_linked') or
+                _text(row.get('unique_id')).startswith(LINK_PREFIX))
 
 
 def _text(value):
@@ -141,6 +172,8 @@ def order_specs(specs, chosen_ids):
 
 def cell_text(row, column):
     """Display only: absent parameters do not acquire a synthetic value."""
+    if column == 'source':
+        return _text(row.get('source') or (u'Linked model' if is_linked(row) else u'This model'))
     if column in FIXED_FIELDS or column == 'status':
         return _text(row.get(column))
     return _text(row.get('cells', {}).get(column, {}).get('display'))
@@ -152,6 +185,10 @@ def cell_state(row, column):
     Fixed row fields have no parameter editability metadata: they are value,
     empty or absent. The UI decides which fixed fields have a separate editor.
     """
+    if is_linked(row):
+        return 'readonly'
+    if column == 'source':
+        return 'value'
     if column in FIXED_FIELDS or column == 'status':
         if column not in row:
             return 'absent'
@@ -169,7 +206,7 @@ def search_rows(rows, query, column_ids):
     query = _fold(query).strip()
     if not query:
         return list(rows)
-    columns = FIXED_FIELDS + tuple(column_ids)
+    columns = FIXED_FIELDS + ('source',) + tuple(column_ids)
     return [row for row in rows
             if any(query in _fold(cell_text(row, column)) for column in columns)]
 
@@ -241,6 +278,9 @@ def capabilities(rows, view):
     rows = list(rows)
     if not rows:
         return dict((action, (False, u'Tick rows first'))
+                    for action in ('select', 'show', 'isolate', 'section_box'))
+    if any(is_linked(row) for row in rows):
+        return dict((action, (False, u'Linked element: model actions are unavailable in v1; untick linked rows'))
                     for action in ('select', 'show', 'isolate', 'section_box'))
     instances = [row for row in rows if not row['is_type'] and not row.get('is_new')]
     has_geometry = any(row['has_geometry'] for row in instances)

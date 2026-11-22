@@ -62,6 +62,12 @@ def normalise_profile(data):
             warnings.append(u'Unknown {0}; using {1}'.format(field, profile[field]))
     for field in ('category_ids', 'column_ids'):
         profile[field] = _text_ids(data.get(field, []), field, warnings)
+    if 'include_links' in data or 'link_unique_ids' in data:
+        include = data.get('include_links', False)
+        profile['include_links'] = include if isinstance(include, bool) else False
+        if not isinstance(include, bool):
+            warnings.append(u'Invalid linked-model toggle; disabled')
+        profile['link_unique_ids'] = _text_ids(data.get('link_unique_ids', []), 'link_unique_ids', warnings)
     return profile, warnings
 
 
