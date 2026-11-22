@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
-BUNDLE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'Project Parameters.pushbutton')
+BUNDLE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'col1.stack', 'Project Parameters.pushbutton')
 sys.path.insert(0, LIB)
 from bainona import project_params_logic as L
 from bainona import project_params as A

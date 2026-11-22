@@ -4,7 +4,7 @@ param([string]$OutDir)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $repo 'docs\mockups\data-link\renders' }
-$tool = Join-Path $repo 'Bainona-EG.extension\Bainona.tab\Parameters.panel\Data Link.pushbutton'
+$tool = Join-Path $repo 'Bainona-EG.extension\Bainona.tab\Parameters.panel\col1.stack\Data Link.pushbutton'
 $renderer = [IO.File]::ReadAllText((Join-Path $repo 'dev-scripts\render_xaml.ps1'))
 $renderer = [regex]::Replace($renderer, '(?s)\nparam\(.*?\r?\n\)', '')
 $renderer = $renderer.Replace('$repo = Split-Path -Parent $PSScriptRoot', ('$repo = ''' + $repo.Replace("'", "''") + ''''))

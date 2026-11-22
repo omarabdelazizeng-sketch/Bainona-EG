@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.50.1]
+### Changed
+- **Compact ribbon**: the new buttons sit in columns of up to three small buttons instead of one large
+  button each. Parameters = two columns (Batch SP Import, Data Link, Project Parameters | Parameter Link,
+  Parameter Extractor); Coordination, Select and Sheets = one column each (Excel Table joins Sheet Studio
+  and Sheet Layout). Folders moved into `col1.stack` / `col2.stack`; no tool code changed. DWG Layers stays
+  a large button because the Links column is already full and a one-button column renders nothing.
+
 ## [1.50.0]
 ### Added
 Free equivalents of the DiRoots plugins. Every new tool is Version 1.0.0.0 `pending test`; most were

@@ -25,7 +25,7 @@ IDENTITY = dict(kind='file', creation_guid='12345678-1234-1234-1234-123456789012
 COL = 'builtin:-100|instance'
 TYPECOL = 'guid:12345678-1234-1234-1234-123456789012|type'
 NS = excel.NS
-TOOL = ROOT / 'Bainona-EG.extension/Bainona.tab/Parameters.panel/Data Link.pushbutton'
+TOOL = ROOT / 'Bainona-EG.extension/Bainona.tab/Parameters.panel/col1.stack/Data Link.pushbutton'
 
 
 def spec(key='builtin:-100', owner='instance', storage='String', name='Comments', data_type=''):

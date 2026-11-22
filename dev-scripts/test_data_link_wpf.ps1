@@ -4,7 +4,7 @@ param([string]$PreviewDir)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml, System.Data
 $repo = Split-Path -Parent $PSScriptRoot
-$tool = Join-Path $repo 'Bainona-EG.extension\Bainona.tab\Parameters.panel\Data Link.pushbutton'
+$tool = Join-Path $repo 'Bainona-EG.extension\Bainona.tab\Parameters.panel\col1.stack\Data Link.pushbutton'
 $lib = Join-Path $repo 'Bainona-EG.extension\lib'
 $source = [IO.File]::ReadAllText((Join-Path $tool 'dl_window.py'))
 $templates = [regex]::Matches($source, "(?s)XamlReader.Parse\('''(.*?)'''")

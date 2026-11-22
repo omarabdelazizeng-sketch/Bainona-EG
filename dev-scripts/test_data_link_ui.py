@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOL = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'Data Link.pushbutton')
+TOOL = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Parameters.panel', 'col1.stack', 'Data Link.pushbutton')
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
 from bainona.transactions import TransactionStatus as TS, CommitFailed
 

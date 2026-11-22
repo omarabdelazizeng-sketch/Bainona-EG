@@ -22,9 +22,11 @@ Language stack: IronPython 2.7 · WPF (XAML) · Revit API (C# .NET, consumed fro
 ```
 Bainona-EG.extension/
 ├── Bainona.tab/                     ← one ribbon tab
-│   ├── Coordination.panel/
-│   │   ├── Builder Work Manager.pushbutton/     ✅ DONE v1.2.0.0
-│   │   └── Relinquish All Mine.pushbutton/      🧪 1.0.0.0 pending test (zero-doc batch relinquish of central models)
+│   ├── Coordination.panel/   (bundle.yaml layout: col1)
+│   │   └── col1.stack/       (full: max 3)
+│   │       ├── Builder Work Manager.pushbutton/     ✅ DONE v1.2.0.0
+│   │       ├── Relinquish All Mine.pushbutton/      🧪 1.0.0.0 pending test (zero-doc batch relinquish of central models)
+│   │       └── Workset Rules.pushbutton/            🧪 1.0.0.0 pending test (assign elements to worksets by ordered rules)
 │   ├── Dev.panel/
 │   │   └── Column1.stack/            (full: a stack holds max 3; order set by its bundle.yaml layout)
 │   │       ├── About Bainona.pushbutton/  ✅ DONE v1.0.0.0
@@ -49,13 +51,23 @@ Bainona-EG.extension/
 │   │       └── Tread Numbers.pushbutton/  ✅ DONE v1.3.3.0  (native text + detail-line circle stair tread numbering; plan + section)
 │   ├── Structure.panel/
 │   │   └── Water-Proofing.pushbutton/     🧪 1.0.0.0 pending test  (foundation slab top + sides area → "Water-Proofing" param)
-│   ├── Parameters.panel/
-│   │   ├── Batch SP Import.pushbutton/    ✅ DONE v1.0.0.0  (v2.0 = pending test)
-│   │   └── Data Link.pushbutton/          🧪 1.0.0.0 pending test  (Elements · Rooms & Spaces · Schedules · Find & Replace; Excel round trip; linked rows read-only)
-│   ├── Sheets.panel/
-│   │   └── col1.stack/   (Sheet Studio + Sheet Layout; a one-item stack renders nothing)
+│   ├── Parameters.panel/     (bundle.yaml layout: col1, col2)
+│   │   ├── col1.stack/       (full: max 3)
+│   │   │   ├── Batch SP Import.pushbutton/    ✅ DONE v1.0.0.0  (v2.0 = pending test; SP File Editor inside)
+│   │   │   ├── Data Link.pushbutton/          🧪 1.0.0.0 pending test  (Elements · Rooms & Spaces · Schedules · Find & Replace; Excel round trip; linked rows read-only)
+│   │   │   └── Project Parameters.pushbutton/ 🧪 1.0.0.0 pending test
+│   │   └── col2.stack/
+│   │       ├── Parameter Link.pushbutton/     🧪 1.0.0.0 pending test
+│   │       └── Parameter Extractor.pushbutton/ 🧪 1.0.0.0 pending test
+│   ├── Select.panel/         (bundle.yaml layout: col1)
+│   │   └── col1.stack/
+│   │       ├── Smart Filter.pushbutton/       🧪 1.0.0.0 pending test
+│   │       └── 3D Ruler.pushbutton/           🧪 1.0.0.0 pending test
+│   ├── Sheets.panel/         (bundle.yaml layout: col1)
+│   │   └── col1.stack/   (full: Sheet Studio + Sheet Layout + Excel Table; a one-item stack renders nothing)
 │   │       ├── Sheet Studio.pushbutton/    ✅ DONE v1.0.0.0  (single Sheets workspace: Sheets, Placeholders, Revisions, Export tabs)
-│   │       └── Sheet Layout.pulldown/          ✅ DONE  (Align Grids v1.0.0.0 · Position Crop v1.0.0.0 · Match Title v1.0.0.0)
+│   │       ├── Sheet Layout.pulldown/          ✅ DONE  (Align Grids v1.0.0.0 · Position Crop v1.0.0.0 · Match Title v1.0.0.0 · Align Viewports 1.0.0.0 pending test)
+│   │       └── Excel Table.pushbutton/     🧪 1.0.0.0 pending test
 │   ├── Template.panel/
 │   │   └── col1.stack/  (Renamer + Legends pulldowns, plus a plain pushbutton)
 │   │       ├── Renamer.pulldown/                ✅ DONE
