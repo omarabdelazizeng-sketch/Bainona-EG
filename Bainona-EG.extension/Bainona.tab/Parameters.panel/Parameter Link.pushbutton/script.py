@@ -263,11 +263,12 @@ def execute_rules(doc, uidoc, scope, rules):
                     rule_report['written'] += len(staged_in_chunk)
 
                 except CommitFailed as cf:
-                    safe_rollback(t)
                     if getattr(cf, 'status', None) == DB.TransactionStatus.Pending:
+                        # Pending: Revit still owns the outcome; no rollback, no further API calls.
                         stop_pending = True
                         raise
                     else:
+                        safe_rollback(t)
                         rule_report['problems'] += len(staged_in_chunk)
                         rule_report['problem_details'].append(
                             ('batch', u'Transaction rolled back by Revit: {0}'.format(cf))
@@ -281,15 +282,15 @@ def execute_rules(doc, uidoc, scope, rules):
 
         if not stop_pending:
             assimilate(tg)
-        else:
-            safe_rollback(tg)
 
     except CommitFailed as cf:
-        safe_rollback(tg)
         if getattr(cf, 'status', None) == DB.TransactionStatus.Pending:
-            stop_pending = True
+            stop_pending = True  # leave the group alone after Pending
+        else:
+            safe_rollback(tg)
     except Exception as ex:
-        safe_rollback(tg)
+        if not stop_pending:
+            safe_rollback(tg)
 
     return rule_reports, stop_pending
 
