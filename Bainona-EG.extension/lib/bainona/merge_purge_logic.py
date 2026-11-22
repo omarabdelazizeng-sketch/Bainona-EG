@@ -138,6 +138,32 @@ def purge_candidates(rows):
     return [r for r in rows if r['usage_count'] == 0 and not r['is_builtin']]
 
 
+INTERNAL_CLASSES = ('Element', 'GraphicsStyle')
+
+
+def owned_internal_ids(own_id, dependents):
+    """Ids Revit always deletes together with a type: its own internal records.
+
+    Seen live (Revit 2025): deleting a TextNoteType also deletes 3 category-less
+    Element / GraphicsStyle records, a DimensionType 7, a FamilySymbol 1, so a
+    strict "only the type itself" check rolled back every real merge or purge.
+    `dependents` are (id, class_name, has_category[, name]) from GetDependentElements.
+    A base-class ElementType counts only when it is UNNAMED (a Linear dimension
+    style owns one); named types (arrowheads...), users (TextNote...), subclassed
+    types and views are never included, so any other cascade is still refused.
+    """
+    own_id = int(own_id)
+    ids = set()
+    for dep in dependents:
+        i, cls, has_category = int(dep[0]), dep[1], dep[2]
+        name = dep[3] if len(dep) > 3 else None
+        if i == own_id or has_category:
+            continue
+        if cls in INTERNAL_CLASSES or (cls == 'ElementType' and name == ''):
+            ids.add(i)
+    return sorted(ids)
+
+
 def validate_deleted_ids(source_id, deleted, allowed):
     """Document.Delete may cascade: approve ONLY the predeclared style ids."""
     deleted, allowed = set(deleted), set(allowed)
