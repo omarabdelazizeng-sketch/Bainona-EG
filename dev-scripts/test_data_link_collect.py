@@ -517,6 +517,30 @@ class CollectorTests(unittest.TestCase):
             collect.collect_type_ids(doc, [])
         self.assertEqual(collect.last_timings['collect_type_ids'], 0.125)
 
+    def test_elementid_choices_unknown_class_filters_before_iterating(self):
+        # Live Revit 2025: a door schedule with a non Level/Phase/Material ElementId
+        # field threw "The collector does not have a filter applied" on Load.
+        thing = Element(12, self.walls)
+        thing.Name = u'Thing'
+        class Strict(object):
+            def __init__(self, doc):
+                self.filtered = False
+            def WhereElementIsElementType(self):
+                self.filtered = True
+                return []
+            def WhereElementIsNotElementType(self):
+                self.filtered = True
+                return [thing]
+            def __iter__(self):
+                raise AssertionError('iterated without a filter')
+        spec = dict(key='builtin:-999', owner='instance', storage='ElementId', name='Ref')
+        rows = [dict(cells={'builtin:-999|instance': dict(raw=u'', display=u'', editable=True)}),  # unset id
+                dict(cells={})]
+        with mock.patch.object(DB, 'FilteredElementCollector', Strict):
+            choices, dropdowns = collect.element_id_choices(None, rows, [spec])
+        self.assertEqual(choices['builtin:-999|instance'], [(u'Thing', u'12')])
+        self.assertEqual(dropdowns, [])
+
     def test_view_info_guards_missing_and_unsupported_visibility(self):
         doc = Document()
         view = View3D(1, name=u'منظور')
