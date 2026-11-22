@@ -400,5 +400,86 @@ class TestPersistence(unittest.TestCase):
             L.load_rule_set(filepath)
 
 
+class TestEvaluationFailures(unittest.TestCase):
+    def test_element_raises_during_evaluation(self):
+        # A normal matching element
+        row_good_match = make_row(element_id='101', cells={
+            'p:1|instance': {'display': 'MatchMe', 'raw': 'MatchMe', 'has_value': True, 'storage': 'String'}
+        })
+        # A normal non-matching element
+        row_good_no_match = make_row(element_id='102', cells={
+            'p:1|instance': {'display': 'Other', 'raw': 'Other', 'has_value': True, 'storage': 'String'}
+        })
+
+        # An element that raises during evaluation (e.g. corrupted internal parameter access)
+        class FaultyRow(dict):
+            def __getitem__(self, key):
+                if key == 'cells':
+                    raise RuntimeError('Corrupted internal parameter storage')
+                return dict.__getitem__(self, key)
+
+            def get(self, key, default=None):
+                if key == 'cells':
+                    raise RuntimeError('Corrupted internal parameter storage')
+                return dict.get(self, key, default)
+
+        row_faulty = FaultyRow(make_row(element_id='999'))
+
+        rule_set = {
+            'join': 'and',
+            'items': [
+                {'column_id': 'p:1|instance', 'operator': 'equals', 'value': 'MatchMe'}
+            ]
+        }
+
+        # Run evaluation over all 3 rows
+        result = L.evaluate_rows([row_good_match, row_faulty, row_good_no_match], rule_set)
+
+        # The run completes
+        self.assertEqual(result.failure_count, 1)
+        self.assertEqual(result['failure_count'], 1)
+        self.assertEqual(len(result.matches), 1)
+        self.assertEqual(result.matches[0]['element_id'], '101')
+        self.assertEqual(len(result.non_matches), 1)
+        self.assertEqual(result.non_matches[0]['element_id'], '102')
+
+        # The faulty element is in neither the match nor the non-match set
+        self.assertNotIn(row_faulty, result.matches)
+        self.assertNotIn(row_faulty, result.non_matches)
+
+        # Check recorded failure details
+        self.assertIn('evaluating a rule', result.failures)
+        fail_info = result.failures['evaluating a rule']
+        self.assertEqual(fail_info['count'], 1)
+        self.assertEqual(fail_info['example_ids'], ['999'])
+        self.assertIn('Corrupted internal parameter storage', fail_info['first_error'])
+
+    def test_element_with_parameter_read_error(self):
+        # When data_link_collect.read_rows encounters an error reading parameters,
+        # it records row['error']. Smart filter evaluation must count this as a failure
+        # rather than matching 'is empty' or silently dropping it.
+        row_read_error = make_row(element_id='888')
+        row_read_error['error'] = 'Cannot resolve parameter definition'
+
+        rule_set = {
+            'join': 'and',
+            'items': [
+                {'column_id': 'p:1|instance', 'operator': 'is empty'}
+            ]
+        }
+
+        result = L.evaluate_rows([row_read_error], rule_set)
+        self.assertEqual(result.failure_count, 1)
+        self.assertEqual(len(result.matches), 0)
+        self.assertEqual(len(result.non_matches), 0)
+        self.assertNotIn(row_read_error, result.matches)
+        self.assertNotIn(row_read_error, result.non_matches)
+
+        self.assertIn('reading a parameter value', result.failures)
+        self.assertEqual(result.failures['reading a parameter value']['count'], 1)
+        self.assertEqual(result.failures['reading a parameter value']['example_ids'], ['888'])
+        self.assertIn('Cannot resolve parameter definition', result.failures['reading a parameter value']['first_error'])
+
+
 if __name__ == '__main__':
     unittest.main()

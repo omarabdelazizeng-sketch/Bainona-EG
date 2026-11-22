@@ -511,6 +511,7 @@ class SmartFilterWindow(OABaseWindow):
         self._descending = False
         self._busy = self._pending = self._unresolved = False
         self._message = u''
+        self._failed_count = 0
         self._syncing = False
         self._search_query = u''
         self._rule_controls = []
@@ -625,8 +626,15 @@ class SmartFilterWindow(OABaseWindow):
 
                 matched = data.get('matched_count', len(self._rows))
                 total = data.get('total_count', len(self._rows))
-                self.UI_match_count.Text = u'{0:,} of {1:,} elements match'.format(matched, total)
-                self._message = u'Filter complete: {0:,} matching elements'.format(matched)
+                self._failed_count = data.get('failed_count', 0)
+                if self._failed_count > 0:
+                    self.UI_match_count.Text = u'{0:,} of {1:,} elements match · {2:,} elements could not be evaluated (see output)'.format(
+                        matched, total, self._failed_count)
+                    self._message = u'Filter complete: {0:,} matching elements · {1:,} elements could not be evaluated (see output)'.format(
+                        matched, self._failed_count)
+                else:
+                    self.UI_match_count.Text = u'{0:,} of {1:,} elements match'.format(matched, total)
+                    self._message = u'Filter complete: {0:,} matching elements'.format(matched)
                 self._update_tab_headers()
 
                 # Refresh active tab if on Visualize or Contains
@@ -661,9 +669,18 @@ class SmartFilterWindow(OABaseWindow):
             self._vis_distinct_items = data.get('distinct_items', [])
             self._vis_column = data.get('column_id')
             self._reapply_vis_scheme()
-            self.UI_vis_values_count.Text = u'{0:,} distinct values'.format(len(self._vis_distinct_items))
+            failed = data.get('failed_count', 0)
+            if failed > 0:
+                self.UI_vis_values_count.Text = u'{0:,} distinct values · {1:,} elements could not be evaluated (see output)'.format(
+                    len(self._vis_distinct_items), failed)
+            else:
+                self.UI_vis_values_count.Text = u'{0:,} distinct values'.format(len(self._vis_distinct_items))
         elif kind == 'visualize_apply':
-            self._message = data.get('message', u'')
+            msg = data.get('message', u'')
+            failed = data.get('failed_count', 0)
+            if failed > 0:
+                msg += u' · {0:,} elements could not be evaluated (see output)'.format(failed)
+            self._message = msg
         elif kind == 'visualize_clear':
             self._message = data.get('message', u'')
         elif kind == 'visualize_legend':
@@ -694,7 +711,12 @@ class SmartFilterWindow(OABaseWindow):
             none_containers = len(self._contains_elements_all) - in_containers
             self.UI_contains_match_summary.Text = u'{0:,} elements ({1:,} in containers, {2:,} (none))'.format(
                 len(self._contains_elements_all), in_containers, none_containers)
-            self._message = u'Loaded containment for {0:,} elements'.format(len(self._contains_elements_all))
+            failed = data.get('failed_count', 0)
+            if failed > 0:
+                self._message = u'Loaded containment for {0:,} elements · {1:,} elements could not be evaluated (see output)'.format(
+                    len(self._contains_elements_all), failed)
+            else:
+                self._message = u'Loaded containment for {0:,} elements'.format(len(self._contains_elements_all))
         elif kind == 'contains_write_parameter':
             self._message = data.get('message', u'')
         elif kind == 'error':
@@ -884,6 +906,8 @@ class SmartFilterWindow(OABaseWindow):
         status_msg = u'{0:,} elements matched'.format(total_matched)
         if ticked_count > 0:
             status_msg += u' · {0:,} ticked'.format(ticked_count)
+        if getattr(self, '_failed_count', 0) > 0 and u'could not be evaluated' not in self._message:
+            status_msg += u' · {0:,} elements could not be evaluated (see output)'.format(self._failed_count)
         if self._message:
             status_msg += u' · ' + self._message
 

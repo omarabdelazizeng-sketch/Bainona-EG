@@ -135,6 +135,34 @@ class SmartFilterHandler(IExternalEventHandler):
         except Exception:
             pass
 
+    def _report_failures(self, failures):
+        if not failures or not self.output:
+            return
+        table_data = []
+        for kind in sorted(failures.keys()):
+            info = failures[kind]
+            cnt = info.get('count', 0)
+            ex_ids = u', '.join(_text(x) for x in info.get('example_ids', []))
+            first_err = _text(info.get('first_error', u''))
+            table_data.append([_text(kind), cnt, ex_ids, first_err])
+
+        columns = [u'Kind', u'Count', u'Example IDs', u'First Error']
+        title = u'Smart Filter -- Unevaluated Elements'
+        try:
+            if hasattr(self.output, 'print_table'):
+                self.output.print_table(table_data=table_data, columns=columns, title=title)
+            elif hasattr(self.output, 'print_md'):
+                lines = [
+                    u'### {0}'.format(title),
+                    u'| {0} |'.format(u' | '.join(columns)),
+                    u'| {0} |'.format(u' | '.join([u'---'] * len(columns)))
+                ]
+                for row in table_data:
+                    lines.append(u'| {0} |'.format(u' | '.join(unicode(c) for c in row)))
+                self.output.print_md(u'\n'.join(lines))
+        except Exception:
+            pass
+
     def _deliver(self, kind, data):
         if self.closed or self.window is None:
             return
@@ -264,15 +292,30 @@ class SmartFilterHandler(IExternalEventHandler):
         action, scope, category_ids, rule_set, rule_column_ids = request
         ids = collect.scope_element_ids(doc, uidoc, scope)
         wanted = set(category_ids)
-        filtered_ids = [eid for eid in ids
-                        if unicode(id_int(doc.GetElement(eid).Category.Id)) in wanted]
+        filtered_ids = []
+        candidate_failures = {}
+        for eid in ids:
+            try:
+                el = doc.GetElement(eid)
+                if el is None:
+                    continue
+                cat = getattr(el, 'Category', None)
+                if cat and unicode(id_int(cat.Id)) in wanted:
+                    filtered_ids.append(eid)
+            except Exception as ex:
+                sf_logic.record_failure(candidate_failures, u'collecting candidates', id_int(eid), unicode(ex))
 
         total_elements = len(filtered_ids)
         if total_elements == 0:
+            failed_count = sum(f['count'] for f in candidate_failures.values())
+            if failed_count > 0:
+                self._report_failures(candidate_failures)
             return {
                 'rows': [],
                 'matched_count': 0,
                 'total_count': 0,
+                'failed_count': failed_count,
+                'failures': candidate_failures,
                 'specs': [],
                 'problems': []
             }
@@ -310,13 +353,31 @@ class SmartFilterHandler(IExternalEventHandler):
         raw_rows = collect.read_rows(doc, filtered_ids, rule_specs, 'instances')
 
         # Evaluate rules over detached rows
-        matched_rows = [row for row in raw_rows
-                        if sf_logic.evaluate(row, parsed_rule_set, specs_by_col)]
+        eval_result = sf_logic.evaluate_rows(raw_rows, parsed_rule_set, specs_by_col)
+        matched_rows = eval_result.matches
+        failures = dict(eval_result.failures)
+        failed_count = eval_result.failure_count
+
+        if candidate_failures:
+            for k, v in candidate_failures.items():
+                if k in failures:
+                    failures[k]['count'] += v['count']
+                    for ex_id in v['example_ids']:
+                        if len(failures[k]['example_ids']) < 5 and ex_id not in failures[k]['example_ids']:
+                            failures[k]['example_ids'].append(ex_id)
+                else:
+                    failures[k] = v
+                failed_count += v['count']
+
+        if failed_count > 0:
+            self._report_failures(failures)
 
         return {
             'rows': matched_rows,
             'matched_count': len(matched_rows),
             'total_count': total_elements,
+            'failed_count': failed_count,
+            'failures': failures,
             'specs': all_specs,
             'used_columns': used_cols,
             'problems': []
@@ -661,19 +722,30 @@ class SmartFilterHandler(IExternalEventHandler):
         action, scope, category_ids, unique_ids, column_id = request
         elements = self._resolve_target_elements(doc, uidoc, scope, category_ids, unique_ids)
         if not elements or not column_id:
-            return {'distinct_items': [], 'column_id': column_id, 'target_count': 0}
+            return {'distinct_items': [], 'column_id': column_id, 'target_count': 0, 'failed_count': 0, 'failures': {}}
 
         sample_ids = [e.Id for e in elements[:100]]
         specs = collect.discover_parameters(doc, sample_ids, 'instances')
         rule_specs = [s for s in specs if dl_logic.column_id(s) == column_id]
         element_ids = [e.Id for e in elements]
         raw_rows = collect.read_rows(doc, element_ids, rule_specs, 'instances')
-        distinct_items = sf_vis.build_distinct_values_list(raw_rows, column_id, specs)
+        vis_failures = {}
+        valid_rows = []
+        for r in raw_rows:
+            if r.get('error'):
+                sf_logic.record_failure(vis_failures, u'visualize value read', r.get('element_id'), r.get('error'))
+            else:
+                valid_rows.append(r)
+        if vis_failures:
+            self._report_failures(vis_failures)
+        distinct_items = sf_vis.build_distinct_values_list(valid_rows, column_id, specs)
 
         return {
             'distinct_items': distinct_items,
             'column_id': column_id,
-            'target_count': len(elements)
+            'target_count': len(elements),
+            'failed_count': sum(f['count'] for f in vis_failures.values()),
+            'failures': vis_failures
         }
 
     def _visualize_apply(self, doc, uidoc, request):
@@ -698,13 +770,20 @@ class SmartFilterHandler(IExternalEventHandler):
         raw_rows = collect.read_rows(doc, element_ids, rule_specs, 'instances')
 
         elem_color_map = {}
+        vis_failures = {}
         for r in raw_rows:
+            if r.get('error'):
+                sf_logic.record_failure(vis_failures, u'visualize value read', r.get('element_id'), r.get('error'))
+                continue
             uid = r.get('unique_id')
             val = dl_logic.cell_text(r, column_id) or dl_logic.BLANK
             color_hex = val_color_map.get(val, sf_vis.BLANK_COLOR if val == dl_logic.BLANK else '#1D63B8')
             elem = doc.GetElement(uid)
             if elem is not None:
                 elem_color_map[elem.Id] = color_hex
+
+        if vis_failures:
+            self._report_failures(vis_failures)
 
         if target_view_ids == ['active'] or not target_view_ids:
             views = [uidoc.ActiveView]
@@ -1033,35 +1112,40 @@ class SmartFilterHandler(IExternalEventHandler):
 
         container_counts = {}
         element_rows = []
+        contains_failures = {}
 
         for el in target_elements:
-            loc = el.Location
-            loc_point = (loc.Point.X, loc.Point.Y, loc.Point.Z) if hasattr(loc, 'Point') and loc.Point is not None else None
-            loc_curve = None
-            if loc_point is None and hasattr(loc, 'Curve') and loc.Curve is not None:
-                c = loc.Curve
-                p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
-                loc_curve = ((p0.X, p0.Y, p0.Z), (p1.X, p1.Y, p1.Z))
-            box = el.get_BoundingBox(None)
-            bbox = ((box.Min.X, box.Min.Y, box.Min.Z), (box.Max.X, box.Max.Y, box.Max.Z)) if box else None
+            try:
+                loc = el.Location
+                loc_point = (loc.Point.X, loc.Point.Y, loc.Point.Z) if hasattr(loc, 'Point') and loc.Point is not None else None
+                loc_curve = None
+                if loc_point is None and hasattr(loc, 'Curve') and loc.Curve is not None:
+                    c = loc.Curve
+                    p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+                    loc_curve = ((p0.X, p0.Y, p0.Z), (p1.X, p1.Y, p1.Z))
+                box = el.get_BoundingBox(None)
+                bbox = ((box.Min.X, box.Min.Y, box.Min.Z), (box.Max.X, box.Max.Y, box.Max.Z)) if box else None
 
-            pt_coords = sf_cont.compute_element_test_point(loc_point, loc_curve, bbox)
-            matched = None
+                pt_coords = sf_cont.compute_element_test_point(loc_point, loc_curve, bbox)
+                matched = None
 
-            if pt_coords is not None:
-                pt_xyz = DB.XYZ(pt_coords[0], pt_coords[1], pt_coords[2])
-                if container_kind == 'rooms':
-                    room = doc.GetRoomAtPoint(pt_xyz, phase) if phase else doc.GetRoomAtPoint(pt_xyz)
-                    if room is not None and getattr(room, 'Area', 0) > 0:
-                        matched = {'id': unicode(id_int(room.Id)), 'number': _text(room.Number), 'name': _text(room.Name)}
-                elif container_kind == 'spaces':
-                    space = doc.GetSpaceAtPoint(pt_xyz, phase) if phase else doc.GetSpaceAtPoint(pt_xyz)
-                    if space is not None and getattr(space, 'Area', 0) > 0:
-                        matched = {'id': unicode(id_int(space.Id)), 'number': _text(space.Number), 'name': _text(space.Name)}
-                elif container_kind == 'areas':
-                    matched = sf_cont.match_point_to_area(pt_coords, areas_data)
-                elif container_kind == 'scope_boxes':
-                    matched = sf_cont.match_point_to_scope_box(pt_coords, scope_boxes_data)
+                if pt_coords is not None:
+                    pt_xyz = DB.XYZ(pt_coords[0], pt_coords[1], pt_coords[2])
+                    if container_kind == 'rooms':
+                        room = doc.GetRoomAtPoint(pt_xyz, phase) if phase else doc.GetRoomAtPoint(pt_xyz)
+                        if room is not None and getattr(room, 'Area', 0) > 0:
+                            matched = {'id': unicode(id_int(room.Id)), 'number': _text(room.Number), 'name': _text(room.Name)}
+                    elif container_kind == 'spaces':
+                        space = doc.GetSpaceAtPoint(pt_xyz, phase) if phase else doc.GetSpaceAtPoint(pt_xyz)
+                        if space is not None and getattr(space, 'Area', 0) > 0:
+                            matched = {'id': unicode(id_int(space.Id)), 'number': _text(space.Number), 'name': _text(space.Name)}
+                    elif container_kind == 'areas':
+                        matched = sf_cont.match_point_to_area(pt_coords, areas_data)
+                    elif container_kind == 'scope_boxes':
+                        matched = sf_cont.match_point_to_scope_box(pt_coords, scope_boxes_data)
+            except Exception as ex:
+                sf_logic.record_failure(contains_failures, u'Contains / room lookup', id_int(el.Id), unicode(ex))
+                continue
 
             cid = matched['id'] if matched else u''
             cnum = matched.get('number', u'') if matched else u''
@@ -1112,11 +1196,16 @@ class SmartFilterHandler(IExternalEventHandler):
         self._contains_param_keys = labels
         sorted_params = sorted(labels.keys())
 
+        if contains_failures:
+            self._report_failures(contains_failures)
+
         return {
             'containers': containers_data,
             'element_rows': element_rows,
             'writable_params': sorted_params,
-            'target_count': len(target_elements)
+            'target_count': len(target_elements),
+            'failed_count': sum(f['count'] for f in contains_failures.values()),
+            'failures': contains_failures
         }
 
     def _contains_write_parameter(self, doc, request):
