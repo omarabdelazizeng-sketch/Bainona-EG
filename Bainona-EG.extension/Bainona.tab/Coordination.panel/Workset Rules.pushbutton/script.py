@@ -415,23 +415,10 @@ def run():
                                               'Workset parameter is read-only (e.g. host controlled)'))
                         continue
 
-                    # Pin handling
-                    was_pinned = False
-                    try:
-                        was_pinned = elem.Pinned
-                        if was_pinned:
-                            elem.Pinned = False
-                    except Exception:
-                        was_pinned = False
-
+                    # Pinned elements are NOT unpinned: a workset change does not
+                    # need it, and a failed re-pin would silently leave it unpinned.
                     ws_int = id_int(target_ws_id)
                     wrote = param.Set(ws_int)
-
-                    if was_pinned:
-                        try:
-                            elem.Pinned = True
-                        except Exception:
-                            pass
 
                     if not wrote:
                         skipped_items.append((item['element_id'], item['category_name'],
@@ -456,9 +443,7 @@ def run():
                 # Handle pending status
                 is_pending = False
                 if isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending:
-                    is_pending = True
-                elif hasattr(tx, 'GetStatus') and tx.GetStatus() == TransactionStatus.Pending:
-                    is_pending = True
+                    is_pending = True  # no further API calls (not even GetStatus)
 
                 if is_pending:
                     output.print_md('**[CRITICAL] Transaction commit status is Pending. Stopping all further operations immediately.**')
@@ -471,8 +456,14 @@ def run():
         if not stop_everything:
             try:
                 assimilate(tg)
-            except Exception as ex:
-                output.print_md('**[WARN] Could not assimilate TransactionGroup:** {0}'.format(ex))
+            except CommitFailed as ex:
+                if ex.status == TransactionStatus.Pending:
+                    output.print_md('**[CRITICAL] The Workset Rules group is Pending; resolve it in Revit.**')
+                    stop_everything = True
+                else:
+                    safe_rollback(tg)
+                    assigned_per_target = {}
+                    output.print_md('**[ERROR] The Workset Rules group did not commit and was rolled back: {0}**'.format(ex))
 
         # ---------------------------------------------------------------------
         # STEP 4 -- REPORT TABLES IN PYREVIT OUTPUT
