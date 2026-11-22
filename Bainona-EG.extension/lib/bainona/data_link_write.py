@@ -48,13 +48,20 @@ def _raw(param):
     raise _CellProblem('Unsupported parameter storage')
 
 
-def _equal(actual, wanted, storage):
+def _equal(actual, wanted, storage, absolute=0.0):
     if storage == 'Double':
         a, b = float(actual), float(wanted)
-        return not (math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b)) and abs(a-b) <= 1e-9 * max(abs(a), abs(b), 1e-300)
+        return not (math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b)) and abs(a-b) <= max(absolute, 1e-9 * max(abs(a), abs(b), 1e-300))
     if storage == 'Integer':
         return int(actual) == int(wanted)
     return actual == wanted
+
+
+def _readback_equal(actual, wanted, storage):
+    # Absorb arithmetic residue around zero only during write verification.
+    # Preserve strict relative comparison for export/staging concurrency checks
+    # and meaningful very small values (e.g. 1e-12 is still distinct from zero).
+    return _equal(actual, wanted, storage, absolute=1e-14)
 
 
 def _guard(doc, edit, spec):
@@ -250,7 +257,7 @@ def _set_parameter(doc, param, spec, desired, clear):
         raise _CellProblem('Revit rejected the value')
     doc.Regenerate()
     if not (not param.HasValue if clear else
-            param.HasValue and _equal(_raw(param), desired, spec['storage'])):
+            param.HasValue and _readback_equal(_raw(param), desired, spec['storage'])):
         raise _CellProblem('Read-back mismatch; cell rolled back')
 
 
@@ -276,7 +283,7 @@ def _verify_created(doc, edit, by_col):
         spec = by_col[col]
         owner, param = _guard(doc, dict(unique_id=edit['_resolved_uid']), spec)
         if not (not param.HasValue if clear else
-                param.HasValue and _equal(_raw(param), desired, spec['storage'])):
+                param.HasValue and _readback_equal(_raw(param), desired, spec['storage'])):
             raise _Stop('Created parameter post-commit read-back mismatch')
 
 
@@ -574,7 +581,7 @@ def apply(doc, edits, specs, output):
                 for first, aliases, spec in verified:
                     owner, param = _guard(doc, first, spec)
                     if not (not param.HasValue if first['_clear'] else
-                            param.HasValue and _equal(_raw(param), first['_desired'], spec['storage'])):
+                            param.HasValue and _readback_equal(_raw(param), first['_desired'], spec['storage'])):
                         raise _Stop('Post-commit read-back mismatch; Apply group rolled back')
             except RegenerationFailedException:
                 try:
@@ -630,7 +637,7 @@ def apply(doc, edits, specs, output):
                     continue
                 checked.add(key)
                 if not (not param.HasValue if edit['_clear'] else
-                        param.HasValue and _equal(_raw(param), edit['_desired'], spec['storage'])):
+                        param.HasValue and _readback_equal(_raw(param), edit['_desired'], spec['storage'])):
                     raise _Stop('Final read-back mismatch; Apply group rolled back')
             assimilate(group, 'Data Link: Apply')
             status = group.GetStatus()

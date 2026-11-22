@@ -42,6 +42,8 @@ def _natural_key(value):
 def _digit_chunk(part):
     if part and _DIGIT_SPLIT.match(part):
         try:
+            if not part.strip(u'0123456789'):
+                return (1, int(part))
             return (1, int(u''.join(text_type(unicodedata.decimal(ch)) for ch in part)))
         except (TypeError, ValueError):
             pass
@@ -58,7 +60,7 @@ def with_type_spec(specs):
     return [dict(TYPE_SPEC)] + [s for s in specs if column_id(s) != TYPE_COLUMN]
 
 
-def type_choices(records):
+def type_choices(records, sort_keys=None):
     """Natural, exact labels; duplicate names and suffix collisions stay unique.
 
     records are (family, type name, text id). No Revit objects cross this seam.
@@ -67,16 +69,26 @@ def type_choices(records):
     names = dict((_text(tid), u'{0} : {1}'.format(family, name))
                  for family, name, tid in records)
     labels = dict(names)
-    while True:
-        counts = {}
-        for label in labels.values():
-            counts[label] = counts.get(label, 0) + 1
-        duplicates = [tid for tid in labels if counts[labels[tid]] > 1]
-        if not duplicates:
-            break
+    groups = {}
+    for tid, label in labels.items():
+        groups.setdefault(label, set()).add(tid)
+    collisions = [label for label, ids in groups.items() if len(ids) > 1]
+    while collisions:
+        # Move every colliding group simultaneously, as in the original full
+        # catalogue passes. Revisit only affected labels, including literal
+        # suffix names which may collide with a newly disambiguated label.
+        duplicates = [tid for label in collisions for tid in groups.pop(label)]
+        touched = set()
         for tid in duplicates:
             labels[tid] += u' [{0}]'.format(tid)
-    ordered = sorted(labels, key=lambda tid: (_natural_key(labels[tid]), labels[tid], int(tid)))
+            label = labels[tid]
+            groups.setdefault(label, set()).add(tid)
+            touched.add(label)
+        collisions = [label for label in touched if len(groups[label]) > 1]
+    keys = sort_keys if sort_keys is not None else {}
+    for label in labels.values():
+        keys[label] = (_natural_key(label), label)
+    ordered = sorted(labels, key=lambda tid: (keys[labels[tid]], int(tid)))
     return ([(labels[tid], tid) for tid in ordered],
             [(names[tid], tid) for tid in ordered])
 

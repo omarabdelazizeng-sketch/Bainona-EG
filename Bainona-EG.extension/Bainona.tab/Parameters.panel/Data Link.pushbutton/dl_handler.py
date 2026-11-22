@@ -226,7 +226,10 @@ class DataLinkHandler(IExternalEventHandler):
         return result
 
     def _import(self, doc, path):
-        workbook = excel.read_import(path, self._model_identity(doc))
+        units = doc.GetUnits()
+        decimal_symbol = ',' if (hasattr(DB, 'DecimalSymbol') and
+                                 getattr(units, 'DecimalSymbol', None) == DB.DecimalSymbol.Comma) else '.'
+        workbook = excel.read_import(path, self._model_identity(doc), decimal_symbol)
         specs = workbook['specs']
         spatial_mode = workbook['meta'].get('spatial_mode', '')
         schedule = excel.schedule_context(workbook['meta'])
