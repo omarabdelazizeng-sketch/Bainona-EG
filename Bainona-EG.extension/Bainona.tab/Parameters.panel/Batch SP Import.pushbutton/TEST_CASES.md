@@ -109,3 +109,56 @@ Tool version under test: 1.0.0.0
    Expected: the list opens readable and the selected value sticks.
 4. In both themes, run the main action: Walk the wizard to Review & Run and start an import on one test project.
    Expected: it does exactly what it did before the theme change. The theme must not change behaviour.
+
+## Shared Parameter File Editor (pending test, 22.11.2026)
+
+### Launch & Navigation
+- [ ] From Batch SP Import wizard (Step 2: Parameters), click "Edit SP file…"
+      Expected: wizard closes, Shared Parameter File Editor modal opens with Field Atlas Blue theme.
+- [ ] Close the editor without changes
+      Expected: returns to Batch SP Import wizard (reopen loop).
+
+### File Opening & Display
+- [ ] Default file path on launch matches Revit's active Shared Parameters file (`app.SharedParametersFilename`).
+- [ ] Open... file picker opens for .txt files; picking an SP file populates groups on the left and parameters on the right.
+- [ ] Format badge in header indicates encoding (UTF-16 LE BOM / UTF-8), column count, and parameter count.
+- [ ] All parameter columns display correctly: Name, Data Type, Group, Visible, Modifiable, Description, GUID.
+- [ ] Copy button on a parameter row copies its GUID to the Windows clipboard.
+
+### Group Management
+- [ ] "+ Group" button prompts for a new group name, rejects empty and duplicate names, and assigns the next numeric ID.
+- [ ] "Rename" button renames the selected group and updates all parameter rows belonging to it.
+- [ ] "Delete" button is blocked on non-empty groups ("Cannot delete group... Move or delete parameters first").
+- [ ] Deleting an empty group removes it from the list.
+
+### Parameter Editing & Grid Actions
+- [ ] Parameter Name and Description are editable inline.
+- [ ] Data Type is editable via combo (common types + custom ForgeTypeId strings kept verbatim).
+- [ ] Changing Group reassigns the parameter and updates group counts.
+- [ ] "+ Add Param" generates a new parameter with a unique UUID4 GUID and default values.
+- [ ] "Duplicate" generates a unique parameter with a fresh GUID and appends " copy" (or " copy 2") to the name.
+- [ ] "Move to Group..." dialog moves all checked parameters to the chosen target group.
+- [ ] "Delete" removes checked parameters from the file (prompt warns that existing Revit models retain their GUIDs).
+- [ ] Search box filters parameters in real time by name, description, or GUID.
+- [ ] Staged-change tint (`BrandAccentSoft`) highlights newly added and edited rows.
+
+### Find & Replace
+- [ ] "Find / Replace..." opens overlay dialog.
+- [ ] Preview button displays candidate renames and validation status (e.g. invalid characters flagged).
+- [ ] "Apply Replace" updates parameter names in the grid and marks them as staged changes.
+
+### Validation & Safe Save
+- [ ] Inline validation icon (!) and tooltip highlight rows with errors (empty names, invalid chars `\ : { } [ ] | ; < > ? ` ~` or tabs/newlines, duplicate GUIDs).
+- [ ] Duplicate parameter names across groups produce a warning (yellow icon).
+- [ ] Status bar shows total errors/warnings; Save button is disabled while validation errors exist.
+- [ ] Save writes atomically to the file and creates a `<name>.bak-<yyyymmdd-HHMMSS>.txt` backup in the same directory on the first save of the session.
+- [ ] Subsequent saves in the same session do not create redundant backup files.
+- [ ] Save As... prompts for a target path and saves cleanly.
+- [ ] Close with unsaved changes shows the inline confirmation overlay (no `MessageBox.Show`), offering "Save & Close", "Discard", and "Keep Editing".
+
+### Revit Verification (live)
+- [ ] Open Revit's active shared parameter file in the editor, add/edit parameters, and save.
+- [ ] Confirm the `.bak-<timestamp>.txt` file is present in the folder.
+- [ ] Open Revit's native **Manage > Shared Parameters** dialog pointing to the saved file:
+      Expected: Revit reads the edited file cleanly without errors or corruption prompts, displaying all groups and parameters.
+
