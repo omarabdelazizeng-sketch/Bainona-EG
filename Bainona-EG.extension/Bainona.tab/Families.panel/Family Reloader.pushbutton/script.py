@@ -53,6 +53,12 @@ How-To (Load from library):
 1. In Family Library, switch to "Load from Library" and pick a library folder.
 2. Filter by category or search, tick families, and click "Load Selected".
 
+How-To (Family Health):
+
+1. In Family Library, switch to "Health" tab to inspect all families in the project.
+2. Filter by category, search, toggle "Problems only", or click summary metrics.
+3. Click "Export to Excel..." for a full audit report, or tick families and click "Select Instances".
+
 _____________________________________________________________________
 TODO:
 [FEATURE] Dry-run mode -- report what would change without saving
@@ -67,7 +73,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
-- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library and browse/load families from library.
+- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library, browse/load families from library, and read-only Family Health report with Excel export and instance selection.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
@@ -714,6 +720,32 @@ def main():
                 failed    = sum(1 for r in results if r['status'] == 'failed')
                 lib_status = "Load finished: {0} loaded, {1} updated, {2} unchanged, {3} failed.".format(
                     loaded, updated, unchanged, failed)
+                continue
+
+            if lib_win.result_action == 'select_instances':
+                lib_tab = 2
+                family_ids = lib_win.result_params.get('family_ids', [])
+                try:
+                    from bainona.family_health_collector import collect_instance_ids_for_families
+                    from System.Collections.Generic import List
+                    from Autodesk.Revit.DB import ElementId
+
+                    inst_ids = collect_instance_ids_for_families(active_doc, family_ids)
+                    uidoc = None
+                    try:
+                        if hasattr(__revit__, 'ActiveUIDocument') and __revit__.ActiveUIDocument:
+                            uidoc = __revit__.ActiveUIDocument
+                    except Exception:
+                        pass
+
+                    if uidoc:
+                        elem_id_list = List[ElementId](inst_ids)
+                        uidoc.Selection.SetElementIds(elem_id_list)
+                    lib_status = "Selected {0} instance(s) from {1} family/families in the project.".format(
+                        len(inst_ids), len(family_ids)
+                    )
+                except Exception as ex:
+                    lib_status = "Select instances error: {0}".format(str(ex))
                 continue
 
 

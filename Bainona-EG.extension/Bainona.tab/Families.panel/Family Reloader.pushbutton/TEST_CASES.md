@@ -111,3 +111,36 @@ Tool version under test: 1.0.1.0
 - [ ] A pending transaction halts the load run immediately to preserve project state.
 - [ ] Summary report is printed in the output panel and dialog reopens with a status message (`Load finished: L loaded, U updated, S unchanged, F failed.`).
 
+## Family Health (pending test, 22.11.2026)
+
+### Navigation & Layout (FH-3)
+- [ ] In Family Library dialog, switch to the "Health" tab.
+- [ ] Summary metric strip displays counts for: All, Issues, No Instances, Unused Types, In-Place, Many Types, Duplicates, Invalid Chars, Name = Type.
+- [ ] Clicking a summary metric button filters the grid to families matching that check; clicking it again or clicking "All" clears the filter.
+- [ ] Category dropdown filters families by category or `(All)`.
+- [ ] Search box filters families in real-time by family name, category, or findings text.
+- [ ] "Problems only" checkbox filters list to show only families with one or more findings.
+- [ ] "Select All" checks all visible families; "Select None" unchecks all.
+- [ ] Count label updates dynamically (`N / M families selected`).
+- [ ] DataGrid displays columns: Family, Category, Types, Unused, Instances, In-Place, Shared, Host, Findings.
+- [ ] No delete/purge button appears in v1 (purge functionality belongs to Model Cleanup tool).
+
+### Health Checks Logic (FH-1 & FH-2)
+- [ ] Unplaced family (`instance_count == 0`) flags `[WARN] No instances placed in project (purge candidate)`.
+- [ ] Placed family with unused types flags `[INFO] N of M type(s) have no instances`.
+- [ ] In-place family flags `[WARN] In-place family (degrades model performance)`.
+- [ ] Family with > 50 types flags `[WARN] Family has many types (N > 50)`.
+- [ ] Families with duplicate-like names in the same category (e.g. `Desk`, `Desk (1)`, `Desk - Copy`) flag `[WARN] Possible duplicate of '...' in category '...'`.
+- [ ] Families with Windows-forbidden chars (`<>:"/\\|?*`) or non-ASCII characters flag `[WARN] Name contains ... (blocks export)`.
+- [ ] Family whose name equals another family's type name in the same category flags `[WARN] Family name matches a type name of family '...' (confusing schedules)`.
+- [ ] Entire inspection is strictly read-only: no Revit transactions are started during collection or evaluation.
+- [ ] Nested family count is omitted (`None`) to maintain high performance on large models without opening RFAs.
+
+### Excel Export & Instance Selection (FH-3)
+- [ ] Click "Export to Excel...": `SaveFileDialog` prompts with default `<model> Family Health <yyyy-MM-dd>.xlsx`.
+- [ ] Saved workbook contains two sheets: `Summary` (project metadata, metrics breakdown, category breakdown) and `Families` (full family rows and findings).
+- [ ] Tick one or more families and click "Select Instances" (or footer action button):
+  - If 0 families ticked: warning message box prompts to select at least one family.
+  - If families ticked: window closes, `script.py` selects all instances of those families in Revit (`uidoc.Selection.SetElementIds`, no transaction), and window reopens on the Health tab with status reporting selected instance count.
+
+

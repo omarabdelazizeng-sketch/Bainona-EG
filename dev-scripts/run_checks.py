@@ -44,6 +44,7 @@ CHECKS = (
     ('test_ids_check.py', os.path.join('dev-scripts', 'test_ids_check.py')),
     ('test_audit_ui_fixes.py', os.path.join('dev-scripts', 'test_audit_ui_fixes.py')),
     ('test_family_library.py', os.path.join('dev-scripts', 'test_family_library.py')),
+    ('test_family_health.py', os.path.join('dev-scripts', 'test_family_health.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1')
 

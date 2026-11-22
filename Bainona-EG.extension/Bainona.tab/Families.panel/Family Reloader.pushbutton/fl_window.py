@@ -6,6 +6,7 @@ and self.result_params. No Revit writes inside event handlers.
 """
 
 import os
+import re
 import sys
 
 import clr
@@ -40,7 +41,18 @@ from bainona.family_library_logic import (
     POLICY_SKIP,
     POLICY_OVERWRITE,
     POLICY_SUFFIX,
+    evaluate_families_health,
+    filter_health_families,
+    export_health_report_to_excel,
 )
+from bainona.family_health_collector import (
+    collect_project_families_health,
+)
+
+try:
+    from Microsoft.Win32 import SaveFileDialog
+except Exception:
+    SaveFileDialog = None
 
 try:
     from Autodesk.Revit.DB import FilteredElementCollector, Family
@@ -66,6 +78,24 @@ class LibraryRow(object):
         self.Modified = item['modified_str']
         self.Loaded = item['is_loaded_str']
         self.Path = item['path']
+
+
+class HealthRow(object):
+    """View model row for the Health DataGrid."""
+    def __init__(self, item, is_selected=False):
+        self.item = item
+        self.IsSelected = is_selected
+        self.Id = item.get('id', 0)
+        self.FamilyName = item.get('name', u'')
+        self.Category = item.get('category', u'')
+        self.TypeCount = item.get('type_count', 0)
+        self.UnusedTypeCount = item.get('unused_type_count', 0)
+        self.InstanceCount = item.get('instance_count', 0)
+        self.InPlaceStr = "Yes" if item.get('is_in_place', False) else "No"
+        self.SharedStr = "Yes" if item.get('is_shared', False) else "No"
+        self.HostKind = item.get('host_kind', 'none')
+        self.FindingsText = item.get('findings_text', u'')
+        self.HasProblems = item.get('has_problems', False)
 
 
 class OA_FamilyLibraryWindow(OABaseWindow):
@@ -112,6 +142,16 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         # If library folder exists, scan it immediately
         if last_lib and os.path.isdir(last_lib):
             self._do_scan_library(last_lib)
+
+        # Health state
+        self._health_families = []
+        self._health_summary = {}
+        self._active_health_check = None
+        self._health_rows = ObservableCollection[HealthRow]()
+        self.UI_grid_health.ItemsSource = self._health_rows
+
+        # Collect and evaluate health families
+        self._init_health_data()
 
         # Tab selection
         try:
@@ -427,14 +467,176 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._update_library_count()
 
     # =========================================================================
+    # FAMILY HEALTH
+    # =========================================================================
+
+    def _init_health_data(self):
+        """Collect all families for health inspection and run checks."""
+        self._health_families = collect_project_families_health(self.doc)
+        self._health_families, self._health_summary = evaluate_families_health(self._health_families)
+        self._populate_health_ui()
+
+    def _populate_health_ui(self):
+        """Populate health summary strip and categories."""
+        by_chk = self._health_summary.get('by_check', {})
+        total = self._health_summary.get('total_families', 0)
+        probs = self._health_summary.get('families_with_problems', 0)
+
+        self.UI_btn_health_stat_all.Content = u"All ({0})".format(total)
+        self.UI_btn_health_stat_problems.Content = u"Issues ({0})".format(probs)
+
+        self.UI_btn_health_stat_no_inst.Content = u"No Instances ({0})".format(by_chk.get('no_instances', 0))
+        self.UI_btn_health_stat_unused_types.Content = u"Unused Types ({0})".format(by_chk.get('unused_types', 0))
+        self.UI_btn_health_stat_in_place.Content = u"In-Place ({0})".format(by_chk.get('in_place', 0))
+        self.UI_btn_health_stat_many_types.Content = u"Many Types ({0})".format(by_chk.get('many_types', 0))
+        self.UI_btn_health_stat_dup_names.Content = u"Duplicates ({0})".format(by_chk.get('duplicate_name', 0))
+        self.UI_btn_health_stat_invalid_chars.Content = u"Invalid Chars ({0})".format(by_chk.get('name_characters', 0))
+        self.UI_btn_health_stat_name_type.Content = u"Name = Type ({0})".format(by_chk.get('name_matches_type', 0))
+
+        # Categories
+        self.UI_cmb_health_cat.Items.Clear()
+        self.UI_cmb_health_cat.Items.Add(u'(All)')
+        cats = sorted(set(f.get('category', u'') for f in self._health_families))
+        for c in cats:
+            self.UI_cmb_health_cat.Items.Add(c)
+        self.UI_cmb_health_cat.SelectedIndex = 0
+
+        self._apply_health_filter()
+
+    def _apply_health_filter(self):
+        """Filter health families by category, search text, problems toggle, and active check."""
+        cat = None
+        if self.UI_cmb_health_cat.SelectedItem:
+            cat = str(self.UI_cmb_health_cat.SelectedItem)
+
+        query = self.UI_txt_health_search.Text.strip()
+        prob_only = bool(self.UI_chk_health_problems.IsChecked)
+
+        filtered = filter_health_families(
+            self._health_families,
+            query=query,
+            category=cat,
+            problems_only=prob_only,
+            active_check=self._active_health_check
+        )
+
+        self._health_rows.Clear()
+        for fam in filtered:
+            self._health_rows.Add(HealthRow(fam, is_selected=False))
+
+        self._update_health_count()
+
+    def _update_health_count(self):
+        total = len(self._health_families)
+        showing = len(self._health_rows)
+        selected = sum(1 for r in self._health_rows if r.IsSelected)
+        self.UI_lbl_health_count.Text = u"{0} / {1} families selected".format(selected, total)
+
+    def UIe_health_stat_click(self, sender, e):
+        """Filter grid by clicking a summary metric badge."""
+        tag = sender.Tag
+        if tag == 'all':
+            self._active_health_check = None
+            self.UI_chk_health_problems.IsChecked = False
+        elif tag == 'problems':
+            self._active_health_check = None
+            self.UI_chk_health_problems.IsChecked = True
+        else:
+            # Toggle check filter
+            if self._active_health_check == tag:
+                self._active_health_check = None
+            else:
+                self._active_health_check = tag
+
+        self._apply_health_filter()
+
+    def UIe_health_cat_changed(self, sender, e):
+        self._apply_health_filter()
+
+    def UIe_health_search_changed(self, sender, e):
+        self._apply_health_filter()
+
+    def UIe_health_problems_clicked(self, sender, e):
+        self._apply_health_filter()
+
+    def UIe_health_row_check_clicked(self, sender, e):
+        self._update_health_count()
+
+    def UIe_btn_health_sel_all(self, sender, e):
+        for r in self._health_rows:
+            r.IsSelected = True
+        self.UI_grid_health.Items.Refresh()
+        self._update_health_count()
+
+    def UIe_btn_health_sel_none(self, sender, e):
+        for r in self._health_rows:
+            r.IsSelected = False
+        self.UI_grid_health.Items.Refresh()
+        self._update_health_count()
+
+    def UIe_btn_health_export_excel(self, sender, e):
+        """Export family health report to Excel via SaveFileDialog."""
+        from Microsoft.Win32 import SaveFileDialog
+        import datetime
+
+        dlg = SaveFileDialog()
+        dlg.Title = 'Export Family Health Report'
+        dlg.Filter = 'Excel Workbook (*.xlsx)|*.xlsx'
+        date_str = datetime.date.today().strftime('%Y-%m-%d')
+        proj_name = 'Active Project'
+        try:
+            if self.doc:
+                proj_name = self.doc.Title
+        except Exception:
+            pass
+        clean_name = re.sub(r'[\/:*?"<>|]', '_', proj_name)
+        dlg.FileName = u"{0} Family Health {1}.xlsx".format(clean_name, date_str)
+
+        if dlg.ShowDialog():
+            export_health_report_to_excel(
+                dlg.FileName,
+                self._health_families,
+                self._health_summary,
+                project_name=proj_name
+            )
+            self.UI_status_label.Text = u"Exported health report: {0}".format(os.path.basename(dlg.FileName))
+            MessageBox.Show(
+                u"Family Health report exported successfully to:\n{0}".format(dlg.FileName),
+                "Bainona",
+                MessageBoxButton.OK
+            )
+
+    def UIe_btn_health_select_instances(self, sender, e):
+        """Select instances of ticked families in the project."""
+        self._trigger_select_instances()
+
+    def _trigger_select_instances(self):
+        checked_rows = [r for r in self._health_rows if r.IsSelected]
+        if not checked_rows:
+            MessageBox.Show(
+                "Please select at least one family in the list to select its instances.",
+                "Bainona",
+                MessageBoxButton.OK
+            )
+            return
+
+        self.result_action = 'select_instances'
+        self.result_params = {
+            'family_ids': [r.Id for r in checked_rows]
+        }
+        self.Close()
+
+    # =========================================================================
     # TAB & ACTION DISPATCH
     # =========================================================================
 
     def _update_action_button(self):
         if self.UI_tabs.SelectedIndex == 0:
             self.UI_btn_action.Content = "Export Families"
-        else:
+        elif self.UI_tabs.SelectedIndex == 1:
             self.UI_btn_action.Content = "Load Selected"
+        else:
+            self.UI_btn_action.Content = "Select Instances"
 
     def UIe_tab_changed(self, sender, e):
         self._update_action_button()
@@ -477,7 +679,7 @@ class OA_FamilyLibraryWindow(OABaseWindow):
             }
             self.Close()
 
-        else:
+        elif self.UI_tabs.SelectedIndex == 1:
             # Load tab
             checked_rows = [r for r in self._library_rows if r.IsSelected]
             if not checked_rows:
@@ -489,6 +691,10 @@ class OA_FamilyLibraryWindow(OABaseWindow):
                 'rfa_paths': [r.Path for r in checked_rows]
             }
             self.Close()
+
+        else:
+            # Health tab
+            self._trigger_select_instances()
 
     def UIe_btn_back_reloader(self, sender, e):
         """Switch back to the main Family Reloader window."""
