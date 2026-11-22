@@ -1,0 +1,189 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Family Library" Height="650" Width="950" MinHeight="550" MinWidth="850"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="60"/>
+            </Grid.RowDefinitions>
+
+            <!-- HEADER -->
+            <Grid Grid.Row="0" Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Family Library" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                    <Button Content="&#x2212;" Width="44" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+                    <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="44" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                    <Button Content="&#x2715;" Width="44" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- TABS -->
+            <TabControl x:Name="UI_tabs" Grid.Row="1" SelectedIndex="0" SelectionChanged="UIe_tab_changed" Background="{DynamicResource BgCard}" BorderThickness="0" Padding="0">
+                
+                <!-- TAB 1: EXPORT TO LIBRARY -->
+                <TabItem Header="Export to Library">
+                    <Grid Margin="18,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Target Folder -->
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Target Folder:" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="UI_txt_export_folder" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" Padding="6,0" FontFamily="{DynamicResource FontBody}"/>
+                            <Button x:Name="UI_btn_browse_export" Grid.Column="2" Content="Browse..." Height="28" Width="85" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_export"/>
+                        </Grid>
+
+                        <!-- Row 1: Options -->
+                        <Grid Grid.Row="1" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="UI_chk_subfolders" Content="Category subfolders" IsChecked="True" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                                <TextBlock Text="Conflict policy:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="UI_cmb_export_policy" Height="26" Width="140" SelectedIndex="0" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}">
+                                    <ComboBoxItem Content="Skip existing"/>
+                                    <ComboBoxItem Content="Overwrite"/>
+                                    <ComboBoxItem Content="Add date suffix"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 2: Search and Select -->
+                        <Grid Grid.Row="2" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="UI_txt_export_search" Width="200" Height="26" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_export_search_changed" FontFamily="{DynamicResource FontBody}"/>
+                                <Button Content="Select All" Height="26" Width="85" Margin="10,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_sel_all"/>
+                                <Button Content="Select None" Height="26" Width="95" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export_sel_none"/>
+                            </StackPanel>
+                            <TextBlock x:Name="UI_lbl_export_count" Grid.Column="1" Text="0 / 0 families selected" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Right" FontFamily="{DynamicResource FontMono}" FontSize="12"/>
+                        </Grid>
+
+                        <!-- Row 3: TreeView of project families -->
+                        <TreeView x:Name="UI_tree_export" Grid.Row="3" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" Padding="4">
+                        </TreeView>
+                    </Grid>
+                </TabItem>
+
+                <!-- TAB 2: LOAD FROM LIBRARY -->
+                <TabItem Header="Load from Library">
+                    <Grid Margin="18,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Library Folder Picker -->
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Library Folder:" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="UI_txt_library_folder" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" Padding="6,0" FontFamily="{DynamicResource FontBody}"/>
+                            <Button x:Name="UI_btn_browse_library" Grid.Column="2" Content="Browse..." Height="28" Width="85" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_browse_library"/>
+                            <Button x:Name="UI_btn_scan_library" Grid.Column="3" Content="Rescan" Height="28" Width="75" Margin="6,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_scan_library"/>
+                        </Grid>
+
+                        <!-- Row 1: Filter bar -->
+                        <Grid Grid.Row="1" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Category:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="UI_cmb_library_cat" Height="26" Width="150" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" SelectionChanged="UIe_library_cat_changed"/>
+                                <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                                <TextBox x:Name="UI_txt_library_search" Width="180" Height="26" VerticalContentAlignment="Center" Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_library_search_changed" FontFamily="{DynamicResource FontBody}"/>
+                                <Button Content="Select All" Height="26" Width="85" Margin="10,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_lib_sel_all"/>
+                                <Button Content="Select None" Height="26" Width="95" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_lib_sel_none"/>
+                            </StackPanel>
+                            <TextBlock x:Name="UI_lbl_library_count" Grid.Column="1" Text="0 / 0 families selected" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Right" FontFamily="{DynamicResource FontMono}" FontSize="12"/>
+                        </Grid>
+
+                        <!-- Row 2: DataGrid of library families -->
+                        <DataGrid x:Name="UI_grid_library" Grid.Row="2"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserSortColumns="True"
+                                  Background="{DynamicResource BgInput}"
+                                  RowBackground="{DynamicResource BgCard}"
+                                  AlternatingRowBackground="{DynamicResource BgAlt}"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{DynamicResource BorderLight}"
+                                  BorderBrush="{DynamicResource BorderLight}"
+                                  BorderThickness="1"
+                                  Foreground="{DynamicResource TextPrimary}"
+                                  FontFamily="{DynamicResource FontBody}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Select" Width="55" CanUserReorder="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Click="UIe_lib_row_check_clicked"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Family" Binding="{Binding FamilyName}" Width="2*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Modified" Binding="{Binding Modified}" Width="130" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Loaded" Binding="{Binding Loaded}" Width="70" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <!-- FOOTER -->
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="UI_status_label" Grid.Column="0" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" FontFamily="{DynamicResource FontMono}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Reload Tool..." Height="32" Width="110" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_back_reloader" ToolTip="Switch back to batch family reload across projects"/>
+                        <Button Content="Close" Height="32" Width="80" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
+                        <Button x:Name="UI_btn_action" Content="Export Families" Height="32" Width="140" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_action"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

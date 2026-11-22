@@ -69,3 +69,45 @@ Tool version under test: 1.0.1.0
 ## Safe audit fixes (pending test, 14.11.2026)
 
 - [ ] FR-a: Exercise LoadFamily results (False, Family), (True, Family), and a plain bool; declined loads show SKIP, successful existing/new loads show OK/ADDED.
+
+## Family Library (pending test, 22.11.2026)
+
+### Navigation & Modal Flow
+- [ ] In Family Reloader window, click "Library...": window closes and opens the Family Library dialog.
+- [ ] In Family Library dialog, click "Reload Tool...": returns to the main Family Reloader window.
+- [ ] Switching between "Export to Library" and "Load from Library" tabs updates the primary action button ("Export Families" vs "Load Selected").
+- [ ] Clicking Close or Esc dismisses the window cleanly without modifying project or disk files.
+
+### Export to Library (FL-2 & FL-3)
+- [ ] Active project loadable families (`family.IsEditable and not family.IsInPlace`) are displayed grouped by category with counts `Category (N)`.
+- [ ] Checking/unchecking a category checkbox checks/unchecks all its member families.
+- [ ] Unchecking some families in a category puts the category checkbox into indeterminate (three-state) mode.
+- [ ] Search box filters categories and families in real-time, auto-expanding categories that contain matching families.
+- [ ] "Select All" checks every family across all categories; "Select None" unchecks all.
+- [ ] Target folder selection via "Browse..." sets and remembers the folder in `%APPDATA%\Bainona\family_library.json`.
+- [ ] Export with "Category subfolders" checked saves files to `<folder>/<Category>/<Family>.rfa`; unchecked saves directly to `<folder>/<Family>.rfa`.
+- [ ] Existing-file policy — Skip (default): existing .rfa files on disk are skipped (`Skipped existing`), remaining families export.
+- [ ] Existing-file policy — Overwrite: existing .rfa files on disk are overwritten (`Saved`).
+- [ ] Existing-file policy — Add date suffix: existing .rfa files resolve to `<Family> (YYYY-MM-DD).rfa`; multiple collisions resolve to `(2)`, `(3)`, etc.
+- [ ] Families with Arabic or Unicode characters (e.g. `باب داخلي خشب`) export with intact names.
+- [ ] Invalid Windows filename characters (`<>:"/\\|?*`) and reserved names (`CON`, `PRN`, `AUX`) are sanitized safely.
+- [ ] Project document is strictly unmodified by Export (`doc.EditFamily` + `SaveAs` + `fam_doc.Close(False)`).
+- [ ] Output panel displays per-family status and a summary table (`Family | Category | Result | Path`).
+- [ ] Dialog reopens with a status message reporting the export counts (`Export finished: N saved, S skipped, F failed.`).
+
+### Library Browser & Load (FL-4)
+- [ ] Select or browse to a library folder: tool scans all `.rfa` files recursively.
+- [ ] Files at root level receive category `(root)`; files inside subfolders receive the top-level subfolder as category.
+- [ ] Revit backup files (`*.0001.rfa`) are ignored during scan.
+- [ ] DataGrid displays columns: Family, Category, Size, Modified, and Loaded (Yes/No matching families already in the active project).
+- [ ] Category dropdown filters list by specific category or `(All)`.
+- [ ] Search box filters list by family name or category (case-insensitive literal match).
+- [ ] "Select All" / "Select None" checks / unchecks all visible rows.
+- [ ] Clicking "Load Selected" loads each checked family in its own transaction named "Family Reloader: load from library".
+- [ ] Families already in the project update their parameter values via `LOAD_OPTS` (`[OK] Updated`).
+- [ ] Families not previously in the project load fresh (`[LOADED] Loaded fresh`).
+- [ ] Families with no changes report `[UNCHANGED]`.
+- [ ] Locked families in workshared models are skipped with owner reported.
+- [ ] A pending transaction halts the load run immediately to preserve project state.
+- [ ] Summary report is printed in the output panel and dialog reopens with a status message (`Load finished: L loaded, U updated, S unchanged, F failed.`).
+

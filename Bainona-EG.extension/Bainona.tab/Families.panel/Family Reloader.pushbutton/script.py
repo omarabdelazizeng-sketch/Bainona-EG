@@ -12,6 +12,8 @@ Description:
 
 Reload one or more RFA family files into multiple Revit projects at
 once. Works with both file-based (closed) and already-open projects.
+Also includes a Family Library to export active project loadable families
+to disk and browse/load library families into the project.
 
 For each file-based project the tool will:
   - Check the file is not read-only before opening.
@@ -30,14 +32,26 @@ In both cases a per-family status distinguishes:
   [LOCKED]-- family is checked out by another user (workshared only).
 
 _____________________________________________________________________
-How-To:
+How-To (Batch Reload):
 
 1. Click the button.
 2. Select one or more RFA family files.
-3. Add project files (.rvt) and/or click "Add Open" to include
-   projects currently open in Revit.
-4. Click "Reload Families".
-5. Check the output panel for the detailed report and summary table.
+3. Add project files (.rvt) and/or click "Add Open" to include projects
+   currently open in Revit.
+4. Click "Reload Families" and let the tool reload, save/sync, and
+   close each file-based project (open projects stay open).
+5. Review the summary in the pyRevit output panel.
+
+How-To (Export to library):
+
+1. Click "Library..." in the window (opens Family Library).
+2. Pick target folder, subfolder option, and existing-file policy (Skip/Overwrite/Suffix).
+3. Tick families or categories, then click "Export Families".
+
+How-To (Load from library):
+
+1. In Family Library, switch to "Load from Library" and pick a library folder.
+2. Filter by category or search, tick families, and click "Load Selected".
 
 _____________________________________________________________________
 TODO:
@@ -53,6 +67,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
+- [22.11.2026] pending test -- FEATURE. Export active project loadable families to a folder library and browse/load families from library.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
 - [14.11.2026] pending test -- FIX. Read the LoadFamily result flag so declined
@@ -75,17 +90,20 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
-from bainona.transactions import commit, safe_rollback
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
 
 from Autodesk.Revit.DB import (
     Transaction,
+    TransactionStatus,
     OpenOptions,
     ModelPathUtils,
     IFamilyLoadOptions,
     FamilySource,
+    SaveAsOptions,
 )
 from Autodesk.Revit.UI import TaskDialog
+from pyrevit import forms
 from pyrevit import script as pyscript
 from oa_utils import (
     get_save_method,
@@ -95,7 +113,13 @@ from oa_utils import (
     is_family_in_doc,
     progress_bar,
 )
+from bainona.ids import make_id
+from bainona.family_library_logic import (
+    build_export_target_path,
+    resolve_existing_file_policy,
+)
 from fr_window import OA_FamilyReloaderWindow
+from fl_window import OA_FamilyLibraryWindow
 
 output = pyscript.get_output()
 app    = __revit__.Application  # noqa: F821
@@ -283,33 +307,219 @@ def process_open_doc(doc, rfa_paths):
 
 
 # =============================================================================
-# STEP 5 -- MAIN
+# STEP 4c -- FAMILY LIBRARY: EXPORT TO FOLDER LIBRARY
 # =============================================================================
 
-def main():
+def execute_export(doc, params):
+    """
+    Export ticked loadable families from doc to the chosen target library folder.
+    NO transaction open:
+      fam_doc = doc.EditFamily(family)
+      fam_doc.SaveAs(path, SaveAsOptions() with OverwriteExistingFile only when policy is Overwrite)
+      always fam_doc.Close(False) in a finally
+    One family's failure is reported and the run continues.
+    Progress in pyRevit output (output.update_progress).
+    Report table: family, category, result (Saved / Skipped existing / Failed + reason), path.
+    """
+    target_folder  = params['target_folder']
+    use_subfolders = params['use_subfolders']
+    policy         = params['policy']
+    family_ids     = params['family_ids']
 
-    output.print_md('## Reload Families')
+    output.print_md('---')
+    output.print_md('## Export Families to Library')
+    output.print_md('**Target folder:** `{0}` | **Policy:** `{1}` | **Subfolders:** `{2}`'.format(
+        target_folder, policy, use_subfolders))
 
-    # Collect currently-open project documents to offer in the UI
-    open_revit_docs = []
-    try:
-        for d in app.Documents:
-            if not d.IsFamilyDocument and not d.IsLinked:
-                open_revit_docs.append(d)
-    except Exception as ex:
-        output.print_md('[WARN] Could not enumerate open documents: {0}'.format(str(ex)))
+    results = []
+    total = len(family_ids)
 
-    output.print_md('**Launching UI Dashboard...**')
-    ui_window = OA_FamilyReloaderWindow(open_revit_docs=open_revit_docs)
-    ui_window.ShowDialog()
+    for idx, fid in enumerate(family_ids, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
 
-    if not ui_window.result_params:
-        output.print_md('**[SKIP] User cancelled the operation.**')
-        return
+        try:
+            fam_el = doc.GetElement(make_id(fid))
+        except Exception:
+            fam_el = None
 
-    rfa_paths = ui_window.result_params['rfa_paths']
-    rvt_paths = ui_window.result_params['rvt_paths']
-    open_docs = ui_window.result_params.get('open_docs', [])
+        if not fam_el:
+            results.append({
+                'name': 'Unknown ({0})'.format(fid),
+                'category': 'Unknown',
+                'result': 'Failed: family element not found',
+                'path': ''
+            })
+            continue
+
+        fam_name = fam_el.Name
+        cat_name = fam_el.FamilyCategory.Name if fam_el.FamilyCategory else u'(root)'
+
+        # Plan target path and evaluate conflict policy
+        target_path = build_export_target_path(target_folder, cat_name, fam_name, use_subfolders=use_subfolders)
+        eff_path, eff_action = resolve_existing_file_policy(target_path, policy=policy)
+
+        if eff_action == 'skip':
+            output.print_md('&nbsp;&nbsp;[SKIP] {0} ({1}) -- already exists on disk'.format(fam_name, cat_name))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Skipped existing',
+                'path': eff_path
+            })
+            continue
+
+        fam_doc = None
+        try:
+            fam_doc = doc.EditFamily(fam_el)
+            save_opts = SaveAsOptions()
+            save_opts.OverwriteExistingFile = (eff_action == 'overwrite')
+
+            pdir = os.path.dirname(eff_path)
+            if pdir and not os.path.exists(pdir):
+                try:
+                    os.makedirs(pdir)
+                except Exception:
+                    pass
+
+            fam_doc.SaveAs(eff_path, save_opts)
+            output.print_md('&nbsp;&nbsp;[OK] Saved {0} &rarr; `{1}`'.format(fam_name, eff_path))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Saved',
+                'path': eff_path
+            })
+        except Exception as ex:
+            err_msg = str(ex).split('\n')[0]
+            output.print_md('&nbsp;&nbsp;[ERROR] Failed {0}: {1}'.format(fam_name, err_msg))
+            results.append({
+                'name': fam_name,
+                'category': cat_name,
+                'result': 'Failed: {0}'.format(err_msg),
+                'path': eff_path
+            })
+        finally:
+            if fam_doc:
+                try:
+                    fam_doc.Close(False)
+                except Exception:
+                    pass
+
+    # Print summary table
+    output.print_md('---')
+    output.print_md(
+        '### Export Summary\n\n'
+        '| Family | Category | Result | Path |\n'
+        '|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` |'.format(
+            r['name'], r['category'], r['result'], r['path']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
+# STEP 4d -- FAMILY LIBRARY: LOAD FROM FOLDER LIBRARY
+# =============================================================================
+
+def execute_load_from_library(doc, params):
+    """
+    Load chosen families from disk into doc.
+    One transaction per family: "Family Reloader: load from library"
+    Reuses LOAD_OPTS (OverwriteFamily) so loaded families that already exist
+    follow the same overwrite-parameter-values choice the reload workflow uses.
+    Uses bainona.transactions commit / safe_rollback; a Pending commit stops the run.
+    Report: loaded / updated / unchanged / failed.
+    """
+    rfa_paths = params['rfa_paths']
+
+    output.print_md('---')
+    output.print_md('## Load Families from Library')
+
+    results = []
+    total = len(rfa_paths)
+
+    for idx, rfa in enumerate(rfa_paths, 1):
+        try:
+            output.update_progress(idx, total)
+        except Exception:
+            pass
+
+        fam_name = os.path.splitext(os.path.basename(rfa))[0]
+        output.print_md('&nbsp;&nbsp;&nbsp;Loading: {0}'.format(fam_name))
+
+        if doc.IsWorkshared:
+            owner = get_family_owner(doc, fam_name, output)
+            if owner:
+                msg = 'Locked by "{0}"'.format(owner)
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[LOCKED] {0}'.format(msg))
+                results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+                continue
+
+        already_in_doc = is_family_in_doc(doc, fam_name)
+
+        t = Transaction(doc, 'Family Reloader: load from library')
+        try:
+            t.Start()
+            loaded = doc.LoadFamily(rfa, LOAD_OPTS)
+            if isinstance(loaded, tuple):
+                loaded = loaded[0]
+            commit(t)
+
+            if loaded:
+                if already_in_doc:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Updated (was already in project)')
+                    results.append({'name': fam_name, 'status': 'updated', 'detail': 'updated existing', 'path': rfa})
+                else:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[LOADED] Loaded fresh into project')
+                    results.append({'name': fam_name, 'status': 'loaded', 'detail': 'loaded new', 'path': rfa})
+            else:
+                output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[UNCHANGED] Already up-to-date (no changes detected)')
+                results.append({'name': fam_name, 'status': 'unchanged', 'detail': 'already up-to-date', 'path': rfa})
+
+        except CommitFailed as cf:
+            msg = str(cf).split('\n')[0]
+            if cf.status == TransactionStatus.Pending:
+                # Pending: Revit still owns the outcome; no rollback, no further API calls.
+                results.append({'name': fam_name, 'status': 'failed', 'detail': 'Pending (unresolved)', 'path': rfa})
+                output.print_md('**[HALTED]** Transaction status is Pending. Halting library load.')
+                break
+            safe_rollback(t)
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] Commit failed: {0}'.format(msg))
+            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+        except Exception as ex:
+            safe_rollback(t)
+            msg = str(ex).split('\n')[0]
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[ERROR] {0}'.format(msg))
+            results.append({'name': fam_name, 'status': 'failed', 'detail': msg, 'path': rfa})
+
+    # Summary table
+    output.print_md('---')
+    output.print_md(
+        '### Load Summary\n\n'
+        '| Family | Status | Detail | Path |\n'
+        '|---|---|---|---|\n' +
+        '\n'.join('| {0} | {1} | {2} | `{3}` |'.format(
+            r['name'], r['status'].upper(), r['detail'], r['path']
+        ) for r in results)
+    )
+
+    return results
+
+
+# =============================================================================
+# STEP 4e -- EXECUTE BATCH RELOAD WORKFLOW
+# =============================================================================
+
+def run_reload_workflow(params):
+    """Execute the multi-project reload workflow."""
+    rfa_paths = params['rfa_paths']
+    rvt_paths = params['rvt_paths']
+    open_docs = params.get('open_docs', [])
 
     output.print_md('**Families selected:** {0}'.format(
         ', '.join(os.path.basename(f) for f in rfa_paths)))
@@ -425,6 +635,86 @@ def main():
             total['error'],
         )
     )
+
+
+# =============================================================================
+# STEP 5 -- MAIN WITH MODAL REOPEN LOOP
+# =============================================================================
+
+def main():
+    output.print_md('## Family Reloader')
+
+    # Collect currently-open project documents to offer in the UI
+    open_revit_docs = []
+    try:
+        for d in app.Documents:
+            if not d.IsFamilyDocument and not d.IsLinked:
+                open_revit_docs.append(d)
+    except Exception as ex:
+        output.print_md('[WARN] Could not enumerate open documents: {0}'.format(str(ex)))
+
+    active_doc = None
+    try:
+        if hasattr(__revit__, 'ActiveUIDocument') and __revit__.ActiveUIDocument:
+            active_doc = __revit__.ActiveUIDocument.Document
+    except Exception:
+        pass
+
+    current_mode = 'reloader'
+    lib_status   = None
+    lib_tab      = 0
+
+    while current_mode:
+        if current_mode == 'reloader':
+            output.print_md('**Launching UI Dashboard...**')
+            ui_window = OA_FamilyReloaderWindow(open_revit_docs=open_revit_docs)
+            ui_window.ShowDialog()
+
+            if ui_window.result_action == 'open_library':
+                current_mode = 'library'
+                continue
+
+            if not ui_window.result_params:
+                output.print_md('**[SKIP] User cancelled the operation.**')
+                break
+
+            run_reload_workflow(ui_window.result_params)
+            break
+
+        elif current_mode == 'library':
+            if not active_doc:
+                forms.alert('No active project document found. Open a project to use the Family Library.', title=__title__)
+                break
+
+            lib_win = OA_FamilyLibraryWindow(doc=active_doc, status_message=lib_status, initial_tab=lib_tab)
+            lib_win.ShowDialog()
+
+            if not lib_win.result_action:
+                break
+
+            if lib_win.result_action == 'back_to_reloader':
+                current_mode = 'reloader'
+                continue
+
+            if lib_win.result_action == 'export':
+                lib_tab = 0
+                results = execute_export(active_doc, lib_win.result_params)
+                saved   = sum(1 for r in results if r['result'] == 'Saved')
+                skipped = sum(1 for r in results if r['result'] == 'Skipped existing')
+                failed  = sum(1 for r in results if r['result'].startswith('Failed'))
+                lib_status = "Export finished: {0} saved, {1} skipped, {2} failed.".format(saved, skipped, failed)
+                continue
+
+            if lib_win.result_action == 'load':
+                lib_tab = 1
+                results   = execute_load_from_library(active_doc, lib_win.result_params)
+                loaded    = sum(1 for r in results if r['status'] == 'loaded')
+                updated   = sum(1 for r in results if r['status'] == 'updated')
+                unchanged = sum(1 for r in results if r['status'] == 'unchanged')
+                failed    = sum(1 for r in results if r['status'] == 'failed')
+                lib_status = "Load finished: {0} loaded, {1} updated, {2} unchanged, {3} failed.".format(
+                    loaded, updated, unchanged, failed)
+                continue
 
 
 if __name__ == '__main__':

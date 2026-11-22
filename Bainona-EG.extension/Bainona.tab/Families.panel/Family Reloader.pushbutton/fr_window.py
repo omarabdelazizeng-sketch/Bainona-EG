@@ -42,6 +42,7 @@ class OA_FamilyReloaderWindow(OABaseWindow):
         super(OA_FamilyReloaderWindow, self).__init__()   # injects OAStyles
 
         self.result_params    = None
+        self.result_action    = None
         self._open_revit_docs = open_revit_docs or []
 
         self.rfa_collection = ObservableCollection[FileItem]()
@@ -114,6 +115,7 @@ class OA_FamilyReloaderWindow(OABaseWindow):
             MessageBox.Show("Please add at least one project (.rvt file or open project).", "BEC", MessageBoxButton.OK)
             return
 
+        self.result_action = 'reload'
         self.result_params = {
             'rfa_paths': [item.Path for item in self.rfa_collection],
             'rvt_paths': [item.Path for item in self.prj_collection if not item.is_open],
@@ -121,10 +123,17 @@ class OA_FamilyReloaderWindow(OABaseWindow):
         }
         self.Close()
 
+    def UIe_btn_library(self, sender, e):
+        self.result_action = 'open_library'
+        self.result_params = None
+        self.Close()
+
     # =========================================================================
     # WINDOW CONTROLS
     # =========================================================================
     def UIe_btn_cancel(self, sender, e):
+        self.result_action = None
+        self.result_params = None
         self.Close()
 
     # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
