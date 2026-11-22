@@ -8,6 +8,7 @@ Every check here caught a real launch crash that the offline suites missed:
   CLR-only members there; use Element.Name.__get__)
 - a code-built DataGrid column Width set to a bare number (needs DataGridLength)
 - DataTable.Rows.Add(values) with a Python list (one cell gets the whole list)
+- get_Parameter(make_id(-n)): an ElementId where a BuiltInParameter is required
 """
 from __future__ import print_function
 
@@ -118,6 +119,8 @@ def check_text_rules():
             for i, line in enumerate(src.splitlines(), 1):
                 if width_re.match(line):
                     problems.append('{0}:{1}: DataGrid column Width needs DataGridLength(...)'.format(rel, i))
+        if re.search(r'get_Parameter\(\s*make_id\(', src):
+            problems.append(rel + ': get_Parameter(make_id(...)) passes an ElementId; use DB.BuiltInParameter.X')
         for m in re.finditer(r'\.Rows\.Add\((values|row_values|vals|cells)\)', src):
             problems.append('{0}: DataTable.Rows.Add({1}) passes a list as ONE cell; unpack with *'.format(rel, m.group(1)))
     return problems
