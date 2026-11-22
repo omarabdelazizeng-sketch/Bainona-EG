@@ -280,6 +280,7 @@ tool. Rule of three: extract on the third copy, not the second.
 - [ ] `run_tool(main, __title__)` is the entry point
 - [ ] Step 1 of `main()` is validation
 - [ ] No Revit writes inside `ShowDialog()` handlers
+- [ ] Tick grids: wire `bainona.grid_ticks.enable_range_tick` after ItemsSource for Shift/Ctrl selection + Space, editor guards, protected-row skips, and the existing tick/count/refresh path.
 - [ ] Every step that can fail has try/except with `output.print_md` + `TaskDialog`
 - [ ] No bare `except: pass`
 - [ ] Every transaction has a rollback path

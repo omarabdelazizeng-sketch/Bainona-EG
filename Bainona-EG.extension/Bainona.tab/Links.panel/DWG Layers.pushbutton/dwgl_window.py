@@ -21,6 +21,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import Visibility
 from System.Windows.Media import SolidColorBrush, Color as WpfColor, Colors
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.dwg_layers_logic import (
     DwgLayerRow,
     apply_profile,
@@ -261,6 +262,8 @@ class OA_ViewPickerWindow(OABaseWindow):
 
         self._views_collection = ObservableCollection[ViewDisplayItem]()
         self.UI_views_grid.ItemsSource = self._views_collection
+        enable_range_tick(self.UI_views_grid, lambda item: item.IsSelected,
+                          self._set_view_ticks, can_tick=lambda item: item.CanSelect)
 
         # Populate view types combo
         types = sorted(list(set(v.view_type for v in self._all_views)))
@@ -295,16 +298,16 @@ class OA_ViewPickerWindow(OABaseWindow):
     def UIe_filter_type_changed(self, sender, e):
         self._rebuild_collection()
 
-    def UIe_btn_select_all(self, sender, e):
-        for v in self._views_collection:
-            if v.CanSelect:
-                v.is_selected = True
+    def _set_view_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
 
+    def UIe_btn_select_all(self, sender, e):
+        self._set_view_ticks(list(self._views_collection), True)
+
     def UIe_btn_select_none(self, sender, e):
-        for v in self._views_collection:
-            v.is_selected = False
-        self._rebuild_collection()
+        self._set_view_ticks(list(self._views_collection), False)
 
     def UIe_btn_ok(self, sender, e):
         self.result_selected_ids = [v.view_id for v in self._all_views if v.is_selected]
@@ -347,6 +350,8 @@ class OA_DwgLayersWindow(OABaseWindow):
         # Setup Layer Grid ObservableCollection
         self._layer_collection = ObservableCollection[LayerDisplayItem]()
         self.UI_layers_grid.ItemsSource = self._layer_collection
+        enable_range_tick(self.UI_layers_grid, lambda item: item.IsSelected,
+                          self._set_layer_ticks)
 
         # Refresh target views summary & rebuild grid
         self._update_target_views_summary()
@@ -500,15 +505,16 @@ class OA_DwgLayersWindow(OABaseWindow):
     # SELECTION & VISIBILITY ACTIONS
     # =========================================================================
 
-    def UIe_btn_select_all(self, sender, e):
-        for item in self._layer_collection:
-            item.IsSelected = True
+    def _set_layer_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_layers_grid()
 
+    def UIe_btn_select_all(self, sender, e):
+        self._set_layer_ticks(list(self._layer_collection), True)
+
     def UIe_btn_select_none(self, sender, e):
-        for item in self._layer_collection:
-            item.IsSelected = False
-        self._rebuild_layers_grid()
+        self._set_layer_ticks(list(self._layer_collection), False)
 
     def UIe_btn_show_ticked(self, sender, e):
         ticked = [item for item in self._layer_collection if item.IsSelected]

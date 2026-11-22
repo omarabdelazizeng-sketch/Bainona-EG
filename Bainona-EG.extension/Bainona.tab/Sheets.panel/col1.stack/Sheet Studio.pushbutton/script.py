@@ -21,6 +21,7 @@ or record as an issue. Save named profiles to reuse all settings.
 After an IFC + IDS check in Export, use Failing elements... to select or isolate non-compliant elements in a new 3D view.
 
 Last Updates:
+- [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
 - [22.11.2026] pending test -- Select failing elements: select or isolate in a new 3D view the Revit elements behind IDS-failing IFC entities.
 - [22.11.2026] pending test -- Remove Clouds: remove revision clouds and tags by revision, sheet, and view while preserving revisions and sheet assignments.
 - [16.11.2026] 1.0.0.0 -- first release, verified live in Revit 2025: Sheets editing, New Sheets, Placeholders, Revisions, Export (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, IFC + IDS check, Schedules to Excel), issue register.

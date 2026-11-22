@@ -71,7 +71,7 @@
 
             <!-- ================= VIEWS DATAGRID ================= -->
             <Grid Grid.Row="2" Margin="12,8">
-                <DataGrid x:Name="UI_views_grid"
+                <DataGrid x:Name="UI_views_grid" SelectionMode="Extended"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"
                           CanUserSortColumns="False"

@@ -48,6 +48,7 @@ from System.Windows.Interop import HwndSource, WindowInteropHelper
 from System.Drawing import Graphics
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from ss_export import ExportMixin
 from bainona.sheet_studio_logic import (natural_sort_key, search_matches, filter_matches,
                                         normalise_state, save_json, preference_path,
@@ -410,6 +411,8 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             collection = ObservableCollection[SheetRow]()
             self._collections[name] = collection
             getattr(self, name).ItemsSource = collection
+        enable_range_tick(self.UI_sheets_grid, lambda row: row.IsSelected,
+                          self._set_sheet_ticks)
         self._group_options = [(p['key'], p['label']) for p in self._specs]
         if snapshot['has_collections']:
             self._group_options.insert(0, ('collection', 'Sheet Collection'))
@@ -1129,6 +1132,11 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         else:
             self._ticked_ids.discard(row.Id)
 
+    def _set_sheet_ticks(self, rows, value):
+        for row in rows:
+            self._set_tick(row, value)
+        self._refresh_ticks()
+
     def _refresh_ticks(self):
         if not self._commit_active():
             return
@@ -1163,7 +1171,9 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             elif e.Key == Key.C:
                 self._copy_cells()
                 e.Handled = True
-        elif e.Key == Key.Space:
+        elif e.Key == Key.Space and sender != self.UI_sheets_grid:
+            # Sheets Space is owned by bainona.grid_ticks (typing/edit guards
+            # and selection restoration); retain the other tabs' existing path.
             rows = list(sender.SelectedItems)
             if not rows:
                 rows = list(set(c.Item for c in sender.SelectedCells))
