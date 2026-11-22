@@ -19,6 +19,8 @@ tooltip: |
   the SP file is gone), an opt-in update-existing mode (union categories
   on same-GUID parameters), and a recently-used SP files list.
 
+  How-To: To edit a shared parameter file without Revit model writes, click 'Edit SP file…' in the Parameters step.
+
   Last Updates:
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -26,6 +28,7 @@ tooltip: |
   release not yet confirmed in Revit. On 26.10.2026 the whole history below
   was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [22.11.2026] pending test -- FEATURE. Shared Parameter File Editor: open, edit groups and parameters in a grid, find/replace, safe atomic save with backup, round-trip preserving file encoding and column format.
     - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).

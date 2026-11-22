@@ -18,6 +18,8 @@ configs (embedded definitions when the SP file is gone), an opt-in
 update-existing mode (union categories on same-GUID parameters) and a
 recently-used SP files list.
 
+How-To: To edit a shared parameter file without Revit model writes, click 'Edit SP file…' in the Parameters step.
+
 _____________________________________________________________________
 Last Updates:
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -29,6 +31,7 @@ On 26.10.2026 the whole history below was REPLAYED under that rule; this tool
 had no version before. "(was vN.N)" is the old label, which the commits, PRs,
 CHANGELOG and TEST_CASES.md still use for that release.
 
+- [22.11.2026] pending test -- FEATURE. Shared Parameter File Editor: open, edit groups and parameters in a grid, find/replace, safe atomic save with backup, round-trip preserving file encoding and column format.
 - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).
@@ -406,12 +409,22 @@ def main():
     user_sp_file = app.SharedParametersFilename
 
     # ----- show wizard ----------------------------------------------------
-    window = OA_BatchSPImportWindow(app, all_categories, group_options)
-    window.ShowDialog()
+    while True:
+        window = OA_BatchSPImportWindow(app, all_categories, group_options)
+        window.ShowDialog()
 
-    if window.result_action != 'run':
-        _restore_sp_file(user_sp_file)
-        return
+        if window.result_action == 'edit_sp_file':
+            target_sp = getattr(window, '_sp_path', None) or user_sp_file
+            from spf_window import OA_SPFileEditorWindow
+            editor = OA_SPFileEditorWindow(app, initial_file=target_sp)
+            editor.ShowDialog()
+            continue
+
+        if window.result_action != 'run':
+            _restore_sp_file(user_sp_file)
+            return
+
+        break
 
     rvt_files       = window.result_rvt_files
     sp_file_path    = window.result_sp_file
