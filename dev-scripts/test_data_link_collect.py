@@ -499,7 +499,7 @@ class CollectorTests(unittest.TestCase):
 
         typ = IronPythonType(102, self.walls, name=u'نوع حائط')
         doc = Document([typ])
-        with mock.patch.object(DB, 'Element', NS(Name=NS(GetValue=lambda e: e.fallback_name))):
+        with mock.patch.object(DB, 'Element', NS(Name=NS(__get__=lambda e: e.fallback_name))):
             row = collect.read_rows(doc, [typ.Id], [], 'types')[0]
         self.assertEqual(row['type'], u'نوع حائط')
 
