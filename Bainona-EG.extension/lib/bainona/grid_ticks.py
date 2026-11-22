@@ -25,7 +25,8 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None):
     set_ticked(items, value) must keep the row objects, even when rebuilding its
     collection. can_tick mirrors checkbox eligibility, not model editability.
     """
-    from System import Object
+    from System import Action, Object
+    from System.Windows.Threading import DispatcherPriority
     from System.Windows import (ContentElement, ContentOperations,
                                 LogicalTreeHelper)
     from System.Windows.Controls import (ComboBox, DataGridCell,
@@ -98,9 +99,18 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None):
         if (current.IsValid and _contains(available, current.Item)
                 and _contains(grid.Columns, current.Column)):
             grid.CurrentCell = current
-        # A Clear/Add refresh may detach the focused checkbox/cell altogether.
-        if had_focus and not grid.IsKeyboardFocusWithin:
-            grid.Focus()
+        # A Clear/Add refresh may detach the focused checkbox/cell altogether,
+        # and the row containers are regenerated only on the next layout pass,
+        # which can drop keyboard focus to nothing AFTER this point (live,
+        # Revit 2025: the second Space left focus on no element, so the third
+        # never reached the grid). Restore now and again once layout is done.
+        if had_focus:
+            _refocus()
+            grid.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, Action(_refocus))
+
+    def _refocus():
+        if grid.IsVisible and grid.IsEnabled and not grid.IsKeyboardFocusWithin:
+            Keyboard.Focus(grid)
 
     def UIe_range_tick_key_down(sender, e):
         if e.Handled or e.Key != Key.Space or not grid.IsEnabled:
