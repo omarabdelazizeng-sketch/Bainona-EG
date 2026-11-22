@@ -67,7 +67,7 @@ def _name(element):
     try:
         return text_type(element.Name)
     except Exception:
-        return text_type(DB.Element.Name.GetValue(element))
+        return text_type(DB.Element.Name.__get__(element))
 
 
 def _row(element, group, detail='', uses=0, allowed=None, **facts):
