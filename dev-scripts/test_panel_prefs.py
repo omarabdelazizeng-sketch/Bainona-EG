@@ -41,7 +41,7 @@ class PanelPrefsTests(unittest.TestCase):
     def test_real_discovery(self):
         self.assertEqual([p['name'] for p in self.panels], [
             'Dev', 'Links', 'Views', 'Families', 'model', 'Structure',
-            'Parameters', 'Template', 'Coordination', 'Electrical', 'Sheets', 'Help'])
+            'Parameters', 'Select', 'Template', 'Coordination', 'Electrical', 'Sheets', 'Help'])
         by_name = dict((p['name'], p) for p in self.panels)
         self.assertEqual([p['name'] for p in self.panels if p['locked']], ['Dev', 'Help'])
         self.assertEqual(by_name['Dev']['buttons'], ['About', 'Theme', 'Panels'])
@@ -77,7 +77,7 @@ class PanelPrefsTests(unittest.TestCase):
     def test_first_run_and_merge_does_not_modify_input(self):
         self.assertEqual([g['name'] for g in self.prefs['groups']], [P.ALWAYS_ON, P.UNGROUPED])
         self.assertEqual(self.group(P.ALWAYS_ON)['panels'], ['Dev', 'Help'])
-        self.assertEqual(len(self.group(P.UNGROUPED)['panels']), 10)
+        self.assertEqual(len(self.group(P.UNGROUPED)['panels']), 11)
         self.assertEqual(self.prefs['hidden'], [])
         original = copy.deepcopy(self.prefs)
         merged = P.merge(self.prefs, self.panels)
@@ -223,7 +223,7 @@ class RibbonTests(unittest.TestCase):
 
     def test_hidden_panels_are_restored_and_locked_cannot_hide(self):
         applied, missing = R.apply_visibility(['Electrical', 'Dev', 'Help'])
-        self.assertEqual(len(applied), 12)
+        self.assertEqual(len(applied), 13)
         self.assertEqual(missing, [])
         index = [p['name'] for p in self.records].index('Electrical')
         self.assertFalse(self.panels[index].IsVisible)
@@ -248,7 +248,7 @@ class RibbonTests(unittest.TestCase):
         self.ribbon.Tabs = []
         applied, missing = R.apply_visibility([])
         self.assertEqual(applied, [])
-        self.assertEqual(len(missing), 12)
+        self.assertEqual(len(missing), 13)
 
     def test_ambiguous_panels_and_api_failure_do_not_raise(self):
         self.panels.append(Object(Source=Object(Title='Links'), Id='', IsVisible=True))
