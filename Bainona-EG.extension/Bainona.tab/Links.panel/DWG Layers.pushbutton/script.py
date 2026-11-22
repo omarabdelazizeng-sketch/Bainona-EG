@@ -72,7 +72,7 @@ def _is_template_controlling_vg(template):
         return False
     try:
         non_controlled = template.GetNonControlledTemplateParameterIds()
-        import_param_id = ElementId(BuiltInParameter.VIS_GRAPHICS_OVERRIDES_IMPORT)
+        import_param_id = ElementId(BuiltInParameter.VIS_GRAPHICS_IMPORT)
         return not non_controlled.Contains(import_param_id)
     except Exception:
         return False
