@@ -68,6 +68,7 @@ CHECKS = (
     ('test_excel_table_logic.py', os.path.join('dev-scripts', 'test_excel_table_logic.py')),
     ('test_align_viewports.py', os.path.join('dev-scripts', 'test_align_viewports.py')),
     ('test_dwg_layers_logic.py', os.path.join('dev-scripts', 'test_dwg_layers_logic.py')),
+    ('test_workset_rules.py', os.path.join('dev-scripts', 'test_workset_rules.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
               'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1')
