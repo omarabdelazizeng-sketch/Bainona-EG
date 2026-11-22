@@ -22,6 +22,7 @@ CHECKS = (
     ('test_data_link_collect.py', os.path.join('dev-scripts', 'test_data_link_collect.py')),
     ('test_data_link_values.py', os.path.join('dev-scripts', 'test_data_link_values.py')),
     ('test_data_link_write.py', os.path.join('dev-scripts', 'test_data_link_write.py')),
+    ('test_data_link_types.py', os.path.join('dev-scripts', 'test_data_link_types.py')),
     ('test_data_link_xlsx.py', os.path.join('dev-scripts', 'test_data_link_xlsx.py')),
     ('test_data_link_editing.py', os.path.join('dev-scripts', 'test_data_link_editing.py')),
     ('test_data_link_ui.py', os.path.join('dev-scripts', 'test_data_link_ui.py')),

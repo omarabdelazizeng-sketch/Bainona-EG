@@ -95,8 +95,12 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
         for index, spec in enumerate(selected, len(FIXED)):
             options = (['Yes', 'No'] if values.kind(spec) == 'YesNo' else
                        [item[0] for item in choices.get(logic.column_id(spec), spec.get('choices', ()))])
+            if logic.column_id(spec) == logic.TYPE_COLUMN:
+                options = [label for row in members for label, tid in
+                           row.get('cells', {}).get(logic.TYPE_COLUMN, {}).get('choices', ())]
             if options:
-                validations[index] = sorted(set(options))
+                validations[index] = (sorted(set(options), key=lambda label: (logic._natural_key(label), label))
+                                      if logic.column_id(spec) == logic.TYPE_COLUMN else sorted(set(options)))
 
         def data_rows(members=members, ids=ids):
             for row in members:
@@ -335,6 +339,20 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     specs = dict((logic.column_id(s), s) for s in workbook['specs'])
     counts = dict(rows_matched=0, rows_not_found=0, change=0, already_matching=0, conflict=0, problem=0)
     review, typed = [], {}
+    # Type parameters on rows changing type target the NEW type. Include
+    # unchanged cells too so converging rows cannot silently disagree.
+    target_types = {}
+    for file_row in workbook['rows']:
+        row = by_uid.get(file_row['unique_id'])
+        if row is None:
+            continue
+        target_types[row['unique_id']] = ('type-id:' + row['type_id'] if row.get('type_id') else
+                                         row.get('type_unique_id') or row['unique_id'])
+        for file_cell in file_row['cells']:
+            if file_cell['column_id'] == logic.TYPE_COLUMN and file_cell['text']:
+                tid, unused, problem = logic.parse_type_label(file_cell['text'], row.get('cells', {}).get(logic.TYPE_COLUMN, {}))
+                if not problem:
+                    target_types[row['unique_id']] = 'type-id:' + tid
     for file_row in workbook['rows']:
         row = by_uid.get(file_row['unique_id'])
         if row is None or row.get('error'):
@@ -351,13 +369,13 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
                 continue
             if not changed and not problem:
                 if spec['owner'] == 'type' and original is not None:
-                    typed.setdefault((row.get('type_unique_id') or row['unique_id'], col), []).append(
+                    typed.setdefault((target_types.get(row['unique_id']) or row.get('type_unique_id') or row['unique_id'], col), []).append(
                         (None, not original[2], original[0]))
                 continue  # Preserve rounded display strings; never reparse.
             if cell is not None and typed_text == values.text(cell.get('display')) and not problem:
                 counts['already_matching'] += 1
                 if spec['owner'] == 'type':
-                    typed.setdefault((row.get('type_unique_id') or row['unique_id'], col), []).append(
+                    typed.setdefault((target_types.get(row['unique_id']) or row.get('type_unique_id') or row['unique_id'], col), []).append(
                         (None, not cell.get('has_value'), cell.get('raw')))
                 continue  # Same as manual staging: don't round current raw data.
             if not problem and (cell is None or not cell.get('editable')):
@@ -393,10 +411,10 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
                 status = ('unchanged' if matches_original else 'already_matching' if matches_current else
                           'change' if current_unchanged else 'conflict')
                 if spec['owner'] == 'type':
-                    typed.setdefault((row.get('type_unique_id') or row['unique_id'], col), []).append(
+                    typed.setdefault((target_types.get(row['unique_id']) or row.get('type_unique_id') or row['unique_id'], col), []).append(
                         (len(review), clear, parsed))
             review.append(dict(unique_id=row['unique_id'], column_id=col, text=typed_text, status=status,
-                               type_unique_id=row.get('type_unique_id') if spec['owner'] == 'type' else '',
+                               type_unique_id=target_types.get(row['unique_id']) if spec['owner'] == 'type' else '',
                                element=row['element_id'], category=row['category'], parameter=logic.spec_label(spec),
                                current=values.text(cell.get('display')) if cell else '', file=file_cell['text'],
                                problem=problem, resolution='Keep Revit'))

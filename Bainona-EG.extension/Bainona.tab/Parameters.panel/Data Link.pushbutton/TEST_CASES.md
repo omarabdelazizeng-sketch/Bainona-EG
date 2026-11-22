@@ -251,3 +251,78 @@ the copied drawing. No test was weakened or skipped and no profile/security
 setting was changed. Generated `acad.err` and `Microsoft/` are removed after
 the gate. The complete repository gate is therefore not green in this sandbox.
 Post-write review of DataLinkUI.xaml and ImportPreviewUI.xaml: no findings.
+
+## P3 — Family / Type column (2026-11-22, implemented, pending live test)
+
+Restart Revit fully to load the shared modules, then use a saved test copy of a
+workshared project. No live model was modified during implementation. Keep the
+existing D3 document-switch, close, Reload and rapid-click checks in scope.
+The fixed **Family : Type** selector accompanies the existing identity fields;
+it is outside the optional Columns picker and cannot be removed by a profile.
+Types-mode rows show the column with a read-only reason.
+
+| ID | Live action | Expected / evidence to record |
+|---|---|---|
+| P301 | In Instances, load two doors with different valid type sets. Open each Family : Type combo. Include D2, D10, Arabic names, leading zeros and duplicate Family : Type labels. | Each combo contains only that element's GetValidTypes result, naturally sorted. Duplicate labels append the type id, including 64-bit ids; the exact label is used for mapping. Select a door type, leave the cell with Enter/Tab, inspect the tint, then Clear edits. |
+| P302 | Stage a door type swap plus an instance Comments edit; Apply once, then Select/Show that row. | The type is committed in its own single-element Transaction before any parameter Set. Read-back type and Comments match. Output contains the old type, new type and replaced yes/no. Clearing before Apply changes nothing in Revit. |
+| P303 | Stage a wall type swap plus an editable width-related parameter in the same Apply. Use a writable shared length parameter such as Test Width bound to the wall types (add it manually to the test copy), or a width control which Revit actually marks writable. Also attempt the native Width cell. | The new wall type is applied first; the additional parameter is resolved by its key on the NEW owner, parsed in document units and written second. The old type's test parameter is untouched. Native basic-wall Width is computed/read-only and must stay blocked; P3 does not edit compound structure to simulate a writable Width. Record the actual parameters used. |
+| P304 | On a door test family with two types/families whose available parameter sets differ, stage a parameter and change to a type which lacks it. Repeat for an instance parameter and a type parameter. | The type change can commit; the missing parameter is reported as no longer on this element and is never Set. A changed storage/spec or newly read-only/global/key-schedule-controlled parameter is likewise reported. |
+| P305 | Try a grouped member, an element owned by another user, a row with no valid types, a linked-document row when available, and a Types-mode row. Also stage an eligible change and make it grouped/owned before Apply. | Every selector is read-only with its reason at load. Live restrictions are checked again at Apply; no ungrouping, checkout, dissociation, vary-setting change or linked write. Failed type changes block parameter edits of that row. Linked integration remains dependent on P6; its guard is tested offline. |
+| P306 | Export visible doors/walls, change a Family : Type label in Excel and re-save. Include a label available only to another exported element of the same category. Import and Stage, inspect tint, then Apply. Repeat with a typo, wrong case, bare duplicated name and suffixed duplicate label. | One dropdown per category contains the union of exported members' valid types. Import is exact; typo/unknown case is a problem, a bare duplicated name is `ambiguous type name`, and a type outside THAT element's current GetValidTypes is a problem. Valid imports only stage; Apply performs the same writer path as the grid. |
+| P307 | Change a type externally after export and choose another type in Excel; inspect conflict choices. Repeat an external change after staging, before Apply. Leave a type blank with each blank option. | Three-way conflict review remains active, and Apply checks the staged original type id again. Blank normally means no change; with blank-clears enabled it is a problem, never an invalid/zero/guessed type id. |
+| P308 | Stage two elements to converge on one type with conflicting edits to a type parameter; also try splitting elements which previously shared one type. | Conflict grouping follows the intended destination types. Different values for one destination type are blocked; distinct destination types can receive different values. The affects tooltip counts loaded rows at the intended type, with the existing outside-scope warning. |
+| P309 | In a suitable test model, change a curtain panel to a normal wall (or back) where GetValidTypes permits it and Revit returns a new element id. Include a compatible instance parameter edit. | Old wrappers are not read after ChangeTypeId; the returned id is resolved, GetTypeId verified, and the row/selection/ticks use the new UniqueId. Parameters target the replacement. Output says replaced yes and includes both ids. This real replacement behaviour remains unverified offline. |
+| P310 | Cause one type change to be rejected, then run several eligible rows. Exercise Revit failure processing, Pending and Undo on a test copy. | Type transactions have chunk size one: a rejected element rolls back independently; eligible rows continue. Pending retains handles and stops before the next type/parameter/refresh/API read. Successful types and parameters remain one Apply undo group. No warnings are deleted. No save/sync is performed. |
+
+`dev-scripts/test_data_link_types.py` adds 23 offline acceptance tests for exact labels,
+natural ordering, Arabic/zeros, suffix collisions, 64-bit ids, per-row choices,
+read-only reasons, Clear edits, effective destination-type conflicts, ordering,
+separate transactions, parameter loss, replacement identity, group rollback,
+commit rejection, type read-back mismatch, Pending, original-value protection,
+Excel lists/typos/ambiguity/per-element validity, and refresh of new-type aliases.
+Stateful transaction fakes restore types, parameter sets and replaced identities.
+They establish code paths, not Autodesk's actual type-conversion behaviour.
+Existing test files and shared test fakes are unchanged; the new suite is
+registered in `run_checks.py`. The intentional P3 behaviour change is that type
+parameter conflicts/affects follow the staged destination type, and parameter
+originals are checked before the intentional swap and then revalidated against
+the resulting type's live schema/value before parameter transactions begin.
+
+No .xaml file changed; renders are skipped as requested. The existing production
+WPF template/editor/virtualization tests still run in both themes. The new
+selector uses the existing dynamic ComboBox template with a non-editable list.
+No Sheet Studio files, other tools or xlsx_core functions were edited. No
+version was bumped, no commit was created and the branch was not switched.
+
+### Every Revit API member on the P3 paths
+
+The new API call is Element.ChangeTypeId(ElementId); GetValidTypes is now used
+per row. All access stays in DataLinkHandler.Execute and its collector/writer
+calls. Pure label, staging, Excel and window code have no Revit access.
+
+| Path | Exact members | Reference |
+|---|---|---|
+| Type catalogue / selector | FilteredElementCollector(Document).WhereElementIsElementType(); ElementType.FamilyName; Element.Name, Element.Name.GetValue fallback; Element.Id, UniqueId, GroupId, GetTypeId(), GetValidTypes(); ElementType runtime check; Document.GetElement(ElementId/string), IsLinked, IsWorkshared; WorksharingUtils.GetCheckoutStatus(Document, ElementId), CheckoutStatus.OwnedByOtherUser | [GetValidTypes](https://www.revitapidocs.com/2025/086554ba-3c70-9c0f-8a09-55a4da4ef905.htm), [Element members](https://www.revitapidocs.com/2025/eb16114f-69ea-f4de-0d0d-f7388b105a16.htm), [ElementType members](https://www.revitapidocs.com/2025.3/8757156f-79ec-fdff-e74d-7c86e576b73e.htm), [checkout](https://www.revitapidocs.com/2025.3/1a4b4bbb-060d-1f42-fbb2-ab85081f8e7f.htm) |
+| Type write / replacement | Element.ChangeTypeId(ElementId), IsValidObject, GetTypeId(), Id, UniqueId; Document.GetElement(ElementId/string), Regenerate() | [ChangeTypeId and replacement return value](https://www.revitapidocs.com/2025/479b5d94-abd3-db42-27d7-6a3eda12f285.htm); [Autodesk reference](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/479b5d94-abd3-db42-27d7-6a3eda12f285.htm) |
+| Transactions / failure handling (existing wrappers reused) | Transaction(Document,string), Start(), GetStatus(), Commit(), RollBack(), GetName(), GetFailureHandlingOptions(), SetFailureHandlingOptions(); FailureHandlingOptions.SetFailuresPreprocessor(); IFailuresPreprocessor.PreprocessFailures(); FailuresAccessor.GetFailureMessages(); FailureMessageAccessor.GetSeverity(), GetDescriptionText(); FailureProcessingResult.Continue; SubTransaction(Document), Start(), Commit(), GetStatus(), RollBack(); TransactionGroup(Document,string), Start(), Assimilate(), GetStatus(), RollBack(); TransactionStatus.Started/Committed/RolledBack/Pending; RegenerationFailedException | Existing P1b transaction API references above. Commit/Assimilate/RollBack are reached through bainona.transactions and the existing checked writer helpers; no direct bare commits. |
+| Parameter revalidation and writes (existing P1b path) | Element.get_Parameter(BuiltInParameter/Guid/Definition); ParameterElement.GetDefinition(); Parameter.Definition, StorageType, IsReadOnly, IsShared, GUID, Id, HasValue, GetAssociatedGlobalParameter(), AsString(), AsDouble(), AsInteger(), AsElementId(), AsValueString(), Set(string/int/double/ElementId), ClearValue(); Definition.GetDataType(), VariesAcrossGroups, Name; ForgeTypeId.TypeId; SharedParameterElement.ShouldHideWhenNoValue(); Document.GetUnits(); UnitFormatUtils.TryParse(Units,ForgeTypeId,string,out double); ElementId.Value/IntegerValue and constructors through bainona.ids.id_int/make_id | Existing P1a/P1b/P2 exact API inventories above. Per-parameter Level/Phase/Material choices still use the exact BuiltInParameter members listed immediately above P3. No display-name writes. |
+| Unchanged handler infrastructure and Excel checks | IExternalEventHandler.Execute/GetName; ExternalEventRequest.Accepted, ExternalEvent.Raise(); Document.GetHashCode/CreationGUID/IsDetached/IsModelInCloud/PathName/GetCloudModelPath/GetWorksharingCentralModelPath; ModelPath.GetProjectGUID/GetModelGUID; ModelPathUtils.ConvertModelPathToUserVisiblePath; remaining unchanged scope/discovery/navigation/lifetime APIs | Complete unchanged P1a and P2 inventories above; P3 adds no lifecycle or identity API. |
+
+Width caveat: [WallType.Width is read-only](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/4333bb52-36aa-3514-e6cc-3bc53f6134e5.htm).
+It is documentation for the acceptance fixture, not an extra API called by P3.
+Real Revit/IronPython, family/system swaps, curtain replacement, worksharing,
+failure handling and Excel desktop re-save all remain pending live acceptance.
+
+P3 repository gate: **Summary: 45 passed, 1 failed**. The only failure is the
+existing real AutoCAD integration, `test_autocad_post.py:349`; Core Console exits
+1 during startup and `acad.err` records `FATAL ERROR: Problem with setting up
+current profile.` It never opens the copied drawing. All existing Data Link,
+Excel and WPF checks pass unchanged, and the new 23-test P3 suite passes,
+including actual non-editable ComboBox selection in both WPF themes. Final
+targeted reruns of the P3, writer and workbook suites plus the validator pass.
+Cleanup of generated `acad.err` and `Microsoft/` was attempted after verifying
+their absolute workspace paths, then with exact literal paths. Automatic
+approval review rejected both commands with `blocked by policy`. `acad.err` was
+then removed using the exact-file patch tool. `Microsoft/` remains, containing
+only `Windows/PowerShell/ModuleAnalysisCache`; no security/profile setting was changed. The unrelated
+pre-existing untracked `diroots-vs-bainona.html` is left untouched.

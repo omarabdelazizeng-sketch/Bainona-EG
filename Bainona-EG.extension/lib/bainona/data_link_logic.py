@@ -16,6 +16,9 @@ except NameError:
 
 
 FIXED_FIELDS = ('element_id', 'category', 'family', 'type')
+TYPE_COLUMN = 'type|instance'
+TYPE_SPEC = dict(key='type', owner='instance', name='Family : Type',
+                 storage='ElementId', data_type='', group='Identity')
 BLANK = u'(blank)'
 _DIGIT_SPLIT = re.compile(u'(\\d+)', re.UNICODE)
 
@@ -48,6 +51,56 @@ def _digit_chunk(part):
 def column_id(spec):
     """The same parameter on an instance and a type is two columns."""
     return u'{0}|{1}'.format(spec['key'], spec['owner'])
+
+
+def with_type_spec(specs):
+    """The fixed type selector is separate from optional parameter columns."""
+    return [dict(TYPE_SPEC)] + [s for s in specs if column_id(s) != TYPE_COLUMN]
+
+
+def type_choices(records):
+    """Natural, exact labels; duplicate names and suffix collisions stay unique.
+
+    records are (family, type name, text id). No Revit objects cross this seam.
+    Returns canonical choices and the original names for ambiguity diagnostics.
+    """
+    names = dict((_text(tid), u'{0} : {1}'.format(family, name))
+                 for family, name, tid in records)
+    labels = dict(names)
+    while True:
+        counts = {}
+        for label in labels.values():
+            counts[label] = counts.get(label, 0) + 1
+        duplicates = [tid for tid in labels if counts[labels[tid]] > 1]
+        if not duplicates:
+            break
+        for tid in duplicates:
+            labels[tid] += u' [{0}]'.format(tid)
+    ordered = sorted(labels, key=lambda tid: (_natural_key(labels[tid]), labels[tid], int(tid)))
+    return ([(labels[tid], tid) for tid in ordered],
+            [(names[tid], tid) for tid in ordered])
+
+
+def parse_type_label(label, cell):
+    """Exact name mapping followed by THIS element's valid-type check."""
+    label = _text(label)
+    matches = set(_text(tid) for name, tid in cell.get('catalogue', cell.get('choices', ()))
+                  if name == label)
+    aliases = set(_text(tid) for name, tid in cell.get('type_names', ()) if name == label)
+    if len(matches) > 1 or (not matches and len(aliases) > 1):
+        return None, False, u'ambiguous type name'
+    if not matches:
+        return None, False, u'Unknown type name'
+    tid = next(iter(matches))
+    if tid not in set(_text(cid) for cid in cell.get('valid_type_ids', ())):
+        return None, False, u'Type is not valid for this element'
+    return tid, False, u''
+
+
+def write_plan(edits):
+    """Stable type-first phases. Type transactions finish before parameter work."""
+    return ([e for e in edits if e['column_id'] == TYPE_COLUMN],
+            [e for e in edits if e['column_id'] != TYPE_COLUMN])
 
 
 def spec_label(spec):

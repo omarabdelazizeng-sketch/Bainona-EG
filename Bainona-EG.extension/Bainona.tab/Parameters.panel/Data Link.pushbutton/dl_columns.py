@@ -17,6 +17,7 @@ from bainona import data_link_logic as logic
 class ColumnsWindow(OABaseWindow):
     def __init__(self, specs, chosen_ids):
         self._ready = False
+        specs = [s for s in specs if logic.column_id(s) != logic.TYPE_COLUMN]
         self.result = None
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'ColumnsUI.xaml'))
         OABaseWindow.__init__(self)

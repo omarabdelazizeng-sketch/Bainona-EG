@@ -183,8 +183,9 @@ class DataLinkWindow(OABaseWindow):
             grid.AddHandler(ToggleButton.ClickEvent, self._tick_delegate)
             self._tick_wired = True
         self._grid_keys = {}
-        self._fields = list(logic.FIXED_FIELDS) + self._columns
+        self._fields = list(logic.FIXED_FIELDS) + [logic.TYPE_COLUMN] + self._columns
         labels = ['Element ID', 'Category', 'Family', 'Type']
+        labels.append('Family : Type')
         labels += [logic.spec_label(spec) for spec in logic.order_specs(self._specs, self._columns)]
         # Unknown profile columns are removed before reaching this point.
         for index, key in enumerate(self._fields):
@@ -195,8 +196,10 @@ class DataLinkWindow(OABaseWindow):
             else:
                 col = DataGridTemplateColumn()
                 col.CellTemplate = XamlReader.Parse('''<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Padding="6,0" Margin="-6,-2" Height="36" ToolTip="{Binding R%d}"><Border.Style><Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding S%d}" Value="readonly"><Setter Property="Background" Value="{DynamicResource BgAlt}"/><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="absent"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="staged"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/></DataTrigger><DataTrigger Binding="{Binding S%d}" Value="problem"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding C%d}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Border></DataTemplate>''' % (index, index, index, index, index, index))
-                tag = 'ComboBox' if key in self._dropdowns else 'TextBox'
+                tag = 'ComboBox' if key == logic.TYPE_COLUMN or key in self._dropdowns else 'TextBox'
                 extra = ' IsEditable="True" IsTextSearchEnabled="False"' if tag == 'ComboBox' else ''
+                if key == logic.TYPE_COLUMN:
+                    extra = ' IsEditable="False" IsTextSearchEnabled="True"'
                 editor_markup = '<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><{0} Text="{{Binding C{1}, Mode=OneWay}}" Height="32" VerticalContentAlignment="Center"{2}/></DataTemplate>'.format(tag, index, extra)
                 col.CellEditingTemplate = XamlReader.Parse(editor_markup)
             col.Header = labels[index] if index < len(labels) else key
@@ -218,8 +221,9 @@ class DataLinkWindow(OABaseWindow):
         available = set(logic.column_id(spec) for spec in self._specs)
         if resolve_columns:
             self._columns = [key for key in self._columns if key in available]
+        self._columns = [key for key in self._columns if key != logic.TYPE_COLUMN]
         self._filters = dict((key, value) for key, value in self._filters.items()
-                             if key in logic.FIXED_FIELDS or key in self._columns)
+                             if key in logic.FIXED_FIELDS or key == logic.TYPE_COLUMN or key in self._columns)
         self._build_columns()
         table = DataTable()
         table.Columns.Add('Key', String)
@@ -509,7 +513,7 @@ class DataLinkWindow(OABaseWindow):
                 # Import rows are resolved by UniqueId, even if they were not
                 # loaded in the previous scope. Adopt only on Stage, never Cancel.
                 self._specs = data['specs']
-                self._columns = [logic.column_id(spec) for spec in self._specs]
+                self._columns = [logic.column_id(spec) for spec in self._specs if logic.column_id(spec) != logic.TYPE_COLUMN]
                 self._choices, self._dropdowns = data['choices'], data['dropdowns']
                 self._staged = values.StagedEdits(data['rows'], self._specs, self._choices)
                 excel.stage_preview(picker.result, self._staged)
@@ -735,7 +739,9 @@ class DataLinkWindow(OABaseWindow):
         if isinstance(editor, ComboBox):
             # ItemsSource can reset Text; restore staged/display text afterwards.
             typed = editor.Text
-            editor.ItemsSource = [name for name, cid in self._choices.get(col, ())]
+            choices = (self._row_by_id[uid]['cells'][col].get('choices', ()) if col == logic.TYPE_COLUMN
+                       else self._choices.get(col, ()))
+            editor.ItemsSource = [name for name, cid in choices]
             editor.Text = typed
         self._editor = (uid, col, editor)
         editor.Focus()
@@ -769,7 +775,7 @@ class DataLinkWindow(OABaseWindow):
         args.Handled = True
         current = sender.CurrentCell
         col = self._grid_keys.get(current.Column)
-        if col not in self._columns or current.Item is None:
+        if (col not in self._columns and col != logic.TYPE_COLUMN) or current.Item is None:
             return
         uid = current.Item['Key']
         self._commit_active()
@@ -822,8 +828,11 @@ class DataLinkWindow(OABaseWindow):
             self._unresolved = True
             return
         previous = dict(self._staged.edits)
-        fresh = dict((row['unique_id'], row) for row in data['rows'])
+        fresh = dict((row.get('previous_unique_id', row['unique_id']), row) for row in data['rows'])
         rows = [fresh.get(row['unique_id'], row) for row in self._rows]
+        replacements = data['report'].get('replacements', {})
+        if replacements:
+            self._ticked = set(replacements.get(uid, uid) for uid in self._ticked)
         self._choices, self._dropdowns = data['choices'], data['dropdowns']
         self._staged = values.StagedEdits(rows, self._specs, self._choices)
         for cell in data['report']['cells']:
@@ -831,9 +840,10 @@ class DataLinkWindow(OABaseWindow):
             if cell['status'] == 'committed' or cell['reason'] == 'Already matches':
                 continue
             if key in previous:
-                self._staged.stage(key[0], key[1], previous[key]['text'])
-                if key in self._staged.edits:
-                    self._staged.external_problems[key] = cell['reason']
+                target_key = (replacements.get(key[0], key[0]), key[1])
+                self._staged.stage(target_key[0], target_key[1], previous[key]['text'])
+                if target_key in self._staged.edits:
+                    self._staged.external_problems[target_key] = cell['reason']
         self._staged.validate()
         self._set_rows(rows)
 

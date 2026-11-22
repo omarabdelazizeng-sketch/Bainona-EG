@@ -8,6 +8,7 @@ detached records are text. This module never starts a transaction or writes.
 import time
 
 from bainona.ids import id_int, make_id
+from bainona import data_link_logic as logic
 
 try:
     unicode
@@ -38,7 +39,7 @@ def _name(element):
         return u''
     try:
         return _text(element.Name)
-    except AttributeError:
+    except Exception:
         # IronPython cannot always invoke the ElementType.Name getter.
         from Autodesk.Revit import DB
         return _text(DB.Element.Name.GetValue(element))
@@ -237,6 +238,8 @@ def _parameter_readers(doc, specs):
     readers = {}
     for spec in specs:
         key = spec['key']
+        if key == 'type':
+            continue
         if key in readers:
             continue
         try:
@@ -333,6 +336,45 @@ def resolve_parameter(doc, source, spec):
     return source.get_Parameter(reader) if reader is not None else None
 
 
+def type_catalogue(doc):
+    """All type labels make suffixes stable across filtered loads and Apply."""
+    from Autodesk.Revit import DB
+    return logic.type_choices([(_text(typ.FamilyName), _name(typ), _id_text(typ.Id))
+                               for typ in DB.FilteredElementCollector(doc).WhereElementIsElementType()])
+
+
+def type_cell(doc, element, catalogue, names, by_id=None):
+    """Detached per-element selector. Ownership is an early warning only."""
+    from Autodesk.Revit import DB
+    is_type = isinstance(element, DB.ElementType)
+    tid = element.Id if is_type else element.GetTypeId()
+    valid, reason = [], u''
+    if not is_type:
+        try:
+            valid = [_id_text(eid) for eid in element.GetValidTypes()]
+        except Exception as ex:
+            reason = u'Cannot read valid types: {0}'.format(ex)
+    if getattr(doc, 'IsLinked', False):
+        reason = u'Linked element'
+    elif is_type:
+        reason = u'Types-mode row cannot change type'
+    elif id_int(getattr(element, 'GroupId', None)) not in (None, -1):
+        reason = u'Group member cannot change type'
+    elif getattr(doc, 'IsWorkshared', False) and DB.WorksharingUtils.GetCheckoutStatus(doc, element.Id) == DB.CheckoutStatus.OwnedByOtherUser:
+        reason = u'Owned by another user'
+    elif not valid and not reason:
+        reason = u'No valid types for this element'
+    raw = _id_text(tid)
+    by_id = by_id if by_id is not None else dict((cid, name) for name, cid in catalogue)
+    label = by_id.get(raw, u'')
+    choices = [(by_id[cid], cid) for cid in set(valid) if cid in by_id]
+    choices.sort(key=lambda item: (logic._natural_key(item[0]), item[0]))
+    return dict(raw=raw, display=label, has_value=id_int(tid) not in (None, -1),
+                storage='ElementId', editable=not bool(reason), reason=reason, can_clear=False,
+                valid_type_ids=valid, choices=choices,
+                catalogue=catalogue, type_names=names)
+
+
 def element_id_choices(doc, rows, specs):
     """Per-column names/ids; negative choices are ONLY ones actually observed.
 
@@ -356,6 +398,9 @@ def element_id_choices(doc, rows, specs):
                 by_key['builtin:' + _text(int(builtin))] = class_name
     cache, choices, dropdowns = {}, {}, []
     for spec in specs:
+        if logic.column_id(spec) == logic.TYPE_COLUMN:
+            dropdowns.append(logic.TYPE_COLUMN)
+            continue
         if spec['storage'] != 'ElementId':
             continue
         column = spec['key'] + '|' + spec['owner']
@@ -388,6 +433,9 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
         _check_mode(rows_mode)
         element_ids, specs = list(element_ids), list(specs)
         readers = _parameter_readers(doc, specs)
+        has_type_column = any(logic.column_id(s) == logic.TYPE_COLUMN for s in specs)
+        catalogue, type_names = type_catalogue(doc) if has_type_column else ([], [])
+        type_labels = dict((cid, name) for name, cid in catalogue)
         rows, total = [], len(element_ids)
         for index, eid in enumerate(element_ids):
             row = {'unique_id': u'', 'element_id': u'', 'category': u'',
@@ -415,6 +463,9 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
                 linked = bool(getattr(doc, 'IsLinked', False))
                 cells = {}
                 for spec in specs:
+                    if logic.column_id(spec) == logic.TYPE_COLUMN:
+                        cells[logic.TYPE_COLUMN] = type_cell(doc, element, catalogue, type_names, type_labels)
+                        continue
                     owner = spec['owner']
                     if row['is_type'] and owner != 'type':
                         continue

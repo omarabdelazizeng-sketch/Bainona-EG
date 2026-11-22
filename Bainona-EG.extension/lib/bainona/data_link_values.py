@@ -29,6 +29,8 @@ def kind(spec):
 def parse(text_value, spec, cell, choices=()):
     """Return (typed value, clear flag, problem). Never infer numeric blanks."""
     value = text(text_value)
+    if logic.column_id(spec) == logic.TYPE_COLUMN:
+        return logic.parse_type_label(value, cell)
     storage = kind(spec)
     if storage == 'String':
         return value, False, u''
@@ -109,6 +111,12 @@ class StagedEdits(object):
     def validate(self):
         self.problems = dict(self.external_problems)
         types = {}
+        type_targets = {}
+        for key, edit in self.edits.items():
+            if key[1] == logic.TYPE_COLUMN:
+                parsed, clear, problem = logic.parse_type_label(edit['text'], self.rows[key[0]]['cells'][key[1]])
+                if not problem:
+                    type_targets[key[0]] = parsed
         for key, edit in self.edits.items():
             uid, col = key
             row, spec = self.rows[uid], self.specs[col]
@@ -117,7 +125,7 @@ class StagedEdits(object):
             if problem:
                 self.problems[key] = problem
             if spec['owner'] == 'type':
-                group = (row.get('type_id') or row.get('type_unique_id') or uid, col)
+                group = (type_targets.get(uid) or row.get('type_id') or row.get('type_unique_id') or uid, col)
                 types.setdefault(group, []).append((key, (clear, parsed)))
         for entries in types.values():
             if len(set(value for key, value in entries)) > 1:
@@ -127,8 +135,11 @@ class StagedEdits(object):
     def affects(self, unique_id, column_id):
         if self.specs.get(column_id, {}).get('owner') != 'type':
             return 0
-        typ = self.rows.get(unique_id, {}).get('type_id')
-        return sum(1 for row in self.rows.values() if typ and row.get('type_id') == typ)
+        def target(uid):
+            edit = self.edits.get((uid, logic.TYPE_COLUMN), {})
+            return edit.get('value') or self.rows.get(uid, {}).get('type_id')
+        typ = target(unique_id)
+        return sum(1 for uid in self.rows if typ and target(uid) == typ)
 
     def tooltip(self, unique_id, column_id):
         key = (unique_id, column_id)

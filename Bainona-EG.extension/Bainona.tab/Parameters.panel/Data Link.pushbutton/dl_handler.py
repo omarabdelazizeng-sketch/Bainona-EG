@@ -199,7 +199,11 @@ class DataLinkHandler(IExternalEventHandler):
                 cell = row.get('cells', {}).get(col)
                 if cell is not None:
                     try:
-                        writer._guard(doc, row, spec)
+                        if col == logic.TYPE_COLUMN:
+                            if not cell['editable']:
+                                raise ValueError(cell['reason'])
+                        else:
+                            writer._guard(doc, row, spec)
                     except Exception as ex:
                         cell.update(editable=False, reason=unicode(ex))
         result = excel.export_workbook(path, rows, self._loaded_specs, self._model_identity(doc),
@@ -223,6 +227,12 @@ class DataLinkHandler(IExternalEventHandler):
             key = (row['unique_id'], logic.column_id(spec), text)
             if key not in cache:
                 try:
+                    if logic.column_id(spec) == logic.TYPE_COLUMN:
+                        cell = row['cells'][logic.TYPE_COLUMN]
+                        if not cell['editable']:
+                            raise ValueError(cell['reason'])
+                        cache[key] = logic.parse_type_label(text, cell)
+                        return cache[key]
                     owner, param = writer._guard(doc, row, spec)
                     parsed, clear = writer._desired(doc, {'text': text}, spec, param,
                                                     choices.get(logic.column_id(spec), ()))
@@ -258,10 +268,10 @@ class DataLinkHandler(IExternalEventHandler):
             wanted = set(category_ids)
             ids = [eid for eid in ids
                    if unicode(id_int(doc.GetElement(eid).Category.Id)) in wanted]
-        specs = collect.discover_parameters(doc, ids, mode)
+        specs = logic.with_type_spec(collect.discover_parameters(doc, ids, mode))
         result['specs'] = specs
         if action == 'load':
-            chosen = logic.order_specs(specs, column_ids)
+            chosen = logic.with_type_spec(logic.order_specs(specs, column_ids))
             result['rows'] = collect.read_rows(doc, ids, chosen, mode)
             result['choices'], result['dropdowns'] = collect.element_id_choices(doc, result['rows'], chosen)
             self._loaded_specs = [dict(spec, choices=result['choices'].get(logic.column_id(spec), ()))
@@ -295,6 +305,14 @@ class DataLinkHandler(IExternalEventHandler):
         affected = set(edit['unique_id'] for edit in edits)
         type_ids = set(edit['type_unique_id'] for edit in edits
                        if edit['column_id'].endswith('|type'))
+        replacements = result['report'].get('replacements', {})
+        for edit in edits:
+            if edit['column_id'] == logic.TYPE_COLUMN:
+                element = doc.GetElement(replacements.get(edit['unique_id'], edit['unique_id']))
+                if element is not None:
+                    typ = doc.GetElement(element.GetTypeId())
+                    if typ is not None:
+                        type_ids.add(unicode(typ.UniqueId))
         affected.update(row['unique_id'] for row in self._loaded_rows
                         if row.get('type_unique_id') in type_ids)
         rows = []
@@ -302,11 +320,13 @@ class DataLinkHandler(IExternalEventHandler):
             if row['unique_id'] not in affected:
                 rows.append(row)
                 continue
-            element = doc.GetElement(row['unique_id'])
+            element = doc.GetElement(replacements.get(row['unique_id'], row['unique_id']))
             if element is None:
                 fresh = dict(row, cells={}, error='Element no longer exists')
             else:
                 fresh = collect.read_rows(doc, [element.Id], self._loaded_specs, self._loaded_mode)[0]
+                if fresh['unique_id'] != row['unique_id']:
+                    fresh['previous_unique_id'] = row['unique_id']
             result['rows'].append(fresh)
             rows.append(fresh)
         self._loaded_rows = rows

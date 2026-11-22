@@ -60,7 +60,7 @@ def _guard(doc, edit, spec):
     from Autodesk.Revit import DB
     if getattr(doc, 'IsLinked', False):
         raise _CellProblem('Linked document is read-only')
-    element = doc.GetElement(edit['unique_id'])
+    element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
     if element is None:
         raise _CellProblem('Element no longer exists')
     owner = element
@@ -89,6 +89,78 @@ def _guard(doc, edit, spec):
             and not getattr(param.Definition, 'VariesAcrossGroups', False)):
         raise _CellProblem('Group parameter cannot vary by group instance')
     return owner, param
+
+
+def _type_guard(doc, edit, catalogue=None, type_labels=None):
+    """Fresh permission, exact label and per-element validity at Apply/import."""
+    element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
+    if element is None:
+        raise _CellProblem('Element no longer exists')
+    choices, names = catalogue if catalogue is not None else collect.type_catalogue(doc)
+    cell = collect.type_cell(doc, element, choices, names, type_labels)
+    if not cell['editable']:
+        raise _CellProblem(cell['reason'])
+    desired, unused, problem = logic.parse_type_label(edit['text'], cell)
+    if problem:
+        raise _CellProblem(problem)
+    current = cell['raw']
+    if current != desired and current != edit['original_raw']:
+        raise _CellProblem('Element type changed since staging; reload and review')
+    return element, desired, cell
+
+
+def _change_type(doc, edit, catalogue, output, record, type_labels):
+    """A single-element type transaction, with no parameters in that transaction."""
+    from Autodesk.Revit import DB
+    from Autodesk.Revit.Exceptions import RegenerationFailedException
+    element, desired, cell = _type_guard(doc, edit, catalogue, type_labels)
+    detail = dict(old_type=cell['display'], new_type=edit['text'], replaced=False,
+                  old_element_id=values.text(id_int(element.Id)))
+    record.update(detail)
+    if cell['raw'] == desired:
+        return 'skipped', 'Already matches', detail, values.text(element.UniqueId)
+    uid = values.text(element.UniqueId)
+    tx = DB.Transaction(doc, 'Data Link: Change type {0}'.format(detail['old_element_id']))
+    try:
+        if tx.Start() != TransactionStatus.Started:
+            raise _Stop('Could not start type transaction')
+        options = tx.GetFailureHandlingOptions()
+        logger = _logger(output)
+        tx.SetFailureHandlingOptions(options.SetFailuresPreprocessor(logger))
+        # Do not retain or dereference the old object after ChangeTypeId.
+        new_id = element.ChangeTypeId(make_id(desired))
+        doc.Regenerate()
+        current = doc.GetElement(uid)
+        replaced = id_int(new_id) not in (None, -1)
+        if replaced:
+            current = doc.GetElement(new_id)
+        if current is None or not getattr(current, 'IsValidObject', True):
+            raise _CellProblem('Replacement element could not be re-resolved')
+        if values.text(id_int(current.GetTypeId())) != desired:
+            raise _CellProblem('Type read-back mismatch')
+        resolved_uid = values.text(current.UniqueId)
+        detail.update(replaced=replaced or resolved_uid != uid,
+                      new_element_id=values.text(id_int(current.Id)), resolved_unique_id=resolved_uid)
+        record.update(detail)
+        _commit(tx, 'Data Link: Change type')
+        current = doc.GetElement(resolved_uid)
+        if current is None or values.text(id_int(current.GetTypeId())) != desired:
+            raise _Stop('Post-commit type read-back mismatch; Apply group rolled back')
+        edit['_desired'], edit['_resolved_uid'] = desired, resolved_uid
+        return 'committed', u'', detail, resolved_uid
+    except RegenerationFailedException:
+        safe_rollback(tx)
+        raise
+    except Exception as ex:
+        if ((isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending)
+                or (isinstance(ex, _Stop) and ex.pending)):
+            _pending_handles.append(tx)
+            raise _Stop('Unresolved type transaction (Pending)', True)
+        if isinstance(ex, _Stop):
+            safe_rollback(tx)
+            raise
+        _rollback(tx)
+        return 'rolled_back', values.text(ex), detail, uid
 
 
 def _desired(doc, edit, spec, param, choices):
@@ -168,13 +240,13 @@ def apply(doc, edits, specs, output):
     """Return one final outcome per requested cell, plus counts/retry/stop data.
 
     edits is StagedEdits.payload(); specs are detached collector specs. A type
-    cell repeated on multiple rows is written once and reported on every row.
+    parameter repeated on multiple rows is written once and reported on every row.
     """
     from Autodesk.Revit import DB
     from Autodesk.Revit.Exceptions import RegenerationFailedException
     edits = values.thaw_edits(edits)
     by_col = dict((logic.column_id(spec), spec) for spec in specs)
-    report = {'cells': [], 'retries': 0, 'stopped': False, 'unresolved': False}
+    report = {'cells': [], 'retries': 0, 'stopped': False, 'unresolved': False, 'replacements': {}}
     records = {}
     for edit in edits:
         record = dict(unique_id=edit['unique_id'], column_id=edit['column_id'],
@@ -197,9 +269,74 @@ def apply(doc, edits, specs, output):
 
     group = None
     try:
+        type_edits, parameter_edits = logic.write_plan(edits)
+        changing = set(e['unique_id'] for e in type_edits)
+        parameters_by_uid = {}
+        for edit in parameter_edits:
+            parameters_by_uid.setdefault(edit['unique_id'], []).append(edit)
+        blocked = set()
+        # Preserve the three-way check BEFORE our intentional type changes.
+        # New-type values are re-baselined only after this check succeeds.
+        for edit in parameter_edits:
+            if edit['unique_id'] not in changing:
+                continue
+            try:
+                spec = by_col[edit['column_id']]
+                owner, param = _guard(doc, edit, spec)
+                if (bool(param.HasValue) != edit['original_has_value'] or
+                        (param.HasValue and not _equal(_raw(param), edit['original_raw'], spec['storage']))):
+                    raise _CellProblem('Changed in Revit since staging; reload and review')
+            except RegenerationFailedException:
+                raise
+            except Exception as ex:
+                blocked.add((edit['unique_id'], edit['column_id']))
+                mark([edit], 'skipped', ex, True)
+        if type_edits:
+            catalogue = collect.type_catalogue(doc)
+            type_labels = dict((tid, label) for label, tid in catalogue[0])
+            group = DB.TransactionGroup(doc, 'Data Link: Apply')
+            if group.Start() != TransactionStatus.Started:
+                raise _Stop('Could not start Apply transaction group')
+            for edit in type_edits:
+                uid = edit['unique_id']
+                same_row = parameters_by_uid.get(uid, ())
+                records[(uid, edit['column_id'])].update(
+                    old_type=type_labels.get(edit['original_raw'], edit['original_raw']),
+                    new_type=edit['text'], replaced=False)
+                try:
+                    if edit['column_id'] not in by_col:
+                        raise _CellProblem('Column no longer exists')
+                    status, reason, detail, resolved = _change_type(doc, edit, catalogue, output,
+                                                                  records[(uid, edit['column_id'])], type_labels)
+                    records[(uid, edit['column_id'])].update(detail)
+                    mark([edit], status, reason, status == 'rolled_back')
+                    if status == 'committed' or reason == 'Already matches':
+                        if resolved != uid:
+                            report['replacements'][uid] = resolved
+                        element = doc.GetElement(resolved)
+                        typ = doc.GetElement(element.GetTypeId())
+                        for param_edit in same_row:
+                            param_edit['_resolved_uid'] = resolved
+                            param_edit['type_unique_id'] = values.text(typ.UniqueId)
+                            param_edit['_type_applied'] = True
+                    else:
+                        blocked.update((uid, e['column_id']) for e in same_row)
+                except (RegenerationFailedException, _Stop) as ex:
+                    mark([edit], 'unresolved' if getattr(ex, 'pending', False) else 'rolled_back', ex, True)
+                    raise
+                except Exception as ex:
+                    if records[(uid, edit['column_id'])]['status'] == 'committed':
+                        raise _Stop('Changed type could not be re-resolved; Apply group rolled back: {0}'.format(ex))
+                    mark([edit], 'skipped', ex, True)
+                    blocked.update((uid, e['column_id']) for e in same_row)
+            for edit in parameter_edits:
+                if (edit['unique_id'], edit['column_id']) in blocked:
+                    if records[(edit['unique_id'], edit['column_id'])]['status'] == 'unresolved':
+                        mark([edit], 'skipped', 'Type change failed; parameter edit not attempted', True)
+        parameter_edits = [e for e in parameter_edits if (e['unique_id'], e['column_id']) not in blocked]
         # Refresh choice names on the API thread, including observed negative ids.
         # This prevents stale dropdown names resolving to deleted/replaced ids.
-        row_ids = [doc.GetElement(e['unique_id']) for e in edits]
+        row_ids = [doc.GetElement(e.get('_resolved_uid', e['unique_id'])) for e in parameter_edits]
         row_ids = [element.Id for element in row_ids if element is not None]
         rows = collect.read_rows(doc, row_ids, specs, 'instances')
         choices, unused = collect.element_id_choices(doc, rows, specs)
@@ -212,12 +349,14 @@ def apply(doc, edits, specs, output):
             if negatives:
                 choices[col] = list(set(choices.get(col, ())) | set(negatives))
         targets = OrderedDict()
-        for edit in edits:
+        for edit in parameter_edits:
             spec = by_col.get(edit['column_id'])
             try:
                 if spec is None:
                     raise _CellProblem('Column no longer exists')
                 owner, param = _guard(doc, edit, spec)
+                if edit.get('_type_applied'):
+                    edit['original_raw'], edit['original_has_value'] = _raw(param), bool(param.HasValue)
                 desired, clear = _desired(doc, edit, spec, param, choices.get(edit['column_id'], ()))
                 if not _check_original(edit, param, spec, desired, clear):
                     mark([edit], 'skipped', 'Already matches')
@@ -236,7 +375,7 @@ def apply(doc, edits, specs, output):
                     mark(cells, 'skipped', 'Conflicting staged values for the same type', True)
                     del target[col]
         chunks = [target for target in targets.values() if target]
-        if chunks:
+        if chunks and group is None:
             group = DB.TransactionGroup(doc, 'Data Link: Apply')
             if group.Start() != TransactionStatus.Started:
                 raise _Stop('Could not start Apply transaction group')
@@ -357,6 +496,11 @@ def apply(doc, edits, specs, output):
                 if records[(edit['unique_id'], edit['column_id'])]['status'] != 'committed':
                     continue
                 spec = by_col[edit['column_id']]
+                if edit['column_id'] == logic.TYPE_COLUMN:
+                    element = doc.GetElement(edit.get('_resolved_uid', edit['unique_id']))
+                    if element is None or values.text(id_int(element.GetTypeId())) != edit['_desired']:
+                        raise _Stop('Final type read-back mismatch; Apply group rolled back')
+                    continue
                 owner, param = _guard(doc, edit, spec)
                 key = (values.text(owner.UniqueId), edit['column_id'])
                 if key in checked:
@@ -382,6 +526,7 @@ def apply(doc, edits, specs, output):
                 if record['status'] in ('committed', 'unresolved'):
                     record.update(status='unresolved', reason='Pending: Apply group outcome unresolved')
         else:
+            report['replacements'].clear()
             rolled_back = False
             if group is not None:
                 try:
@@ -399,5 +544,13 @@ def apply(doc, edits, specs, output):
                             for status in ('committed', 'rolled_back', 'skipped', 'unresolved'))
     _print(output, u'Data Link Apply: {0}'.format(report['counts']))
     for cell in report['cells']:
+        if cell['column_id'] == logic.TYPE_COLUMN:
+            detail = u'{0} -> {1}; replaced {2}'.format(cell.get('old_type', '?'),
+                cell.get('new_type', cell['text']), 'yes' if cell.get('replaced') else 'no')
+            if cell.get('replaced'):
+                detail += u'; element {0} -> {1}; row re-resolved to {2}'.format(
+                    cell.get('old_element_id', '?'), cell.get('new_element_id', '?'),
+                    cell.get('resolved_unique_id', '?'))
+            cell['reason'] = (cell['reason'] + u'; ' if cell['reason'] else u'') + detail
         _print(output, u'{0} | {1} | {2} | {3}'.format(cell['status'], cell['unique_id'], cell['column_id'], cell['reason']))
     return report
