@@ -72,6 +72,7 @@ from Autodesk.Revit.DB import (
     Line,
     TextNote,
     TextNoteOptions,
+    TextNoteType,
     Transaction,
     ViewDrafting,
     ViewFamily,
