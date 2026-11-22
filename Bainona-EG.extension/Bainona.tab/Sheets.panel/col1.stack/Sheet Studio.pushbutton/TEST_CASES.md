@@ -268,3 +268,21 @@ dialog capture and real PDF/DWG output remain live acceptance items.
 | P7-03 | Tick 1 sheet in a set, click "Sets (1) ▾" > "Remove ticked from set…". Confirm removal. | Sheet is removed from set via `remove_members`; set updates. |
 | P7-04 | Click "Sets ▾" > "Delete set…". Pick set and confirm deletion. | Set is deleted from Revit via `delete_set`; sidebar filter cleans up. |
 
+## RR — Remove Clouds (pending test)
+
+**Setup:** Open Revit 2022+ with a test model containing multiple revisions, sheets with revision clouds drawn directly on sheets, views placed on sheets with revision clouds, unplaced views with revision clouds, and revision cloud tags. Open Sheet Studio. Ensure dark and light themes render consistently.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| RR-01 | On Revisions tab toolbar, observe "Remove Clouds…" next to "New Revision…". Click "Remove Clouds…". | Dialog opens (`RemoveCloudsUI.xaml`) centered on parent. Esc cancels. Staged edits on main window block opening with warning. Revisions are listed with their respective cloud counts; All scope selected by default; tags checkbox checked by default; live count displays matching clouds and tags. |
+| RR-02 | In RemoveCloudsUI dialog, toggle revision checklist checkboxes. Click Select None then Select All. | Unchecking revisions updates live count dynamically (e.g. "0 clouds (0 tags) will be deleted"). Delete Clouds button is disabled when count is 0. Select All re-checks all revisions and restores count. |
+| RR-03 | Toggle Where scope: switch between "All", "Only on sheets", and "Only in views". | "Only on sheets" filters down to clouds drawn directly on ViewSheet elements. "Only in views" filters down to clouds drawn in model/drafting views. Live count updates immediately. |
+| RR-04 | Enable "Filter by sheets" checkbox. Type in search box to filter sheet list. Tick specific sheets. | Sheet list expands with search box and tick list. Live count updates to include only clouds on or placed on the selected sheets. Unchecking "Filter by sheets" collapses the panel and removes sheet restrictions. |
+| RR-05 | Toggle "Also delete revision tags attached to these clouds" checkbox on and off. | When enabled, live count displays tags (e.g. "4 clouds (3 tags) will be deleted"). When disabled, tag count drops to 0 tags (e.g. "4 clouds (0 tags) will be deleted") and tags are preserved during deletion. |
+| RR-06 | Click "Delete Clouds" button once. Observe button styling and label. Click again to confirm. | First click enters inline confirmation: button label changes to "Delete N clouds" (e.g. "Delete 4 clouds") and style switches to `BrandDangerButton`. No modal MessageBox is displayed. Second click confirms: dialog closes, main window dispatches `remove_clouds` action and closes. |
+| RR-07 | Cancel / Reset confirmation: click "Delete Clouds" once (turns red), then toggle any checkbox or scope radio. | Button immediately reverts from BrandDangerButton back to BrandSecondaryButton with label "Delete Clouds", resetting the confirmation step. Clicking Cancel or header close closes the dialog with no changes. |
+| RR-08 | Model execution & Reopening: confirm deletion of selected revision clouds. | Target clouds (and tags if opted in) are deleted in one Transaction "Sheet Studio: remove revision clouds". Revision elements are never deleted and no sheet loses a revision assignment. After commit, Sheet Studio reopens on Revisions tab with report banner summarizing deleted clouds, tags, and any skipped elements. |
+| RR-09 | Keep on sheets: a sheet whose title-block revision schedule shows Rev B ONLY because of a cloud on the sheet (or on a placed view). Delete that cloud with "Keep the revisions on the sheets' revision schedules" ticked, then repeat on Undo with it unticked. | Ticked: Rev B stays on the sheet's revision schedule (now listed in the sheet's additional revisions; report says "1 sheet kept their revisions"). Unticked: Rev B drops off that sheet. Ctrl+Z restores the cloud in both cases. |
+| RR-09 | Worksharing guard: in a workshared model, have another user own a view or cloud element. Attempt removal. | Owned clouds/views are skipped and reported in the report details with owner name. Non-owned candidate clouds commit successfully. |
+
+

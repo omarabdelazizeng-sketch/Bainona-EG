@@ -12,6 +12,7 @@ Delete and Duplicate work on ticked sheets after edits are applied or cleared.
 New Sheets plans sheets from Template, Views, Excel, or Placeholders.
 In Placeholders, tick to duplicate, delete, or convert to real sheets.
 In Revisions, stage revision inclusions/removals across sheets in a matrix.
+Remove Clouds deletes revision clouds and tags by revision, sheet, and view.
 Use Sets to save, add, remove, or delete View/Sheet Sets.
 In Sheets, Export/Import Excel for round-trip parameter editing.
 Refresh rereads the model and remembers your place. In Export, choose
@@ -19,6 +20,7 @@ PDF/DWG/DGN/DWF/Images/NWC/IFC/Schedules, naming, issue root, Folder Tree,
 or record as an issue. Save named profiles to reuse all settings.
 
 Last Updates:
+- [22.11.2026] pending test -- Remove Clouds: remove revision clouds and tags by revision, sheet, and view while preserving revisions and sheet assignments.
 - [16.11.2026] 1.0.0.0 -- first release, verified live in Revit 2025: Sheets editing, New Sheets, Placeholders, Revisions, Export (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, IFC + IDS check, Schedules to Excel), issue register.
 """
 import os
@@ -370,6 +372,10 @@ def main():
         def view_loader(include_schedules=False):
             return _collect_printable_views(doc, snapshot, include_schedules=include_schedules)
 
+        def cloud_loader():
+            from bainona.revision_clouds_logic import collect_revision_clouds
+            return collect_revision_clouds(doc)
+
         if DEBUG:
             _diagnostic('Snapshot timings (ms): {0}'.format(snapshot['timings']))
         started = time.time()
@@ -377,7 +383,8 @@ def main():
                                       parameter_loader=parameter_loader,
                                       view_loader=view_loader,
                                       last_report=last_report, pending_edits=pending_edits,
-                                      pending_revision_changes=pending_revision_changes)
+                                      pending_revision_changes=pending_revision_changes,
+                                      cloud_loader=cloud_loader)
         if DEBUG:
             _diagnostic('Window construction (excluding Show): {0:.1f} ms'.format((time.time()-started)*1000))
         window.ShowDialog()
@@ -496,6 +503,10 @@ def main():
                 (k, v) for k, v in submitted.items()
                 if (k[0] if isinstance(k, tuple) else k) not in applied_sheets
             )
+        elif action == 'remove_clouds':
+            state['tab'] = 2
+            from bainona.revision_clouds_logic import remove_revision_clouds
+            last_report = remove_revision_clouds(doc, payload)
         elif action == 'save_set':
             try:
                 from bainona.sheet_sets import save_set

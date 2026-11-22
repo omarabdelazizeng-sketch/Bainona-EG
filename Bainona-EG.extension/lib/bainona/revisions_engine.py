@@ -565,3 +565,19 @@ def create_revision(doc, description='', date='', issued_to='', issued_by='', nu
     except Exception:
         _rollback(tx)
         raise
+
+
+# =============================================================================
+# 3. REVISION CLOUDS HELPERS & REVIT OPERATIONS
+# =============================================================================
+from bainona.revision_clouds_logic import (  # noqa: F401, E402
+    make_revision_label,
+    make_cloud_row,
+    filter_clouds,
+    count_clouds_per_revision,
+    count_tags_per_revision,
+    summarize_clouds,
+    collect_revision_clouds,
+    remove_revision_clouds,
+)
+

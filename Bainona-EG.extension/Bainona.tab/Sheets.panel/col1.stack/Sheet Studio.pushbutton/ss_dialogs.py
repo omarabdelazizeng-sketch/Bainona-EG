@@ -233,3 +233,225 @@ class OA_ExcelSummaryWindow(OABaseWindow):
     def UIe_close(self, sender, e):
         self.Close()
 
+
+class RevisionCheckItem(object):
+    def __init__(self, rid, seq, num, desc, cloud_count, is_selected=True):
+        self.rid = rid
+        self.seq = seq
+        self.number = num
+        self.description = desc
+        self.cloud_count = cloud_count
+        self.IsSelected = is_selected
+        from bainona.revision_clouds_logic import make_revision_label
+        base_label = make_revision_label(seq, num, desc)
+        self.Label = u'{0} ({1})'.format(base_label, counted(cloud_count, 'cloud'))
+
+
+class SheetCheckItem(object):
+    def __init__(self, sid, number, name, is_selected=True):
+        self.sid = sid
+        self.number = number
+        self.name = name
+        self.DisplayName = u'{0} — {1}'.format(number, name) if name else unicode(number)
+        self.IsSelected = is_selected
+
+
+@guard_ui_handlers
+class OA_RemoveCloudsWindow(OABaseWindow):
+    def __init__(self, revisions, clouds, sheets, owner=None):
+        self._ready = False
+        self._in_confirm_state = False
+        self.result_payload = None
+        self._clouds = list(clouds)
+        self._revisions = list(revisions)
+        self._sheets = list(sheets)
+
+        wpf.LoadComponent(self, os.path.join(HERE, 'RemoveCloudsUI.xaml'))
+        super(OA_RemoveCloudsWindow, self).__init__()
+        if owner is not None:
+            initialise_dialog(self, owner)
+
+        from bainona.revision_clouds_logic import count_clouds_per_revision
+        cloud_counts = count_clouds_per_revision(self._clouds)
+
+        self._rev_items = []
+        for r in self._revisions:
+            rid = r['id']
+            cnt = cloud_counts.get(rid, 0)
+            self._rev_items.append(RevisionCheckItem(
+                rid=rid,
+                seq=r.get('sequence'),
+                num=r.get('number', ''),
+                desc=r.get('description', ''),
+                cloud_count=cnt,
+                is_selected=True
+            ))
+
+        self._rev_collection = ObservableCollection[RevisionCheckItem]()
+        for item in self._rev_items:
+            self._rev_collection.Add(item)
+        self.UI_revisions_list.ItemsSource = self._rev_collection
+
+        from bainona.sheet_studio_logic import natural_sort_key
+        sorted_sheets = sorted(self._sheets, key=lambda s: natural_sort_key(s.get('number', '')))
+        self._sheet_items = []
+        for s in sorted_sheets:
+            self._sheet_items.append(SheetCheckItem(
+                sid=s.get('id'),
+                number=s.get('number', ''),
+                name=s.get('name', ''),
+                is_selected=True
+            ))
+
+        self._sheet_collection = ObservableCollection[SheetCheckItem]()
+        for item in self._sheet_items:
+            self._sheet_collection.Add(item)
+        self.UI_sheets_list.ItemsSource = self._sheet_collection
+
+        self._ready = True
+        self._update_live_counts()
+
+    def _get_matched_clouds(self):
+        from bainona.revision_clouds_logic import filter_clouds
+        selected_rev_ids = [item.rid for item in self._rev_items if item.IsSelected]
+
+        if self.UI_where_sheets.IsChecked:
+            where = 'sheets'
+        elif self.UI_where_views.IsChecked:
+            where = 'views'
+        else:
+            where = 'all'
+
+        filter_sheets = bool(self.UI_filter_sheets_check.IsChecked)
+        selected_sheets = None
+        if filter_sheets:
+            selected_sheets = [s.number for s in self._sheet_items if s.IsSelected]
+
+        return filter_clouds(
+            self._clouds,
+            revision_ids=selected_rev_ids,
+            where=where,
+            sheet_numbers=selected_sheets if filter_sheets else None
+        )
+
+    def _update_live_counts(self):
+        if not self._ready:
+            return
+        matched = self._get_matched_clouds()
+        cloud_count = len(matched)
+        delete_tags = bool(self.UI_delete_tags.IsChecked)
+        tag_count = sum(len(c.get('tag_ids', [])) for c in matched) if delete_tags else 0
+
+        self.UI_live_count.Text = u'{0} ({1}) will be deleted'.format(
+            counted(cloud_count, 'cloud'),
+            counted(tag_count, 'tag')
+        )
+        self._reset_confirm(cloud_count)
+
+    def _reset_confirm(self, cloud_count):
+        self._in_confirm_state = False
+        if cloud_count == 0:
+            self.UI_btn_delete.IsEnabled = False
+            self.UI_btn_delete_label.Text = 'Delete Clouds'
+            self.UI_btn_delete.SetResourceReference(self.UI_btn_delete.StyleProperty, 'BrandSecondaryButton')
+        else:
+            self.UI_btn_delete.IsEnabled = True
+            self.UI_btn_delete_label.Text = 'Delete Clouds'
+            self.UI_btn_delete.SetResourceReference(self.UI_btn_delete.StyleProperty, 'BrandSecondaryButton')
+
+    def _refresh_rev_collection(self):
+        self._rev_collection.Clear()
+        for item in self._rev_items:
+            self._rev_collection.Add(item)
+
+    def _refresh_sheet_collection(self):
+        query = (self.UI_sheet_search.Text or '').strip().lower()
+        self._sheet_collection.Clear()
+        for item in self._sheet_items:
+            if not query or query in item.number.lower() or query in item.name.lower():
+                self._sheet_collection.Add(item)
+
+    def UIe_header_drag(self, sender, e):
+        self.DragMove()
+
+    def UIe_header_btn_close(self, sender, e):
+        self.Close()
+
+    def UIe_btn_cancel(self, sender, e):
+        self.Close()
+
+    def UIe_revs_all(self, sender, e):
+        for item in self._rev_items:
+            item.IsSelected = True
+        self._refresh_rev_collection()
+        self._update_live_counts()
+
+    def UIe_revs_none(self, sender, e):
+        for item in self._rev_items:
+            item.IsSelected = False
+        self._refresh_rev_collection()
+        self._update_live_counts()
+
+    def UIe_sheets_all(self, sender, e):
+        for item in self._sheet_items:
+            item.IsSelected = True
+        self._refresh_sheet_collection()
+        self._update_live_counts()
+
+    def UIe_sheets_none(self, sender, e):
+        for item in self._sheet_items:
+            item.IsSelected = False
+        self._refresh_sheet_collection()
+        self._update_live_counts()
+
+    def UIe_sheet_filter_toggled(self, sender, e):
+        from System.Windows import Visibility
+        is_active = bool(self.UI_filter_sheets_check.IsChecked)
+        vis = Visibility.Visible if is_active else Visibility.Collapsed
+        self.UI_sheet_filter_panel.Visibility = vis
+        self.UI_sheet_link_panel.Visibility = vis
+        self._update_live_counts()
+
+    def UIe_sheet_search_changed(self, sender, e):
+        self._refresh_sheet_collection()
+
+    def UIe_option_changed(self, sender, e):
+        if self._ready:
+            self._update_live_counts()
+
+    def UIe_btn_delete(self, sender, e):
+        matched = self._get_matched_clouds()
+        cloud_count = len(matched)
+        if cloud_count == 0:
+            return
+
+        if not self._in_confirm_state:
+            self._in_confirm_state = True
+            self.UI_btn_delete_label.Text = u'Delete {0}'.format(counted(cloud_count, 'cloud'))
+            self.UI_btn_delete.SetResourceReference(self.UI_btn_delete.StyleProperty, 'BrandDangerButton')
+            return
+
+        selected_rev_ids = [item.rid for item in self._rev_items if item.IsSelected]
+        if self.UI_where_sheets.IsChecked:
+            where = 'sheets'
+        elif self.UI_where_views.IsChecked:
+            where = 'views'
+        else:
+            where = 'all'
+
+        filter_sheets = bool(self.UI_filter_sheets_check.IsChecked)
+        selected_sheets = [s.number for s in self._sheet_items if s.IsSelected] if filter_sheets else None
+        delete_tags = bool(self.UI_delete_tags.IsChecked)
+
+        self.result_payload = {
+            'revision_ids': selected_rev_ids,
+            'where': where,
+            'sheet_numbers': selected_sheets,
+            'delete_tags': delete_tags,
+            'keep_on_sheets': bool(self.UI_keep_on_sheets.IsChecked),
+            'cloud_ids': [c['cloud_id'] for c in matched],
+            'tag_ids': [tid for c in matched for tid in c.get('tag_ids', [])] if delete_tags else [],
+        }
+        self.Close()
+
+

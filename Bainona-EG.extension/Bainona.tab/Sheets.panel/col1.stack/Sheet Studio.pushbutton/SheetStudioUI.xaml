@@ -220,6 +220,7 @@
 <TextBlock Grid.Row="1" x:Name="UI_revisions_grid_empty" Text="No revisions in this document." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="24" IsHitTestVisible="False"/>
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
                                 <Button x:Name="UI_btn_new_revision" Height="32" Padding="12,4" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_new_revision"><TextBlock Text="New Revision…" TextTrimming="CharacterEllipsis" ToolTip="Create a new project revision"/></Button>
+                                <Button x:Name="UI_btn_remove_clouds" Height="32" Padding="12,4" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove_clouds"><TextBlock Text="Remove Clouds…" TextTrimming="CharacterEllipsis" ToolTip="Remove revision clouds and tags by revision, sheet, and view"/></Button>
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Column="2">
