@@ -321,5 +321,26 @@ class TestFamilyThumbnailLogic(unittest.TestCase):
         self.assertNotIn('Valve', top_names)
 
 
+class TestBackupSnapshotCleanup(unittest.TestCase):
+    def test_removes_only_new_backups_even_with_old_mtime(self):
+        import tempfile, shutil as _sh
+        from bainona.family_thumbnail_logic import list_revit_backups
+        d = tempfile.mkdtemp()
+        try:
+            target = os.path.join(d, 'Door.rfa')
+            for n in ('Door.rfa', 'Door.0001.rfa', 'Other.0001.rfa'):
+                open(os.path.join(d, n), 'w').close()
+            before = list_revit_backups(target)
+            new = os.path.join(d, 'Door.0002.rfa')
+            open(new, 'w').close()
+            os.utime(new, (1000000000, 1000000000))  # renamed old file keeps an old mtime
+            removed = cleanup_revit_backups(target, before=before)
+            self.assertEqual([os.path.basename(p) for p in removed], ['Door.0002.rfa'])
+            self.assertTrue(os.path.exists(os.path.join(d, 'Door.0001.rfa')))
+            self.assertTrue(os.path.exists(os.path.join(d, 'Other.0001.rfa')))
+        finally:
+            _sh.rmtree(d)
+
+
 if __name__ == '__main__':
     unittest.main()

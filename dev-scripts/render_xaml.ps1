@@ -143,13 +143,6 @@ if ($PSBoundParameters.ContainsKey('Tab')) {
     })) {
         $tabs.SelectedIndex = $Tab
     }
-    $btnAction = $win.FindName('UI_btn_action')
-    if ($btnAction) {
-        if ($Tab -eq 3) { $btnAction.Content = 'Set Thumbnails' }
-        elseif ($Tab -eq 2) { $btnAction.Content = 'Select Instances' }
-        elseif ($Tab -eq 1) { $btnAction.Content = 'Load Selected' }
-        elseif ($Tab -eq 0) { $btnAction.Content = 'Export Families' }
-    }
 }
 if ($SampleRows -gt 0) {
     foreach ($grid in (Get-Descendants $win | Where-Object { $_ -is [Windows.Controls.DataGrid] })) {

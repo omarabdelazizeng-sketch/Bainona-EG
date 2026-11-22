@@ -376,10 +376,25 @@ def backup_original_file(source_path, backup_path):
         return (False, _text(ex))
 
 
-def cleanup_revit_backups(target_path, min_mtime=None):
+def list_revit_backups(target_path):
+    """Names of <name>.<4 digits>.rfa files next to target_path (call BEFORE SaveAs)."""
+    if not target_path:
+        return set()
+    parent = os.path.dirname(os.path.abspath(target_path))
+    if not os.path.isdir(parent):
+        return set()
+    stem = os.path.splitext(os.path.basename(target_path))[0]
+    pattern = re.compile(r'^' + re.escape(stem) + r'\.\d{4}\.rfa$', re.IGNORECASE)
+    return set(f for f in os.listdir(parent) if pattern.match(f))
+
+
+def cleanup_revit_backups(target_path, min_mtime=None, before=None):
     """Delete Revit's .0001.rfa backup files next to target_path created during run.
 
-    Only removes files matching <name>.<4 digits>.rfa.
+    Only removes files matching <name>.<4 digits>.rfa. Pass ``before`` (the
+    list_revit_backups() snapshot taken before SaveAs) to remove exactly the
+    new ones: Revit's backup is the OLD file renamed, so it keeps the old
+    modified time and the min_mtime test alone misses it.
     """
     if not target_path:
         return []
@@ -396,6 +411,14 @@ def cleanup_revit_backups(target_path, min_mtime=None):
         for fname in os.listdir(parent):
             if pattern.match(fname):
                 fpath = os.path.join(parent, fname)
+                if before is not None:
+                    if fname not in before:
+                        try:
+                            os.remove(fpath)
+                            removed.append(fpath)
+                        except Exception:
+                            pass
+                    continue
                 try:
                     mtime = os.path.getmtime(fpath)
                     # File must be modified on or after run timestamp (with 1s leeway)

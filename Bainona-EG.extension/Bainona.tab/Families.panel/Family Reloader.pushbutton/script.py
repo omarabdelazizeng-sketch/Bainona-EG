@@ -155,6 +155,7 @@ from bainona.family_thumbnail_logic import (
     choose_thumbnail_view,
     backup_original_file,
     cleanup_revit_backups,
+    list_revit_backups,
 )
 from fr_window import OA_FamilyReloaderWindow
 from fl_window import OA_FamilyLibraryWindow
@@ -810,10 +811,11 @@ def execute_thumbnails(app, params):
                 save_opts.OverwriteExistingFile = True
                 save_opts.MaximumBackups = 1
 
+                backups_before = list_revit_backups(target_path)
                 fam_doc.SaveAs(target_path, save_opts)
 
-                # Clean up Revit's own .0001.rfa backup files created next to target during this SaveAs
-                cleanup_revit_backups(target_path, min_mtime=file_start_time)
+                # Remove only the .0001.rfa backups this SaveAs created next to the target
+                cleanup_revit_backups(target_path, before=backups_before)
 
                 output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;[OK] Saved preview (view: {0}) &rarr; `{1}`'.format(view_used_label, target_path))
                 results.append({
