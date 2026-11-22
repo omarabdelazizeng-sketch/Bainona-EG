@@ -31,6 +31,10 @@ Family Reloader is a comprehensive family asset management toolkit for Revit. Be
 
 ### Batch Reload
 
+!!! warning "It saves every project"
+    For each project the tool saves (or syncs to central). Read-only files are detected and
+    skipped automatically, but make sure you actually want the reload written to disk.
+
 <figure markdown>
   ![The Family Reloader window](../../assets/tools/families/family-reloader/dialog.png){ loading=lazy }
   <figcaption>The Family Reloader window — add families on the left, target projects on the right, then reload. Click to zoom.</figcaption>
