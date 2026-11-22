@@ -24,6 +24,7 @@ CHECKS = (
     ('test_renumber_logic.py', os.path.join('dev-scripts', 'test_renumber_logic.py')),
     ('test_data_link_profiles.py', os.path.join('dev-scripts', 'test_data_link_profiles.py')),
     ('test_param_extractor_logic.py', os.path.join('dev-scripts', 'test_param_extractor_logic.py')),
+    ('test_revit_runtime_pitfalls.py', os.path.join('dev-scripts', 'test_revit_runtime_pitfalls.py')),
     ('test_data_link_collect.py', os.path.join('dev-scripts', 'test_data_link_collect.py')),
     ('test_data_link_values.py', os.path.join('dev-scripts', 'test_data_link_values.py')),
     ('test_data_link_write.py', os.path.join('dev-scripts', 'test_data_link_write.py')),
