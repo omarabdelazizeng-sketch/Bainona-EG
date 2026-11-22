@@ -294,6 +294,7 @@ class ExportMixin(object):
             self._update_issue_preview()
         if getattr(self, 'UI_issue_pending_box', None) is not None:
             self._check_issue_pending()
+        self._update_ids_result_ui()
         self._export_rebuilding = False
 
     def _get_export_settings(self):
@@ -683,6 +684,7 @@ class ExportMixin(object):
                     self._view_ticks.discard(source['unique_id'])
             for box in self.UI_export_view_choices.Children:
                 box.IsChecked = box.Tag in self._view_ticks
+        self._update_ids_result_ui()
 
     def _capture_export_state(self):
         self._export_file_ticks.update((r.Key, bool(r.IsSelected)) for r in self._export_rows)
@@ -1071,6 +1073,83 @@ class ExportMixin(object):
                 dialog.Dispose()
         except Exception:
             pass
+
+    def _update_ids_result_ui(self):
+        btn = getattr(self, 'UI_btn_ifc_failures', None)
+        lbl = getattr(self, 'UI_ifc_ids_result_text', None)
+        if btn is None:
+            return
+
+        ids_res = getattr(self, '_last_ids_result', None)
+        if not ids_res and hasattr(self, 'session_state'):
+            ids_res = self.session_state.get('last_ids_result')
+        if not ids_res:
+            for res in (getattr(self, '_export_results', None) or {}).values():
+                if isinstance(res, dict) and res.get('ids_check'):
+                    ids_res = res['ids_check']
+                    break
+
+        self._last_ids_result = ids_res
+
+        has_failures = False
+        summary_text = ""
+        if isinstance(ids_res, dict):
+            from bainona.ids_check import summarize
+            summary_text = summarize(ids_res)
+            specs = ids_res.get('specifications') or []
+            has_failures = any(s.get('status') == 'fail' and bool(s.get('failures')) for s in specs)
+
+        if lbl is not None:
+            lbl.Text = summary_text
+        btn.IsEnabled = has_failures
+
+    def UIe_btn_ifc_failures(self, sender, e):
+        ids_res = getattr(self, '_last_ids_result', None)
+        if not ids_res and hasattr(self, 'session_state'):
+            ids_res = self.session_state.get('last_ids_result')
+        if not ids_res:
+            for res in (getattr(self, '_export_results', None) or {}).values():
+                if isinstance(res, dict) and res.get('ids_check'):
+                    ids_res = res['ids_check']
+                    break
+        if not ids_res:
+            return
+
+        failures = []
+        for spec in (ids_res.get('specifications') or []):
+            spec_name = spec.get('name') or u'Specification'
+            for fail in (spec.get('failures') or []):
+                item = dict(fail)
+                item['specification'] = spec_name
+                failures.append(item)
+
+        if not failures:
+            return
+
+        if getattr(self, '_ifc_element_map', None) is None:
+            cached = self.session_state.get('ifc_element_map') if hasattr(self, 'session_state') else None
+            if cached is not None:
+                self._ifc_element_map = cached
+            elif callable(getattr(self, '_element_map_loader', None)):
+                self._ifc_element_map = self._element_map_loader()
+                if hasattr(self, 'session_state'):
+                    self.session_state['ifc_element_map'] = self._ifc_element_map
+            else:
+                self._ifc_element_map = {}
+
+        from bainona.ifc_element_map import match_ids_failures
+        annotated_failures, found_count, not_found_count = match_ids_failures(
+            failures, getattr(self, '_ifc_element_map', {})
+        )
+
+        from ss_dialogs import OA_IdsFailuresWindow
+        from ss_window import show_sheet_dialog
+
+        dialog = OA_IdsFailuresWindow(annotated_failures, owner=self)
+        show_sheet_dialog(dialog)
+
+        if dialog.result_action in ('ids_select', 'ids_isolate'):
+            self._dispatch(dialog.result_action, dialog.result_payload)
 
     def _refresh_profile_names(self):
         rebuilding = self._export_rebuilding
