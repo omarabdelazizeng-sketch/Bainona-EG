@@ -35,6 +35,7 @@ from System.Windows import FontWeights
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.family_library_logic import (
     scan_library_folder,
     filter_library_items,
@@ -147,6 +148,8 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._scanned_library_items = []
         self._library_rows = ObservableCollection[LibraryRow]()
         self.UI_grid_library.ItemsSource = self._library_rows
+        enable_range_tick(self.UI_grid_library, lambda row: row.IsSelected,
+                          self._set_library_ticks)
 
         # Populate settings into controls
         last_export = self._settings.get('last_export_folder', '')
@@ -182,6 +185,8 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._active_health_check = None
         self._health_rows = ObservableCollection[HealthRow]()
         self.UI_grid_health.ItemsSource = self._health_rows
+        enable_range_tick(self.UI_grid_health, lambda row: row.IsSelected,
+                          self._set_health_ticks)
 
         # Collect and evaluate health families
         self._init_health_data()
@@ -191,6 +196,8 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._scanned_thumb_items = []
         self._thumbnail_rows = ObservableCollection[ThumbnailRow]()
         self.UI_grid_thumb.ItemsSource = self._thumbnail_rows
+        enable_range_tick(self.UI_grid_thumb, lambda row: row.IsSelected,
+                          self._set_thumbnail_ticks)
 
         thumb_src = self._thumb_settings.get('source_folder', '')
         if thumb_src:
@@ -533,17 +540,17 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         selected = sum(1 for r in self._library_rows if r.IsSelected)
         self.UI_lbl_library_count.Text = u"{0} / {1} families selected".format(selected, total)
 
-    def UIe_btn_lib_sel_all(self, sender, e):
-        for r in self._library_rows:
-            r.IsSelected = True
+    def _set_library_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
         self.UI_grid_library.Items.Refresh()
         self._update_library_count()
 
+    def UIe_btn_lib_sel_all(self, sender, e):
+        self._set_library_ticks(list(self._library_rows), True)
+
     def UIe_btn_lib_sel_none(self, sender, e):
-        for r in self._library_rows:
-            r.IsSelected = False
-        self.UI_grid_library.Items.Refresh()
-        self._update_library_count()
+        self._set_library_ticks(list(self._library_rows), False)
 
     # =========================================================================
     # FAMILY HEALTH
@@ -653,17 +660,17 @@ class OA_FamilyLibraryWindow(OABaseWindow):
     def UIe_health_row_check_clicked(self, sender, e):
         self._update_health_count()
 
-    def UIe_btn_health_sel_all(self, sender, e):
-        for r in self._health_rows:
-            r.IsSelected = True
+    def _set_health_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
         self.UI_grid_health.Items.Refresh()
         self._update_health_count()
 
+    def UIe_btn_health_sel_all(self, sender, e):
+        self._set_health_ticks(list(self._health_rows), True)
+
     def UIe_btn_health_sel_none(self, sender, e):
-        for r in self._health_rows:
-            r.IsSelected = False
-        self.UI_grid_health.Items.Refresh()
-        self._update_health_count()
+        self._set_health_ticks(list(self._health_rows), False)
 
     def UIe_btn_health_export_excel(self, sender, e):
         """Export family health report to Excel via SaveFileDialog."""
@@ -799,17 +806,16 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         """Filter thumbnail grid in real-time."""
         self._rebuild_thumbnail_collection()
 
-    def UIe_btn_thumb_sel_all(self, sender, e):
-        """Check all visible families in the thumbnail grid."""
-        for r in self._thumbnail_rows:
-            r.IsSelected = True
+    def _set_thumbnail_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
         self._rebuild_thumbnail_rows_selection()
 
+    def UIe_btn_thumb_sel_all(self, sender, e):
+        self._set_thumbnail_ticks(list(self._thumbnail_rows), True)
+
     def UIe_btn_thumb_sel_none(self, sender, e):
-        """Uncheck all visible families in the thumbnail grid."""
-        for r in self._thumbnail_rows:
-            r.IsSelected = False
-        self._rebuild_thumbnail_rows_selection()
+        self._set_thumbnail_ticks(list(self._thumbnail_rows), False)
 
     def _rebuild_thumbnail_rows_selection(self):
         items = list(self._thumbnail_rows)

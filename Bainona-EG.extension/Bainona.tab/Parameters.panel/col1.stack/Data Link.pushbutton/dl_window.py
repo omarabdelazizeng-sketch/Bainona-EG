@@ -29,6 +29,7 @@ from System.Windows.Media import VisualTreeHelper
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import data_link_logic as logic
 from bainona import data_link_profiles as profiles
 from bainona import data_link_values as values
@@ -311,6 +312,10 @@ class DataLinkWindow(OABaseWindow):
         if self._sort:
             self._visible = logic.sort_rows(self._visible, self._sort, self._descending)
         self.UI_elements_grid.ItemsSource = [self._display[row['_ui_key']] for row in self._visible]
+        if not getattr(self, '_range_tick_wired', False):
+            enable_range_tick(self.UI_elements_grid, lambda item: bool(item['Ticked']),
+                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']))
+            self._range_tick_wired = True
         self.UI_empty.Visibility = Visibility.Collapsed if self._visible else Visibility.Visible
         self.UI_empty.Text = (u'Choose a regular schedule on the left, then Load rows.' if self._schedule_mode else
                               u'No rooms/spaces to show. Adjust filters, or export a template to add unplaced rows.' if self._spatial_mode else
@@ -529,6 +534,9 @@ class DataLinkWindow(OABaseWindow):
         self._tick(targets, uid not in self._ticked)
         self._anchor = uid
         args.Handled = True
+
+    def _set_element_ticks(self, items, value):
+        self._tick([item['Key'] for item in items if item['CanTick']], value)
 
     def _tick(self, ids, checked):
         for uid in ids:

@@ -39,6 +39,7 @@ from System.Windows.Media import SolidColorBrush, Color
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import data_link_logic as dl_logic
 from bainona import smart_filter_logic as sf_logic
 from bainona import smart_filter_visualize as sf_vis
@@ -140,6 +141,8 @@ class HideInViewsWindow(OABaseWindow):
         self.UI_view_type_filter.SelectedIndex = 0
 
         self.UI_views_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_views_grid, lambda item: item.IsSelected,
+                          self._set_view_ticks)
         self._rebuild_collection()
 
     def _rebuild_collection(self):
@@ -169,11 +172,13 @@ class HideInViewsWindow(OABaseWindow):
     def UIe_view_type_changed(self, sender, args):
         self._rebuild_collection()
 
-    def UIe_tick_all_views(self, sender, args):
-        checked = bool(sender.IsChecked)
-        for v in self._visible_views:
-            v.IsSelected = checked
+    def _set_view_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
+
+    def UIe_tick_all_views(self, sender, args):
+        self._set_view_ticks(self._visible_views, bool(sender.IsChecked))
 
     def UIe_header_drag(self, sender, args):
         if args.LeftButton == 1:
@@ -569,6 +574,10 @@ class SmartFilterWindow(OABaseWindow):
         self._contains_elements_collection = ObservableCollection[ContainsElementRow]()
         self.UI_containers_grid.ItemsSource = self._containers_collection
         self.UI_contains_elements_grid.ItemsSource = self._contains_elements_collection
+        enable_range_tick(self.UI_containers_grid, lambda item: item.IsTicked,
+                          self._set_container_ticks)
+        enable_range_tick(self.UI_contains_elements_grid, lambda item: item.Ticked,
+                          self._set_contains_element_ticks)
 
         self._init_rules_container()
         self._list_saved_rulesets()
@@ -865,6 +874,10 @@ class SmartFilterWindow(OABaseWindow):
         self._visible_rows = visible_rows
 
         self.UI_elements_grid.ItemsSource = self._table.DefaultView
+        if not getattr(self, '_range_tick_wired', False):
+            enable_range_tick(self.UI_elements_grid, lambda item: bool(item['Ticked']),
+                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']))
+            self._range_tick_wired = True
         self.UI_empty.Visibility = Visibility.Collapsed if visible_rows else Visibility.Visible
 
         self._update_controls()
@@ -1158,6 +1171,19 @@ class SmartFilterWindow(OABaseWindow):
             self._rows = dl_logic.sort_rows(self._rows, key, self._descending)
             self._load_table_data()
 
+    def _set_element_ticks(self, items, value):
+        self._tick([item['Key'] for item in items if item['CanTick']], value)
+
+    def _tick(self, ids, checked):
+        for uid in ids:
+            if checked:
+                self._ticked.add(uid)
+            else:
+                self._ticked.discard(uid)
+            if uid in self._display:
+                self._display[uid]['Ticked'] = checked
+        self._update_controls()
+
     def UIe_row_tick(self, sender, args):
         box = args.OriginalSource
         if not isinstance(box, CheckBox) or box.DataContext is None:
@@ -1171,32 +1197,13 @@ class SmartFilterWindow(OABaseWindow):
         visible_uids = [r['unique_id'] for r in getattr(self, '_visible_rows', []) if r.get('unique_id')]
         targets = dl_logic.tick_range(visible_uids, self._anchor, uid) if use_range else [uid]
 
-        is_ticking = uid not in self._ticked
-        for target in targets:
-            if is_ticking:
-                self._ticked.add(target)
-            else:
-                self._ticked.discard(target)
-            if target in self._display:
-                self._display[target]['Ticked'] = is_ticking
-
+        self._tick(targets, uid not in self._ticked)
         self._anchor = uid
-        self._update_controls()
         args.Handled = True
 
     def UIe_header_tick_clicked(self, sender, args):
-        checked = bool(sender.IsChecked)
-        for r in getattr(self, '_visible_rows', []):
-            uid = r.get('unique_id')
-            if not uid:
-                continue
-            if checked:
-                self._ticked.add(uid)
-            else:
-                self._ticked.discard(uid)
-            if uid in self._display:
-                self._display[uid]['Ticked'] = checked
-        self._update_controls()
+        self._tick([r['unique_id'] for r in getattr(self, '_visible_rows', [])
+                    if r.get('unique_id')], bool(sender.IsChecked))
 
     # =========================================================================
     # ACTIONS: SELECT, SHOW, ISOLATE, SECTION BOX, HIDE IN VIEWS, SELECTION SET
@@ -1585,15 +1592,21 @@ class SmartFilterWindow(OABaseWindow):
         ticked_cnt = sum(1 for c in self._containers_visible if c.IsTicked)
         self.UI_containers_footer.Text = u'{0} ticked of {1}'.format(ticked_cnt, len(self._containers_visible))
 
-    def UIe_contains_tick_all(self, sender, args):
-        for c in self._containers_visible:
-            c.IsTicked = True
+    def _set_container_ticks(self, items, value):
+        for item in items:
+            item.IsTicked = value
         self._rebuild_containers_collection()
 
+    def _set_contains_element_ticks(self, items, value):
+        for item in items:
+            item.Ticked = value
+        self._rebuild_contains_elements_collection()
+
+    def UIe_contains_tick_all(self, sender, args):
+        self._set_container_ticks(self._containers_visible, True)
+
     def UIe_contains_tick_none(self, sender, args):
-        for c in self._containers_visible:
-            c.IsTicked = False
-        self._rebuild_containers_collection()
+        self._set_container_ticks(self._containers_visible, False)
 
     def UIe_container_row_ticked(self, sender, args):
         self._update_containers_footer()
@@ -1633,10 +1646,8 @@ class SmartFilterWindow(OABaseWindow):
             self.UI_contains_header_tick.IsChecked = False
 
     def UIe_contains_header_tick_clicked(self, sender, args):
-        checked = bool(self.UI_contains_header_tick.IsChecked)
-        for el in self._contains_elements_visible:
-            el.Ticked = checked
-        self._rebuild_contains_elements_collection()
+        self._set_contains_element_ticks(self._contains_elements_visible,
+                                         bool(self.UI_contains_header_tick.IsChecked))
 
     def UIe_contains_row_ticked(self, sender, args):
         self._update_contains_header_tick()

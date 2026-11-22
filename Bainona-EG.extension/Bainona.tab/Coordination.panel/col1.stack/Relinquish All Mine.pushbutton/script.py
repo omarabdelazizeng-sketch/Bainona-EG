@@ -17,6 +17,7 @@ written from scratch as a pyRevit tool. No Revit version is hard-coded, so it
 runs in every Revit pyRevit runs in (2024, 2025, 2026, 2027).
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [19.11.2026] pending test -- First release. Open/sync/close sequence of the
                add-in, plus: a central saved in another Revit version is never
                opened (syncing it would upgrade it); a picked local copy is

@@ -14,10 +14,11 @@ import wpf
 from System import TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows.Controls import ComboBox
-from System.Windows.Input import Keyboard, ModifierKeys, Key
+from System.Windows.Input import Keyboard, ModifierKeys
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import room_views_logic as logic
 from bainona.name_tokens import text_type
 
@@ -67,6 +68,8 @@ class OA_RoomViewsWindow(OABaseWindow):
         wpf.LoadComponent(self, os.path.join(os.path.dirname(__file__), 'RoomViewsUI.xaml'))
         super(OA_RoomViewsWindow, self).__init__()
         self.UI_rooms.ItemsSource = self._collection
+        enable_range_tick(self.UI_rooms, lambda row: row.IsSelected,
+                          self._set_room_ticks, can_tick=lambda row: row.CanSelect)
         self.UI_phase.ItemsSource = phases
         self.UI_phase.SelectedItem = next((p for p in phases if p.key == phase_id), phases[-1] if phases else None)
         self.UI_level.ItemsSource = ['All levels'] + [l.label for l in levels]
@@ -222,6 +225,14 @@ class OA_RoomViewsWindow(OABaseWindow):
             self._hosts = []
             self._filter_rooms()
 
+    def _set_room_ticks(self, items, value):
+        for row in items:
+            if row.CanSelect:
+                row.IsSelected = value
+        self.UI_rooms.Items.Refresh()
+        self._update_hosts()
+        self._update()
+
     def _tick_rows(self, clicked, value):
         visible = list(self.UI_rooms.Items)  # actual display/sort order
         if clicked not in visible:
@@ -235,37 +246,22 @@ class OA_RoomViewsWindow(OABaseWindow):
             targets = list(self.UI_rooms.SelectedItems)
         else:
             targets = [clicked]
-        for row in targets:
-            if row.CanSelect:
-                row.IsSelected = value
         self._anchor = clicked
-        self.UI_rooms.Items.Refresh()
-        self._update_hosts()
-        self._update()
+        self._set_room_ticks(targets, value)
 
     def UIe_tick(self, sender, event):
         self._tick_rows(sender.DataContext, bool(sender.IsChecked))
 
     def UIe_grid_key(self, sender, event):
-        if event.Key == Key.Space and self.UI_rooms.SelectedItem:
-            row = self.UI_rooms.SelectedItem
-            self._tick_rows(row, not row.IsSelected)
-            event.Handled = True
+        # Space, editor guards and selection restoration belong to grid_ticks.
+        return
 
     def UIe_all(self, sender, event):
-        for row in self._collection:
-            row.IsSelected = row.CanSelect
-        self.UI_rooms.Items.Refresh()
-        self._update_hosts()
-        self._update()
+        self._set_room_ticks(list(self._collection), True)
 
     def UIe_none(self, sender, event):
-        for row in self._rooms:
-            if row.data['phase_id'] == self._phase_key():
-                row.IsSelected = False
-        self.UI_rooms.Items.Refresh()
-        self._update_hosts()
-        self._update()
+        self._set_room_ticks([row for row in self._rooms
+                              if row.data['phase_id'] == self._phase_key()], False)
 
     def UIe_options_wheel(self, sender, event):
         # A closed combo should not change its selection while scrolling options.

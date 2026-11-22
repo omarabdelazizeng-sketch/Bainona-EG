@@ -14,11 +14,13 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
+from pyrevit import script  # Must precede wpf.
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows.Input import Mouse, Cursors
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.files import pick_files
 from ram_files import classify, open_paths, scan_folder, file_keys, unchecked
 
@@ -64,6 +66,8 @@ class RelinquishAllMineWindow(OABaseWindow):
         self._rows = []
         self._collection = ObservableCollection[CentralRow]()
         self.UI_files_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_files_grid, lambda item: item.IsSelected,
+                          self._set_file_ticks, can_tick=lambda item: item.IsReady)
 
         self.UI_user_label.Text = u'Revit {0}{1}User: {2}'.format(
             app.VersionNumber, DOT, app.Username)
@@ -234,15 +238,16 @@ class RelinquishAllMineWindow(OABaseWindow):
         self._set_status('List cleared.')
         self._refresh()
 
-    def UIe_btn_tick_all(self, sender, e):
-        for row in self._rows:
-            row.IsSelected = row.IsReady
+    def _set_file_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = bool(value and item.IsReady)
         self._refresh()
 
+    def UIe_btn_tick_all(self, sender, e):
+        self._set_file_ticks(self._rows, True)
+
     def UIe_btn_tick_none(self, sender, e):
-        for row in self._rows:
-            row.IsSelected = False
-        self._refresh()
+        self._set_file_ticks(self._rows, False)
 
     def UIe_btn_recheck(self, sender, e):
         if not self._rows:

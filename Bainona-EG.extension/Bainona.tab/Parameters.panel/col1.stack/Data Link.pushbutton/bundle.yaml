@@ -20,6 +20,7 @@ tooltip: |
   11. Review staged edits, then Apply or Clear edits. Read the Apply report in output; Apply does not save or sync. Restart Revit after installing shared modules.
 
   Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   - [22.11.2026] pending test -- P6: top-level linked rows, Source, read-only Excel and identity/writer guards
   - [22.11.2026] pending test -- P7: Find & Replace preview and bulk text edits through shared grid staging
   - [22.11.2026] pending test -- P5: regular schedule element view, direct field editing and single-sheet Excel round trip

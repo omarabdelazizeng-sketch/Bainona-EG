@@ -21,6 +21,7 @@ from System.Windows.Controls import CheckBox
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import workset_rules_logic as W
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'WorksetRulesUI.xaml')
@@ -158,6 +159,8 @@ class OA_WorksetRulesWindow(OABaseWindow):
         # Internal collections
         self._rules = ObservableCollection[RuleRow]()
         self.UI_rules_grid.ItemsSource = self._rules
+        enable_range_tick(self.UI_rules_grid, lambda item: item.IsEnabled,
+                          self._set_rule_ticks)
 
         self._preview_items = ObservableCollection[PreviewRow]()
         self.UI_preview_grid.ItemsSource = self._preview_items
@@ -314,6 +317,12 @@ class OA_WorksetRulesWindow(OABaseWindow):
     # =========================================================================
     # RULE GRID ROW ACTIONS
     # =========================================================================
+
+    def _set_rule_ticks(self, items, value):
+        for item in items:
+            item.IsEnabled = value
+        self.UI_rules_grid.Items.Refresh()
+        self._invalidate_preview()
 
     def _renumber_rules(self):
         for idx, row in enumerate(self._rules):

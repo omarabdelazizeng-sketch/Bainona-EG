@@ -18,6 +18,7 @@ How-To:
 Templates can control scale, detail, phase and crop; conflicts are reported.
 
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- First build
 """
 import math

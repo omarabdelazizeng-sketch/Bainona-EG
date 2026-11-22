@@ -34,6 +34,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona import sp_file_logic
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'SPFileEditorUI.xaml')
@@ -172,6 +173,9 @@ class OA_SPFileEditorWindow(OABaseWindow):
         self._param_collection = ObservableCollection[SPParamRow]()
         self.UI_groups_list.ItemsSource = self._group_collection
         self.UI_params_grid.ItemsSource = self._param_collection
+        enable_range_tick(self.UI_params_grid,
+                          lambda item: getattr(item, self._param_tick_property()),
+                          self._set_param_ticks)
 
         # Pre-populate initial file or app shared parameter file
         target_file = None
@@ -288,6 +292,19 @@ class OA_SPFileEditorWindow(OABaseWindow):
                     break
         self.UI_groups_list.SelectedIndex = selected_index
         self.UI_lbl_groups_count.Text = '{0} groups'.format(len(self._model.get('groups', [])))
+
+    def _param_tick_property(self):
+        column = self.UI_params_grid.CurrentCell.Column
+        fields = {'Visible': 'Visible', 'Modifiable': 'UserModifiable'}
+        return fields.get(column.Header, 'IsSelected') if column is not None else 'IsSelected'
+
+    def _set_param_ticks(self, items, value):
+        field = self._param_tick_property()
+        for item in items:
+            setattr(item, field, value)
+        self._rebuild_params_collection()
+        if field != 'IsSelected':
+            self.UIe_row_field_clicked(None, None)
 
     def _rebuild_params_collection(self):
         """Filter self._all_params into self._param_collection."""

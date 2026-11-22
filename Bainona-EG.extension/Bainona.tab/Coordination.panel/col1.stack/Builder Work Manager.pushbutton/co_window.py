@@ -15,14 +15,15 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 
+from pyrevit import script as pyscript
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import (
     Visibility,
 )
 from System.Windows.Data import ListCollectionView, PropertyGroupDescription
-from pyrevit import script as pyscript
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 PATH_XAML         = os.path.join(os.path.dirname(__file__), 'ClashOpeningsUI.xaml')
 PATH_RESULTS_XAML = os.path.join(os.path.dirname(__file__), 'ClashResultsUI.xaml')
@@ -454,6 +455,8 @@ class OA_ClashResultsWindow(OABaseWindow):
         self._view.GroupDescriptions.Add(
             PropertyGroupDescription('CategoryPair'))
         self.UI_results_grid.ItemsSource = self._view
+        enable_range_tick(self.UI_results_grid, lambda item: item.IsSelected,
+                          self._set_clash_ticks)
         self._refresh_count()
 
     # =========================================================================
@@ -477,17 +480,17 @@ class OA_ClashResultsWindow(OABaseWindow):
     # =========================================================================
     # TOOLBAR HANDLERS
     # =========================================================================
-    def UIe_btn_select_all(self, sender, e):
-        for c in self._all_items:
-            c.IsSelected = True
+    def _set_clash_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
         self._refresh_count()
 
+    def UIe_btn_select_all(self, sender, e):
+        self._set_clash_ticks(self._all_items, True)
+
     def UIe_btn_select_none(self, sender, e):
-        for c in self._all_items:
-            c.IsSelected = False
-        self._rebuild_collection()
-        self._refresh_count()
+        self._set_clash_ticks(self._all_items, False)
 
     def UIe_btn_invert(self, sender, e):
         for c in self._all_items:
