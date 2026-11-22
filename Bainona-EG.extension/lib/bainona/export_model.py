@@ -350,6 +350,24 @@ def create_retry_manifest(previous_manifest, only_unsuccessful=True):
     return retry
 
 
+def _manifest_for_disk(manifest_dict):
+    """The saved manifest keeps the IDS summary only; the per-failure list
+    (ids_check['specifications']) stays in memory for "Failing elements…" and
+    the Excel IDS report holds every failure."""
+    files = manifest_dict.get('files') if isinstance(manifest_dict, dict) else None
+    if not files or not any(isinstance(f, dict) and isinstance(f.get('ids_check'), dict)
+                            and 'specifications' in f['ids_check'] for f in files):
+        return manifest_dict
+    slim = dict(manifest_dict)
+    slim['files'] = []
+    for f in files:
+        if isinstance(f, dict) and isinstance(f.get('ids_check'), dict) and 'specifications' in f['ids_check']:
+            f = dict(f)
+            f['ids_check'] = dict((k, v) for k, v in f['ids_check'].items() if k != 'specifications')
+        slim['files'].append(f)
+    return slim
+
+
 def save_manifest(manifest_dict, target_path):
     """Save manifest to JSON using atomic write via temp file in the same folder."""
     target_path = os.path.abspath(target_path)
@@ -360,7 +378,7 @@ def save_manifest(manifest_dict, target_path):
     temp_path = os.path.join(target_dir, '.tmp_{0}_{1}.json'.format(
         os.path.basename(target_path), uuid.uuid4().hex))
 
-    payload = json.dumps(manifest_dict, indent=2, ensure_ascii=False)
+    payload = json.dumps(_manifest_for_disk(manifest_dict), indent=2, ensure_ascii=False)
     # Write as bytes for exact cross-version UTF-8 compatibility
     payload_bytes = payload.encode('utf-8') if isinstance(payload, text_type) else payload
 
