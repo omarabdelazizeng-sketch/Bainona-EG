@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.50.2]
+### Fixed
+- **DWG Layers toolbar** (`pending test`): on a window that was not maximised the buttons were cut off
+  ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
+  their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
+  are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.
+
 ## [1.50.1]
 ### Changed
 - **Compact ribbon**: the new buttons sit in columns of up to three small buttons instead of one large
