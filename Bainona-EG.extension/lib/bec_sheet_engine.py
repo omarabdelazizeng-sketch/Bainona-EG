@@ -15,6 +15,7 @@
 #   center_in_titleblock(...)           -- centre viewports in the title block
 #   copy_crop_from_reference(...)       -- copy viewport position from a reference
 #   match_titles_from_reference(...)    -- copy viewport title offsets
+#   match_viewport_title(ref, tgt)      -- copy viewport title offset (no tx)
 #   get_sheet_layout(doc, sheet)        -- read a template sheet's layout
 #   place_views_on_sheet(...)           -- place views at slots / stack (no tx)
 #   place_template_extras(...)          -- re-place legends + schedules (no tx)
@@ -1211,3 +1212,34 @@ def convert_placeholder(doc, placeholder, titleblock_id, template_id, opts,
         taken_numbers.clear()
         taken_numbers.update(original_numbers)
         raise
+
+
+def match_viewport_title(vp_ref, vp_target):
+    """Copy reference viewport title offset and line length onto a target viewport.
+
+    Does not open a transaction -- caller manages its own transaction context.
+    Uses horizontal length compensation via _label_width.
+
+    Returns:
+        tuple (success: bool, message: str)
+    """
+    try:
+        ref_offset = vp_ref.LabelOffset
+        ref_len = vp_ref.LabelLineLength
+        ref_width = _label_width(vp_ref)
+        this_width = _label_width(vp_target)
+
+        if ref_width is not None and this_width is not None:
+            new_x = ref_offset.X + 0.5 * (ref_width - this_width)
+        else:
+            new_x = ref_offset.X
+
+        vp_target.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
+        try:
+            vp_target.LabelLineLength = ref_len
+        except Exception as ex:
+            return True, 'offset applied; line length failed: {0}'.format(str(ex))
+        return True, 'matched'
+    except Exception as ex:
+        return False, str(ex)
+
