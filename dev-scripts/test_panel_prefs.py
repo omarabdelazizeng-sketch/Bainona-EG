@@ -46,6 +46,8 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual([p['name'] for p in self.panels if p['locked']], ['Dev', 'Help'])
         self.assertEqual(by_name['Dev']['buttons'], ['About', 'Theme', 'Panels'])
         self.assertEqual(by_name['Dev']['count'], 3)
+        self.assertEqual(by_name['Links']['buttons'], ['Link Manager', 'Link to All Sites', 'Sync Link Coords', 'DWG Layers'])
+        self.assertEqual(by_name['Links']['count'], 4)
         self.assertEqual(by_name['Help']['buttons'], ['Report Bug', 'View Logs'])
         self.assertEqual(by_name['Parameters']['buttons'], ['Batch SP Import', 'Data Link', 'Parameter Link', 'Parameter Extractor'])
         self.assertEqual(by_name['Parameters']['count'], 4)
