@@ -27,7 +27,7 @@ from Autodesk.Revit.UI import TaskDialog
 from Autodesk.Revit.UI.Selection import ObjectType, ISelectionFilter
 
 from bainona.ids import id_int, make_id
-from bainona.transactions import commit, assimilate, safe_rollback
+from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed, TransactionStatus
 from bainona.renumber_logic import (
     keep_pick_order,
     order_along_line,
@@ -236,11 +236,18 @@ def _apply_renumber(doc, items_to_apply, target_spec, output, is_clear=False):
         assimilate(tg)
 
     except Exception as ex:
-        safe_rollback(tg)
-        # The whole group rolled back: nothing above was saved, whatever the rows say.
-        results = [(r[0], r[1], r[2], r[3], 'Rolled back' if r[4] in ('Renumbered', 'Cleared') else r[4])
-                   for r in results]
-        output.print_md('**[ERROR] Renumber failed and was rolled back; nothing was saved: {0}**'.format(ex))
+        if isinstance(ex, CommitFailed) and ex.status == TransactionStatus.Pending:
+            # Pending: Revit still owns the outcome. No rollback, no further API calls.
+            results = [(r[0], r[1], r[2], r[3], 'Unresolved (Pending)' if r[4] in ('Renumbered', 'Cleared') else r[4])
+                       for r in results]
+            output.print_md('**[STOPPED] A Renumber commit is Pending (unresolved failures). '
+                            'Resolve them in Revit; the result is not known yet.**')
+        else:
+            safe_rollback(tg)
+            # The whole group rolled back: nothing above was saved, whatever the rows say.
+            results = [(r[0], r[1], r[2], r[3], 'Rolled back' if r[4] in ('Renumbered', 'Cleared') else r[4])
+                       for r in results]
+            output.print_md('**[ERROR] Renumber failed and was rolled back; nothing was saved: {0}**'.format(ex))
 
     # PyRevit report table
     action_title = 'Clear Values Summary' if is_clear else 'Renumber Summary'
