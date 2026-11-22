@@ -13,13 +13,21 @@ from pyrevit.coreutils import envvars
 import wpf
 import clr
 clr.AddReference('System.Data')
+import System  # System.Windows.CornerRadius / Media brushes used by rule rows
 clr.AddReference('PresentationCore')
 from System import AppDomain, Boolean, String, TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
+# ListSortDirection lives in System.ComponentModel.TypeConverter on .NET 8
+# (Revit 2025+) and in System.dll on .NET Framework (Revit 2022-2024).
+for _asm in ('System.ComponentModel.TypeConverter', 'System'):
+    try:
+        clr.AddReference(_asm)
+    except Exception:  # noqa: BLE001 -- absent on the other runtime, by design
+        pass
 from System.ComponentModel import ListSortDirection
 from System.Data import DataTable
 from System.Windows import Visibility, Thickness, RoutedEventHandler, TextTrimming
-from System.Windows.Controls import (Border, Button, CheckBox, ComboBox, ComboBoxItem, DockPanel,
+from System.Windows.Controls import (DataGridLength, Border, Button, CheckBox, ComboBox, ComboBoxItem, DockPanel,
                                     Grid, Orientation, RadioButton, ScrollViewer,
                                     StackPanel, TextBlock, TextBox, TreeViewItem,
                                     DataGridTextColumn, DataGridTemplateColumn)
@@ -776,7 +784,7 @@ class SmartFilterWindow(OABaseWindow):
 
         # Checkbox column
         tick = DataGridTemplateColumn()
-        tick.Width = 34
+        tick.Width = DataGridLength(34)
         self.UI_header_tick = CheckBox()
         self.UI_header_tick.IsThreeState = True
         self.UI_header_tick.Click += self.UIe_header_tick_clicked
@@ -794,10 +802,12 @@ class SmartFilterWindow(OABaseWindow):
             self._tick_wired = True
 
         self._grid_keys = {}
-        self._fields = list(dl_logic.FIXED_FIELDS) + list(self._used_columns)
+        # A rule on a fixed field (family, type...) must not add a second copy of it.
+        extra = [c for c in self._used_columns if c not in dl_logic.FIXED_FIELDS]
+        self._fields = list(dl_logic.FIXED_FIELDS) + extra
 
         labels = ['Element ID', 'Category', 'Family', 'Type']
-        for cid in self._used_columns:
+        for cid in extra:
             spec = self._specs_by_col.get(cid)
             labels.append(dl_logic.spec_label(spec) if spec else cid)
 
@@ -808,7 +818,7 @@ class SmartFilterWindow(OABaseWindow):
             col.Header = labels[index] if index < len(labels) else key
             col.SortMemberPath = key
             col.IsReadOnly = True
-            col.Width = 100 if index == 0 else 160
+            col.Width = DataGridLength(100 if index == 0 else 160)
             self._grid_keys[col] = key
             grid.Columns.Add(col)
 
@@ -848,7 +858,7 @@ class SmartFilterWindow(OABaseWindow):
             for col in self._fields:
                 values.append(dl_logic.cell_text(row, col))
 
-            data_row = self._table.Rows.Add(values)
+            data_row = self._table.Rows.Add(*values)
             self._display[key] = data_row
 
         self._table.EndLoadData()
