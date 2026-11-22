@@ -342,7 +342,8 @@ class OA_ColumnsWindow(OABaseWindow):
 class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
     def __init__(self, snapshot, session_state=None, owner_handle=None,
                  parameter_loader=None, last_report=None, pending_edits=None,
-                 view_loader=None, pending_revision_changes=None, cloud_loader=None):
+                 view_loader=None, pending_revision_changes=None, cloud_loader=None,
+                 element_map_loader=None):
         started = time.time()
         self.timings = {}
         self._ready = False
@@ -359,6 +360,8 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self._parameter_loader = parameter_loader
         self._view_loader = view_loader
         self._cloud_loader = cloud_loader
+        self._element_map_loader = element_map_loader
+        self._ifc_element_map = None
         self._edits = {}
         self._edit_originals = {}
         self._stale_errors = {}

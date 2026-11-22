@@ -285,4 +285,17 @@ dialog capture and real PDF/DWG output remain live acceptance items.
 | RR-09 | Keep on sheets: a sheet whose title-block revision schedule shows Rev B ONLY because of a cloud on the sheet (or on a placed view). Delete that cloud with "Keep the revisions on the sheets' revision schedules" ticked, then repeat on Undo with it unticked. | Ticked: Rev B stays on the sheet's revision schedule (now listed in the sheet's additional revisions; report says "1 sheet kept their revisions"). Unticked: Rev B drops off that sheet. Ctrl+Z restores the cloud in both cases. |
 | RR-09 | Worksharing guard: in a workshared model, have another user own a view or cloud element. Attempt removal. | Owned clouds/views are skipped and reported in the report details with owner name. Non-owned candidate clouds commit successfully. |
 
+## IDS — Select Failing Elements (pending test)
+
+**Setup:** Open Revit 2022+ with a test model containing a 3D view and walls. Have an IDS file (e.g. requiring `Pset_WallCommon.FireRating = '2HR'`). Ensure one wall has the required property and at least one wall is missing it. Open Sheet Studio and switch to Export tab.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| IDS-01 | In Export tab, tick IFC format. Tick "Check against IDS" and browse to the test IDS rule file. Select 3D view / model and click Export. | Export completes. Primary IFC file is exported and companion Excel IDS report is generated. Under IFC options, IDS status shows (e.g. `IDS: 1 passed, 1 failed`) and "Failing elements…" button becomes enabled. |
+| IDS-02 | Click "Failing elements…". | Dialog opens (`IdsFailuresUI.xaml`) centered on parent. DataGrid displays the failing entities with Specification, Facet, Expected, Actual, GlobalId, Entity Type, and Revit Element status (`Yes (Id: <id>)` in green bold for found elements, `No (not found)` in muted text for unmapped entities). Specification filter combo lists all specifications with failure counts. |
+| IDS-03 | In IdsFailuresUI, filter by specification, test Select All / Select None, and tick the failing wall. Click "Select in Revit". | Dialog and Sheet Studio close without transactions. In Revit, the failing wall element is selected in the active document (`uidoc.Selection.SetElementIds`). Sheet Studio reopens on the Export tab with status banner summarizing selected elements and any unmapped entities. |
+| IDS-04 | Click "Failing elements…" again (using cached element map). Tick the failing wall. Click "Isolate in new 3D view". | Dialog and Sheet Studio close. Transaction "Sheet Studio: IDS failures 3D view" creates an isometric 3D view named "IDS failures <yyyy-mm-dd HH-MM>" using the first 3D ViewFamilyType. The new view becomes active, and the failing wall is temporarily isolated. Sheet Studio reopens on Export tab with confirmation status line. |
+| IDS-05 | In pyRevit output window, inspect diagnostic lines when an entity cannot be mapped to a Revit element. | Unmapped IFC entities (e.g. types or spatial containers) are explicitly listed with their GlobalId and entity type. |
+
+
 
