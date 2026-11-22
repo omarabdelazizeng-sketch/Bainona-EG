@@ -178,7 +178,7 @@ class RulerWindow(OABaseWindow):
     # -------------------------------------------------------------------------
 
     def UIe_setting_changed(self, sender, e):
-        if not self._init_done:
+        if not getattr(self, '_init_done', False):  # XAML IsSelected fires during LoadComponent
             return
         self._update_display()
 
