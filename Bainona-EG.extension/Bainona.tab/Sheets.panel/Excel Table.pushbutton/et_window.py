@@ -30,7 +30,7 @@ from System import Uri, UriKind
 from System.Collections.ObjectModel import ObservableCollection
 from System.Data import DataTable
 from System.Windows import Visibility
-from System.Windows.Controls import DataGridTextColumn
+from System.Windows.Controls import DataGridLength, DataGridTextColumn
 from System.Windows.Data import Binding
 from System.Windows.Forms import OpenFileDialog, DialogResult
 
@@ -321,7 +321,7 @@ class OA_ExcelTableWindow(OABaseWindow):
             col.Header = et.col_to_letter(c)
             col.Binding = Binding(et.col_to_letter(c))
             col.IsReadOnly = True
-            col.Width = 110
+            col.Width = DataGridLength(110)
             self.UI_preview_grid.Columns.Add(col)
 
         self.UI_preview_grid.ItemsSource = dt.DefaultView
@@ -485,6 +485,12 @@ class OA_ExcelTableWindow(OABaseWindow):
 
     def UIe_tabs_changed(self, sender, e):
         """Tab switched."""
+        # XAML SelectedIndex fires this inside LoadComponent, before the window's
+        # fields exist; and inner ComboBox/DataGrid selections bubble up here too.
+        if not hasattr(self, 'UI_btn_create') or not hasattr(self, '_doc'):
+            return
+        if e is not None and getattr(e, 'OriginalSource', None) is not self.UI_tabs:
+            return
         if self.UI_tabs.SelectedIndex == 1:
             # Linked Tables tab
             self.UI_btn_create.Visibility = Visibility.Collapsed
