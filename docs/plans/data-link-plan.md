@@ -239,6 +239,42 @@ zip entry with cached column letters. Added next to the existing functions, so S
 unchanged. Target: 50k rows + `_orig` under 400 MB peak, re-measured in CPython and inside Revit.
 Until P2a lands, P1 is unaffected (no Excel).
 
+**P2a CPython rerun (2026-11-22): memory target PASSED.** CPython 3.13.15, Windows 11,
+20 columns, hidden `_orig` included in every case; every data cell verified. Each case ran in a
+fresh process with `--no-tracemalloc`. Peak below is the absolute native process working-set
+high-water mark from the untraced build/write/read pass (MiB = 1024² bytes); file size is decimal MB.
+The streaming path builds single-use row generators and consumes rows without retaining matrices.
+Its independent verification reopens the workbook and compares every cell outside the timed stages.
+
+| Rows | Path | Write s | File MB | Read s | Native peak MiB |
+|---:|:---|---:|---:|---:|---:|
+| 5,000 | Legacy | 0.833 | 0.819 | 1.254 | 219.1 |
+| 5,000 | Streaming | 0.366 | 0.819 | 1.610 | 26.1 |
+| 20,000 | Legacy | 3.351 | 3.246 | 6.161 | 799.2 |
+| 20,000 | Streaming | 1.621 | 3.246 | 6.947 | 26.0 |
+| 50,000 | Legacy | 8.826 | 8.089 | 16.790 | 1,961.2 |
+| 50,000 | Streaming | 4.128 | 8.089 | 16.608 | **26.1** |
+
+50k + `_orig` fell from 1,961.2 to 26.1 MiB (about 27.4 decimal MB), a **98.7% reduction**,
+below the 400 MB target. Reproduce with
+`python -B dev-scripts/bench_xlsx_core.py --rows 50000 --cols 20 --orig --no-tracemalloc`,
+then add `--streaming`; repeat for `--rows 5000` and `--rows 20000`. Raw workbook/JSON evidence:
+`%TEMP%/bainona-p2a-7efd8732a13b48b5b44117df9197a866/`.
+
+New APIs: `write_workbook_streaming`, `iter_sheet_rows`, `read_sheet_names`, `read_meta`.
+All existing `xlsx_core` functions/signatures and the three existing Excel test files are unchanged.
+`test_xlsx_stream.py` passes 10 tests, including reader parity over all 20 cases from the existing
+Excel fixture suites, writer XML/style parity, generator consumption, old-ZIP temporary-file
+fallback/cleanup, sparse/empty/merged rows, Arabic/leading zeros, rich/shared text, cached formulas,
+booleans, and repeated/reordered row indices. The reader checks row order in an XML-only pass;
+unusual row order uses a disk spool. Shared-string texts are retained when present.
+
+Repository gate rerun: **43 passed, 1 failed**. All Excel and WPF checks pass; the existing real
+AutoCAD test fails at `test_autocad_post.py:349` because Core Console exits during profile setup
+("Problem with setting up current profile"), before opening the copied drawing. Test-generated
+`acad.err` and `Microsoft/` were removed. IronPython/Revit execution remains unverified; the older
+ZIP writer path was exercised through a Python-2-style ZIP adapter under CPython.
+
 **Still to run (needs a responding Revit with a large workshared model):** model-identity probe,
 typed round trip per spec, parameter discovery time, 50k-row read time, the benchmark under
 pyRevit's IronPython, and the modeless lifetime test that decides D3.

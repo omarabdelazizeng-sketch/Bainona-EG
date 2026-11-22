@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Benchmark the unchanged xlsx_core API on CPython 3 or IronPython 2.7.
+"""Benchmark legacy or streaming xlsx_core on CPython 3 or IronPython 2.7.
 
     python -B dev-scripts/bench_xlsx_core.py --rows 50000 --cols 20 --orig
+    python -B dev-scripts/bench_xlsx_core.py --rows 50000 --cols 20 --orig --streaming
     python -B dev-scripts/bench_xlsx_core.py --orig --profile --no-tracemalloc
 
 Default output is a new OS-temp directory. --out reuses a chosen directory.
@@ -11,6 +12,9 @@ CPython runs an untraced timing pass, then a separate tracemalloc memory pass
 in baseline timings. Memory values use MiB (1024**2); file size uses decimal MB.
 Specs are released before reading, as export and import are separate operations.
 Every returned data cell is verified outside the measured stages.
+Streaming builds single-use row generators and consumes the reader without
+retaining matrices. Its independent verification pass reopens the workbook and
+compares every cell; verification time is reported separately from read time.
 
 IronPython samples managed memory at 50 ms intervals using GetTotalMemory(False)
 and reports Process.PeakWorkingSet64. In an existing Revit process the latter is
@@ -34,7 +38,9 @@ sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
 
-from bainona.xlsx_core import WorksheetSpec, read_workbook, write_workbook
+from bainona.xlsx_core import (WorksheetSpec, iter_sheet_rows, read_meta,
+                               read_sheet_names, read_workbook, write_workbook,
+                               write_workbook_streaming)
 
 try:
     import tracemalloc
@@ -116,10 +122,29 @@ def data_row(index, cols):
     return values[:cols]
 
 
-def build_specs(rows, cols, include_orig):
+def streaming_data_rows(rows, cols, validation_col):
+    for index in row_range(rows):
+        values = data_row(index, cols)
+        values[validation_col] = TYPE_OPTIONS[index % len(TYPE_OPTIONS)]
+        yield values
+
+
+def build_specs(rows, cols, include_orig, streaming=False):
     headers = [HEADERS[i] if i < len(HEADERS) else u'Parameter {0}'.format(i + 1)
                for i in row_range(cols)]
     validation_col = 3 if cols >= 4 else cols - 1
+    if streaming:
+        sheets = [dict(name=u'Elements', headers=headers,
+                       rows=streaming_data_rows(rows, cols, validation_col),
+                       column_widths=dict((i, 32 if i == validation_col else 20)
+                                          for i in row_range(cols)),
+                       read_only_cols=[0], validations={validation_col: TYPE_OPTIONS},
+                       freeze_header=True)]
+        if include_orig:
+            sheets.append(dict(name=u'_orig', headers=headers,
+                               rows=streaming_data_rows(rows, cols, validation_col),
+                               freeze_header=True, hidden=True))
+        return sheets
     data = []
     original = []
     for index in row_range(rows):
@@ -227,6 +252,50 @@ def verify(data, rows, cols, include_orig):
         raise AssertionError('Lookup values changed')
 
 
+def consume_streaming(path):
+    """Read every cell without retaining rows or mixing validation into timing."""
+    dimensions = {}
+    for name in read_sheet_names(path):
+        count, cells = 0, 0
+        for row in iter_sheet_rows(path, name):
+            count += 1
+            cells += len(row)
+        dimensions[name] = (count, cells)
+    return dimensions
+
+
+def verify_streaming(path, dimensions, rows, cols, include_orig):
+    names = [u'Elements', u'_orig'] if include_orig else [u'Elements']
+    if set(dimensions) != set(names + [u'_lookups', u'_meta']):
+        raise AssertionError('Unexpected sheet names')
+    validation_col = 3 if cols >= 4 else cols - 1
+    headers = [HEADERS[i] if i < len(HEADERS) else u'Parameter {0}'.format(i + 1)
+               for i in row_range(cols)]
+    for name in names:
+        if dimensions[name] != (rows + 1, (rows + 1) * cols):
+            raise AssertionError('Wrong dimensions on {0}'.format(name))
+        iterator = iter_sheet_rows(path, name)
+        try:
+            if next(iterator) != headers:
+                raise AssertionError('Headers changed on {0}'.format(name))
+            count = 0
+            for index, actual in enumerate(iterator):
+                expected = data_row(index, cols)
+                expected[validation_col] = TYPE_OPTIONS[index % len(TYPE_OPTIONS)]
+                if actual != expected:
+                    raise AssertionError('Round-trip mismatch: {0}, row {1}'.format(name, index + 2))
+                count += 1
+            if count != rows:
+                raise AssertionError('Wrong row count on {0}'.format(name))
+        finally:
+            iterator.close()
+    if list(iter_sheet_rows(path, u'_lookups')) != [[value] for value in TYPE_OPTIONS]:
+        raise AssertionError('Lookup values changed')
+    meta = read_meta(path)
+    if meta.get('model_id') != 'xlsx-core-benchmark' or meta.get('schema_version') != '1':
+        raise AssertionError('Metadata changed')
+
+
 def run_pass(args, path, trace=False, profiler=None):
     gc.collect()
     meter = MemoryMeter(trace)
@@ -237,7 +306,7 @@ def run_pass(args, path, trace=False, profiler=None):
         if profiler is not None:
             profiler.enable()
         started = timer()
-        specs = build_specs(args.rows, args.cols, args.orig)
+        specs = build_specs(args.rows, args.cols, args.orig, args.streaming)
         result['build_s'] = timer() - started
         if profiler is not None:
             profiler.disable()
@@ -247,7 +316,8 @@ def run_pass(args, path, trace=False, profiler=None):
         if profiler is not None:
             profiler.enable()
         started = timer()
-        write_workbook(path, specs, meta={'schema_version': 1, 'model_id': 'xlsx-core-benchmark'})
+        writer = write_workbook_streaming if args.streaming else write_workbook
+        writer(path, specs, meta={'schema_version': 1, 'model_id': 'xlsx-core-benchmark'})
         result['write_s'] = timer() - started
         if profiler is not None:
             profiler.disable()
@@ -263,7 +333,7 @@ def run_pass(args, path, trace=False, profiler=None):
         if profiler is not None:
             profiler.enable()
         started = timer()
-        data = read_workbook(path)
+        data = consume_streaming(path) if args.streaming else read_workbook(path)
         result['read_s'] = timer() - started
         if profiler is not None:
             profiler.disable()
@@ -273,7 +343,10 @@ def run_pass(args, path, trace=False, profiler=None):
             profiler.disable()
         meter.stop()
     started = timer()
-    verify(data, args.rows, args.cols, args.orig)
+    if args.streaming:
+        verify_streaming(path, data, args.rows, args.cols, args.orig)
+    else:
+        verify(data, args.rows, args.cols, args.orig)
     result['verify_s'] = timer() - started
     result['verified'] = True
     print('{0}: build={1:.3f}s write={2:.3f}s size={3:.3f}MB read={4:.3f}s; verified'.format(
@@ -288,6 +361,7 @@ def main(argv=None):
     parser.add_argument('--rows', type=int, default=50000, help='data rows per large sheet (excludes header)')
     parser.add_argument('--cols', type=int, default=20)
     parser.add_argument('--orig', action='store_true', help='include a hidden equally sized _orig sheet')
+    parser.add_argument('--streaming', action='store_true', help='use generated rows and the streaming writer/reader')
     parser.add_argument('--out', help='output directory; default: a new OS-temp folder')
     parser.add_argument('--no-tracemalloc', action='store_true', help='skip the separate CPython allocation pass')
     parser.add_argument('--profile', action='store_true', help='profile measured stages; save a .prof under --out')
@@ -301,12 +375,14 @@ def main(argv=None):
     out_dir = os.path.abspath(args.out) if args.out else tempfile.mkdtemp(prefix='bainona-xlsx-bench-')
     if not os.path.isdir(out_dir):
         os.makedirs(out_dir)
-    stem = 'bench_{0}x{1}{2}{3}'.format(args.rows, args.cols, '_orig' if args.orig else '',
-                                      '_profile' if args.profile else '')
+    stem = 'bench_{0}x{1}{2}{3}{4}'.format(args.rows, args.cols, '_orig' if args.orig else '',
+                                         '_streaming' if args.streaming else '',
+                                         '_profile' if args.profile else '')
     path = os.path.join(out_dir, stem + '.xlsx')
     profiler = cProfile.Profile() if args.profile else None
     print('Runtime: {0} {1}; output: {2}'.format(platform.python_implementation(), platform.python_version(), path))
     result = {'rows': args.rows, 'cols': args.cols, 'orig': args.orig, 'workbook': path,
+              'streaming': args.streaming,
               'runtime': sys.version, 'platform': platform.platform(),
               'processor': platform.processor(), 'profiled': bool(args.profile),
               'memory_units': 'MiB; absolute process lifetime peak, not delta',

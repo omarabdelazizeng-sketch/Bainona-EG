@@ -31,6 +31,7 @@ CHECKS = (
     ('test_path_planner.py', os.path.join('dev-scripts', 'test_path_planner.py')),
     ('test_folder_tree.py', os.path.join('dev-scripts', 'test_folder_tree.py')),
     ('test_xlsx_core.py', os.path.join('dev-scripts', 'test_xlsx_core.py')),
+    ('test_xlsx_stream.py', os.path.join('dev-scripts', 'test_xlsx_stream.py')),
     ('test_sheet_xlsx.py', os.path.join('dev-scripts', 'test_sheet_xlsx.py')),
     ('test_sheet_export.py', os.path.join('dev-scripts', 'test_sheet_export.py')),
     ('test_audit_export_fixes.py', os.path.join('dev-scripts', 'test_audit_export_fixes.py')),

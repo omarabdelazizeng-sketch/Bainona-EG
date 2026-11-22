@@ -644,6 +644,403 @@ def write_workbook(file_or_path, sheets, meta=None, zip_backend=None):
         archive.close()
 
 
+def _streaming_sheet_specs(sheets, meta):
+    """Normalize options without passing row iterables through WorksheetSpec."""
+    specs = []
+    for sheet in sheets:
+        if isinstance(sheet, WorksheetSpec):
+            spec = copy.copy(sheet)
+        elif isinstance(sheet, dict):
+            fields = ('headers', 'column_widths', 'read_only_cols', 'validations',
+                      'freeze_header', 'hidden', 'hidden_rows', 'merges',
+                      'bold_rows', 'cell_styles', 'freeze_rows', 'bold_style')
+            options = dict((key, sheet[key]) for key in fields if key in sheet)
+            options['name'] = sheet.get('name', 'Sheet')
+            rows = sheet.get('rows')
+            spec = WorksheetSpec(**options)
+            spec.rows = rows if rows is not None else ()
+        else:
+            raise ValueError('Each sheet must be a WorksheetSpec or dict.')
+        specs.append(spec)
+    for spec, name in zip(specs, make_unique_sheet_names([s.name for s in specs])):
+        spec.name = name
+
+    lookup_columns, defined_names, validation_maps = [], [], []
+    for sheet_idx, spec in enumerate(specs):
+        validation_map = {}
+        for col_idx, options in (spec.validations or {}).items():
+            if options:
+                col_letter = col_to_letter(len(lookup_columns))
+                lookup_columns.append(list(options))
+                name = u'Lookup_{0}_{1}'.format(sheet_idx + 1, col_idx + 1)
+                formula = u"'_lookups'!${0}$1:${0}${1}".format(col_letter, len(options))
+                defined_names.append((name, formula))
+                validation_map[col_idx] = name
+        validation_maps.append(validation_map)
+    if lookup_columns:
+        spec = WorksheetSpec('_lookups', freeze_header=False, hidden=True)
+        spec.rows = _streaming_lookup_rows(lookup_columns)
+        specs.append(spec)
+    if meta is not None:
+        values = dict(meta)
+        rows = [[u'schema_version', _text(values.get('schema_version', 1))],
+                [u'model_id', _text(values.get('model_id', ''))],
+                [u'export_time', _text(values.get('export_time', _iso_now()))]]
+        for key in sorted(values):
+            if key not in ('schema_version', 'model_id', 'export_time'):
+                rows.append([_text(key), _text(values[key])])
+        specs.append(WorksheetSpec('_meta', headers=[u'Key', u'Value'], rows=rows,
+                                   column_widths={0: 20, 1: 40}, hidden=True))
+    return specs, validation_maps, defined_names
+
+
+def _streaming_lookup_rows(columns):
+    for index in range(max(len(col) for col in columns)):
+        yield [col[index] if index < len(col) else u'' for col in columns]
+
+
+def _streaming_t_element(value, cache):
+    """Cache common escaped strings, bounded even for all-unique cell values."""
+    value = _text(value)
+    cached = cache.get(value)
+    if cached is not None:
+        return cached
+    result = format_t_element(value)
+    # At most 4096 short strings; long comments must not inflate the cache.
+    if len(cache) < 4096 and len(value) <= 256:
+        cache[value] = result
+    return result
+
+
+def _streaming_worksheet_chunks(spec, validation_map=None):
+    """Reuse the legacy sheet envelope; only its data rows are generated anew."""
+    envelope = copy.copy(spec)
+    envelope.rows = ()
+    prefix, suffix = _build_worksheet_xml(envelope, validation_map).split(u'  </sheetData>', 1)
+    yield prefix
+    letters = [col_to_letter(i) for i in range(len(spec.headers))]
+    cache = {}
+    start_row = 2 if spec.headers else 1
+    hidden_rows = getattr(spec, 'hidden_rows', set()) or set()
+    bold_rows = getattr(spec, 'bold_rows', set()) or set()
+    cell_styles = getattr(spec, 'cell_styles', {}) or {}
+    bold_text = 1 if getattr(spec, 'bold_style', 'header') == 'header' else 5
+    bold_number = 7 if bold_text == 1 else 6
+    for row_idx, row in enumerate(spec.rows):
+        number = start_row + row_idx
+        hidden = u' hidden="1"' if row_idx in hidden_rows or number in hidden_rows else u''
+        chunks = [u'    <row r="{0}"{1}>'.format(number, hidden)]
+        for col_idx, value in enumerate(row):
+            if col_idx == len(letters):
+                letters.append(col_to_letter(col_idx))
+            ref = letters[col_idx] + text_type(number)
+            numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if (row_idx, col_idx) in cell_styles:
+                style = cell_styles[(row_idx, col_idx)]
+            else:
+                if row_idx in bold_rows:
+                    style = bold_number if numeric else bold_text
+                elif numeric:
+                    style = 4 if col_idx in spec.read_only_cols else 3
+                else:
+                    style = 2 if col_idx in spec.read_only_cols else 0
+            if numeric:
+                chunks.append(u'      <c r="{0}" s="{1}"><v>{2}</v></c>'.format(ref, style, value))
+            else:
+                chunks.append(u'      <c r="{0}" s="{1}" t="inlineStr"><is>{2}</is></c>'.format(
+                    ref, style, _streaming_t_element(value, cache)))
+        chunks.append(u'    </row>\n')
+        yield u'\n'.join(chunks)
+    yield u'  </sheetData>' + suffix
+
+
+def _write_xml_chunks(target, chunks):
+    """Write bounded UTF-8 batches to either a ZIP entry or a scratch file."""
+    pending, size = [], 0
+    for chunk in chunks:
+        payload = chunk.encode('utf-8')
+        pending.append(payload)
+        size += len(payload)
+        if size >= 65536:
+            target.write(b''.join(pending))
+            pending, size = [], 0
+    if pending:
+        target.write(b''.join(pending))
+
+
+def _write_streaming_zip_part(archive, name, chunks):
+    """ZIP writable entries on 3.6+; one disk-backed sheet on IronPython 2.7."""
+    import tempfile
+
+    try:
+        target = archive.open(name, 'w', force_zip64=True)
+    except (TypeError, RuntimeError, NotImplementedError):
+        # Python 2's ZipFile.open only reads and has no force_zip64 argument.
+        target = None
+    if target is not None:
+        try:
+            _write_xml_chunks(target, chunks)
+        finally:
+            target.close()
+        return
+    descriptor, path = tempfile.mkstemp(prefix='bainona-xlsx-', suffix='.xml')
+    try:
+        with os.fdopen(descriptor, 'wb') as target:
+            _write_xml_chunks(target, chunks)
+        archive.write(path, name)
+    finally:
+        os.remove(path)
+
+
+def write_workbook_streaming(path, sheets, meta=None):
+    """Write the write_workbook format without materializing rows or sheet XML.
+
+    Supply dict sheets with iterable ``rows`` (including single-use generators).
+    WorksheetSpec is also accepted, but its constructor already lists its rows;
+    assign an iterable to spec.rows afterwards to avoid that allocation. All
+    existing sheet options and metadata are supported. Rows are consumed once.
+    """
+    specs, validation_maps, defined_names = _streaming_sheet_specs(sheets, meta)
+    archive = zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=True)
+    try:
+        parts = [('[Content_Types].xml', _build_content_types_xml(len(specs))),
+                 ('_rels/.rels', _build_package_rels_xml()),
+                 ('xl/styles.xml', _build_styles_xml()),
+                 ('xl/workbook.xml', _build_workbook_xml(specs, defined_names)),
+                 ('xl/_rels/workbook.xml.rels', _build_workbook_rels_xml(len(specs)))]
+        for name, xml in parts:
+            archive.writestr(name, xml.encode('utf-8'))
+        for index, spec in enumerate(specs):
+            validations = validation_maps[index] if index < len(validation_maps) else None
+            _write_streaming_zip_part(archive, 'xl/worksheets/sheet{0}.xml'.format(index + 1),
+                                      _streaming_worksheet_chunks(spec, validations))
+    finally:
+        archive.close()
+
+
+def _streaming_sheet_parts(archive):
+    """Read only the small workbook catalogue, preserving workbook sheet order."""
+    targets = {}
+    if 'xl/_rels/workbook.xml.rels' in archive.namelist():
+        with archive.open('xl/_rels/workbook.xml.rels') as source:
+            for rel in ET.parse(source).getroot():
+                target = rel.get('Target', '')
+                if target:
+                    if target.startswith('/'):
+                        target = target.lstrip('/')
+                    elif not target.startswith('xl/'):
+                        target = 'xl/' + target.lstrip('/')
+                    targets[rel.get('Id')] = target
+    with archive.open('xl/workbook.xml') as source:
+        workbook = ET.parse(source).getroot()
+    ns = workbook.tag.split('}', 1)[0] + '}' if workbook.tag.startswith('{') else ''
+    sheets = []
+    for elem in workbook.iter():
+        if elem.tag == ns + 'sheet':
+            rid = None
+            for key, value in elem.attrib.items():
+                if key.endswith('id'):
+                    rid = value
+                    break
+            target = targets.get(rid, 'xl/worksheets/sheet{0}.xml'.format(len(sheets) + 1))
+            sheets.append((elem.get('name', 'Sheet'), target))
+    return sheets
+
+
+def read_sheet_names(path):
+    """Return sheet names in workbook order, including hidden sheets."""
+    with zipfile.ZipFile(path, 'r') as archive:
+        return [name for name, part in _streaming_sheet_parts(archive)]
+
+
+def _streaming_shared_strings(archive):
+    """Keep resolved shared strings, releasing each parsed <si> XML subtree."""
+    if 'xl/sharedStrings.xml' not in archive.namelist():
+        return []
+    strings = []
+    with archive.open('xl/sharedStrings.xml') as source:
+        events = ET.iterparse(source, events=('start', 'end'))
+        _, root = next(events)
+        ns = root.tag.split('}', 1)[0] + '}' if root.tag.startswith('{') else ''
+        for event, elem in events:
+            if event == 'end' and elem.tag == ns + 'si':
+                strings.append(u''.join(child.text for child in elem.iter()
+                                        if child.tag == ns + 't' and child.text))
+                elem.clear()
+                root.remove(elem)
+    return strings
+
+
+def _streaming_cell_column(ref, cache):
+    """Parse a cell reference without regex, caching only its column letters."""
+    end = 0
+    for char in ref:
+        if not ('A' <= char <= 'Z' or 'a' <= char <= 'z'):
+            break
+        end += 1
+    letters = ref[:end]
+    if not letters or not ref[end:] or not ref[end:].isdigit():
+        raise ValueError('Invalid cell reference: {0!r}'.format(ref))
+    column = cache.get(letters)
+    if column is None:
+        column = letter_to_col(letters)
+        cache[letters] = column
+    return column
+
+
+def _streaming_cell_text(cell, strings, text_tag, value_tag):
+    kind = cell.get('t', 'n')
+    if kind == 'inlineStr':
+        return u''.join(elem.text for elem in cell.iter() if elem.tag == text_tag and elem.text)
+    value = cell.find(value_tag)
+    if value is None or not value.text:
+        return u''
+    if kind == 's':
+        try:
+            index = int(value.text.strip())
+            return strings[index] if 0 <= index < len(strings) else u''
+        except ValueError:
+            return u''
+    if kind == 'b':
+        return u'TRUE' if value.text.strip() == '1' else u'FALSE'
+    return _text(value.text)
+
+
+def _streaming_row_elements(archive, part):
+    """Yield completed row subtrees, clearing and detaching each after use."""
+    with archive.open(part) as source:
+        events = ET.iterparse(source, events=('start', 'end'))
+        _, root = next(events)
+        ns = root.tag.split('}', 1)[0] + '}' if root.tag.startswith('{') else ''
+        row_tag, data_tag = ns + 'row', ns + 'sheetData'
+        sheet_data = None
+        for event, elem in events:
+            if event == 'start' and elem.tag == data_tag:
+                sheet_data = elem
+            elif event == 'end' and elem.tag == row_tag:
+                try:
+                    yield ns, elem
+                finally:
+                    elem.clear()
+                    if sheet_data is not None:
+                        sheet_data.remove(elem)
+
+
+def _streaming_rows_ordered(archive, part):
+    """An XML-only pass lets unusual row order retain legacy semantics too."""
+    previous = -1
+    elements = _streaming_row_elements(archive, part)
+    try:
+        for ns, elem in elements:
+            number = elem.get('r')
+            index = int(number) - 1 if number and number.isdigit() else previous + 1
+            if index <= previous:
+                return False
+            previous = index
+        return True
+    finally:
+        elements.close()
+
+
+def _streaming_row_values(archive, part, strings):
+    max_row, max_col = -1, -1
+    columns = {}
+    elements = _streaming_row_elements(archive, part)
+    try:
+        for ns, elem in elements:
+            number = elem.get('r')
+            index = int(number) - 1 if number and number.isdigit() else max_row + 1
+            max_row = max(max_row, index)
+            row = {}
+            cell_tag, text_tag, value_tag = ns + 'c', ns + 't', ns + 'v'
+            for cell in elem:
+                if cell.tag != cell_tag:
+                    continue
+                ref = cell.get('r')
+                col = _streaming_cell_column(ref, columns) if ref else max_col + 1
+                max_col = max(max_col, col)
+                row[col] = _streaming_cell_text(cell, strings, text_tag, value_tag)
+            yield index, row
+    finally:
+        elements.close()
+
+
+def _streaming_ordered_values(archive, part, strings):
+    """Spool only nonascending/duplicate row indices; never retain their cells."""
+    import pickle
+    import tempfile
+
+    rows = _streaming_row_values(archive, part, strings)
+    try:
+        if _streaming_rows_ordered(archive, part):
+            for item in rows:
+                yield item
+            return
+        with tempfile.TemporaryFile(mode='w+b') as scratch:
+            offsets = {}
+            for index, values in rows:
+                if index < 0:
+                    continue
+                offsets.setdefault(index, []).append(scratch.tell())
+                pickle.dump(values, scratch, protocol=2)
+            for index in sorted(offsets):
+                merged = {}
+                for offset in offsets[index]:
+                    scratch.seek(offset)
+                    merged.update(pickle.load(scratch))
+                yield index, merged
+    finally:
+        rows.close()
+
+
+def iter_sheet_rows(path, sheet_name):
+    """Yield text lists with read_workbook's sparse gaps and per-row widths.
+
+    Only the selected sheet is parsed. An XML-only row-order pass precedes
+    value iteration; reordered/duplicate rows use a disk spool. Shared-string
+    texts stay in memory when present; normal inline-string sheets retain only
+    one XML row. Exhaust or close the iterator to release ZIP/file handles.
+    A missing sheet raises KeyError; a missing worksheet part yields no rows.
+    """
+    with zipfile.ZipFile(path, 'r') as archive:
+        parts = dict(_streaming_sheet_parts(archive))
+        if sheet_name not in parts:
+            raise KeyError(sheet_name)
+        part = parts[sheet_name]
+        if part not in archive.namelist():
+            return
+        strings = _streaming_shared_strings(archive)
+        rows = _streaming_ordered_values(archive, part, strings)
+        next_row = 0
+        try:
+            for index, values in rows:
+                while next_row < index:
+                    yield []
+                    next_row += 1
+                width = max(values) + 1 if values else 0
+                yield [values.get(col, u'') for col in range(width)]
+                next_row = index + 1
+        finally:
+            rows.close()
+
+
+def read_meta(path):
+    """Return hidden _meta key/value texts, excluding its Key/Value header.
+
+    A workbook without _meta returns an empty dict. Duplicate keys use the last
+    row, matching dict construction from read_workbook's metadata rows.
+    """
+    if '_meta' not in read_sheet_names(path):
+        return {}
+    result = {}
+    for index, row in enumerate(iter_sheet_rows(path, '_meta')):
+        if index == 0 and row == [u'Key', u'Value']:
+            continue
+        if len(row) >= 2:
+            result[row[0]] = row[1]
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Public Reader API
 # ---------------------------------------------------------------------------
