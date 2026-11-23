@@ -13,6 +13,8 @@ import sys
 import tempfile
 import time
 import unittest
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
@@ -23,6 +25,7 @@ from bainona.family_health_logic import (
     make_family_health_row,
     normalize_family_name,
     check_no_instances,
+    is_purge_candidate,
     check_unused_types,
     check_in_place,
     check_many_types,
@@ -106,8 +109,8 @@ class TestFamilyHealthLogic(unittest.TestCase):
         self.assertEqual(normalize_family_name(u'123'), u'123')
 
     def test_check_no_instances(self):
-        # 0 instances -> warning
-        fam = {'instance_count': 0}
+        # Only Revit-confirmed unused families get a purge warning.
+        fam = {'instance_count': 0, 'purge_candidate': True}
         finding = check_no_instances(fam)
         self.assertIsNotNone(finding)
         self.assertEqual(finding.check_id, CHECK_NO_INSTANCES)
@@ -328,6 +331,158 @@ class TestFamilyHealthLogic(unittest.TestCase):
         self.assertEqual(summary['total_families'], 1000)
         self.assertEqual(summary['by_check'][CHECK_NO_INSTANCES], 200)
 
+
+
+class TestPurgeDecision(unittest.TestCase):
+    def test_used_unused_and_unavailable_inputs(self):
+        cases = [
+            (10, [11, 12], {10}, True),
+            (10, [11, 12], {11, 12}, True),
+            (10, [11, 12], {11}, False),
+            (10, [11, 12], set(), False),
+            (10, [], set(), False),
+            (10, [], {10}, True),
+            (10, [11], None, None),
+            (10, [], None, None),
+        ]
+        for family_id, symbols, unused, expected in cases:
+            self.assertIs(is_purge_candidate(family_id, symbols, unused), expected)
+
+    def test_used_by_other_types_is_info_in_evaluation_and_report(self):
+        row = make_family_health_row(10, 'Callout Head', type_count=2,
+                                     instance_count=0, purge_candidate=False)
+        rows, summary = evaluate_families_health([row])
+        finding = rows[0]['findings'][0]
+        self.assertEqual(finding.message, 'No placed instances (retained by Revit)')
+        self.assertEqual(finding.severity, SEVERITY_INFO)
+        self.assertFalse(rows[0]['has_warnings'])
+        sheets = build_health_report_sheets(rows, summary)
+        breakdown = next(r for r in sheets[0].rows if r[0] == 'No placed instances')
+        self.assertEqual(breakdown[2], SEVERITY_INFO)
+        findings_summary = next(r for r in sheets[0].rows if r[0] == 'Families with Findings')
+        self.assertEqual(findings_summary[2], SEVERITY_INFO)
+        self.assertEqual(sheets[1].rows[0][-2], 'Info')
+
+    def test_unavailable_or_legacy_row_never_claims_purge_candidate(self):
+        for fam in ({'instance_count': 0}, {'instance_count': 0, 'purge_candidate': None}):
+            finding = check_no_instances(fam)
+            self.assertEqual(finding.message, 'No placed instances (check before purging)')
+            self.assertEqual(finding.severity, SEVERITY_INFO)
+        self.assertIsNone(check_no_instances({'instance_count': 1, 'purge_candidate': True}))
+
+    def test_confirmed_candidate_report_keeps_warning(self):
+        row = make_family_health_row(10, 'Unused Head', instance_count=0, purge_candidate=True)
+        rows, summary = evaluate_families_health([row])
+        self.assertTrue(rows[0]['has_warnings'])
+        sheets = build_health_report_sheets(rows, summary)
+        breakdown = next(r for r in sheets[0].rows if r[0] == 'No placed instances')
+        self.assertEqual(breakdown[2], SEVERITY_WARN)
+
+
+class TestPurgeCollector(unittest.TestCase):
+    def setUp(self):
+        self.family_class = type('Family', (), {})
+        self.instance_class = type('FamilyInstance', (), {})
+        class ElementId(object):
+            def __init__(self, value):
+                self.Value = value
+        self.element_id = ElementId
+        class GenericHashSet(object):
+            def __getitem__(self, item):
+                return set
+
+        family_class = self.family_class
+        instance_class = self.instance_class
+        class Collector(object):
+            def __init__(self, doc):
+                self.doc = doc
+            def OfClass(self, cls):
+                self.cls = cls
+                return self
+            def __iter__(self):
+                if self.cls is instance_class:
+                    for instance in self.doc.instances:
+                        yield instance
+                    if self.doc.fail_instances:
+                        raise RuntimeError('instance collection failed')
+                elif self.cls is family_class:
+                    for family in self.doc.families:
+                        yield family
+                    if self.doc.fail_families:
+                        raise RuntimeError('family collection failed')
+
+        db = ModuleType('Autodesk.Revit.DB')
+        db.ElementId = ElementId
+        db.Family = family_class
+        db.FamilyInstance = instance_class
+        db.FilteredElementCollector = Collector
+        db.BuiltInParameter = SimpleNamespace(FAMILY_SHARED=1, FAMILY_HOSTING_BEHAVIOR=2)
+        generic = ModuleType('System.Collections.Generic')
+        generic.HashSet = GenericHashSet()
+        modules = {name: ModuleType(name) for name in
+                   ('Autodesk', 'Autodesk.Revit', 'System', 'System.Collections')}
+        modules.update({'Autodesk.Revit.DB': db, 'System.Collections.Generic': generic})
+        self.modules = patch.dict(sys.modules, modules)
+        self.modules.start()
+        self.addCleanup(self.modules.stop)
+        from bainona.family_health_collector import collect_project_families_health
+        self.collect = collect_project_families_health
+
+    def document(self, unused=None, available=True, fail_query=False):
+        def family(fid, symbols):
+            return SimpleNamespace(Id=self.element_id(fid), Name='Callout Head' if fid == 10 else 'View Title',
+                    FamilyCategory=SimpleNamespace(Name='Annotation'), IsInPlace=False,
+                    IsEditable=True, GetFamilySymbolIds=lambda: [self.element_id(s) for s in symbols],
+                    get_Parameter=lambda unused: None)
+        doc = SimpleNamespace(families=[family(10, [11, 12]), family(20, [21])],
+                instances=[], fail_instances=False, fail_families=False, calls=0,
+                GetElement=lambda eid: SimpleNamespace(Name='Standard'))
+        def get_unused(categories):
+            doc.calls += 1
+            self.assertIsInstance(categories, set)
+            self.assertEqual(len(categories), 0)
+            if fail_query:
+                raise RuntimeError('purge query failed')
+            return [self.element_id(eid) for eid in (unused or [])]
+        if available:
+            doc.GetUnusedElements = get_unused
+        return doc
+
+    def test_one_query_per_audit_covers_all_families(self):
+        doc = self.document(unused={11, 12})
+        rows = self.collect(doc)
+        self.assertEqual(doc.calls, 1)
+        self.assertEqual([row['purge_candidate'] for row in rows], [True, False])
+        self.assertEqual([row['instance_count'] for row in rows], [0, 0])
+
+    def test_empty_unused_result_is_known_used(self):
+        doc = self.document(unused=set())
+        rows = self.collect(doc)
+        self.assertTrue(all(row['purge_candidate'] is False for row in rows))
+
+    def test_missing_api_and_query_failure_remain_unknown(self):
+        for doc in (self.document(available=False), self.document(fail_query=True)):
+            rows, summary = evaluate_families_health(self.collect(doc))
+            self.assertTrue(all(row['purge_candidate'] is None for row in rows))
+            self.assertTrue(all(not row['has_warnings'] for row in rows))
+            self.assertTrue(all('check before purging' in row['findings_text'] for row in rows))
+
+    def test_partial_unused_result_is_discarded_on_failure(self):
+        doc = self.document()
+        def broken(categories):
+            yield self.element_id(10)
+            raise RuntimeError('purge enumeration failed')
+        doc.GetUnusedElements = broken
+        rows = self.collect(doc)
+        self.assertTrue(all(row['purge_candidate'] is None for row in rows))
+
+    def test_instance_and_family_collector_failures_still_surface(self):
+        for flag in ('fail_instances', 'fail_families'):
+            doc = self.document(unused={10, 20})
+            setattr(doc, flag, True)
+            doc.instances = [SimpleNamespace(GetTypeId=lambda: self.element_id(11))]
+            with self.assertRaisesRegex(RuntimeError, 'collection failed'):
+                self.collect(doc)
 
 
 class TestUnreadablePlaceholder(unittest.TestCase):

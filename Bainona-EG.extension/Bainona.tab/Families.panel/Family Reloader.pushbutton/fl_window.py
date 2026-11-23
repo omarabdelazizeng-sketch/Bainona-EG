@@ -583,6 +583,8 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self.UI_btn_health_stat_all.Content = u"All ({0})".format(total)
         self.UI_btn_health_stat_problems.Content = u"Issues ({0})".format(probs)
 
+        self.UI_btn_health_stat_no_inst.ToolTip = (
+            u'Families with no placed instances; purge candidates require Revit unused-element confirmation.')
         self.UI_btn_health_stat_no_inst.Content = u"No Instances ({0})".format(by_chk.get('no_instances', 0))
         self.UI_btn_health_stat_unused_types.Content = u"Unused Types ({0})".format(by_chk.get('unused_types', 0))
         self.UI_btn_health_stat_in_place.Content = u"In-Place ({0})".format(by_chk.get('in_place', 0))
