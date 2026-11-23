@@ -336,5 +336,39 @@ class TestProfiles(unittest.TestCase):
         self.assertEqual(profiles, ['Standard CAD Profile'])
 
 
+class TargetViewScopeTests(unittest.TestCase):
+    def setUp(self):
+        from bainona.dwg_layers_logic import dwg_types_in_view
+        self.dwg_types_in_view = dwg_types_in_view
+        self.instances = [
+            {'id': 1, 'type_id': 10, 'view_specific': False, 'owner_view_id': None},
+            {'id': 2, 'type_id': 20, 'view_specific': True, 'owner_view_id': 500},
+            {'id': 3, 'type_id': 30, 'view_specific': False, 'owner_view_id': None},
+        ]
+
+    def test_model_dwg_needs_view_collector_hit(self):
+        self.assertEqual(self.dwg_types_in_view(self.instances, 600, [1]), set([10]))
+        self.assertEqual(self.dwg_types_in_view(self.instances, 600, []), set())
+
+    def test_view_specific_dwg_only_in_owner_view(self):
+        # Even if a collector returned it, a view-specific import belongs to its owner only.
+        self.assertEqual(self.dwg_types_in_view(self.instances, 600, [2]), set())
+        self.assertEqual(self.dwg_types_in_view(self.instances, 500, [2, 3]), set([20, 30]))
+
+    def test_scope_rows_and_changes(self):
+        from bainona.dwg_layers_logic import scope_changes_to_dwgs, scope_rows_to_dwgs
+        rows = [DwgLayerRow(10, 'A', 'L1', '101'), DwgLayerRow(20, 'B', 'L1', '201')]
+        self.assertEqual([r.dwg_type_id for r in scope_rows_to_dwgs(rows, set([20]))], [20])
+        self.assertEqual(len(scope_rows_to_dwgs(rows, None)), 2)
+        self.assertEqual(scope_rows_to_dwgs(rows, set()), [])
+        current = [r.clone() for r in rows]
+        for r in current:
+            r.visible = False
+        changes = compute_diff(rows, current)
+        self.assertEqual([c['dwg_type_id'] for c in scope_changes_to_dwgs(changes, set([10]))], [10])
+        self.assertEqual(scope_changes_to_dwgs(changes, set()), [])
+        self.assertEqual(len(scope_changes_to_dwgs(changes, None)), 2)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
