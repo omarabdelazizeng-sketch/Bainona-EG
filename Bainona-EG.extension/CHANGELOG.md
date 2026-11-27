@@ -19,6 +19,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Link to All Sites, computed method** (now "Computed (fallback)"): a mirrored site no longer fails the
   whole run -- the copy is mirrored and then aligned, and the formula check also compares handedness.
 
+## [1.51.2]
+### Fixed
+- **DWG Layers** (`pending test`): the DWG list and layer grid show only DWGs visible in the target views
+  (a view-specific import in its owner view, a model DWG when the view's collector returns it). Changing
+  the target views refilters the list and unticks layers that drop out; edits on DWGs outside the target
+  views are never applied. Clear message when no DWG is in the target views.
+- **Room Views** (`pending test`): the default callout type is an enlarged floor-plan type that Revit accepts
+  for the host plan (a type named Callout/Enlarged, else the host plan's own type, else the first floor-plan
+  type, a Detail type only as a last resort). Labels show the family, e.g. `Callout (Floor Plan)`; a saved
+  choice is kept only while valid, and Create is blocked up front when the type cannot be used on a host plan.
+- **Parameter Extractor** (`pending test`): after Extract the window reopens with the same scope, ticked
+  categories and mappings; categories or mappings that no longer fit are dropped and listed beside the summary.
+- **Family Health** (Family Reloader, `pending test`): a family with no placed instances is called a purge
+  candidate only when Revit's own Purge Unused check (`Document.GetUnusedElements`) agrees. Families kept
+  by other types (callout heads, section marks, level heads...) now read "No placed instances (retained by
+  Revit)" as info; if Revit cannot answer, "check before purging". Needs a full Revit restart (shared lib).
+
 ## [1.51.0]
 ### Added
 - **Every tick grid: Shift+click and Space** (`pending test`). Click a row, Shift+click another and every row
