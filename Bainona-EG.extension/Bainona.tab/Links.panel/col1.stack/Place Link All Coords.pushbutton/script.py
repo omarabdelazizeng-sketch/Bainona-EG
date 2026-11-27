@@ -11,21 +11,28 @@ _____________________________________________________________________
 Description:
 
 Places a loaded Revit link at ALL of its shared coordinate sites
-in a single operation.
+in a single operation. Two methods:
 
-The placement transform is not assumed. Several candidate formulas
-are computed, and the one that reproduces a link ALREADY placed
-correctly by shared coordinates is the one used for every other site.
-If none reproduces it, the tool refuses to place anything.
+- Revit site dialog (default): Revit places every copy and names it
+  after its site, exactly as when you link "Auto - By Shared
+  Coordinates" and pick the site. The tool answers Revit's
+  "Location and Site" dialog for you: it selects the site and presses
+  OK -- never Duplicate / Rename / Delete. Mirrored sites come out
+  mirrored. Nothing is written to the linked file.
+- Computed (fallback): the position is derived from the site and the
+  copy moved there. Much faster, but copies read "<Not Shared>".
+  Several candidate formulas are computed and the one that reproduces
+  a link ALREADY placed by shared coordinates is used; if none does,
+  nothing is placed. Mirrored sites are now mirrored too.
 
 _____________________________________________________________________
 How-To:
 
-1. Link the model once, by shared coordinates, at any of its sites.
-   This placement is the reference the tool checks itself against.
-2. Click the button and pick that link.
-3. Tick the sites you want it repeated at.
-4. Click "Place at All Sites".
+1. Click the button and pick the link.
+2. Tick the sites you want it at.
+3. Pick the method (Revit site dialog is selected by default).
+4. Click "Place at All Sites". With the site dialog method the
+   "Location and Site" dialog flashes once per copy -- do not touch it.
 
 Sites that already carry a placement are left alone, so re-running
 does not create duplicates.
@@ -34,21 +41,27 @@ _____________________________________________________________________
 Notes:
 
 - The link must be LOADED for site detection to work.
-- WITHOUT a reference placement the tool refuses to run. It cannot
-  tell a correct placement from a wrong one otherwise, and it will
-  not place blind.
-- Every placement is read back and checked; a mismatch rolls the
-  whole run back.
-- The linked file is only ever READ.
-- Placed instances read "<Not Shared>" in Properties. Revit's API cannot
-  set that association -- see the note in STEP 2. The geometry is correct;
-  only the label is missing. If the label matters, use Shared Site in
-  Properties -> "Move instance to <site>". NEVER pick "Record current
-  position as": that publishes this computed position INTO the linked
-  file (see CLAUDE.md, Shared Coordinates).
+- Site dialog method: needs Revit in English (the dialog is matched
+  by its texts); about 1-4 s per copy, slower for a link with many
+  copies already placed (Revit fills the dialog slower).
+- Computed method: WITHOUT a reference placement (one copy linked by
+  shared coordinates) it refuses to run rather than place blind.
+- Either way every placement is read back and checked against the
+  site's position (handedness included); a mismatch rolls the whole
+  run back. The site dialog method also compares the linked file's
+  sites before and after.
+- The linked file is only ever READ. Never use "Record current
+  position as" or "Publish" in the Shared Site dialog by hand: those
+  write into the linked file (see CLAUDE.md, Shared Coordinates).
 
 _____________________________________________________________________
 Last Updates:
+- [27.11.2026] pending test -- NEW default method "Revit site dialog": Revit places
+  and NAMES every copy (no more <Not Shared>), mirrored sites included; the tool
+  answers the Location and Site dialog (site + OK only) and checks every copy.
+  Computed method kept as fallback and now places MIRRORED sites (mirror, then
+  align) instead of failing the whole run. Proven on a full federated rebuild
+  via the agent runtime (264/264 copies matched); the button itself is untested.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -101,12 +114,14 @@ from bainona.ids import id_int
 from bainona.transactions import commit, safe_rollback
 import math
 import os
+import time
 import traceback
 
 from Autodesk.Revit.DB import (
     BuiltInParameter,
     Element,
     FilteredElementCollector,
+    ImportPlacement,
     RevitLinkInstance,
     StorageType,
     Transaction,
@@ -119,13 +134,16 @@ from oa_utils import iter_with_progress
 from bainona.links import (
     LoggingFailuresPreprocessor,
     apply_transform,
+    is_reflected,
     link_doc_for_type,
     project_location_transform,
+    site_transforms,
     transform_angle_degrees,
     verify_placement,
 )
 
 from plac_window import OA_PlaceLinkAllCoordsWindow
+from plac_site_dialog import SiteDialogDriver, file_labels_for, is_english_revit
 
 output = pyscript.get_output()
 
@@ -451,10 +469,14 @@ def choose_formula(p_host, ref_site_name, p_ref_site, ref_instance,
             )
             continue
 
-        fits = (d_origin <= origin_tol and d_angle <= angle_tol_deg)
+        # Handedness too: a mirrored reference matched by an unmirrored candidate
+        # (or the reverse) lines up BasisX and still puts every copy the wrong way round.
+        same_hand = (is_reflected(candidate) == is_reflected(actual))
+        fits = (d_origin <= origin_tol and d_angle <= angle_tol_deg and same_hand)
         output.print_md(
-            '&nbsp;&nbsp;&nbsp;&nbsp;[{0}] {1} -- off by {2:.4f} ft, {3:.4f} deg'.format(
-                'MATCH' if fits else '    ', label, d_origin, d_angle)
+            '&nbsp;&nbsp;&nbsp;&nbsp;[{0}] {1} -- off by {2:.4f} ft, {3:.4f} deg{4}'.format(
+                'MATCH' if fits else '    ', label, d_origin, d_angle,
+                '' if same_hand else ', mirrored the other way')
         )
         if fits and best is None:
             best = (label, fn)
@@ -490,7 +512,10 @@ def place_at_sites(link_type_id, targets, success_messages):
     for site_name, target in iter_with_progress(target_list, 'Placing link instances'):
         processed += 1
         inst = RevitLinkInstance.Create(doc, link_type_id)
-        apply_transform(doc, inst, target, site_name)
+        # Mirrored sites are real: a handed unit (B = A mirrored) is published as a
+        # mirrored site, and Revit's own placement reproduces the mirror. Mirror
+        # first, then align; verify_placement compares handedness.
+        apply_transform(doc, inst, target, site_name, allow_mirror=True)
 
         ok, d_origin, d_angle = verify_placement(inst, target)
         if not ok:
@@ -526,6 +551,150 @@ def place_at_sites(link_type_id, targets, success_messages):
         )
 
     return created, (processed == len(target_list))
+
+
+# =============================================================================
+# STEP 4b -- PLACE THROUGH REVIT'S OWN SITE DIALOG (default method)
+# =============================================================================
+#
+# Revit places each copy and associates it with its site, exactly as when a
+# person links "Auto - By Shared Coordinates" and picks the site. Nothing is
+# written to the linked file. See plac_site_dialog.py for how the dialog is
+# answered and what is checked before OK is pressed.
+#
+# Our own arithmetic is still the safety net: every copy must carry Revit's
+# ' : location <site>' suffix AND sit where site_transforms says that site is,
+# handedness included. The link's sites are compared before and after.
+
+def _site_snapshot(linked_doc):
+    """{site name: rounded transform} -- to prove the linked file was not touched."""
+    snap = {}
+    for proj_loc in linked_doc.ProjectLocations:
+        try:
+            t = project_location_transform(proj_loc)
+            snap[proj_loc.Name] = tuple(round(v, 6) for v in (
+                t.Origin.X, t.Origin.Y, t.Origin.Z,
+                t.BasisX.X, t.BasisX.Y, t.BasisY.X, t.BasisY.Y))
+        except Exception as ex:
+            snap[proj_loc.Name] = 'unreadable: {0}'.format(ex)
+    return snap
+
+
+def place_by_site_dialog(link_type_id, link_name, linked_doc, site_names,
+                         already_placed):
+    """The whole dialog-method run. Returns nothing; reports as it goes."""
+    app = __revit__.Application  # noqa: F821
+    if not is_english_revit(app):
+        msg = ('The Revit site dialog method needs Revit in English (this one is {0}): '
+               'the dialog is recognised by its English texts.\n\n'
+               'Run the tool again and choose "Computed (fallback)".'.format(app.Language))
+        output.print_md('**[STOP]** ' + msg.replace('\n', ' '))
+        TaskDialog.Show('Link to All Sites', msg)
+        return
+
+    expected = dict(site_transforms(doc, linked_doc)[0])
+    todo, skipped, unreadable = [], [], []
+    for name in site_names:
+        if name in already_placed:
+            skipped.append(name)
+        elif name not in expected:
+            unreadable.append(name)
+        else:
+            todo.append(name)
+    for name in skipped:
+        output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] "{0}" already has a placement -- left alone.'.format(name))
+    for name in unreadable:
+        output.print_md('&nbsp;&nbsp;&nbsp;[WARN] "{0}" could not be read -- skipped.'.format(name))
+    if not todo:
+        msg = 'Nothing to place -- {0} already placed, {1} unreadable.'.format(
+            len(skipped), len(unreadable))
+        output.print_md('**[SKIP]** ' + msg)
+        TaskDialog.Show('Link to All Sites', msg)
+        return
+
+    mirrored = [n for n in todo if is_reflected(expected[n])]
+    output.print_md('**[5] Method: Revit site dialog** -- {0} site(s) to place{1}.'.format(
+        len(todo), ', {0} of them mirrored'.format(len(mirrored)) if mirrored else ''))
+    output.print_md('&nbsp;&nbsp;&nbsp;The "Location and Site" dialog will flash once per '
+                    'copy. Do not click it.')
+
+    labels = file_labels_for(linked_doc, link_name)
+    all_sites = [pl.Name.strip() for pl in linked_doc.ProjectLocations]
+    before = _site_snapshot(linked_doc)
+
+    t = Transaction(doc, 'Link to All Sites (site dialog): {0}'.format(link_name))
+    fho = t.GetFailureHandlingOptions()
+    fho.SetFailuresPreprocessor(LoggingFailuresPreprocessor(output))
+    t.SetFailureHandlingOptions(fho)
+
+    driver = SiteDialogDriver()
+    created = []
+    t0 = time.time()
+    try:
+        t.Start()
+        for site_name in iter_with_progress(todo, 'Placing link instances'):
+            driver.arm(labels, all_sites, site_name)
+            inst = RevitLinkInstance.Create(doc, link_type_id, ImportPlacement.Shared)
+            driver.settle()
+            driver.disarm()
+            if driver.abort:
+                raise Exception('The site dialog was cancelled for "{0}": {1}'.format(
+                    site_name, driver.abort))
+            got = Element.Name.GetValue(inst) or ''
+            if not got.endswith(SITE_MARKER + site_name):
+                raise Exception('Revit placed the copy as "{0}", not at site "{1}".'.format(
+                    got, site_name))
+            ok, d_origin, d_angle = verify_placement(inst, expected[site_name])
+            if not ok:
+                raise Exception(
+                    'Copy at "{0}" is {1:.6f} ft / {2:.6f} deg away from where the '
+                    'site says it should be (or mirrored differently).'.format(
+                        site_name, d_origin, d_angle))
+            inst.Pinned = True
+            created.append(site_name)
+
+        if len(created) != len(todo):   # progress bar cancelled part-way
+            raise Exception('Cancelled after {0} of {1} copies.'.format(len(created), len(todo)))
+
+        after = _site_snapshot(linked_doc)
+        if after != before:
+            changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+            raise Exception('The linked file\'s shared sites changed during the run ({0}). '
+                            'Everything was rolled back.'.format(', '.join(changed)))
+        commit(t)
+    except Exception as ex:
+        safe_rollback(t)
+        output.print_md('**[ERROR] Rolled back -- nothing was placed.** {0}'.format(ex))
+        for line in driver.log:
+            output.print_md('&nbsp;&nbsp;&nbsp;`{0}`'.format(line))
+        TaskDialog.Show(
+            'Link to All Sites',
+            'Nothing was placed and the linked file was not modified.\n\n{0}\n\n'
+            'If this keeps happening, run the tool again with "Computed (fallback)".'.format(ex))
+        return
+    finally:
+        driver.stop()
+
+    secs = time.time() - t0
+    for name in created:
+        output.print_md('&nbsp;&nbsp;&nbsp;[OK] "{0}" -- placed by Revit, named, verified{1}'.format(
+            name, ' (mirrored)' if name in mirrored else ''))
+    output.print_md('---')
+    output.print_md(
+        '## Summary\n'
+        '| Action | Count |\n'
+        '|---|---|\n'
+        '| [OK] Placed by Revit and verified | {0} |\n'
+        '| [SKIP] Already placed | {1} |\n'
+        '| [WARN] Could not be read | {2} |\n\n'
+        '{3:.0f} s ({4:.1f} s per copy). Each copy shows its site name under Shared Site.'.format(
+            len(created), len(skipped), len(unreadable), secs, secs / max(1, len(created))))
+    TaskDialog.Show(
+        'Link to All Sites -- Done',
+        'Link: {0}\n\n[OK] Placed : {1}\n[SKIP] Already placed : {2}\n\n'
+        'Revit placed every copy and named it after its site; each was checked '
+        'against the site\'s position. The linked file was not modified.'.format(
+            link_name, len(created), len(skipped)))
 
 
 # =============================================================================
@@ -607,6 +776,11 @@ def main():
             len(already_placed), ', '.join(sorted(already_placed)) or '(none)')
     )
 
+    if ui_window.result_params.get('method') == 'dialog':
+        place_by_site_dialog(link_type_id, link_name, linked_doc, site_names, already_placed)
+        return
+
+    output.print_md('**[5] Method: computed (fallback)**')
     if reference is None:
         msg = ('No reference placement found.\n\n'
                'Link this model once by shared coordinates at any of its sites '

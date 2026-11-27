@@ -2,6 +2,32 @@
 
 > Tool version under test: **1.1.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
 
+## Revit site dialog method + mirrored fallback (pending test, 27.11.2026)
+
+Bundle files only (`plac_site_dialog.py`, `script.py`, `plac_window.py`, XAML): a pyRevit
+**Reload** is enough. Work on COPIES of the link files (a local folder), never the server.
+
+### Site dialog method (default)
+- [ ] The first output line shows the tool running from the expected checkout
+- [ ] Window shows "3. Placement Method" with **Revit site dialog (recommended)** selected
+- [ ] Empty host: link the coordinate file Origin-to-Origin, Manage > Coordinates > Acquire from it
+- [ ] Link an apartment copy once (any method), open the tool, pick it, tick 3 sites, Place
+- [ ] The Location and Site dialog flashes once per site and closes by itself
+- [ ] Each new copy shows its site under **Shared Site** in Properties (not `<Not Shared>`), and is pinned
+- [ ] Output summary: N placed and verified, seconds per copy
+- [ ] A site that is mirrored in the federated model comes out mirrored (output says "(mirrored)")
+- [ ] Save the host: **no** "Location Position Changed" prompt (if it appears: Do not save, and report)
+- [ ] Link Manager > Site Audit before/after on the apartment: no differences
+- [ ] Re-run with the same sites ticked -> all SKIPPED, nothing duplicated
+- [ ] Touch the dialog by hand while it flashes (or click Cancel) -> run rolls back, nothing placed, reason printed
+- [ ] Revit in another language (if available) -> refuses with a message pointing to "Computed (fallback)"
+- [ ] Large link (25-44 sites): completes; note the seconds per copy in the summary
+
+### Computed (fallback)
+- [ ] Choose **Computed (fallback)** -> runs the old flow (needs one copy linked by shared coordinates)
+- [ ] Tick sites that are mirrored (B units) -> copies are placed MIRRORED and verified (before: the whole run failed)
+- [ ] Copies read `<Not Shared>` and carry `OA_LINK_SITE|<site>` in Comments, as before
+
 ## 1.1.0.0 baseline (was v2.0)
 
 > `lib/bainona/links.py` changed, so verify after a **full Revit restart**,
