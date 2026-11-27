@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.52.0]
+### Added
+- **Link to All Sites: copies now get their site NAME** (`pending test`, tool version stays 1.1.0.0). New
+  default method "Revit site dialog": each copy is created the way linking "Auto - By Shared Coordinates"
+  does, and the tool answers Revit's own Location and Site dialog for you (selects the site, presses OK --
+  never Duplicate / Rename / Delete). Revit places the copy and Properties shows its site instead of
+  `<Not Shared>`; mirrored sites come out mirrored; nothing is written to the linked file. Every copy is
+  still checked against the site's position, and the linked file's sites are compared before and after; any
+  mismatch rolls the run back. Needs Revit in English. About 1-4 s per copy. Tried first through the agent
+  runtime by rebuilding the AR federated model into an empty file: 264 of 264 copies matched the original.
+### Fixed
+- **Link to All Sites, computed method** (now "Computed (fallback)"): a mirrored site no longer fails the
+  whole run -- the copy is mirrored and then aligned, and the formula check also compares handedness.
+
 ## [1.51.2]
 ### Fixed
 - **DWG Layers** (`pending test`): the DWG list and layer grid show only DWGs visible in the target views
