@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.52.2]
+### Changed
+- **Link to All Sites is now 1.2.1.0**: both fixes from 1.52.0/1.52.1 are confirmed -- the computed fallback
+  places mirrored sites (7 of 7 with a normal reference, 7 of 7 with a mirrored one), and the site dialog
+  run reports progress in the output window (10 of 10, progress 0..10). Tested by running the button's own
+  code in Revit 2024.2 through the agent runtime; accepted by the owner.
+
 ## [1.52.1]
 ### Fixed
 - **Link to All Sites** (`pending test`): progress now shows in the output window. pyRevit's progress bar in
