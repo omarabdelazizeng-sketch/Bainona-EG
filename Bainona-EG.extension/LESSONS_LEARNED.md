@@ -177,6 +177,12 @@ are mirrored and named (B unit = A unit mirrored), and placing those sites throu
 dialog reproduces the mirror. The older belief that a `ProjectLocation` cannot express a
 reflection is wrong for these files.
 
+The computed fallback can reproduce them too: `apply_transform(..., allow_mirror=True)`
+mirrors the new copy about a vertical plane through its origin, then aligns it. With a
+mirrored reference, `choose_formula` still finds the formula once it also compares
+handedness (`explicit R_host^T`, 0.0000 ft). Confirmed in 1.2.1.0: 7/7 copies with a
+normal reference and 7/7 with a mirrored one.
+
 ---
 
 ### Never blanket-delete warnings in a failure preprocessor

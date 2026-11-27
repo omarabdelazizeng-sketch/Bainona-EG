@@ -4,7 +4,7 @@
 
 __title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.2.0.0
+__doc__ = """Version = 1.2.1.0
 Date    = 27.11.2026
 
 _____________________________________________________________________
@@ -56,12 +56,15 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
-- [27.11.2026] pending test -- Progress shown in the output window instead of
-  pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never
-  closed while Revit's site dialog opened and closed once per copy.
-- [27.11.2026] pending test -- Computed (fallback) places MIRRORED sites (mirror,
-  then align) instead of failing the whole run; formula check compares handedness.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+- [27.11.2026] 1.2.1.0 -- FIX. (1) Progress shown in the output window instead of
+  pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never
+  closed while Revit's site dialog opened and closed once per copy. (2) Computed
+  (fallback) places MIRRORED sites (mirror, then align) instead of failing the
+  whole run; formula check compares handedness. Confirmed by agent-runtime tests
+  of the button code in Revit 2024.2, accepted by the owner: site dialog 10/10
+  (5 mirrored) with progress 0..10 in the output window; fallback 7/7 with a
+  normal reference (4 mirrored) and 7/7 with a mirrored reference (3 mirrored).
 - [27.11.2026] 1.2.0.0 -- FEATURE. New default method "Revit site dialog": Revit
   places and NAMES every copy (no more <Not Shared>), mirrored sites included; the
   tool answers the Location and Site dialog (site + OK only) and checks every copy.

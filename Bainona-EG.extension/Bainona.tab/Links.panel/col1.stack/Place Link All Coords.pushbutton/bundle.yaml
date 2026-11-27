@@ -3,7 +3,7 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 1.2.0.0
+  Version = 1.2.1.0
   Date    = 27.11.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
@@ -36,9 +36,8 @@ tooltip: >
     as" or "Publish" in Shared Site by hand: they write into the linked file.
 
   Last Updates:
-  - [27.11.2026] pending test -- Progress shown in the output window instead of pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never closed while Revit's site dialog opened and closed once per copy.
-  - [27.11.2026] pending test -- Computed (fallback) places MIRRORED sites (mirror, then align) instead of failing the whole run; formula check compares handedness.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  - [27.11.2026] 1.2.1.0 -- FIX. (1) Progress shown in the output window instead of pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never closed while Revit's site dialog opened and closed once per copy. (2) Computed (fallback) places MIRRORED sites (mirror, then align) instead of failing the whole run; formula check compares handedness. Confirmed by agent-runtime tests of the button code in Revit 2024.2, accepted by the owner: site dialog 10/10 (5 mirrored) with progress 0..10; fallback 7/7 with a normal reference (4 mirrored) and 7/7 with a mirrored reference (3 mirrored).
   - [27.11.2026] 1.2.0.0 -- FEATURE. New default method "Revit site dialog": Revit places and NAMES every copy (no more <Not Shared>), mirrored sites included; the tool answers the Location and Site dialog (site + OK only) and checks every copy. Confirmed in Revit 2024.2 from the button: 94 copies of one apartment (47 mirrored) placed, named and verified in one run.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.
