@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.52.1]
+### Fixed
+- **Link to All Sites** (`pending test`): progress now shows in the output window. pyRevit's progress bar in
+  Revit's title bar froze at "0 of N", showed "Cancelling..." and stayed on screen after the run, because
+  Revit's Location and Site dialog opens and closes once per copy.
+### Changed
+- **Link to All Sites is now 1.2.0.0**: the "Revit site dialog" method was confirmed in Revit 2024.2 from the
+  button (94 copies of one apartment, 47 of them mirrored, placed, named and verified in one run). The
+  mirrored fix in the computed fallback is still `pending test`. LESSONS_LEARNED has the traps.
+
 ## [1.52.0]
 ### Added
 - **Link to All Sites: copies now get their site NAME** (`pending test`, tool version stays 1.1.0.0). New
