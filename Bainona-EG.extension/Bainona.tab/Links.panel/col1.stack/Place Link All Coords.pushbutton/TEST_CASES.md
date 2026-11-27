@@ -1,8 +1,16 @@
 # TEST_CASES — Place Link All Coords
 
-> Tool version under test: **1.1.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+> Tool version under test: **1.2.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
 
-## Revit site dialog method + mirrored fallback (pending test, 27.11.2026)
+## Progress bar (pending test, 27.11.2026)
+- [ ] Site dialog run: the output window shows a progress bar that fills to N of N
+- [ ] Nothing is left in Revit's title bar after the run (no "Placing link instances ... Cancelling...")
+
+## Revit site dialog method + mirrored fallback (site dialog CONFIRMED 27.11.2026 -> 1.2.0.0)
+
+First button run (Revit 2024.2): 94 copies of `1BR-XXX-MOD-ID-000002`, 47 mirrored, all
+placed, named and verified. A run on a host WITHOUT shared coordinates stopped cleanly
+("The host model and the link do not share the same coordinate system"), nothing placed.
 
 Bundle files only (`plac_site_dialog.py`, `script.py`, `plac_window.py`, XAML): a pyRevit
 **Reload** is enough. Work on COPIES of the link files (a local folder), never the server.
