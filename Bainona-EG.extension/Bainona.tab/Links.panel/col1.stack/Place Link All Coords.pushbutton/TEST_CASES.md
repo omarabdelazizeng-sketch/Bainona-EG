@@ -1,8 +1,14 @@
 # TEST_CASES — Place Link All Coords
 
-> Tool version under test: **1.2.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+> Tool version under test: **1.2.1.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
 
-## Progress bar (pending test, 27.11.2026)
+## 1.2.1.0 confirmation (27.11.2026, agent-runtime tests of the button code, owner accepted)
+- [x] Site dialog: 10/10 copies (5 mirrored) named, pinned, verified; `output.update_progress` 0..10
+- [x] Computed fallback, normal reference: 7/7 placed, 4 mirrored, all verified, `OA_LINK_SITE|` in Comments
+- [x] Computed fallback, MIRRORED reference: formula still found (0.0000 ft), 7/7 placed, 3 mirrored, verified
+- [ ] Still worth a glance on the next real run: the output-window bar fills, nothing left in Revit's title bar
+
+## Progress bar (27.11.2026 -- logic confirmed in 1.2.1.0, see above)
 - [ ] Site dialog run: the output window shows a progress bar that fills to N of N
 - [ ] Nothing is left in Revit's title bar after the run (no "Placing link instances ... Cancelling...")
 
