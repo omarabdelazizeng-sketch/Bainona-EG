@@ -107,6 +107,8 @@
                 <Grid Margin="20,0">
                     <TextBlock x:Name="UI_status_label" Text="Ready" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="700" TextTrimming="CharacterEllipsis"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Copy AR Site Names" Width="150" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_copy_site_names"
+                                ToolTip="Open the MEP file itself, pick the AR link on the right, then click: creates the AR site NAMES that this file is missing. Run Sync Coordinates from the federated afterwards to write each site's real position."/>
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button Content="Sync Coordinates" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_sync"/>
                     </StackPanel>

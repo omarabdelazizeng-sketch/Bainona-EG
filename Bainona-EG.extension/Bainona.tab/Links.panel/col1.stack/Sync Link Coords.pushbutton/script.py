@@ -81,9 +81,14 @@ Notes:
   and host Undo will not reverse it -- so it always asks first, and it
   only ever overwrites site names that already exist in that file.
   Say No and the geometry is still correct; it just reads "<Not Shared>".
-- MIRRORED placements can never be published. A shared site is a rigid
-  transform (rotation about Z plus a translation) and has no way to
-  express a reflection. Those instances stay "<Not Shared>" by necessity.
+- A NEW MEP file has none of the AR site names, so nothing gets published.
+  First open the MEP file itself, run this tool there, pick the AR link on
+  the right and click "Copy AR Site Names": it creates the missing NAMES
+  in that file (positions do not matter yet). Save it, go back to the
+  federated model, reload the MEP link and Sync again -- Publish then
+  writes each site's real position.
+- MIRRORED placements are published too (pending test): publishing a
+  mirrored instance writes a mirrored site, the same as the AR one.
 - Publishing keeps a safety net, automatically. After you answer Yes and
   before anything is written, EVERY shared site in the MEP file is saved to
   a read-only CSV in %APPDATA%\\Bainona\\site_snapshots. If that snapshot
@@ -128,6 +133,9 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [27.11.2026] pending test -- MEP copies get the AR site names. New "Copy AR
+  Site Names" button (run in the MEP file) creates the missing site names
+  there; Publish no longer skips mirrored placements.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -293,6 +301,7 @@ from Autodesk.Revit.DB import (
     ElementId,
     FilteredElementCollector,
     LinkElementId,
+    ProjectLocation,
     RevitLinkInstance,
     Transaction,
 )
@@ -354,8 +363,12 @@ doc   = uidoc.Document
 #      Revit's own "the coordinate system of the linked file will be changed"
 #      prompt. Fixed -- LoggingFailuresPreprocessor logs and resolves nothing.
 #
-# Keep all four gates in publish_shared_sites: verified placements only,
-# non-mirrored only, existing site names only, and an explicit confirmation.
+# Keep the gates in publish_shared_sites: verified placements only, existing
+# site names only, and an explicit confirmation. The old "non-mirrored only"
+# gate was lifted (pending test, 27.11.2026): publishing a mirrored instance
+# was tested on a copy and wrote a mirrored site identical to the AR one.
+# Missing site names are created in the MEP file itself by copy_site_names,
+# never from here -- the API cannot create a site inside a linked file.
 #
 # Beside the gates, publish_shared_sites keeps a SAFETY NET: after the confirm
 # and before the first write it saves a read-only CSV snapshot of EVERY shared
@@ -523,22 +536,19 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
     baseline snapshot of every site in the file: with the gates passed and the
     user's Yes in hand, nothing is written until that snapshot is on disk.
 
-    Mirrored placements are excluded and cannot be included later: a
-    ProjectLocation is a rigid transform (rotation about Z plus translation)
-    and has no way to express a reflection. Those instances keep correct
-    geometry and read "<Not Shared>".
+    Mirrored placements ARE published (pending test). Publishing a mirrored
+    instance writes a mirrored site: tested 27.11.2026 on a copy of an EL
+    file, the site came out mirrored and identical to the AR site (0.0 ft,
+    0 deg). skipped_mirrored is therefore always 0; it stays in the tuple so
+    callers do not change.
     """
     report         = _new_publish_report()
-    mirrored_skips = [name for _id, name, mirrored in synced if mirrored]
-    candidates     = [(inst_id, name) for inst_id, name, mirrored in synced
-                      if not mirrored]
+    mirrored_skips = []
+    candidates     = [(inst_id, name) for inst_id, name, _mirrored in synced]
 
     if not candidates:
-        output.print_md(
-            '**[SKIP] [7] Nothing to publish** -- every synced placement is mirrored, '
-            'and a shared site cannot describe a mirror.'
-        )
-        return 0, len(mirrored_skips), 0, False, report
+        output.print_md('**[SKIP] [7] Nothing to publish** -- no placement was synced.')
+        return 0, 0, 0, False, report
 
     # [7-A] Resolve the MEP document by GetLinkDocument, then by exact path --
     # never by title substring. An ElementId from the wrong document is
@@ -573,8 +583,9 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
     for name in no_site:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[SKIP] [7] No site named "{0}" exists in the MEP file -- '
-            'not published. (This tool overwrites existing sites; it does not create '
-            'new ones.)'.format(name)
+            'not published. (Publish overwrites existing sites; it cannot create one. '
+            'Open the MEP file, run Sync Link Coords there and click "Copy AR Site '
+            'Names", save, then sync again from here.)'.format(name)
         )
 
     if not targets:
@@ -687,6 +698,105 @@ def publish_shared_sites(synced, mep_type_id, mep_type_name):
         raise publish_error
 
     return published, len(mirrored_skips), len(no_site), False, report
+
+
+# =============================================================================
+# STEP 2-C -- COPY AR SITE NAMES (run in the MEP file itself)
+# =============================================================================
+
+def copy_site_names(arch_type_id):
+    """
+    Creates, in the ACTIVE document, every shared site NAME the AR link has
+    and this document is missing. Meant to run with the MEP file open on its
+    own: Publish from the federated can only overwrite a site that already
+    exists, and no API can create a site inside a LINKED file.
+
+    Names only. A new site's position does not matter, because Publish later
+    overwrites it with the verified MEP placement. Sites that already exist
+    are never touched, whatever their position. The AR file is only read.
+    One transaction in the active document; the user saves.
+    """
+    output.print_md('## Copy AR Site Names')
+    output.print_md(
+        '**Sync Link Coords v{0}**  |  extension {1}'.format(
+            _tool_version(), _extension_version()))
+    output.print_md('`Running from: {0}`'.format(_TOOL_PATH))
+
+    arch_type = doc.GetElement(arch_type_id)
+    ar_doc = link_doc_for_type(doc, arch_type_id) if arch_type is not None else None
+    if ar_doc is None:
+        msg = ('The AR link is not loaded, so its site names cannot be read. '
+               'Nothing was changed.')
+        output.print_md('**[SKIP]** ' + msg)
+        TaskDialog.Show('Copy AR Site Names', msg)
+        return
+    ar_name = Element.Name.GetValue(arch_type)
+
+    ar_names = []
+    for loc in ar_doc.ProjectLocations:
+        if loc.Name and loc.Name not in ar_names:
+            ar_names.append(loc.Name)
+    existing = set(loc.Name for loc in doc.ProjectLocations)
+    missing  = [name for name in ar_names if name not in existing]
+
+    output.print_md('**AR link:** {0} ({1} site(s))'.format(ar_name, len(ar_names)))
+    output.print_md('**This file already has:** {0}'.format(
+        ', '.join(sorted(existing)) or '(none)'))
+
+    if not missing:
+        msg = 'This file already has all {0} AR site names. Nothing was changed.'.format(
+            len(ar_names))
+        output.print_md('**[OK]** ' + msg)
+        TaskDialog.Show('Copy AR Site Names', msg)
+        return
+
+    this_file = doc.PathName or doc.Title
+    confirm = TaskDialog.Show(
+        'Copy AR Site Names',
+        'Create {0} site name(s) in THIS file?\n\n{1}\n\n'
+        'Names come from the AR link: {2}\n\n'
+        'Names only: their position is set later, when Sync Coordinates runs '
+        'from the federated model and publishes. Sites already in this file '
+        'are not changed. Nothing is written to the AR file.\n\n'
+        'Run this in the MEP file, not in the federated model. Save this file '
+        'yourself afterwards.\n\n'
+        'Create now?'.format(len(missing), this_file, ar_name),
+        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
+    )
+    if confirm != TaskDialogResult.Yes:
+        output.print_md('**[SKIP] Cancelled at the confirm dialog. Nothing was changed.**')
+        return
+
+    t = Transaction(doc, 'Copy AR Site Names')
+    try:
+        t.Start()
+        site_id = doc.SiteLocation.Id
+        for name in missing:
+            ProjectLocation.Create(doc, site_id, name)
+        commit(t)
+    except Exception:
+        safe_rollback(t)
+        output.print_md('**[ERROR] Rolled back, nothing was changed:**')
+        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        TaskDialog.Show('Copy AR Site Names',
+                        'Failed and rolled back. Nothing was changed.\n'
+                        'See the output panel.')
+        return
+
+    # Read back: every name asked for must now exist.
+    now    = set(loc.Name for loc in doc.ProjectLocations)
+    absent = [name for name in missing if name not in now]
+    for name in missing:
+        output.print_md('&nbsp;&nbsp;&nbsp;[{0}] {1}'.format(
+            'MISSING' if name in absent else 'OK', name))
+    msg = '{0} of {1} site name(s) created in this file.'.format(
+        len(missing) - len(absent), len(missing))
+    if absent:
+        msg += '\n[WARN] Not found after the run: {0}'.format(', '.join(absent))
+    msg += ('\n\nNext: save this file, reload it in the federated model, then run '
+            'Sync Coordinates there and answer Yes to "Publish Shared Sites".')
+    output.print_md('**' + msg.replace('\n', '  ') + '**')
+    TaskDialog.Show('Copy AR Site Names -- Done', msg)
 
 
 # =============================================================================
@@ -963,6 +1073,9 @@ def main():
 
     # [3] Extract data from the UI
     params            = ui_window.result_params
+    if params.get('action') == 'copy_site_names':
+        copy_site_names(params['arch_type_id'])
+        return
     mep_type_id       = params['mep_type_id']
     arch_instance_ids = params['arch_instance_ids']
     arch_nested       = params.get('arch_nested') or []
@@ -1134,8 +1247,7 @@ def main():
     extra = ''
     if mirrored_names:
         extra += (
-            '\n\n[OK] {0} placement(s) were mirrored to match the AR hand. A shared '
-            'site cannot describe a mirror, so these read "<Not Shared>".'.format(
+            '\n\n[OK] {0} placement(s) were mirrored to match the AR hand.'.format(
                 len(mirrored_names))
         )
     if pub_report['refused']:

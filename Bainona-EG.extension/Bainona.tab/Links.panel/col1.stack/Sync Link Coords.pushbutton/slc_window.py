@@ -791,6 +791,24 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
             }
         self.Close()
 
+    def UIe_btn_copy_site_names(self, sender, e):
+        """
+        Run in the MEP file itself: script.py creates, in THIS file, the AR site
+        names it is missing. Names only -- Sync Coordinates from the federated
+        later publishes each site's real position. The MEP combo is not used.
+        """
+        arch_source = self.UI_combo_arch.SelectedItem
+        if arch_source is None or arch_source.is_nested:
+            MessageBox.Show(
+                "Pick the AR link (a link placed directly in this file) in the "
+                "right combo box first.", "BEC", MessageBoxButton.OK)
+            return
+        self.result_params = {
+            'action': 'copy_site_names',
+            'arch_type_id': arch_source.type_id,
+        }
+        self.Close()
+
     def _set_instance_ticks(self, items, value):
         for item in items:
             item.IsSelected = value

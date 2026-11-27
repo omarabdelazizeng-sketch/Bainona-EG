@@ -72,8 +72,12 @@ tooltip: >
     links it and this model's Undo will not reverse it -- so it always
     asks first, names the file, and only ever overwrites site names that
     already exist in it. Say No and the geometry is still correct.
-  - MIRRORED placements can never be published: a shared site is a rigid
-    transform and cannot express a reflection. Those stay "<Not Shared>".
+  - A NEW MEP file has none of the AR site names, so nothing is published.
+    First open the MEP file itself, run this tool there, pick the AR link
+    on the right and click "Copy AR Site Names" (names only). Save it, go
+    back to the federated model, reload the MEP link and Sync again.
+  - MIRRORED placements are published too (pending test): publishing a
+    mirrored instance writes a mirrored site, the same as the AR one.
   - Publishing has an automatic safety net. After you answer Yes and
     before anything is written, EVERY shared site in the MEP file is saved
     to a read-only CSV in %APPDATA%\Bainona\site_snapshots; if that cannot
@@ -106,6 +110,9 @@ tooltip: >
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
+  - [27.11.2026] pending test -- MEP copies get the AR site names. New "Copy AR
+    Site Names" button (run in the MEP file) creates the missing site names
+    there; Publish no longer skips mirrored placements.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.
