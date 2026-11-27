@@ -4,8 +4,8 @@
 
 __title__  = 'Link to All Sites'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.1.0.0
-Date    = 14.10.2026
+__doc__ = """Version = 1.2.0.0
+Date    = 27.11.2026
 
 _____________________________________________________________________
 Description:
@@ -56,13 +56,17 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
-- [27.11.2026] pending test -- NEW default method "Revit site dialog": Revit places
-  and NAMES every copy (no more <Not Shared>), mirrored sites included; the tool
-  answers the Location and Site dialog (site + OK only) and checks every copy.
-  Computed method kept as fallback and now places MIRRORED sites (mirror, then
-  align) instead of failing the whole run. Proven on a full federated rebuild
-  via the agent runtime (264/264 copies matched); the button itself is untested.
+- [27.11.2026] pending test -- Progress shown in the output window instead of
+  pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never
+  closed while Revit's site dialog opened and closed once per copy.
+- [27.11.2026] pending test -- Computed (fallback) places MIRRORED sites (mirror,
+  then align) instead of failing the whole run; formula check compares handedness.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+- [27.11.2026] 1.2.0.0 -- FEATURE. New default method "Revit site dialog": Revit
+  places and NAMES every copy (no more <Not Shared>), mirrored sites included; the
+  tool answers the Location and Site dialog (site + OK only) and checks every copy.
+  Confirmed in Revit 2024.2 from the button: 94 copies of one apartment (47
+  mirrored) placed, named and verified in one run.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. Failed attempts are counted
@@ -632,7 +636,12 @@ def place_by_site_dialog(link_type_id, link_name, linked_doc, site_names,
     t0 = time.time()
     try:
         t.Start()
-        for site_name in iter_with_progress(todo, 'Placing link instances'):
+        # Progress goes in the output window, NOT pyRevit's title-bar progress bar:
+        # Revit's modal Location and Site dialog opening and closing once per copy
+        # froze that bar at "0 of N", left it showing "Cancelling..." and never
+        # closed it (first real run, 94 copies). The output window is separate.
+        output.update_progress(0, len(todo))
+        for idx, site_name in enumerate(todo):
             driver.arm(labels, all_sites, site_name)
             inst = RevitLinkInstance.Create(doc, link_type_id, ImportPlacement.Shared)
             driver.settle()
@@ -652,9 +661,10 @@ def place_by_site_dialog(link_type_id, link_name, linked_doc, site_names,
                         site_name, d_origin, d_angle))
             inst.Pinned = True
             created.append(site_name)
+            output.update_progress(idx + 1, len(todo))
 
-        if len(created) != len(todo):   # progress bar cancelled part-way
-            raise Exception('Cancelled after {0} of {1} copies.'.format(len(created), len(todo)))
+        if len(created) != len(todo):
+            raise Exception('Stopped after {0} of {1} copies.'.format(len(created), len(todo)))
 
         after = _site_snapshot(linked_doc)
         if after != before:
