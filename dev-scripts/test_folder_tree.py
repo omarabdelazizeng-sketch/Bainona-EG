@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
@@ -15,6 +16,8 @@ from bainona.folder_tree import (
     resolve_folder_template,
     resolve_folder_for_source,
     get_folders_to_create,
+    make_folders,
+    remove_empty_folders,
     validate_profile,
     restore_profile_json,
     save_profile,
@@ -101,23 +104,126 @@ class SourceResolutionTests(unittest.TestCase):
 
 
 class FoldersToCreateTests(unittest.TestCase):
-    def test_get_folders_to_create_includes_empty_dirs_and_parents(self):
-        prof = FolderTreeProfile(
-            folder_templates=['{Purpose}/PDF', '{Purpose}/DWG'],
-            empty_folders=['{Purpose}/Models/Revit', '{Purpose}/Checklists'],
-        )
-        context = {'Purpose': 'Stage2'}
-        planned = ['Stage2/PDF/Special']
+    def test_only_planned_folders_and_their_parents(self):
+        folders = get_folders_to_create(['Stage2/PDF/Special', 'Stage2/DWG'])
+        self.assertEqual(folders, ['Stage2', 'Stage2/DWG', 'Stage2/PDF', 'Stage2/PDF/Special'])
 
-        folders = get_folders_to_create(prof, context_tokens=context, planned_folders=planned)
+    def test_duplicates_backslashes_and_root_are_normalised(self):
+        folders = get_folders_to_create(['A\\B', 'A/B', '', 'A'])
+        self.assertEqual(folders, ['A', 'A/B'])
+        self.assertEqual(get_folders_to_create([]), [])
+        self.assertEqual(get_folders_to_create(None), [])
 
-        self.assertIn('Stage2', folders)
-        self.assertIn('Stage2/PDF', folders)
-        self.assertIn('Stage2/DWG', folders)
-        self.assertIn('Stage2/Models', folders)
-        self.assertIn('Stage2/Models/Revit', folders)
-        self.assertIn('Stage2/Checklists', folders)
-        self.assertIn('Stage2/PDF/Special', folders)
+    def test_invalid_folder_raises(self):
+        for bad in ('../x', 'a/../b', '/abs', 'C:/x'):
+            with self.assertRaises(ValueError):
+                get_folders_to_create(['ok', bad])
+
+
+class MakeFoldersTests(unittest.TestCase):
+    def setUp(self):
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix='bainona_make_folders_'))
+
+    def tearDown(self):
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def test_returns_only_what_it_created_outermost_first(self):
+        os.mkdir(os.path.join(self.base, 'A'))
+        target = os.path.join(self.base, 'A', 'B', 'C')
+        made = make_folders(target)
+        self.assertEqual(made, [os.path.join(self.base, 'A', 'B'), target])
+        self.assertTrue(os.path.isdir(target))
+        self.assertEqual(make_folders(target), [])
+
+    def test_level_created_by_someone_else_is_not_listed(self):
+        real_mkdir = os.mkdir
+        target = os.path.join(self.base, 'X', 'Y')
+
+        def racing(path, *args):
+            if path == os.path.join(self.base, 'X'):
+                real_mkdir(path)  # someone else wins the race
+                raise OSError(17, 'exists')
+            return real_mkdir(path, *args)
+        with mock.patch.object(os, 'mkdir', side_effect=racing):
+            made = make_folders(target)
+        self.assertEqual(made, [target])
+
+    def test_failure_half_way_keeps_what_was_created(self):
+        real_mkdir = os.mkdir
+        target = os.path.join(self.base, 'P', 'Q', 'R')
+
+        def failing(path, *args):
+            if path == target:
+                raise OSError(13, 'denied')
+            return real_mkdir(path, *args)
+        created = []
+        with mock.patch.object(os, 'mkdir', side_effect=failing):
+            with self.assertRaises(OSError):
+                make_folders(target, created)
+        self.assertEqual(created, [os.path.join(self.base, 'P'), os.path.join(self.base, 'P', 'Q')])
+
+    def test_drive_root_and_unc_share_terminate_without_mkdir(self):
+        with mock.patch.object(os, 'mkdir') as mk:
+            if os.name == 'nt':
+                drive = os.path.splitdrive(self.base)[0] + '\\'
+                self.assertEqual(make_folders(drive), [])
+            self.assertEqual(make_folders(os.path.abspath(os.sep)), [])
+            mk.assert_not_called()
+        if os.name == 'nt':
+            with mock.patch.object(os.path, 'isdir', return_value=False), \
+                    mock.patch.object(os, 'mkdir') as mk:
+                made = make_folders('\\\\server\\share\\a\\b')
+                self.assertEqual([c[0][0] for c in mk.call_args_list],
+                                 ['\\\\server\\share\\a', '\\\\server\\share\\a\\b'])
+                self.assertEqual(len(made), 2)
+
+
+class RemoveEmptyFoldersTests(unittest.TestCase):
+    def setUp(self):
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix='bainona_remove_empty_'))
+
+    def tearDown(self):
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def test_removes_empty_nested_folders_deepest_first(self):
+        a = os.path.join(self.base, 'A')
+        b = os.path.join(a, 'B')
+        os.makedirs(b)
+        removed = remove_empty_folders([a, b])  # shallow listed first on purpose
+        self.assertEqual(removed, [b, a])
+        self.assertFalse(os.path.exists(a))
+        self.assertTrue(os.path.isdir(self.base))
+
+    def test_folder_with_a_file_and_its_parents_are_kept(self):
+        a = os.path.join(self.base, 'A')
+        b = os.path.join(a, 'B')
+        c = os.path.join(a, 'C')
+        os.makedirs(b)
+        os.makedirs(c)
+        with open(os.path.join(b, 'f.pdf'), 'w') as stream:
+            stream.write('x')
+        removed = remove_empty_folders([a, b, c])
+        self.assertEqual(removed, [c])
+        self.assertTrue(os.path.isfile(os.path.join(b, 'f.pdf')))
+
+    def test_unlisted_empty_folder_is_never_touched_and_missing_is_ignored(self):
+        a = os.path.join(self.base, 'A')
+        pre = os.path.join(self.base, 'Pre')
+        os.makedirs(os.path.join(a, 'B'))
+        os.mkdir(pre)
+        removed = remove_empty_folders([os.path.join(a, 'B'), os.path.join(self.base, 'Missing')])
+        self.assertEqual(removed, [os.path.join(a, 'B')])
+        self.assertTrue(os.path.isdir(pre))
+        self.assertTrue(os.path.isdir(a))
+        self.assertEqual(remove_empty_folders([]), [])
+        self.assertEqual(remove_empty_folders(None), [])
+
+    def test_oserror_is_ignored(self):
+        a = os.path.join(self.base, 'A')
+        os.mkdir(a)
+        with mock.patch.object(os, 'rmdir', side_effect=OSError(32, 'locked')):
+            self.assertEqual(remove_empty_folders([a]), [])
+        self.assertTrue(os.path.isdir(a))
 
 
 class BadJsonAndUpgradeTests(unittest.TestCase):

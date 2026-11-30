@@ -16,6 +16,8 @@ CPython tests did not catch them. Briefs for Codex / Antigravity include this fi
 - `ListSortDirection` lives in different assemblies on .NET 8 vs .NET Framework (guarded AddReference).
 
 ## WPF
+- Header sorting on a DataGrid without a Sorting handler reorders `grid.Items`, not
+  `ItemsSource`: use `grid.Items` for the visible order.
 - `DataGridTemplateColumn` never starts editing on a keystroke — handle `PreviewTextInput`
   and call `BeginEdit(e)` (see `UIe_grid_text_input`).
 - Rebuilding a list on every `TextChanged` makes typing lag — debounce (~250 ms DispatcherTimer).

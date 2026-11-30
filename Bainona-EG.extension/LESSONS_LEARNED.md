@@ -491,6 +491,22 @@ item is disabled while the mode does not apply, and the user's tick is remembere
 
 ---
 
+### A DataGrid's visible order is `grid.Items`, not `ItemsSource`
+**Buttons:** Sheet Studio (1.2.0.0)
+
+Header sorting on a grid without a `Sorting` handler reorders the grid's own view, so a Shift+click range taken from
+`ItemsSource` ticks the wrong rows. Use `grid.Items`. Commit the cell and the row before `Items.Refresh()`: it throws
+while a row is being edited. `SelectionUnit="CellOrRowHeader"` does NOT swallow Shift+click on a template CheckBox.
+
+### Testing a WPF tool window without the mouse
+**Buttons:** Sheet Studio (1.4.1.0)
+
+Window messages are ignored when the real cursor is not over the window. Feed `InputManager.ProcessInput` with a
+`RawMouseInputReport` (reflection) and set the Shift / left-button state with `SetKeyboardState` on the UI thread. It
+drives the real window, also inside Revit from a `DispatcherTimer` while `ShowDialog()` is open. UI Automation cannot
+reach Revit while an export blocks its thread. Keep such scripts in small functions: IronPython 2.7 fails to compile a
+large generator ("Unable to cast FieldExpression to BlockExpression").
+
 ## WPF / XAML — Window Chrome & Resizing
 
 ### Custom `WindowStyle="None"` windows require `WindowChrome` for edge-resizing
