@@ -13,6 +13,46 @@ DEFAULT_PATTERNS = {'callout': '{Number} - {Name} - Plan',
                     'section': '{Number} - {Name} - Section {Dir}'}
 
 
+CALLOUT_NAME_HINTS = ('callout', 'enlarged')
+
+
+def callout_type_valid(choice, host_ids):
+    """True when the callout type is valid for every host plan id given.
+
+    choice.valid_hosts is the set of plan ids Revit accepts it for
+    (ViewSection.IsViewFamilyTypeValidForCallout); None means unknown = accept.
+    """
+    if choice is None:
+        return False
+    valid = getattr(choice, 'valid_hosts', None)
+    if valid is None:
+        return True
+    return all(h in valid for h in host_ids)
+
+
+def default_callout_type(choices, host_ids, host_type_ids=()):
+    """Pick the default callout type for the chosen host plans.
+
+    Among the types valid for every host: a Floor Plan type named like
+    'Callout'/'Enlarged', else a host plan's own type, else the first Floor
+    Plan type, else the first Detail type. None when no type is valid.
+    """
+    valid = [c for c in choices if callout_type_valid(c, host_ids)]
+    plans = [c for c in valid if getattr(c, 'family', None) == 'FloorPlan']
+    for c in plans:
+        name = text_type(getattr(c, 'type_name', None) or c.label).lower()
+        if any(hint in name for hint in CALLOUT_NAME_HINTS):
+            return c
+    host_types = set(host_type_ids or ())
+    for c in plans:
+        if c.key in host_types:
+            return c
+    if plans:
+        return plans[0]
+    details = [c for c in valid if getattr(c, 'family', None) == 'Detail']
+    return details[0] if details else None
+
+
 def nonnegative_mm(value, label='Offset'):
     if value is None or isinstance(value, bool):
         raise ValueError('{0} must be a non-negative number in mm.'.format(label))

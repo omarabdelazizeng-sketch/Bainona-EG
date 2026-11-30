@@ -5,10 +5,58 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.51.1]
+## [1.52.3]
 ### Fixed
 - **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
   path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+
+## [1.52.2]
+### Changed
+- **Link to All Sites is now 1.2.1.0**: both fixes from 1.52.0/1.52.1 are confirmed -- the computed fallback
+  places mirrored sites (7 of 7 with a normal reference, 7 of 7 with a mirrored one), and the site dialog
+  run reports progress in the output window (10 of 10, progress 0..10). Tested by running the button's own
+  code in Revit 2024.2 through the agent runtime; accepted by the owner.
+
+## [1.52.1]
+### Fixed
+- **Link to All Sites** (`pending test`): progress now shows in the output window. pyRevit's progress bar in
+  Revit's title bar froze at "0 of N", showed "Cancelling..." and stayed on screen after the run, because
+  Revit's Location and Site dialog opens and closes once per copy.
+### Changed
+- **Link to All Sites is now 1.2.0.0**: the "Revit site dialog" method was confirmed in Revit 2024.2 from the
+  button (94 copies of one apartment, 47 of them mirrored, placed, named and verified in one run). The
+  mirrored fix in the computed fallback is still `pending test`. LESSONS_LEARNED has the traps.
+
+## [1.52.0]
+### Added
+- **Link to All Sites: copies now get their site NAME** (`pending test`, tool version stays 1.1.0.0). New
+  default method "Revit site dialog": each copy is created the way linking "Auto - By Shared Coordinates"
+  does, and the tool answers Revit's own Location and Site dialog for you (selects the site, presses OK --
+  never Duplicate / Rename / Delete). Revit places the copy and Properties shows its site instead of
+  `<Not Shared>`; mirrored sites come out mirrored; nothing is written to the linked file. Every copy is
+  still checked against the site's position, and the linked file's sites are compared before and after; any
+  mismatch rolls the run back. Needs Revit in English. About 1-4 s per copy. Tried first through the agent
+  runtime by rebuilding the AR federated model into an empty file: 264 of 264 copies matched the original.
+### Fixed
+- **Link to All Sites, computed method** (now "Computed (fallback)"): a mirrored site no longer fails the
+  whole run -- the copy is mirrored and then aligned, and the formula check also compares handedness.
+
+## [1.51.2]
+### Fixed
+- **DWG Layers** (`pending test`): the DWG list and layer grid show only DWGs visible in the target views
+  (a view-specific import in its owner view, a model DWG when the view's collector returns it). Changing
+  the target views refilters the list and unticks layers that drop out; edits on DWGs outside the target
+  views are never applied. Clear message when no DWG is in the target views.
+- **Room Views** (`pending test`): the default callout type is an enlarged floor-plan type that Revit accepts
+  for the host plan (a type named Callout/Enlarged, else the host plan's own type, else the first floor-plan
+  type, a Detail type only as a last resort). Labels show the family, e.g. `Callout (Floor Plan)`; a saved
+  choice is kept only while valid, and Create is blocked up front when the type cannot be used on a host plan.
+- **Parameter Extractor** (`pending test`): after Extract the window reopens with the same scope, ticked
+  categories and mappings; categories or mappings that no longer fit are dropped and listed beside the summary.
+- **Family Health** (Family Reloader, `pending test`): a family with no placed instances is called a purge
+  candidate only when Revit's own Purge Unused check (`Document.GetUnusedElements`) agrees. Families kept
+  by other types (callout heads, section marks, level heads...) now read "No placed instances (retained by
+  Revit)" as info; if Revit cannot answer, "check before purging". Needs a full Revit restart (shared lib).
 
 ## [1.51.0]
 ### Added

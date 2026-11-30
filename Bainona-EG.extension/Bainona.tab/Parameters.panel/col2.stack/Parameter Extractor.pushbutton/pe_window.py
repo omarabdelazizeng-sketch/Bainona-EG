@@ -16,6 +16,7 @@ clr.AddReference('System')
 from System.Collections.ObjectModel import ObservableCollection
 from Microsoft.Win32 import OpenFileDialog, SaveFileDialog
 from Autodesk.Revit.UI import TaskDialog
+from pyrevit import script as pyscript
 import wpf
 
 from bainona.wpf import OABaseWindow
@@ -136,7 +137,10 @@ class PreviewRow(object):
 
 
 class ParameterExtractorWindow(OABaseWindow):
-    def __init__(self, doc, uidoc, initial_scope='model', last_summary=None, preview_sampler=None):
+    def __init__(self, doc, uidoc, initial_scope='model', last_summary=None, preview_sampler=None,
+                 initial_state=None):
+        if initial_state is not None:
+            initial_scope = initial_state.get('scope', initial_scope)
         wpf.LoadComponent(self, PATH_XAML)
         super(ParameterExtractorWindow, self).__init__()
 
@@ -177,12 +181,33 @@ class ParameterExtractorWindow(OABaseWindow):
         self._rebuild_properties_list()
         self._load_profiles_list()
 
-        if last_summary:
-            self.UI_status_text.Text = str(last_summary)
+        notices = self._restore_state(initial_state) if initial_state is not None else []
+        if last_summary or notices:
+            messages = ([logic.text_type(last_summary)] if last_summary else []) + notices
+            self.UI_status_text.Text = u'  |  '.join(messages)
+            self.UI_status_text.ToolTip = u'\n'.join(messages)
 
     # =========================================================================
     # DATA LOADING & SCOPE
     # =========================================================================
+
+    def _restore_state(self, state):
+        selected = set(logic.text_type(cid) for cid in state.get('category_ids', []))
+        for category in self._all_categories:
+            category.IsSelected = category.Id in selected
+        self._filter_categories()
+        self._refresh_available_parameters()
+        restored, notices = logic.restore_state(
+            state, [{'id': c.Id} for c in self._all_categories], self._available_params)
+        for mapping in restored['mappings']:
+            self._mapping_rows.Add(MappingRow(
+                logic.get_property(mapping['property_id']), self._available_params,
+                target_key=mapping['target'],
+                coord_system=mapping.get('coordinate_system', 'internal'),
+                decimals=mapping.get('decimals', 2), unit=mapping.get('unit', '')))
+        self._update_mappings_count()
+        self._refresh_preview()
+        return notices
 
     def _selected_category_ids(self):
         return [c.Id for c in self._all_categories if c.IsSelected]

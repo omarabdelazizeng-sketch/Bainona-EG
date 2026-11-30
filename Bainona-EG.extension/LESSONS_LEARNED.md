@@ -104,7 +104,9 @@ Transaction(linked_doc, 'name')  # throws:
 ```
 
 So there is no API route to bind an instance to a named site without writing to the
-linked file. Instances placed by these tools therefore show `<Not Shared>`.
+linked file. Instances placed by these tools therefore show `<Not Shared>`. (There IS a
+non-API route that writes nothing -- answer Revit's own Location and Site dialog; see the
+next entry. Link to All Sites uses it by default since 1.2.0.0.)
 
 Autodesk's own Revit API Developers Guide says the same thing outright: a
 shared-coordinates relationship **cannot be established with a link instance through
@@ -126,6 +128,60 @@ placement. So the tool could not see its own output: a second run placed every s
 again, on top of the first. Fixed in 1.0.4.0 (was v3.2) by stamping `OA_LINK_SITE|<site>` into each
 placement's **Comments** and matching on both. The general lesson: when you give up a
 piece of Revit's own bookkeeping, find everything that was reading it.
+
+---
+
+### A NAMED shared site without writing to the link: answer Revit's own Location and Site dialog
+**Button:** Place Link All Coords (Link to All Sites) 1.2.0.0
+**Revit version:** 2024.2 (confirmed)
+
+The API cannot associate an instance with a site (previous entry), but Revit can, and
+it does so without touching the linked file: `RevitLinkInstance.Create(doc, type_id,
+ImportPlacement.Shared)` opens the same **Location and Site** dialog a person gets when
+linking "Auto - By Shared Coordinates". Pick the site, press OK, and Revit places the
+copy and names it ` : location <site>`. A background thread can do the picking
+(`plac_site_dialog.py`). Confirmed from the button: 94 copies of one apartment (47
+mirrored) in one run, all named and verified; through the agent runtime the whole AR
+federated (264 copies) was rebuilt and matched the original to 1.7e-7 ft. The link's
+sites were identical before/after and Save showed no "Location Position Changed".
+
+Traps, each of which cost a run:
+
+- **UI Automation `SelectionItemPattern.Select()` does not register.** It moves the
+  highlight, the dialog's own handler never hears it, and Revit places the copy at the
+  default site. Select like a click: `LB_SETCURSEL` then `WM_COMMAND` with
+  `LBN_SELCHANGE` to the parent (`GetDlgCtrlID`, `GetParent`).
+- **The dialog has two lists** (the site list and the East/West combo's list). Pick the
+  one whose items are exactly the link's site names.
+- **Used sites are listed as `<site> (in use)`**, so a literal compare fails after the
+  first copy. Strip the suffix to match; refuse a target that is in use.
+- **Window handles get reused.** Remembering handled HWNDs made the watcher skip a new
+  dialog that reused an old handle; the agent runtime then closed it with the default
+  site. Instead wait until the dialog you answered is destroyed before looking again.
+- **The window exists before its controls are filled.** Wait for the label/list text.
+- **A UI Automation search of Revit's tree slows down as the model grows** (it walks the
+  Project Browser). Find the dialog with `FindWindowEx(title)` + process id instead.
+  What still grows (~0.07 s per existing copy of that link) is Revit filling the dialog;
+  nothing to do about it.
+- **pyRevit's title-bar progress bar breaks** under ~100 modal dialogs: it froze at
+  "0 of N", showed "Cancelling..." and never closed. Use `output.update_progress`.
+- **The host must already share coordinates with the link** (Acquire from the site /
+  coordinates file first). Otherwise `Create(..., Shared)` throws "The host model and
+  the link do not share the same coordinate system."
+
+Never automate the dialog's **Duplicate / Rename / Delete**, nor the Properties Shared
+Site dialog's **Publish / Record current position / Acquire**: those write.
+
+**Mirrored copies DO carry named sites.** On the live federated file 92 of 268 copies
+are mirrored and named (B unit = A unit mirrored), and placing those sites through the
+dialog reproduces the mirror. The older belief that a `ProjectLocation` cannot express a
+reflection is wrong for these files.
+
+The computed fallback can reproduce them too: `apply_transform(..., allow_mirror=True)`
+mirrors the new copy about a vertical plane through its origin, then aligns it. With a
+mirrored reference, `choose_formula` still finds the formula once it also compares
+handedness (`explicit R_host^T`, 0.0000 ft). Confirmed in 1.2.1.0: 7/7 copies with a
+normal reference and 7/7 with a mirrored one.
 
 ---
 
