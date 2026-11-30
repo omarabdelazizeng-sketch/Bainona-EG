@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.51.1]
+### Fixed
+- **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
+  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+
 ## [1.51.0]
 ### Added
 - **Every tick grid: Shift+click and Space** (`pending test`). Click a row, Shift+click another and every row
