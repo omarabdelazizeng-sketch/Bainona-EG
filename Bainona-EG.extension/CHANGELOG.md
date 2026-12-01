@@ -5,12 +5,66 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.51.3]
+## [1.53.2]
 ### Fixed
 - **DWG Layers toolbar** (`pending test`): on a window that was not maximised the buttons were cut off
   ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
   their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
   are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.
+
+## [1.53.0]
+**Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
+Shared `lib/bainona` modules changed: a full Revit restart is needed.
+### Added
+- **Sheet Studio, Export: PDF Processing** (Vector / Raster) beside Colour. Raster quality still applies. Profiles saved
+  before this load as Vector. Raster changes the views only: Revit keeps text and title block lines as vector.
+- **Sheet Studio, Export: Shift+click** ticks or unticks a range in the Export list (in the order shown, after search,
+  filter and sort) and in the "Tick printable views" list.
+- **Sheet Studio, Export settings: one card per format**, shown only while that format is ticked. Hidden values are kept.
+### Changed
+- **Sheet Studio starts clean**: a fresh launch has no ticks, renamed files or old export results. Settings, profile,
+  filters, sort, columns and window position are kept, and a reopen after an export still shows its results.
+### Fixed
+- **Sheet Studio, Export folders**: only folders that receive a file are created. Folders a run created and left empty
+  (failed or cancelled export) are removed, folders that existed before are never touched, and the `~stg-` folder is
+  always removed; if Windows refuses, the run's manifest names it.
+
+## [1.52.3]
+### Fixed
+- **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
+  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+
+## [1.52.2]
+### Changed
+- **Link to All Sites is now 1.2.1.0**: both fixes from 1.52.0/1.52.1 are confirmed -- the computed fallback
+  places mirrored sites (7 of 7 with a normal reference, 7 of 7 with a mirrored one), and the site dialog
+  run reports progress in the output window (10 of 10, progress 0..10). Tested by running the button's own
+  code in Revit 2024.2 through the agent runtime; accepted by the owner.
+
+## [1.52.1]
+### Fixed
+- **Link to All Sites** (`pending test`): progress now shows in the output window. pyRevit's progress bar in
+  Revit's title bar froze at "0 of N", showed "Cancelling..." and stayed on screen after the run, because
+  Revit's Location and Site dialog opens and closes once per copy.
+### Changed
+- **Link to All Sites is now 1.2.0.0**: the "Revit site dialog" method was confirmed in Revit 2024.2 from the
+  button (94 copies of one apartment, 47 of them mirrored, placed, named and verified in one run). The
+  mirrored fix in the computed fallback is still `pending test`. LESSONS_LEARNED has the traps.
+
+## [1.52.0]
+### Added
+- **Link to All Sites: copies now get their site NAME** (`pending test`, tool version stays 1.1.0.0). New
+  default method "Revit site dialog": each copy is created the way linking "Auto - By Shared Coordinates"
+  does, and the tool answers Revit's own Location and Site dialog for you (selects the site, presses OK --
+  never Duplicate / Rename / Delete). Revit places the copy and Properties shows its site instead of
+  `<Not Shared>`; mirrored sites come out mirrored; nothing is written to the linked file. Every copy is
+  still checked against the site's position, and the linked file's sites are compared before and after; any
+  mismatch rolls the run back. Needs Revit in English. About 1-4 s per copy. Tried first through the agent
+  runtime by rebuilding the AR federated model into an empty file: 264 of 264 copies matched the original.
+### Fixed
+- **Link to All Sites, computed method** (now "Computed (fallback)"): a mirrored site no longer fails the
+  whole run -- the copy is mirrored and then aligned, and the formula check also compares handedness.
+
 ## [1.51.2]
 ### Fixed
 - **DWG Layers** (`pending test`): the DWG list and layer grid show only DWGs visible in the target views

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
@@ -622,6 +623,79 @@ class SheetExportRunnerTests(unittest.TestCase):
         self.assertIn("longest {0} chars".format(longest), expected_msg)
 
 
+class StagingCleanupTests(unittest.TestCase):
+    """The ~stg-xxxxxx folder must never survive run_export (T2)."""
+
+    def setUp(self):
+        self.test_root = tempfile.mkdtemp(prefix='bainona_staging_test_')
+
+    def tearDown(self):
+        shutil.rmtree(self.test_root, ignore_errors=True)
+
+    def _stg(self):
+        return [d for d in os.listdir(self.test_root) if d.startswith('~stg-')]
+
+    def _jobs(self):
+        return [ExportJob('pdf', [101], 'A-101', target_folder='PDF'),
+                ExportJob('pdf', [102], 'A-102', target_folder='PDF')]
+
+    def test_gone_after_success(self):
+        run_export(self._jobs(), self.test_root, FakeAdapter())
+        self.assertEqual(self._stg(), [])
+
+    def test_gone_after_failing_adapter(self):
+        adapter = FakeAdapter({'A-101': RuntimeError})
+        manifest = run_export(self._jobs(), self.test_root, adapter)
+        self.assertEqual(manifest['states'][STATE_FAILED], 1)
+        self.assertEqual(self._stg(), [])
+
+    def test_gone_after_fatal_error(self):
+        adapter = FakeAdapter({'A-101': ExportFatalError('document is modifiable')})
+        run_export(self._jobs(), self.test_root, adapter)
+        self.assertEqual(self._stg(), [])
+
+    def test_gone_after_cancel(self):
+        run_export(self._jobs(), self.test_root, FakeAdapter(), should_cancel=lambda: True)
+        self.assertEqual(self._stg(), [])
+
+    def test_gone_when_adapter_leaves_a_read_only_file(self):
+        import stat
+
+        def leave_read_only(job, staging_dir):
+            leftover = os.path.join(staging_dir, 'leftover.tmp')
+            with open(leftover, 'w') as stream:
+                stream.write('x')
+            os.chmod(leftover, stat.S_IREAD)
+            return []
+        manifest = run_export(self._jobs(), self.test_root, FakeAdapter({'A-101': leave_read_only}))
+        self.assertEqual(self._stg(), [])
+        self.assertFalse([e for e in manifest['errors'] if 'staging' in e.lower()])
+
+    def test_gone_when_on_progress_raises(self):
+        def boom(info):
+            raise RuntimeError('progress window died')
+        with self.assertRaises(RuntimeError):
+            run_export(self._jobs(), self.test_root, FakeAdapter(), on_progress=boom)
+        self.assertEqual(self._stg(), [])
+
+    def test_manifest_names_the_folder_when_removal_is_impossible(self):
+        import bainona.sheet_export as module
+        with mock.patch.object(module.shutil, 'rmtree'), mock.patch.object(module.time, 'sleep'):
+            manifest = run_export(self._jobs(), self.test_root, FakeAdapter())
+        left = self._stg()
+        self.assertEqual(len(left), 1)
+        matching = [e for e in manifest['errors'] if left[0] in e]
+        self.assertEqual(len(matching), 1)
+        self.assertIn('staging', matching[0].lower())
+        self.assertEqual(manifest['states'][STATE_EXPORTED], 2)
+
+    def test_remove_staging_helper_never_raises(self):
+        import bainona.sheet_export as module
+        self.assertTrue(module._remove_staging(os.path.join(self.test_root, 'missing')))
+        with mock.patch.object(module.os.path, 'exists', side_effect=OSError('x')):
+            self.assertFalse(module._remove_staging(os.path.join(self.test_root, 'x')))
+
+
 class RevitExportAdapterOfflineTests(unittest.TestCase):
     def setUp(self):
         self.test_root = tempfile.mkdtemp(prefix='test_revit_adapter_')
@@ -689,6 +763,53 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
         sys.modules['Autodesk.Revit'] = ar
         sys.modules['Autodesk.Revit.DB'] = db
         return db
+
+    def test_pdf_processing_sets_always_use_raster_for_single_and_combined_jobs(self):
+        db = self._install_revit_mocks()
+
+        class AnyValue(object):
+            def __getattr__(self, name):
+                return name
+
+        for name in ('ExportPaperFormat', 'ColorDepthType', 'RasterQualityType'):
+            setattr(db, name, AnyValue())
+        seen = []
+
+        class MockDoc(object):
+            IsModifiable = False
+            IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+            def Export(self, folder, element_ids, opts):
+                seen.append((len(element_ids), opts.AlwaysUseRaster, opts.RasterQuality))
+                with open(os.path.join(folder, opts.FileName + '.pdf'), 'wb') as f:
+                    f.write(b'%PDF')
+                return True
+
+        cases = [([1], {}, False), ([1], {'processing': 'Vector'}, False),
+                 ([1], {'processing': 'Raster', 'raster_quality': 'Low'}, True),
+                 ([1, 2], {'processing': 'Raster'}, True), ([1, 2], {}, False)]
+        for members, options, expected in cases:
+            staging_dir = tempfile.mkdtemp()
+            try:
+                RevitExportAdapter(MockDoc()).export(ExportJob('pdf', members, 'Stem', options=options), staging_dir)
+            finally:
+                shutil.rmtree(staging_dir, ignore_errors=True)
+            self.assertEqual(seen[-1][:2], (len(members), expected), options)
+        # Raster quality is still sent, whatever the processing is.
+        self.assertEqual(seen[2][2], 'Low')
+        self.assertEqual(seen[3][2], 'High')
+
+        # The adapter-level options are the fallback, as for the other PDF options.
+        staging_dir = tempfile.mkdtemp()
+        try:
+            RevitExportAdapter(MockDoc(), {'processing': 'Raster'}).export(
+                ExportJob('pdf', [1], 'Stem'), staging_dir)
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+        self.assertTrue(seen[-1][1])
 
     def test_adapter_checks_doc_modifiable_and_readonly(self):
         class MockDoc(object):

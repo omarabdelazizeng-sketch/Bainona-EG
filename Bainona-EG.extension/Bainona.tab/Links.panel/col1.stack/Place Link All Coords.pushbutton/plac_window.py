@@ -149,8 +149,8 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         self._rebuild_collection()
 
         msg = ('Found {0} shared coordinate site(s). The numbers below are Revit\'s own stored '
-               'site values. Placements are computed and checked against your existing '
-               'shared-coordinates placement; the linked file is only read.'.format(len(locations)))
+               'site values. Every placement is checked against them; the linked file is '
+               'only read.'.format(len(locations)))
         if unreadable:
             msg += '  ({0} could not be read.)'.format(unreadable)
 
@@ -174,6 +174,7 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         self.result_params = {
             'link_type_id': selected_type.Id,
             'site_names'  : [item.Name for item in selected_sites],
+            'method'      : 'dialog' if self.UI_rb_site_dialog.IsChecked else 'computed',
         }
         self.Close()
 

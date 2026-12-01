@@ -36,7 +36,8 @@ DEFAULT_FOLDER_BY_FORMAT = {
 def default_profile():
     return {'formats': ['pdf'],
             'pdf_options': {'mode': 'per_sheet', 'group_parameter': 'current_revision',
-                            'color_depth': 'Color', 'raster_quality': 'High',
+                            'color_depth': 'Color', 'processing': 'Vector',
+                            'raster_quality': 'High',
                             'hide_crop_boundaries': True, 'hide_scope_boxes': True,
                             'hide_reference_plane': True,
                             'hide_unreferenced_view_tags': True},
@@ -163,6 +164,11 @@ def _normalise(settings):
     result['pdf_options']['color_depth'] = colour_aliases[colour]
     if result['pdf_options']['raster_quality'] not in ('Low', 'Medium', 'High', 'Presentation'):
         raise ValueError('Profile raster quality setting is invalid.')
+    # Profiles saved before this option existed keep the 'Vector' default above.
+    processing = result['pdf_options']['processing'].strip().lower()
+    if processing not in ('vector', 'raster'):
+        raise ValueError('Profile PDF processing setting is invalid.')
+    result['pdf_options']['processing'] = processing.capitalize()
     return result
 
 

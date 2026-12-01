@@ -23,7 +23,7 @@ from bainona.export_profiles import (default_profile, profile_caption, list_prof
 from bainona.issue_register import issue_folder_name, pending_state
 from bainona.folder_tree import FolderTreeProfile, get_folders_to_create, creation_paths
 from bainona.name_tokens import TOKEN_PATTERN, build_token_values
-from bainona.sheet_studio_logic import natural_sort_key, search_matches, filter_matches, counted
+from bainona.sheet_studio_logic import natural_sort_key, search_matches, filter_matches, counted, range_ticks
 
 SOURCE = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                       'Sheet Studio.pushbutton', 'ss_export.py')
@@ -58,9 +58,18 @@ class Dispatcher:
         self.queued.append(callback)
 
 
+class Items(list):
+    """grid.Items: the visible, sorted and filtered view; counts Refresh()."""
+    refreshes = 0
+
+    def Refresh(self):
+        self.refreshes += 1
+
+
 class Grid:
     def __init__(self):
         self.ItemsSource = []
+        self.Items = Items()
         self.commits = []
         self.commit_result = True
 
@@ -99,6 +108,7 @@ namespace = {'copy': copy, 'json': json, 'os': os, 're': re, 'time': time, 'unic
              'DoubleAnimation': Animation, 'TimeSpan': NS(FromMilliseconds=lambda value: value),
              'DataGridEditAction': NS(Commit='Commit', Cancel='Cancel'),
              'DataGridEditingUnit': NS(Cell='Cell', Row='Row'),
+             'Keyboard': NS(Modifiers=0), 'ModifierKeys': NS(Shift=4), 'range_ticks': range_ticks,
              'build_export_rows': build_export_rows, 'select_export_sources': select_export_sources,
              'group_pdf_rows': group_pdf_rows, 'queue_to_jobs': queue_to_jobs,
              'reconcile_file_selection': reconcile_file_selection, 'export_scope': export_scope,
@@ -151,6 +161,7 @@ class Harness(ExportMixin):
         self._group_key = 'title_block'
         self._export_overrides, self._export_results = {}, {}
         self._export_unchecked, self._view_ticks, self._ticked_ids = set(), set(), set()
+        self._export_last_tick, self._export_view_last_tick = None, None
         self._export_rows, self._export_views = [], []
         self._collections = {'UI_sheets_grid': []}
         self._visible = []
@@ -532,7 +543,8 @@ class ExportUiTests(unittest.TestCase):
                          'report_csv': False, 'open_folder': True})
         settings['name_templates'] = {'sheets': '{Sheet Number}_Sheet', 'views': '{View Name}_View'}
         settings['pdf_options'].update({'mode': 'grouped', 'group_parameter': 'guid:missing',
-                                        'color_depth': 'Grayscale', 'raster_quality': 'Low',
+                                        'color_depth': 'Grayscale', 'processing': 'Raster',
+                                        'raster_quality': 'Low',
                                         'hide_crop_boundaries': False, 'hide_scope_boxes': False,
                                         'hide_reference_plane': False, 'hide_unreferenced_view_tags': False})
         settings['dwg_options'] = {'dwg_setup_name': 'Office setup', 'export_xrefs': False,
@@ -542,7 +554,7 @@ class ExportUiTests(unittest.TestCase):
                  'UI_dwg_xrefs', 'UI_dwg_clean_viewport_frames', 'UI_dwg_clean_outside_titleblock',
                  'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
                  'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
-                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
+                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_processing', 'UI_pdf_quality',
                  'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy',
                  'UI_format_dgn', 'UI_format_dwf', 'UI_format_image', 'UI_format_nwc',
                  'UI_format_ifc', 'UI_format_schedules', 'UI_dgn_setup', 'UI_dgn_xrefs',
@@ -567,7 +579,7 @@ class ExportUiTests(unittest.TestCase):
                  'UI_dwg_xrefs', 'UI_dwg_clean_viewport_frames', 'UI_dwg_clean_outside_titleblock',
                  'UI_subfolder', 'UI_report_csv', 'UI_open_folder', 'UI_output_folder',
                  'UI_hide_crop_boundaries', 'UI_hide_scope_boxes', 'UI_hide_reference_plane',
-                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_quality',
+                 'UI_hide_unreferenced_view_tags', 'UI_pdf_group', 'UI_pdf_colour', 'UI_pdf_processing', 'UI_pdf_quality',
                  'UI_dwg_setup', 'UI_name_separator', 'UI_existing_policy',
                  'UI_format_dgn', 'UI_format_dwf', 'UI_format_image', 'UI_format_nwc',
                  'UI_format_ifc', 'UI_format_schedules', 'UI_dgn_setup', 'UI_dgn_xrefs',
@@ -587,6 +599,134 @@ class ExportUiTests(unittest.TestCase):
         self.assertIn('accoreconsole.exe', self.ui.UI_dwg_clean_viewport_frames.ToolTip)
         self.assertFalse(self.ui.UI_dwg_clean_outside_titleblock.IsEnabled)
         self.assertFalse(self.ui.UI_dwg_clean_outside_titleblock.IsChecked)
+
+
+class ShiftRangeTickTests(unittest.TestCase):
+    SHIFT = 4
+
+    def setUp(self):
+        self.addCleanup(setattr, namespace['Keyboard'], 'Modifiers', 0)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.ui = Harness(self.temp.name)
+        self.ui._update_export_footer = lambda root=None: None
+        self.rows = []
+        for i in range(6):
+            data = {'key': 'k{0}'.format(i), 'format': 'pdf', 'stem': 's{0}'.format(i),
+                    'status': 'ready', 'row_keys': []}
+            if i == 2:
+                data.update(format='schedules', row_keys=['a|schedules', 'b|schedules'])
+            if i == 3:
+                data['unsuitable'] = True
+            self.rows.append(ExportRow(data, selected=False))
+        self.ui._export_rows = list(self.rows)
+        # Sorted + filtered view: k1 and k5 hidden, order differs from rows.
+        self.view([4, 3, 0, 2])
+
+    def view(self, order):
+        self.ui.UI_export_grid.Items[:] = [self.rows[i] for i in order]
+
+    def click(self, index, checked=True, shift=False):
+        namespace['Keyboard'].Modifiers = self.SHIFT if shift else 0
+        self.ui.UIe_export_tick(NS(DataContext=self.rows[index], IsChecked=checked), None)
+
+    def ticked(self):
+        return sorted(row.Key for row in self.rows if row.IsSelected)
+
+    def test_range_follows_visible_order_not_row_order(self):
+        self.view([5, 3, 1, 4, 0])
+        self.rows[3].data['unsuitable'] = False
+        self.click(5)
+        self.click(4, shift=True)  # view order 5,3,1,4 -> k0 stays out
+        self.assertEqual(self.ticked(), ['k1', 'k3', 'k4', 'k5'])
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 1)
+
+    def test_range_unticks_and_anchor_moves(self):
+        self.view([0, 1, 3, 4])
+        self.rows[3].data['unsuitable'] = False
+        self.ui._set_export_file_ticks(self.rows, True, refresh=False)
+        self.click(0, checked=False)
+        self.assertEqual(self.ui._export_last_tick, 'k0')
+        self.click(4, checked=False, shift=True)
+        self.assertEqual(self.ticked(), ['k2', 'k5'])  # hidden rows untouched
+        self.assertEqual(self.ui._export_last_tick, 'k4')
+
+    def test_schedule_row_in_range_updates_file_ticks_and_unchecked(self):
+        self.ui._export_file_ticks = {'a|schedules': False}
+        self.ui._export_unchecked = {'k2', 'a|schedules'}
+        self.view([0, 2, 4])
+        self.click(0)
+        self.click(4, shift=True)
+        self.assertEqual(self.ticked(), ['k0', 'k2', 'k4'])
+        self.assertEqual(self.ui._export_file_ticks, {'a|schedules': True, 'b|schedules': True})
+        self.assertNotIn('k2', self.ui._export_unchecked)
+        self.assertNotIn('a|schedules', self.ui._export_unchecked)
+        self.click(0, checked=False)
+        self.click(4, checked=False, shift=True)
+        self.assertEqual(self.ticked(), [])
+        self.assertEqual(self.ui._export_file_ticks, {'a|schedules': False, 'b|schedules': False})
+        self.assertIn('k2', self.ui._export_unchecked)
+
+    def test_unsuitable_row_skipped_unless_clicked(self):
+        self.click(0)
+        self.click(4, shift=True)  # view 4,3,0,2: k3 is unsuitable
+        self.assertEqual(self.ticked(), ['k0', 'k4'])
+        self.click(3, shift=True)  # clicked row itself is never skipped
+        self.assertIn('k3', self.ticked())
+
+    def test_missing_anchor_ticks_only_clicked_row(self):
+        self.ui._export_last_tick = 'k1'  # filtered out of the view
+        self.click(4, shift=True)
+        self.assertEqual(self.ticked(), ['k4'])
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
+
+    def test_failed_commit_still_ticks_without_refresh(self):
+        self.ui.UI_export_grid.commit_result = False
+        self.click(4)
+        self.click(0, shift=True)
+        self.assertEqual(self.ticked(), ['k0', 'k4'])  # k3 unsuitable
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
+
+    def test_commit_runs_cell_then_row_before_refresh(self):
+        self.click(4)
+        self.click(2, shift=True)
+        self.assertEqual([c[0] for c in self.ui.UI_export_grid.commits], ['Cell', 'Row'])
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 1)
+
+    def test_single_click_keeps_no_refresh_and_no_commit(self):
+        self.click(4)
+        self.assertEqual(self.ui.UI_export_grid.commits, [])
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
+        self.assertEqual(self.ui._export_last_tick, 'k4')
+
+    def test_recycled_container_without_row_is_ignored(self):
+        namespace['Keyboard'].Modifiers = self.SHIFT
+        self.ui.UIe_export_tick(NS(DataContext=None, IsChecked=True), None)
+        self.ui.UIe_export_tick(NS(DataContext=object(), IsChecked=True), None)
+        self.assertEqual(self.ticked(), [])
+
+    def test_view_list_range_ticks_visible_boxes_and_rebuilds_once(self):
+        boxes = [NS(Tag='t{0}'.format(i), IsChecked=False, Visibility='Visible') for i in range(5)]
+        boxes[2].Visibility = 'Collapsed'
+        self.ui.UI_export_view_choices.Children = boxes
+        rebuilds = []
+        self.ui._rebuild_export = lambda: rebuilds.append(1)
+        boxes[0].IsChecked = True
+        self.ui.UIe_export_view_tick(boxes[0], None)
+        self.assertEqual(len(rebuilds), 1)
+        self.assertEqual(self.ui._view_ticks, {'t0'})
+        namespace['Keyboard'].Modifiers = self.SHIFT
+        boxes[4].IsChecked = True
+        self.ui.UIe_export_view_tick(boxes[4], None)
+        self.assertEqual(len(rebuilds), 2)  # exactly one rebuild for the range
+        self.assertEqual([b.IsChecked for b in boxes], [True, True, False, True, True])
+        self.assertEqual(self.ui._view_ticks, {'t0', 't1', 't3', 't4'})
+        self.assertEqual(self.ui._export_view_last_tick, 't4')
+        boxes[1].IsChecked = False
+        self.ui.UIe_export_view_tick(boxes[1], None)  # untick range 4 -> 1
+        self.assertEqual([b.IsChecked for b in boxes], [True, False, False, False, False])
+        self.assertEqual(self.ui._view_ticks, {'t0'})
+        self.assertEqual(len(rebuilds), 3)
 
 
 if __name__ == '__main__':
