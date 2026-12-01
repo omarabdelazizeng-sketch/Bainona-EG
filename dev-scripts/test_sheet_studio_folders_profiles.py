@@ -97,7 +97,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_creation_preflight_rejects_escape_and_file_folder_clashes(self):
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(F.creation_paths(root, ['Reports']), [os.path.join(root, 'Reports')])
+            self.assertEqual(F.creation_paths(root, ['Reports']), [os.path.join(os.path.realpath(root), 'Reports')])
             self.assertFalse(os.path.exists(os.path.join(root, 'Reports')))
             with self.assertRaises(ValueError):
                 F.creation_paths(root, ['Reports.pdf/Child'], ['Reports.pdf'])
