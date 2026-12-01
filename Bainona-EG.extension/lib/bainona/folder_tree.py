@@ -386,37 +386,73 @@ def creation_paths(root, relative_folders, relative_files=None):
     return result
 
 
-def get_folders_to_create(profile, context_tokens=None, planned_folders=None):
-    """Compute complete, sorted, unique list of relative folders to create on disk."""
-    to_create = set()
+def make_folders(path, created=None):
+    """Create the missing directories of an absolute path, one level at a time.
 
-    # Per-file tokens cannot name empty folders: wait for actual planned files.
-    # Do not create phantom "Unassigned" folders for templates needing a sheet.
-    for tpl in folder_paths(profile):
-        checked_folder(tpl)
-        if any(m.group(1).strip() not in (context_tokens or {}) for m in TOKEN_PATTERN.finditer(tpl)):
+    Returns the list of directories THIS call really created, outermost first.
+    A level that already exists, or that another process created in between,
+    is not listed. Any other failure raises, but every level made so far is
+    already in `created` (pass your own list to keep it across the raise).
+    A drive root or a UNC share is never created.
+    """
+    if created is None:
+        created = []
+    path = os.path.normpath(path)
+    missing = []
+    cursor = path
+    while not os.path.isdir(cursor):
+        parent = os.path.dirname(cursor)
+        if parent == cursor or not parent:
+            break  # drive root / UNC share: never try to create it
+        missing.append(cursor)
+        cursor = parent
+    for level in reversed(missing):
+        try:
+            os.mkdir(level)
+        except OSError:
+            if not os.path.isdir(level):
+                raise
             continue
-        resolved = resolve_folder_template(
-            tpl, context_tokens=context_tokens,
-            empty_value_rule=profile.empty_value_rule,
-            empty_token_fallback=profile.empty_token_fallback)
-        if resolved:
-            to_create.add(resolved)
+        created.append(level)
+    return created
 
-    # 3. Any folders planned for actual files
+
+def remove_empty_folders(created):
+    """Remove the given directories if empty, deepest first. Returns those removed.
+
+    Uses os.rmdir only, so a folder holding anything is kept; touches nothing
+    outside the list; missing paths and symlinks are skipped; OSError/IOError
+    (not empty, locked) is ignored.
+    """
+    removed = []
+    for path in sorted(set(os.path.normpath(p) for p in created or []), key=len, reverse=True):
+        try:
+            if os.path.islink(path) or not os.path.isdir(path):
+                continue
+            os.rmdir(path)
+            removed.append(path)
+        except (OSError, IOError):
+            continue
+    return removed
+
+
+def get_folders_to_create(planned_folders):
+    """Relative folders to create on disk: the planned ones plus their parents.
+
+    Only folders that will receive a planned file are returned (sorted, unique,
+    root excluded). Configured templates, format defaults, source overrides and
+    the profile's empty_folders never create anything. An invalid folder raises
+    ValueError.
+    """
+    result = set()
     for fld in planned_folders or []:
         norm = checked_folder(fld, template=False)
-        if norm:
-            to_create.add(norm)
-
-    # Also add intermediate parent folders
-    all_parents = set(to_create)
-    for folder in to_create:
-        parts = folder.split('/')
-        for i in range(1, len(parts)):
-            all_parents.add('/'.join(parts[:i]))
-
-    return sorted(all_parents)
+        if not norm:
+            continue
+        parts = norm.split('/')
+        for i in range(1, len(parts) + 1):
+            result.add('/'.join(parts[:i]))
+    return sorted(result)
 
 
 def restore_profile_json(data_or_str):

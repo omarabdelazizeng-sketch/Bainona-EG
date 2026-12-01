@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.53.0]
+**Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
+Shared `lib/bainona` modules changed: a full Revit restart is needed.
+### Added
+- **Sheet Studio, Export: PDF Processing** (Vector / Raster) beside Colour. Raster quality still applies. Profiles saved
+  before this load as Vector. Raster changes the views only: Revit keeps text and title block lines as vector.
+- **Sheet Studio, Export: Shift+click** ticks or unticks a range in the Export list (in the order shown, after search,
+  filter and sort) and in the "Tick printable views" list.
+- **Sheet Studio, Export settings: one card per format**, shown only while that format is ticked. Hidden values are kept.
+### Changed
+- **Sheet Studio starts clean**: a fresh launch has no ticks, renamed files or old export results. Settings, profile,
+  filters, sort, columns and window position are kept, and a reopen after an export still shows its results.
+### Fixed
+- **Sheet Studio, Export folders**: only folders that receive a file are created. Folders a run created and left empty
+  (failed or cancelled export) are removed, folders that existed before are never touched, and the `~stg-` folder is
+  always removed; if Windows refuses, the run's manifest names it.
+
 ## [1.52.3]
 ### Fixed
 - **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
