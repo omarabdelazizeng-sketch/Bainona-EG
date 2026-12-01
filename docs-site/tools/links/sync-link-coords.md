@@ -64,10 +64,12 @@ file — the shared sites — is a separate step that always asks first.
 
 3. Under **1 · Select MEP Link (To be copied)**, choose the discipline link to propagate.
 4. Under **2 · Select Arch Link (Coordinate Source)**, choose the matching `-AR` link.
-   Its placements load into the table below.
+   Its placements load into the table below. If the `-AR` link is attached **inside**
+   another linked project, first tick **Show nested links (inside linked projects)** —
+   see [Nested links](#nested-links).
 5. In **3 · Select Shared Coordinates to Acquire**, tick the **Sync** box for each
-   placement you want. Each row shows its instance identifier / shared site and element
-   ID — leave every row ticked to sync all units at once.
+   placement you want. Each row shows its instance identifier / shared site, its
+   X / Y position, angle and element ID — leave every row ticked to sync all units at once.
 6. Click **Sync Coordinates**.
 7. Review the result. A summary dialog reports how many placements were created,
    moved, and deleted:
@@ -82,6 +84,46 @@ file — the shared sites — is a separate step that always asks first.
         | Deleted | 0 |
 
     The pyRevit output panel logs every placement and shared-site assignment in detail.
+
+## Nested links
+
+A common federated setup: a project (say `Tower-A.rvt`) is linked into the federated
+model, and the `-AR` links are attached **inside** `Tower-A.rvt`. Revit does not list
+those inner instances in the federated model, so by default the tool cannot see them.
+
+Tick **Show nested links (inside linked projects)** above the Arch box to include them.
+The checkbox is **off by default**; with it off the tool behaves exactly as before.
+
+- **Source only.** It affects the Arch box. The MEP link must still be linked **directly**
+  in the federated model — Revit cannot move or create instances of a link that lives
+  inside another linked file.
+- **Positions are composed.** A nested placement is read through its parent link and
+  combined with the parent's own placement, so the copy lands where the nested `-AR`
+  link actually sits in your model.
+- **One row per parent placement × nested placement.** A project placed 3 times that
+  contains an `-AR` link placed 10 times gives 30 rows. The **Via (parent link)** column
+  says which parent placement each row came through. Entries show as
+  `2BT3-AR  (nested, 30 placements)`; a file nested in several projects appears once.
+- **Check the position first.** The grid shows X, Y and Angle for every row. Compare one
+  row with the same unit in the parent project before syncing a large batch.
+- **Shared sites are never published for a nested source.** A nested position depends on
+  how the parent project is placed in your model; publishing it would write a possibly
+  wrong site into a file other projects link. You are not asked. Geometry is still placed
+  and verified; the instances read `<Not Shared>`.
+- **Attachments only.** Overlay links are not carried through a parent link, and an
+  unloaded nested link has no model to read. Both are reported in the status line and the
+  output panel, and **surplus deletion is skipped** for that run because the list may be
+  incomplete.
+
+- **See what was found.** The checkbox caption shows `N found` once ticked. If the first
+  scan finds nothing, a popup lists what was read in each project (link instances seen,
+  documents opened, found by path, not open, overlay) so the cause is visible. A nested
+  link whose own document cannot be opened is still listed; links inside *it* are not
+  followed.
+
+!!! note "Needs a full Revit restart"
+    Nested-link support lives in a shared helper in `lib/`, so a pyRevit Reload is not
+    enough — close and reopen Revit once after updating.
 
 ## Notes & limits
 
@@ -112,7 +154,12 @@ file — the shared sites — is a separate step that always asks first.
     Say **No** and nothing is written. The placements stay geometrically correct and read
     `<Not Shared>`.
 
-    Run [Site Audit](site-audit.md) on the discipline file before and after to diff the result.
+    **Automatic safety net.** Once you answer Yes, and before anything is written, the tool
+    saves a **read-only CSV snapshot of every shared site in the discipline file** to
+    `%APPDATA%\Bainona\site_snapshots`. If that snapshot cannot be saved, nothing is
+    published. After the write it re-reads the file, saves an "after" snapshot, and prints a
+    before/after table that flags any site this run did not publish. Open an older snapshot
+    any time with **Link Manager → Site Audit → Compare** (see [Site Audit](site-audit.md)).
 
 !!! warning "Mirrored placements can never show a Shared Site"
     A Revit shared site is a **rigid** transform — a rotation about Z plus a translation.

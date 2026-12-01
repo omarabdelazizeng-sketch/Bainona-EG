@@ -3,8 +3,8 @@
 
 title: List Annotations
 tooltip: >
-  Version = 1.0
-  Date    = 02.06.2026
+  Version = 1.0.0.0
+  Date    = 14.10.2026
 
   Draw a sample + label for every annotation standard in the project,
   cascading down the active view with optional multi-column wrapping.
@@ -26,7 +26,9 @@ tooltip: >
 
   How-To:
     1. Open a Drafting View or Legend.
-    2. Click the button, choose options, click Generate.
+    2. Click the button, choose options, click Generate. Use 2D text notes:
+       3D model text is not supported in project Legends or Drafting views
+       (NewModelText is family-only).
     3. Pick the top-left point of the legend.
 
   Notes:
@@ -34,8 +36,18 @@ tooltip: >
       so the printed legend stays consistent.
 
   Last Updates:
-    - [02.06.2026] v1.0 -- Initial release (ported from pyChilizer List
-      Text Styles / Line Styles / Filled Regions, + Dimension Styles)
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+    - [14.11.2026] pending test -- Disable 3D model text and make code path unreachable; fail row on LineStyle error with per-row SubTransaction rollback; wire Bold headers option to header formatting.
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
+    - [14.11.2026] pending test -- Enable the 3D type picker only for 3D text and explain the project-view limitation.
+    - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from pyChilizer List Text Styles / Line
+                              Styles / Filled Regions, plus Dimension Styles.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

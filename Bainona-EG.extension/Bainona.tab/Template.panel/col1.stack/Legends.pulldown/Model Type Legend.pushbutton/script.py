@@ -5,8 +5,8 @@
 
 __title__  = 'Model Type\nLegend'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 02.06.2026
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Builds a legend of model system types -- Walls, Floors, Ceilings and Roofs --
 each with a graphic sample and a labelled name, optionally listing the full
@@ -15,12 +15,33 @@ layer build-up (thickness / function / material).
 On a Legend view all chosen categories are drawn as legend components.
 On a Floor Plan, Walls are placed as real sample walls (other categories
 need a Legend). Generalises pyChilizer's List Walls beyond walls.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+- [14.11.2026] pending test -- Format lengths with SpecTypeId.Length; use GenLevel for floor plans and stop if unresolved; isolate each row in a SubTransaction with regeneration abort; reject missing bounding boxes.
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.
+- [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Generalises pyChilizer List Walls to Floors /
+                          Ceilings / Roofs.
+
+_____________________________________________________________________
 """
 
 # =============================================================================
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import math
 
 from Autodesk.Revit.DB import (
@@ -29,16 +50,18 @@ from Autodesk.Revit.DB import (
     Element,
     ElementTransformUtils,
     FilteredElementCollector,
-    Level,
     Line,
+    SubTransaction,
     Transaction,
     ViewType,
     Wall,
     XYZ,
 )
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 
 from mt_window import OA_ModelTypeLegendWindow
+from bainona.ids import id_int
 from bainona.legend import (
     length_to_display_string,
     mm_to_internal,
@@ -95,7 +118,7 @@ def used_type_ids(bic):
                 .WhereElementIsNotElementType())
         for inst in coll:
             try:
-                ids.add(inst.GetTypeId().IntegerValue)
+                ids.add(id_int(inst.GetTypeId()))
             except Exception:
                 pass
     except Exception:
@@ -163,17 +186,9 @@ def layer_count(et):
 
 def get_level_from_view(view):
     try:
-        lvl_param = view.get_Parameter(BuiltInParameter.PLAN_VIEW_LEVEL)
-        target = lvl_param.AsString() if lvl_param else None
+        return view.GenLevel
     except Exception:
-        target = None
-    for lvl in FilteredElementCollector(doc).OfClass(Level):
-        if target and lvl.Name == target:
-            return lvl
-    # fallback: lowest level
-    levels = sorted(FilteredElementCollector(doc).OfClass(Level),
-                    key=lambda l: l.Elevation)
-    return levels[0] if levels else None
+        return None
 
 
 # =============================================================================
@@ -209,6 +224,10 @@ def main():
                             '(it can be deleted afterwards) and re-run.')
             return
     level = get_level_from_view(view) if is_plan else None
+    if is_plan and level is None:
+        output.print_md('**[SKIP] The active Floor Plan has no associated level. '
+                        'No sample walls were created.**')
+        return
 
     # [3] Collect chosen types
     sections = []   # (label, bic, [types])
@@ -218,7 +237,7 @@ def main():
         types = collect_types(bic, walls_only_basic=(bic == BIC.OST_Walls))
         if p['used_only']:
             used = used_type_ids(bic)
-            types = [et for et in types if et.Id.IntegerValue in used]
+            types = [et for et in types if id_int(et.Id) in used]
         if is_plan and bic != BIC.OST_Walls and types:
             output.print_md('  - {0}: skipped {1} type(s) -- run on a Legend '
                             'to draw non-wall categories.'.format(
@@ -271,7 +290,9 @@ def main():
                 else:
                     drop = v_base
 
+                row_tx = SubTransaction(doc)
                 try:
+                    row_tx.Start()
                     if is_legend:
                         # Copy the seed component in place, re-point it at this
                         # type, then move it by the delta from its actual centre
@@ -294,7 +315,7 @@ def main():
                             centre = (bb.Min + bb.Max) / 2.0
                             delta = target - centre
                         else:
-                            delta = target
+                            raise ValueError('Copied legend component has no bounding box.')
                         if delta.GetLength() > 1e-6:
                             ElementTransformUtils.MoveElement(
                                 doc, comp.Id, delta)
@@ -308,21 +329,22 @@ def main():
 
                     place_label(doc, view.Id, point, name, label_id,
                                 gap=gap, bold=bold)
+                    commit(row_tx)
                     placed['count'] += 1
+                except RegenerationFailedException:
+                    # Revit requires aborting the owning transaction immediately.
+                    raise
                 except Exception as ex:
+                    safe_rollback(row_tx)
                     placed['errors'] += 1
                     output.print_md('  - skipped {0} "{1}": {2}'.format(
                         label, type_name(et), str(ex)))
 
                 cur.advance(drop)
 
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error('Building model type legend', ex, output, __title__)
         return
 

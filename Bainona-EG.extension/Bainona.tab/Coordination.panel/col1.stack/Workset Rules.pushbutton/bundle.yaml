@@ -1,0 +1,42 @@
+# Bainona-EG -- Workset Rules.pushbutton
+# bundle.yaml
+
+title: Workset Rules
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Assign model elements to user worksets by ordered rules (category,
+  family and type name patterns, level, and parameter conditions).
+  Previews every reassignment before anything is written.
+  It only changes workset assignment (undoable); it never creates,
+  renames or deletes worksets except "create missing target workset"
+  when ticked.
+
+  How-To:
+    1. Click the button to open Workset Rules.
+    2. Configure ordered rules: categories, family/type pattern, level,
+       parameter conditions, and target user workset.
+    3. Choose scope: Whole Model, Active View, or Selection.
+    4. Click Preview to view all elements to be moved and target counts.
+    5. Click Apply to commit workset assignments to the model.
+
+  Notes:
+    * First matching enabled rule wins.
+    * Only elements whose workset needs to change are modified.
+    * Elements owned by other users or locked in groups are skipped.
+    * Elements whose workset is controlled by their host (read-only) are skipped.
+
+  Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. Failed attempts are counted
+  until the next confirmed version resets them.
+
+  - [22.11.2026] 1.0.0.0 -- Initial release, pending test. Assign model elements
+    to user worksets by ordered rules with preview.
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

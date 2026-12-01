@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bainona Blueprint Theme</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ==================================================================
+   BAINONA "BLUEPRINT" THEME PROPOSAL
+   Anchor : logo steel blue #28588C (sampled from docs/Assets/BEC Logo.png)
+   Accent : signal cyan (replaces gold, which is not in the logo)
+   Type   : Oxanium (chamfered, matches the wordmark) / IBM Plex Sans / JetBrains Mono
+   Shape  : 45-degree chamfered corners, echoing the logo's cut shoulders
+   ================================================================== */
+.t-light {
+  --brand:        #28588C;
+  --brand-hov:    #1E4670;
+  --brand-deep:   #173A5E;
+  --on-brand:     #FFFFFF;
+  --link:         #28588C;
+  --accent:       #087A94;   /* signal cyan, AA on white */
+  --accent-hi:    #0BA5C7;   /* focus ring / strips      */
+  --on-accent:    #FFFFFF;
+  --accent-soft:  #DDF2F7;   /* staged / edited cell     */
+  --bg-page:      #F2F5F9;
+  --bg-card:      #FFFFFF;
+  --bg-alt:       #E9EEF5;
+  --bg-alt-hov:   #DEE6F0;
+  --sel:          #D9E6F4;
+  --hover:        #EEF3F9;
+  --border:       #D2DBE6;
+  --border-hi:    #A9B8CA;
+  --text:         #0F1B2A;
+  --text-2:       #42526A;
+  --text-hint:    #5A6B82;
+  --success:      #12805C;
+  --warning:      #A85D00;
+  --danger:       #D12F3A;
+  --hdr-a:        #173A5E;
+  --hdr-b:        #28588C;
+  --grid-line:    rgba(255,255,255,.07);
+  --page-grid:    rgba(40,88,140,.06);
+  --glow:         0 0 0 3px rgba(11,165,199,.25);
+  --shadow:       0 1px 2px rgba(15,27,42,.06), 0 12px 32px rgba(15,27,42,.10);
+  color-scheme: light;
+}
+.t-dark {
+  --brand:        #3270B0;
+  --brand-hov:    #3B7EC2;
+  --brand-deep:   #0F2238;
+  --on-brand:     #FFFFFF;
+  --link:         #7FB0E6;
+  --accent:       #3DD6F5;
+  --accent-hi:    #3DD6F5;
+  --on-accent:    #0B131D;
+  --accent-soft:  #0F3340;
+  --bg-page:      #0B131D;
+  --bg-card:      #121D2A;
+  --bg-alt:       #182636;
+  --bg-alt-hov:   #1F3044;
+  --sel:          #1A3350;
+  --hover:        #15263A;
+  --border:       #24364B;
+  --border-hi:    #34506E;
+  --text:         #E4ECF5;
+  --text-2:       #A3B4C8;
+  --text-hint:    #7F93AB;
+  --success:      #34D399;
+  --warning:      #F5B544;
+  --danger:       #FF6B6B;
+  --hdr-a:        #0C1B2D;
+  --hdr-b:        #1A3A5E;
+  --grid-line:    rgba(61,214,245,.07);
+  --page-grid:    rgba(127,176,230,.045);
+  --glow:         0 0 0 1px #3DD6F5, 0 0 12px rgba(61,214,245,.35);
+  --shadow:       0 1px 2px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.45);
+  color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background-color: var(--bg-page);
+  background-image:
+    linear-gradient(var(--page-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--page-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--text);
+  font: 14px/1.55 "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  transition: background-color .25s, color .25s;
+}
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px 72px; }
+.mono, code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12.5px; }
+.ox { font-family: "Oxanium", "Segoe UI", sans-serif; }
+h2 { font-family: "Oxanium", sans-serif; font-weight: 600; font-size: 22px; letter-spacing: .02em;
+     margin: 48px 0 4px; display: flex; align-items: center; gap: 10px; }
+h2 .num { font-size: 12px; color: var(--accent); border: 1px solid var(--accent); padding: 1px 7px;
+          clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px); }
+.lead { color: var(--text-2); margin: 0 0 18px; max-width: 780px; }
+
+/* chamfer helpers: cut top-left + bottom-right, like the logo's shoulders */
+.ch   { clip-path: polygon(var(--c,8px) 0,100% 0,100% calc(100% - var(--c,8px)),calc(100% - var(--c,8px)) 100%,0 100%,0 var(--c,8px)); }
+.chb  { padding: 1px; background: var(--border); }          /* border wrapper */
+.chb > .in { background: var(--bg-card); height: 100%; }
+
+/* ---------- hero ---------- */
+.hero {
+  position: relative; overflow: hidden; color: #fff; margin: 0 -16px; padding: 40px 32px 34px;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(125deg, var(--hdr-a) 0%, var(--hdr-b) 70%, var(--hdr-b) 100%);
+  background-size: 20px 20px, 20px 20px, auto;
+  border-bottom: 3px solid var(--accent-hi);
+}
+.hero::after { /* big outline octagon, a nod to the logo's O */
+  content: ""; position: absolute; right: -60px; top: -70px; width: 340px; height: 340px; opacity: .14;
+  background: no-repeat center/contain url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M30 2h40l28 28v40L70 98H30L2 70V30z' fill='none' stroke='white' stroke-width='3'/><path d='M36 18h28l18 18v28L64 82H36L18 64V36z' fill='none' stroke='white' stroke-width='1.5'/></svg>");
+}
+.hero .logo { width: 230px; aspect-ratio: 1054/280; background: url("../../../docs-site/assets/logo-white.png") left center/contain no-repeat; }
+.hero h1 { font-family: "Oxanium", sans-serif; font-weight: 700; font-size: 40px; line-height: 1.1; margin: 18px 0 6px; letter-spacing: .01em; }
+.hero h1 span { color: #7FE3F7; }
+.hero p { margin: 0; max-width: 620px; color: rgba(255,255,255,.82); font-size: 15px; }
+.hero .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; position: relative; z-index: 1; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.chip { font: 600 11.5px "JetBrains Mono", monospace; letter-spacing: .04em; padding: 4px 10px;
+        background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); color: #fff; }
+
+/* mode switch */
+.switch { display: inline-flex; background: rgba(0,0,0,.25); padding: 3px; gap: 3px; }
+.switch button { font: 600 13px "Oxanium", sans-serif; letter-spacing: .05em; text-transform: uppercase; border: 0;
+                 color: rgba(255,255,255,.75); background: transparent; padding: 7px 16px; cursor: pointer; }
+.switch button[aria-pressed="true"] { background: #fff; color: #173A5E; }
+.switch button:focus-visible { outline: 2px solid #7FE3F7; outline-offset: 2px; }
+
+/* ---------- design moves ---------- */
+.moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.move { --c: 12px; }
+.move .in { padding: 16px 16px 14px; }
+.move .ico { width: 34px; height: 34px; display: grid; place-items: center; background: var(--sel); color: var(--brand);
+             --c: 7px; margin-bottom: 10px; }
+.t-dark .move .ico { color: var(--accent); }
+.move h3 { font-family: "Oxanium", sans-serif; font-weight: 600; font-size: 16px; margin: 0 0 4px; }
+.move p { margin: 0 0 8px; color: var(--text-2); font-size: 13.5px; }
+.move .wpf { font-size: 12px; color: var(--text-hint); border-top: 1px dashed var(--border); padding-top: 7px; }
+.move .wpf b { color: var(--accent); font-weight: 600; font-family: "JetBrains Mono", monospace; font-size: 11px; }
+
+/* ---------- type specimen ---------- */
+.type { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.spec { --c: 12px; }
+.spec .in { padding: 16px; }
+.spec .lbl { font: 600 11px "JetBrains Mono", monospace; letter-spacing: .08em; color: var(--accent); text-transform: uppercase; }
+.spec .big { font-size: 34px; line-height: 1.15; margin: 6px 0 4px; }
+.spec .use { color: var(--text-2); font-size: 13px; }
+
+/* ---------- palette ---------- */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.sw { --c: 10px; }
+.sw .in { display: flex; flex-direction: column; }
+.sw .chipc { height: 62px; display: flex; align-items: flex-end; padding: 8px 10px; font: 600 13px "Oxanium", sans-serif; }
+.sw .meta { padding: 8px 10px 10px; }
+.sw .name { font-weight: 600; font-size: 13.5px; }
+.sw .hex { color: var(--text-hint); }
+.sw .role { color: var(--text-2); font-size: 12.5px; }
+.cr { display: inline-block; margin-top: 5px; font: 600 11px "JetBrains Mono", monospace; padding: 1px 6px; border: 1px solid var(--border); color: var(--text-2); }
+.cr.ok { color: var(--success); border-color: currentColor; }
+.cr.bad { color: var(--danger); border-color: currentColor; }
+
+/* ---------- mock tool window ---------- */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 1040px) { .pair { grid-template-columns: 1fr; } }
+.pair > figure { margin: 0; min-width: 0; }
+.pair figcaption { font: 600 12px "JetBrains Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); margin-bottom: 8px; }
+
+.winb { --c: 14px; background: var(--border-hi); padding: 1px; filter: drop-shadow(0 10px 24px rgba(0,0,0,.18)); }
+.win { --c: 13px; background: var(--bg-page); color: var(--text); font-size: 13px; }
+.win .hdr {
+  display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; height: 44px; color: #fff;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(125deg, var(--hdr-a), var(--hdr-b));
+  background-size: 14px 14px, 14px 14px, auto;
+  border-bottom: 2px solid var(--accent-hi);
+}
+.win .hdr .mark { width: 70px; height: 18px; background: url("../../../docs-site/assets/logo-white.png") left center/contain no-repeat; flex: none; }
+.win .hdr .div { width: 1px; height: 18px; background: rgba(255,255,255,.3); }
+.win .hdr .ttl { font: 600 15px "Oxanium", sans-serif; letter-spacing: .03em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win .hdr .ver { font: 11px "JetBrains Mono", monospace; opacity: .75; white-space: nowrap; }
+.win .hdr .cb { width: 30px; height: 28px; border: 0; background: transparent; color: #fff; cursor: pointer;
+                font: 14px "Segoe UI Symbol", "Segoe UI", sans-serif; }
+.win .hdr .cb:hover { background: rgba(255,255,255,.14); }
+.win .hdr .cb.x:hover { background: var(--danger); }
+
+/* stepper */
+.steps { display: flex; align-items: center; gap: 0; padding: 12px 14px 4px; overflow-x: auto; }
+.step { display: flex; align-items: center; gap: 7px; white-space: nowrap; font: 500 12.5px "IBM Plex Sans", sans-serif; color: var(--text-hint); }
+.step .oct { width: 24px; height: 24px; display: grid; place-items: center; font: 700 11px "Oxanium", sans-serif;
+             clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);
+             background: var(--bg-alt-hov); color: var(--text-2); }
+.step.done .oct { background: var(--brand); color: var(--on-brand); }
+.step.done { color: var(--text-2); }
+.step.now .oct { background: var(--accent); color: var(--on-accent); }
+.step.now { color: var(--text); font-weight: 600; }
+.steps .line { flex: 1 0 18px; height: 2px; background: var(--border); margin: 0 8px; min-width: 18px; }
+.steps .line.done { background: var(--brand); }
+
+/* toolbar */
+.bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; align-items: center; }
+.btn { --c: 6px; font: 600 12.5px "IBM Plex Sans", sans-serif; letter-spacing: .01em; border: 0; padding: 0 14px; min-height: 30px;
+       cursor: pointer; white-space: nowrap; transition: background .12s, box-shadow .12s, transform .06s; }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--brand); color: var(--on-brand); }
+.btn.primary:hover { background: var(--brand-hov); }
+.btn.accent { background: var(--accent); color: var(--on-accent); }
+.btn.accent:hover { filter: brightness(1.08); }
+.btn.ghost { background: var(--bg-alt); color: var(--link); }
+.btn.ghost:hover { background: var(--bg-alt-hov); }
+.btn.danger { background: transparent; color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.btn.danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:focus-visible { outline: none; box-shadow: var(--glow); }
+.bar .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+.cmd { flex: 1 1 160px; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 10px;
+       background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--border-hi); --c: 6px; min-width: 0; }
+.cmd:focus-within { box-shadow: var(--glow); }
+.cmd svg { flex: none; color: var(--text-hint); }
+.cmd input { border: 0; outline: 0; background: transparent; color: var(--text); font: 13px "IBM Plex Sans", sans-serif; flex: 1; min-width: 0; }
+.cmd input::placeholder { color: var(--text-hint); }
+kbd { font: 600 10.5px "JetBrains Mono", monospace; padding: 1px 5px; color: var(--text-2); background: var(--bg-alt); border: 1px solid var(--border); }
+
+.seg { display: inline-flex; background: var(--bg-alt); padding: 2px; gap: 2px; --c: 6px; }
+.seg button { border: 0; background: transparent; color: var(--text-2); font: 600 11.5px "IBM Plex Sans", sans-serif; padding: 4px 9px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--bg-card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+/* grid */
+.gridb { --c: 8px; margin: 0 14px; }
+.grid-scroll { overflow-x: auto; }
+table.grid { border-collapse: collapse; width: 100%; min-width: 480px; }
+.grid th { position: sticky; top: 0; background: var(--bg-alt); color: var(--text-2); text-align: left;
+           font: 600 11px "Oxanium", sans-serif; letter-spacing: .08em; text-transform: uppercase;
+           padding: 8px 10px; border-bottom: 1px solid var(--border-hi); white-space: nowrap; }
+.grid td { padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; transition: padding .15s; }
+.grid tr:last-child td { border-bottom: 0; }
+.grid tbody tr:hover td { background: var(--hover); }
+.grid tr.sel td { background: var(--sel); }
+.grid td:first-child { box-shadow: inset 3px 0 0 transparent; }
+.grid tr.s-pending td:first-child  { box-shadow: inset 3px 0 0 var(--accent-hi); }
+.grid tr.s-conflict td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.grid td.edited { background: var(--accent-soft) !important; }
+.grid td.edited .was { color: var(--text-hint); text-decoration: line-through; margin-right: 6px; font-size: 12px; }
+.grid input[type=checkbox] { accent-color: var(--brand); width: 14px; height: 14px; }
+.win.dense .grid td { padding: 3px 10px; font-size: 12px; }
+.win.roomy .grid td { padding: 11px 10px; }
+.num { font-family: "JetBrains Mono", monospace; font-size: 12px; }
+.pill { --c: 4px; display: inline-block; font: 600 10.5px "JetBrains Mono", monospace; letter-spacing: .04em; padding: 2px 7px; }
+.pill.ok   { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.pill.pend { background: color-mix(in srgb, var(--accent-hi) 16%, transparent); color: var(--accent); }
+.pill.err  { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.hint { color: var(--text-hint); }
+
+/* footer with progress */
+.foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-wrap: wrap; }
+.prog { flex: 1 1 200px; min-width: 0; }
+.prog .lbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.prog .track { height: 6px; background: var(--bg-alt-hov); --c: 3px; overflow: hidden; }
+.prog .fill { height: 100%; width: 37%;
+              background: repeating-linear-gradient(-45deg, var(--brand) 0 8px, color-mix(in srgb, var(--brand) 80%, var(--accent-hi)) 8px 16px);
+              background-size: 200% 100%; animation: slide 1.2s linear infinite; }
+@keyframes slide { to { background-position: -45px 0; } }
+@media (prefers-reduced-motion: reduce) { .prog .fill { animation: none; } }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 14px 0; font-size: 11.5px; color: var(--text-2); }
+.legend i { display: inline-block; width: 3px; height: 12px; vertical-align: -2px; margin-right: 5px; }
+
+/* ---------- mapping ---------- */
+.mapb { --c: 10px; }
+.map-scroll { overflow-x: auto; }
+table.map { border-collapse: collapse; width: 100%; min-width: 680px; }
+.map th, .map td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.map th { background: var(--bg-alt); color: var(--text-2); font: 600 11px "Oxanium", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.map tr:last-child td { border-bottom: 0; }
+.map td.why { white-space: normal; color: var(--text-2); font-size: 12.5px; min-width: 220px; }
+.dot { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 6px; border: 1px solid rgba(127,127,127,.4); }
+.tagnew { font: 600 10px "JetBrains Mono", monospace; color: var(--accent); margin-left: 6px; }
+.tagchg { font: 600 10px "JetBrains Mono", monospace; color: var(--danger); margin-left: 6px; }
+
+footer { margin-top: 44px; color: var(--text-hint); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 14px; }
+footer a { color: var(--link); }
+</style>
+</head>
+<body class="t-light">
+<div class="wrap">
+
+  <!-- ============ HERO ============ -->
+  <header class="hero">
+    <div class="row">
+      <div>
+        <div class="logo" role="img" aria-label="Bainona Engineering Consultancy"></div>
+        <h1>Blueprint<span>.</span> theme</h1>
+        <p>A bolder look for every Bainona tool window, in light and dark. It's built from the logo itself: its steel blue, its chamfered corners and an engineering-drawing grid. No gold.</p>
+        <div class="chips">
+          <span class="chip">LOGO BLUE #28588C</span>
+          <span class="chip">ACCENT SIGNAL CYAN</span>
+          <span class="chip">OXANIUM / IBM PLEX</span>
+          <span class="chip">45° CHAMFERS</span>
+        </div>
+      </div>
+      <div class="switch" role="group" aria-label="Theme">
+        <button type="button" data-mode="light">Light</button>
+        <button type="button" data-mode="dark">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ DESIGN MOVES ============ -->
+  <h2><span class="num">01</span> Six design moves</h2>
+  <p class="lead">Ideas taken from the research (DiRoots, Ideate, Speckle, Enscape, Bluebeam and Autodesk's Weave) and fitted to the Bainona logo. Each card says how it would be built in WPF.</p>
+  <div class="moves" id="moves"></div>
+
+  <!-- ============ TYPE ============ -->
+  <h2><span class="num">02</span> Type that matches the logo</h2>
+  <p class="lead">The wordmark has square letters with 45° cut shoulders. Oxanium is built the same way, so it carries headings and titles. IBM Plex Sans handles dense grids, and JetBrains Mono keeps numbers and IDs lined up.</p>
+  <div class="type">
+    <div class="spec ch chb"><div class="in ch">
+      <div class="lbl">Headings · Oxanium</div>
+      <div class="big ox" style="font-weight:700">BAINONA Sheet Manager</div>
+      <div class="use">Window titles, section headers, grid column headers, step numbers.</div>
+    </div></div>
+    <div class="spec ch chb"><div class="in ch">
+      <div class="lbl">Body &amp; grids · IBM Plex Sans</div>
+      <div class="big" style="font-family:'IBM Plex Sans';font-size:26px">Ground Floor Plan — Il1 O0</div>
+      <div class="use">Labels, cells and buttons. Look-alike characters (I l 1, O 0) are easy to tell apart.</div>
+    </div></div>
+    <div class="spec ch chb"><div class="in ch">
+      <div class="lbl">Numbers · JetBrains Mono</div>
+      <div class="big mono" style="font-size:24px">E 1204.350 · N 887.125</div>
+      <div class="use">Coordinates, sheet numbers, element IDs, versions. Columns of digits line up exactly.</div>
+    </div></div>
+  </div>
+
+  <!-- ============ PALETTE ============ -->
+  <h2><span class="num">03</span> Palette</h2>
+  <p class="lead">Shown in the mode picked at the top. The score under each swatch is the contrast of the text drawn on it. 4.5 : 1 or higher is readable (WCAG AA).</p>
+  <div class="swatches" id="swatches"></div>
+
+  <!-- ============ MOCK ============ -->
+  <h2><span class="num">04</span> A tool window, both modes</h2>
+  <p class="lead">A made-up Batch SP Import–style window. Try it: hover the rows, press <b>Matrix / Normal / Inspector</b> to change the row height, and click into the command bar to see the focus glow.</p>
+  <div class="pair">
+    <figure><figcaption>Light</figcaption><div class="t-light" data-mock></div></figure>
+    <figure><figcaption>Dark</figcaption><div class="t-dark" data-mock></div></figure>
+  </div>
+
+  <!-- ============ MAPPING ============ -->
+  <h2><span class="num">05</span> Current OAStyles keys → Blueprint</h2>
+  <p class="lead">Every existing key name stays, so no tool's XAML breaks. The gold keys now hold the cyan accent. <span class="tagnew">NEW</span> marks keys worth adding.</p>
+  <div class="mapb ch chb"><div class="in ch map-scroll">
+    <table class="map" id="map">
+      <thead><tr><th>Key</th><th>Today</th><th>Light</th><th>Dark</th><th>Note</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div></div>
+
+  <footer>
+    Proposal only. Nothing in the tools has changed. Research by Codex (WPF fonts, design skills) and Gemini via Antigravity (Revit UI references, logo-matched fonts).
+    Fonts are SIL OFL: <a href="https://fonts.google.com/specimen/Oxanium">Oxanium</a>, <a href="https://fonts.google.com/specimen/IBM+Plex+Sans">IBM Plex Sans</a>, <a href="https://fonts.google.com/specimen/JetBrains+Mono">JetBrains Mono</a>.
+  </footer>
+</div>
+
+<!-- ============ MOCK WINDOW TEMPLATE ============ -->
+<template id="mock">
+  <div class="winb ch"><div class="win ch">
+    <div class="hdr">
+      <div class="mark" aria-hidden="true"></div><div class="div"></div>
+      <div class="ttl">Batch SP Import</div>
+      <div class="ver">1.0.0.0</div>
+      <button class="cb" type="button" aria-label="Minimise">&#x2212;</button>
+      <button class="cb" type="button" aria-label="Maximise">&#x25A1;</button>
+      <button class="cb x" type="button" aria-label="Close">&#x2715;</button>
+    </div>
+    <div class="steps">
+      <div class="step done"><span class="oct">&#x2713;</span>Projects</div><div class="line done"></div>
+      <div class="step done"><span class="oct">&#x2713;</span>Parameters</div><div class="line done"></div>
+      <div class="step now"><span class="oct">3</span>Categories</div><div class="line"></div>
+      <div class="step"><span class="oct">4</span>Review &amp; Run</div>
+    </div>
+    <div class="bar">
+      <button class="btn primary ch" type="button">Apply</button>
+      <button class="btn accent ch" type="button">Map group…</button>
+      <button class="btn ghost ch" type="button">Columns</button>
+      <button class="btn danger ch" type="button">Remove</button>
+      <span class="sep"></span>
+      <label class="cmd ch">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2a5 5 0 1 1 0 10A5 5 0 0 1 7 2zm0 1.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM11 10.6l3.4 3.4-1 1-3.4-3.4z" fill="currentColor"/></svg>
+        <input placeholder="Filter or type a command…" aria-label="Filter or command"><kbd>Ctrl K</kbd>
+      </label>
+      <div class="seg ch" role="group" aria-label="Row density">
+        <button type="button" data-d="dense">Matrix</button>
+        <button type="button" data-d="" aria-pressed="true">Normal</button>
+        <button type="button" data-d="roomy">Inspector</button>
+      </div>
+    </div>
+    <div class="gridb ch chb"><div class="in ch grid-scroll">
+      <table class="grid">
+        <thead><tr><th></th><th>Parameter</th><th>Group</th><th>Type</th><th>Categories</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td><input type="checkbox" aria-label="Select"></td><td>BEC_Room_Code</td><td>Identity</td><td class="num">Text</td><td class="num">3</td><td><span class="pill ok ch">SYNCED</span></td></tr>
+          <tr class="sel s-pending"><td><input type="checkbox" checked aria-label="Select"></td><td class="edited"><span class="was">BEC_Fire</span>BEC_Fire_Rating</td><td>Fire</td><td class="num">Text</td><td class="num">12</td><td><span class="pill pend ch">PENDING</span></td></tr>
+          <tr class="s-conflict"><td><input type="checkbox" aria-label="Select"></td><td>BEC_Panel_Load</td><td>Electrical</td><td class="num">Power</td><td class="num">2</td><td><span class="pill err ch">GUID CONFLICT</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="Select"></td><td>Water-Proofing</td><td>Structure</td><td class="num">Area</td><td class="num">1</td><td><span class="pill ok ch">SYNCED</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="Select"></td><td>BEC_Sheet_Series</td><td>Sheets</td><td class="num">Text</td><td class="num">1</td><td><span class="hint">— not mapped —</span></td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    <div class="legend"><span><i style="background:var(--accent-hi)"></i>pending change</span><span><i style="background:var(--danger)"></i>conflict</span><span><i style="background:var(--accent-soft);width:12px"></i>edited cell (old value struck through)</span></div>
+    <div class="foot">
+      <div class="prog"><div class="lbl"><span>Importing into 8 projects</span><span class="num">142 / 380</span></div><div class="track ch"><div class="fill"></div></div></div>
+      <button class="btn ghost ch" type="button">Cancel</button>
+      <button class="btn primary ch" type="button">Run import</button>
+    </div>
+  </div></div>
+</template>
+
+<script>
+var ICON = {
+  chamfer: '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M5 1h12v12l-4 4H1V5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  grid:    '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 6h16M1 12h16M6 1v16M12 1v16" stroke="currentColor" stroke-width="1.3"/></svg>',
+  signal:  '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="3" fill="currentColor"/><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".6"/></svg>',
+  strip:   '<svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="3" height="14" fill="currentColor"/><path d="M8 5h8M8 9h8M8 13h6" stroke="currentColor" stroke-width="1.4"/></svg>',
+  density: '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 3h14M2 6h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.4"/></svg>',
+  dark:    '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M12.5 2.5A7 7 0 1 0 15.5 12 5.5 5.5 0 0 1 12.5 2.5z" fill="currentColor"/></svg>'
+};
+var MOVES = [
+  ['chamfer', 'Chamfered corners', 'Buttons, cards and windows have their top-left and bottom-right corners cut at 45°, the same cut as the logo\'s B and A.', 'Border.Clip with a PathGeometry, or a Path as the template\'s background shape.'],
+  ['grid',    'Blueprint grid', 'Headers show a faint drawing-sheet grid over a deep-to-logo-blue gradient. It makes the window look like an engineering tool before you read a word.', 'DrawingBrush with TileMode="Tile" stacked on a LinearGradientBrush.'],
+  ['signal',  'Signal cyan instead of gold', 'One second colour, used only for "something needs your attention": pending edits, the current step, focus. Blue means brand, cyan means action.', 'Two brushes, BrandAccent + BrandAccentSoft. BrandGold keys point at them.'],
+  ['strip',   'State edge strips', 'A 3px strip on the row\'s left edge: cyan for pending, red for conflict. An edited cell also shows the old value struck through, so you see the change before Apply.', 'DataGridRow style with a DataTrigger setting a left BorderBrush. No code-behind.'],
+  ['density', 'Matrix / Inspector density', 'One toggle switches between compact rows for 3,000-element grids and roomy rows for careful edits. Engineers pick per task.', 'Swap a RowHeight / Padding resource. A persisted setting like Sheet Manager\'s columns.'],
+  ['dark',    'Brand-tinted dark mode', 'Dark surfaces carry a little steel blue (#0B131D → #182636) instead of flat black, and focused controls get a soft cyan glow.', 'Second ResourceDictionary with the same keys, swapped in MergedDictionaries at window load.']
+];
+var SWATCHES = [
+  ['--brand',      'Brand',          'Primary buttons, done steps, ticks', '--on-brand'],
+  ['--hdr-a',      'Header deep',    'Gradient start, title bars',          '--on-brand'],
+  ['--accent',     'Signal cyan',    'Action / attention accent',           '--on-accent'],
+  ['--accent-soft','Edited cell',    'Staged, not-yet-applied values',      '--text'],
+  ['--link',       'Link',           'Ghost buttons, links',                '--bg-card'],
+  ['--bg-page',    'Page',           'Window background',                   '--text'],
+  ['--bg-card',    'Card / grid',    'Grids, inputs, cards',                '--text'],
+  ['--bg-alt',     'Toolbar / alt',  'Column headers, segment controls',    '--text-hint'],
+  ['--sel',        'Selected row',   'Highlighted grid row',                '--text'],
+  ['--hover',      'Hover',          'Mouse-over on rows',                  '--text'],
+  ['--text',       'Text',           'Main text',                           '--bg-card'],
+  ['--text-2',     'Text secondary', 'Labels, headers',                     '--bg-card'],
+  ['--text-hint',  'Text hint',      'Placeholders, hints',                 '--bg-card'],
+  ['--success',    'Success',        'Synced / OK',                         '--bg-card'],
+  ['--warning',    'Warning',        'Caution states',                      '--bg-card'],
+  ['--danger',     'Danger',         'Conflicts, Remove, Close hover',      '--bg-card']
+];
+var MAP = [
+  ['BrandNavy',        '#1A3A6B', '#28588C', '#3270B0', 'Now exactly the logo blue.'],
+  ['BrandNavyHover',   '#152E58', '#1E4670', '#3B7EC2', ''],
+  ['BrandNavyLight',   '#2A5298', '#3A6FA8', '#7FB0E6', 'Links in dark mode.'],
+  ['BrandEmerald',     '#1A3A6B', '#28588C', '#3270B0', 'Legacy alias of BrandNavy.'],
+  ['BrandEmeraldHover','#2A5298', '#1E4670', '#3B7EC2', 'Legacy alias.'],
+  ['BrandGold',        '#C9A227', '#087A94', '#3DD6F5', 'GOLD REMOVED. Key kept so BrandGoldButton becomes the cyan accent button.', 1],
+  ['BrandGoldHover',   '#B8911A', '#06677D', '#7FE3F7', 'Gold removed.', 1],
+  ['TextOnGold',       '#1A2433', '#FFFFFF', '#0B131D', 'Text on the cyan accent.', 1],
+  ['BgHeader',         '#1A3A6B', '#173A5E', '#0C1B2D', 'Gradient start; ends on the logo blue.'],
+  ['BgPage',           '#F5F7FA', '#F2F5F9', '#0B131D', ''],
+  ['BgCard',           '#FFFFFF', '#FFFFFF', '#121D2A', ''],
+  ['CyberBlack',       '#FFFFFF', '#FFFFFF', '#121D2A', 'Legacy name for the grid background.'],
+  ['BgAlt',            '#EEF1F6', '#E9EEF5', '#182636', ''],
+  ['DeepSlate',        '#F0F4FA', '#E9EEF5', '#182636', 'Legacy name for toolbars / footers.'],
+  ['DeepSlateHover',   '#E2EAF6', '#DEE6F0', '#1F3044', ''],
+  ['BgHover',          '#E2EAF6', '#EEF3F9', '#15263A', ''],
+  ['BgSelected',       '#D3E0F5', '#D9E6F4', '#1A3350', ''],
+  ['BorderLight',      '#D1D9E6', '#D2DBE6', '#24364B', ''],
+  ['BorderMedium',     '#B0BECF', '#A9B8CA', '#34506E', ''],
+  ['TextPrimary',      '#1A2433', '#0F1B2A', '#E4ECF5', ''],
+  ['TextLight',        '#1A2433', '#0F1B2A', '#E4ECF5', 'Legacy name: main text, dark in light mode.'],
+  ['TextSecondary',    '#4A5568', '#42526A', '#A3B4C8', ''],
+  ['TextMuted',        '#6B7A90', '#5A6B82', '#7F93AB', 'Darker so hints pass 4.5 : 1 on toolbars.'],
+  ['TextOnNavy',       '#FFFFFF', '#FFFFFF', '#FFFFFF', 'Primary buttons should use this. Today they use TextLight (~1.4 : 1).'],
+  ['BrandSuccess',     '#16A34A', '#12805C', '#34D399', ''],
+  ['BrandWarning',     '#DC2626', '#D12F3A', '#FF6B6B', 'Despite the name, this is the red error colour.'],
+  ['BrandAccentSoft',  null,      '#DDF2F7', '#0F3340', 'Edited-cell fill. Sheet Manager hard-codes #F2E3B3 today.'],
+  ['BrandCaution',     null,      '#A85D00', '#F5B544', 'Amber caution, separate from red.'],
+  ['FontHeading',      null,      'Oxanium',  'Oxanium', 'Bundled TTF: file:///…/lib/fonts/#Oxanium, Segoe UI'],
+  ['FontBody',         'Inter, Noto Sans, Segoe UI', 'IBM Plex Sans', 'IBM Plex Sans', 'Bundled TTF. Inter is not installed on most PCs, so the current FontBody falls back to Segoe UI.'],
+  ['FontMono',         'JetBrains Mono, …', 'JetBrains Mono', 'JetBrains Mono', 'Same font, bundled instead of assumed installed.']
+];
+
+function hexToRgb(h) { h = h.trim().replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+function lum(h) { var c = hexToRgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function tok(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+function isHex(s) { return /^#[0-9a-f]{6}$/i.test(s || ''); }
+
+document.getElementById('moves').innerHTML = MOVES.map(function (m) {
+  return '<div class="move ch chb"><div class="in ch"><div class="ico ch">' + ICON[m[0]] + '</div><h3>' + m[1] + '</h3><p>' + m[2] +
+         '</p><div class="wpf"><b>WPF</b> ' + m[3] + '</div></div></div>';
+}).join('');
+
+document.querySelector('#map tbody').innerHTML = MAP.map(function (m) {
+  function cell(v) { if (!v) return '<span class="hint">—</span>';
+    return isHex(v) ? '<span class="dot" style="background:' + v + '"></span><span class="mono">' + v + '</span>' : '<span class="mono">' + v + '</span>'; }
+  var tag = m[1] ? (m[5] ? '<span class="tagchg">GOLD→CYAN</span>' : '') : '<span class="tagnew">NEW</span>';
+  return '<tr><td class="mono">' + m[0] + tag + '</td><td>' + cell(m[1]) + '</td><td>' + cell(m[2]) + '</td><td>' + cell(m[3]) +
+         '</td><td class="why">' + m[4] + '</td></tr>';
+}).join('');
+
+function renderSwatches() {
+  document.getElementById('swatches').innerHTML = SWATCHES.map(function (s) {
+    var bg = tok(s[0]), fg = tok(s[3]), r = ratio(bg, fg), ok = r >= 4.5;
+    return '<div class="sw ch chb"><div class="in ch"><div class="chipc" style="background:' + bg + ';color:' + fg + '">Aa ' + s[1] + '</div>' +
+           '<div class="meta"><div class="name">' + s[1] + ' <span class="hex mono">' + bg.toUpperCase() + '</span></div>' +
+           '<div class="role">' + s[2] + '</div><span class="cr ' + (ok ? 'ok' : 'bad') + '">' + r.toFixed(1) + ' : 1 ' + (ok ? 'PASS' : 'LOW') + '</span></div></div></div>';
+  }).join('');
+}
+
+function setMode(mode) {
+  document.body.className = 't-' + mode;
+  document.querySelectorAll('.switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
+  try { localStorage.setItem('bainona-blueprint-mode', mode); } catch (e) {}
+  renderSwatches();
+}
+
+var tpl = document.getElementById('mock');
+document.querySelectorAll('[data-mock]').forEach(function (slot) {
+  slot.appendChild(tpl.content.cloneNode(true));
+  var win = slot.querySelector('.win');
+  slot.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      win.classList.remove('dense', 'roomy'); if (b.dataset.d) win.classList.add(b.dataset.d);
+      slot.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    });
+  });
+});
+document.querySelectorAll('.switch button').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+
+var saved = null; try { saved = localStorage.getItem('bainona-blueprint-mode'); } catch (e) {}
+setMode(saved || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+</script>
+</body>
+</html>

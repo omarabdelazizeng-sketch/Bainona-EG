@@ -1,0 +1,61 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="DWG Layer Profile" Height="300" Width="420"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource BgPage}"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="48"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <Grid MouseLeftButtonDown="UIe_header_drag">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="UI_txt_title" Text="DWG Layer Profile" Style="{DynamicResource OAWindowTitle}"
+                               VerticalAlignment="Center" Margin="14,0,0,0"/>
+                    <Button Grid.Column="1" Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}"
+                            VerticalAlignment="Center" Margin="0,0,4,0" Click="UIe_header_btn_close"/>
+                </Grid>
+            </Border>
+
+            <!-- Content -->
+            <StackPanel Grid.Row="1" Margin="16,14">
+                <TextBlock x:Name="UI_lbl_prompt" Text="Profile Name:" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                <TextBox x:Name="UI_txt_profile_name" Height="28" VerticalContentAlignment="Center"
+                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource BorderLight}" Margin="0,0,0,10"/>
+
+                <TextBlock x:Name="UI_lbl_existing" Text="Or select existing profile:" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                <ListBox x:Name="UI_lst_existing_profiles" Height="90"
+                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource BorderLight}"
+                         SelectionChanged="UIe_existing_selection_changed"/>
+            </StackPanel>
+
+            <!-- Footer -->
+            <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <Button x:Name="UI_btn_action" Content="Save" Width="80" Height="28" Margin="0,0,8,0"
+                            Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_action"/>
+                    <Button Content="Cancel" Width="80" Height="28" Style="{DynamicResource BrandSecondaryButton}"
+                            Click="UIe_btn_cancel"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

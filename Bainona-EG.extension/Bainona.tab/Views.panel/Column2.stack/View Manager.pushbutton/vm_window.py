@@ -4,6 +4,7 @@
 
 import codecs
 import os
+import re
 import traceback
 
 import clr
@@ -11,6 +12,7 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('System.Windows.Forms')
 
+from pyrevit import script as pyscript
 import wpf
 from System import Action
 from System.Windows.Forms import (
@@ -19,9 +21,9 @@ from System.Windows.Forms import (
     DialogResult as WinDialogResult,
 )
 
-from Autodesk.Revit.DB import ElementId, Transaction
 from Autodesk.Revit.UI import TaskDialog
-from pyrevit import script as pyscript
+
+from bainona.ids import make_id
 
 from oa_utils import (
     get_all_views,
@@ -33,9 +35,11 @@ from vm_constants import (
     NO_SCOPE_BOX_LABEL,
     VIEW_SCALES,
     YES_NO,
+    DETAIL_LEVEL_MAP,
+    DISCIPLINE_MAP,
+    VISUAL_STYLE_MAP,
 )
-from vm_writers import apply_row_to_view
-from vm_operations import rename_views
+from vm_tabs_window import ViewManagerTabsMixin, _records
 from vm_tables import build_views_datatable
 from vm_dialogs import OA_RenameDialog
 from bainona.wpf import OABaseWindow
@@ -47,7 +51,7 @@ PATH_XAML = os.path.join(os.path.dirname(__file__), 'ViewManagerUI.xaml')
 
 # Columns exported to / imported from CSV (ordered)
 _EXPORT_COLS = [
-    'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
+    'ElementId', 'ViewName', 'ViewTypeName', 'DetailLevelStr', 'DisciplineStr',
     'ScaleStr', 'ViewTemplateName', 'VisualStyleStr',
     'TitleOnSheet', 'AssociatedLevel', 'AnnotationCrop', 'CropView',
     'CropVisible', 'SectionBox', 'ScopeBoxName', 'FarClipping',
@@ -61,7 +65,7 @@ _IMPORT_EDITABLE = {
 }
 
 
-class OA_ViewManagerWindow(OABaseWindow):
+class OA_ViewManagerWindow(ViewManagerTabsMixin, OABaseWindow):
     """
     OA-Tools View Manager main window.
 
@@ -75,11 +79,18 @@ class OA_ViewManagerWindow(OABaseWindow):
         re-entrancy that crashes Revit.
       - Status updates are always deferred via Dispatcher.BeginInvoke so they
         never run mid-event.
-      - Apply: one bulk Transaction over all dirty rows, then grid rebuild.
-      - Template apply: a separate Transaction (does not go through the dirty set).
+      - Apply closes with a detached payload; script.py writes and reopens.
+      - Extra tabs stage their own edits without changing the Views grid.
     """
 
-    def __init__(self):
+    def __init__(self, session=None):
+        session = session or {}
+        self.result_action = None
+        self.result_payload = None
+        self.result_session = None
+        self._document = doc
+        self._tabs_ready = False
+        self._range_unit_index = session.get("range_unit_index", 0)
         wpf.LoadComponent(self, PATH_XAML)
         super(OA_ViewManagerWindow, self).__init__()   # injects OAStyles
 
@@ -89,10 +100,37 @@ class OA_ViewManagerWindow(OABaseWindow):
         self._scope_box_dict     = {}      # { name: ElementId }  -- loaded once
         self._all_views          = []      # cached view list
         self._dt_views           = None    # DataTable for Views grid
+        self._original_values    = {}      # ElementId -> editable cells as loaded
         self._active_type_filter = ''      # '' = All; otherwise a ViewTypeName string
         self._search_text        = ''      # current search box text
 
+        self.Closing += self._on_closing
         self._initial_load()
+        self._active_type_filter = session.get('type_filter', '')
+        self._search_text = session.get('search', '')
+        self.UI_views_search.Text = self._search_text
+        if session.get('views'):
+            by_id = dict((int(r['ElementId']), r) for r in self._dt_views.Rows)
+            for saved in session['views']:
+                row = by_id.get(int(saved['ElementId']))
+                if row is not None:
+                    # Overlay only staged cells on the freshly read model. A
+                    # transfer in another tab may have changed untouched cells.
+                    old = session['view_originals'][int(row['ElementId'])]
+                    for field in _IMPORT_EDITABLE:
+                        if saved[field] != old[field]:
+                            row[field] = saved[field]
+                            self._original_values[int(row['ElementId'])][field] = old[field]
+                    row['_IsDirty'] = saved['_IsDirty']
+                    if row['_IsDirty']:
+                        self._dirty_ids.add(int(row['ElementId']))
+        self._apply_grid_filter()
+        for child in self.UI_type_filter_bar.Children:
+            active = (str(child.Tag) if child.Tag is not None else '') == self._active_type_filter
+            child.Background = self.TryFindResource('BrandNavy' if active else 'BgAlt')
+            child.Foreground = self.TryFindResource('TextOnNavy' if active else 'TextMuted')
+        self._init_tabs(session)
+        self._update_status()
 
     # =========================================================================
     # [A] SETUP -- initial data load
@@ -155,6 +193,10 @@ class OA_ViewManagerWindow(OABaseWindow):
         try:
             self._all_views = get_all_views(doc)
             self._dt_views  = build_views_datatable(self._all_views)
+            self._original_values = dict(
+                (int(row['ElementId']), dict((col, str(row[col]))
+                                            for col in _IMPORT_EDITABLE))
+                for row in self._dt_views.Rows)
             self.UI_views_grid.ItemsSource = self._dt_views.DefaultView
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] Loaded {0} views'.format(len(self._all_views)))
         finally:
@@ -184,7 +226,7 @@ class OA_ViewManagerWindow(OABaseWindow):
         try:
             total   = self._dt_views.Rows.Count if self._dt_views else 0
             sel     = self.UI_views_grid.SelectedItems.Count
-            dirty   = len(self._dirty_ids)
+            dirty   = len(self._dirty_ids) + self._tab_pending()
             self.UI_lbl_sel_count.Text     = str(sel)
             self.UI_lbl_total_count.Text   = str(total)
             self.UI_lbl_mod_count.Text     = str(dirty)
@@ -271,8 +313,8 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._active_type_filter = tag
             for child in self.UI_type_filter_bar.Children:
                 is_active = (str(child.Tag) if child.Tag is not None else '') == tag
-                child.Background = self.Resources['filterActiveBg'] if is_active else self.Resources['filterIdleBg']
-                child.Foreground = self.Resources['filterActiveFg'] if is_active else self.Resources['filterIdleFg']
+                child.Background = self.TryFindResource('BrandNavy' if is_active else 'BgAlt')
+                child.Foreground = self.TryFindResource('TextOnNavy' if is_active else 'TextMuted')
             self._apply_grid_filter()
         except Exception as ex:
             output.print_md('**[WARN] Type filter error: {0}**'.format(str(ex)))
@@ -288,7 +330,8 @@ class OA_ViewManagerWindow(OABaseWindow):
         if self._active_type_filter:
             parts.append("ViewTypeName = '{0}'".format(self._active_type_filter))
         if self._search_text:
-            safe = self._search_text.replace("'", "''")
+            safe = ''.join({'[': '[[]', '*': '[*]', '%': '[%]',
+                            "'": "''"}.get(c, c) for c in self._search_text)
             parts.append("ViewName LIKE '%{0}%'".format(safe))
         self._dt_views.DefaultView.RowFilter = ' AND '.join(parts)
 
@@ -301,6 +344,11 @@ class OA_ViewManagerWindow(OABaseWindow):
         selected_rows = list(self.UI_views_grid.SelectedItems)
         if not selected_rows:
             self._alert('Select one or more views to rename first.')
+            return
+
+        if self._dirty_ids and not self._confirm(
+                '{0} pending change(s) will be discarded. Continue?'.format(
+                    len(self._dirty_ids))):
             return
 
         view_names = [str(dr['ViewName']) for dr in selected_rows]
@@ -323,37 +371,11 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('Change the name, prefix, or suffix.')
             return
 
-        source_views = []
-        for dr in selected_rows:
-            eid = int(dr['ElementId'])
-            v   = doc.GetElement(ElementId(eid))
-            if v:
-                source_views.append(v)
-
-        output.print_md('**[6-G] Renaming {0} view(s)...**'.format(len(source_views)))
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Rename Views')
-        try:
-            t.Start()
-            renamed, errors = rename_views(doc, source_views, prefix, suffix, new_name)
-            t.Commit()
-            output.print_md('**[6-G] Transaction committed -- OK**')
-        except Exception as ex:
-            try:
-                t.RollBack()
-                output.print_md('**[6-G] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-G]:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('BEC Error [Rename]', str(ex))
-            return
-
-        self._rebuild_views_grid()
-        output.print_md('---')
-        output.print_md(
-            '## Rename Summary\n| | |\n|---|---|\n'
-            '| Renamed | {0} |\n| Errors  | {1} |'.format(renamed, errors))
+        # The old Views rename UI remains unchanged; only dispatch moves out.
+        self._queue_action('rename', {
+            'ids': [int(dr['ElementId']) for dr in selected_rows],
+            'prefix': prefix, 'suffix': suffix, 'new_name': new_name,
+        })
 
     # =========================================================================
     # [H] CSV EXPORT / IMPORT
@@ -385,7 +407,7 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('Export failed:\n{0}'.format(str(ex)))
 
     def UIe_btn_import_csv_click(self, sender, e):
-        """Imports editable columns from a CSV file, matching rows by ViewName."""
+        """Stage valid edits by ElementId, then unique (ViewName, ViewTypeName)."""
         if self._dt_views is None:
             self._alert('No views loaded.')
             return
@@ -406,45 +428,82 @@ class OA_ViewManagerWindow(OABaseWindow):
             self._alert('File is empty.')
             return
 
-        headers = [c.strip().strip('"') for c in self._parse_csv_line(lines[0])]
+        headers = [c.strip() for c in self._parse_csv_line(lines[0])]
 
-        # Build lookup: ViewName -> DataRow
-        view_name_to_row = {}
+        by_id = {}
+        by_name_type = {}
         for dr in self._dt_views.Rows:
-            view_name_to_row[str(dr['ViewName'])] = dr
+            by_id[int(dr['ElementId'])] = dr
+            key = (str(dr['ViewName']), str(dr['ViewTypeName']))
+            by_name_type.setdefault(key, []).append(dr)
+        allowed = {
+            'DetailLevelStr': list(DETAIL_LEVEL_MAP.values()),
+            'DisciplineStr': list(DISCIPLINE_MAP.values()),
+            'VisualStyleStr': list(VISUAL_STYLE_MAP.values()),
+            'ViewTemplateName': [NO_TEMPLATE_LABEL] + list(self._template_dict.keys()),
+            'ScopeBoxName': [NO_SCOPE_BOX_LABEL] + list(self._scope_box_dict.keys()),
+            'ScaleStr': VIEW_SCALES,
+        }
+        for col in ('AnnotationCrop', 'CropView', 'CropVisible',
+                    'SectionBox', 'FarClipping'):
+            allowed[col] = YES_NO
 
-        updated  = 0
-        skipped  = 0
-        for line in lines[1:]:
+        updated, skipped, skipped_values = 0, 0, 0
+        for row_no, line in enumerate(lines[1:], 2):
             if not line.strip():
                 continue
             fields = self._parse_csv_line(line)
             csv_row = {}
             for i, h in enumerate(headers):
-                csv_row[h] = fields[i].strip().strip('"') if i < len(fields) else ''
+                csv_row[h] = fields[i].strip() if i < len(fields) else ''
 
-            view_name = csv_row.get('ViewName', '')
-            if view_name not in view_name_to_row:
-                output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] No match for: {0}'.format(view_name))
-                skipped += 1
-                continue
+            dr = None
+            try:
+                dr = by_id.get(int(csv_row.get('ElementId', '')))
+            except ValueError:
+                pass
+            if dr is None:
+                key = (csv_row.get('ViewName', ''), csv_row.get('ViewTypeName', ''))
+                matches = by_name_type.get(key, [])
+                if len(matches) != 1:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}: {1} / {2} -- {3}'.format(
+                        row_no, key[0], key[1], 'ambiguous' if matches else 'unmatched'))
+                    skipped += 1
+                    continue
+                dr = matches[0]
 
-            dr = view_name_to_row[view_name]
-            for col in _IMPORT_EDITABLE:
-                if col in csv_row and csv_row[col]:
-                    try:
-                        dr[col] = csv_row[col]
-                    except Exception:
-                        pass
+            changed = False
+            for col in _EXPORT_COLS:
+                if col not in _IMPORT_EDITABLE:
+                    continue
+                value = csv_row.get(col, '')
+                if not value:
+                    continue
+                if ((col in allowed and value not in allowed[col]) or
+                        (col == 'ScaleStr' and not re.match(r'^1:\d+$', value))):
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}, {1}: "{2}" -- invalid value'.format(
+                        row_no, col, value))
+                    skipped_values += 1
+                    continue
+                if value == str(dr[col]):
+                    continue
+                try:
+                    dr[col] = value
+                    changed = True
+                except Exception as ex:
+                    output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] Row {0}, {1}: "{2}" -- {3}'.format(
+                        row_no, col, value, str(ex)))
+                    skipped_values += 1
 
-            eid = int(dr['ElementId'])
-            self._dirty_ids.add(eid)
-            dr['_IsDirty'] = True
-            updated += 1
+            if changed:
+                eid = int(dr['ElementId'])
+                self._dirty_ids.add(eid)
+                dr['_IsDirty'] = True
+                updated += 1
 
         self._update_status()
-        output.print_md('**[CSV] Import complete -- {0} updated, {1} skipped.**'.format(
-            updated, skipped))
+        output.print_md('**[CSV] Import complete -- {0} updated, {1} row(s) skipped, '
+                        '{2} value(s) skipped.**'.format(updated, skipped, skipped_values))
 
     @staticmethod
     def _parse_csv_line(line):
@@ -482,10 +541,31 @@ class OA_ViewManagerWindow(OABaseWindow):
     # =========================================================================
 
     def UIe_btn_apply_click(self, sender, e):
-        """Commits all pending changes to the model in a single bulk Transaction."""
-        success = self._apply_all_changes()
-        if success:
-            self._rebuild_views_grid()
+        if self.UI_tabs.SelectedIndex > 0:
+            self._apply_tabs()
+            return
+        if not self._commit_grid(self.UI_views_grid):
+            return
+        rows = [r for r in _records(self._dt_views) if int(r['ElementId']) in self._dirty_ids]
+        if not rows:
+            self._alert('No pending changes to apply.')
+            return
+        self._queue_action('views', {'rows': rows, 'originals': self._original_values,
+                                   'templates': self._template_dict, 'scope_boxes': self._scope_box_dict})
+
+    def _on_closing(self, sender, e):
+        if self.result_action:
+            return
+        if self._tabs_ready:
+            for grid in (self.UI_views_grid, self.UI_templates_grid, self.UI_ranges_grid):
+                if not self._commit_grid(grid):
+                    e.Cancel = True
+                    return
+            self._refresh_tabs()
+        pending = len(self._dirty_ids) + self._tab_pending()
+        if pending and not self._confirm(
+                '{0} pending change(s) will be discarded. Continue?'.format(pending)):
+            e.Cancel = True
 
     def UIe_btn_cancel_click(self, sender, e):
         self.Close()
@@ -495,76 +575,3 @@ class OA_ViewManagerWindow(OABaseWindow):
     # =========================================================================
     # UIe_header_drag, UIe_header_btn_close, UIe_header_btn_minimize,
     # and UIe_header_btn_maximize are inherited from OABaseWindow.
-
-    # =========================================================================
-    # [K] TRANSACTION -- bulk apply all dirty rows
-    # =========================================================================
-
-    def _apply_all_changes(self):
-        """
-        One bulk Transaction over every dirty row.
-        Returns True on success (or nothing to apply), False on transaction failure.
-        """
-        if not self._dirty_ids:
-            self._alert('No pending changes to apply.')
-            output.print_md('**[6-K] No pending changes.**')
-            return False
-
-        rows_to_apply = []
-        for dr in self._dt_views.Rows:
-            eid = int(dr['ElementId'])
-            if eid in self._dirty_ids:
-                rows_to_apply.append((eid, dr))
-
-        output.print_md('**[6-K] Applying {0} modified view(s)...**'.format(len(rows_to_apply)))
-
-        success_count = 0
-        error_count   = 0
-
-        t = Transaction(doc, 'OA-Tools: View Manager -- Batch Apply')
-        try:
-            t.Start()
-            output.print_md('**[6-K] Transaction started -- OK**')
-
-            for eid, dr in rows_to_apply:
-                view_elem = doc.GetElement(ElementId(eid))
-                if view_elem is None:
-                    output.print_md('**[WARN] View ID {0} not found -- skipped.**'.format(eid))
-                    error_count += 1
-                    continue
-                try:
-                    apply_row_to_view(
-                        view_elem, dr,
-                        self._template_dict,
-                        self._scope_box_dict
-                    )
-                    output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}'.format(str(dr['ViewName'])))
-                    success_count += 1
-                except Exception as row_ex:
-                    output.print_md('**[WARN] {0} -- {1}**'.format(
-                        str(dr['ViewName']), str(row_ex)))
-                    error_count += 1
-
-            t.Commit()
-            output.print_md('**[6-K] Transaction committed -- OK**')
-
-        except Exception as ex:
-            try:
-                t.RollBack()
-                output.print_md('**[6-K] Transaction rolled back.**')
-            except Exception as rb_ex:
-                output.print_md('**[WARN] RollBack also failed: {0}**'.format(str(rb_ex)))
-            output.print_md('**[ERROR] [6-K] Bulk apply failed:**')
-            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-            TaskDialog.Show('BEC Error [View Manager]', str(ex))
-            return False
-
-        self._dirty_ids.clear()
-        output.print_md('---')
-        output.print_md(
-            '## Apply Summary\n'
-            '| | |\n|---|---|\n'
-            '| Applied OK       | {0} |\n'
-            '| Errors / skipped | {1} |'.format(success_count, error_count)
-        )
-        return True

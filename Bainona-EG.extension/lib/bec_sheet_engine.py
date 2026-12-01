@@ -15,11 +15,17 @@
 #   center_in_titleblock(...)           -- centre viewports in the title block
 #   copy_crop_from_reference(...)       -- copy viewport position from a reference
 #   match_titles_from_reference(...)    -- copy viewport title offsets
+#   match_viewport_title(ref, tgt)      -- copy viewport title offset (no tx)
 #   get_sheet_layout(doc, sheet)        -- read a template sheet's layout
 #   place_views_on_sheet(...)           -- place views at slots / stack (no tx)
 #   place_template_extras(...)          -- re-place legends + schedules (no tx)
 #   duplicate_sheet(...)                -- duplicate a sheet + contents (no tx)
+#   create_placeholder(...)             -- create a placeholder sheet (no tx)
+#   convert_placeholder(...)            -- replace a placeholder with a real sheet (subtransaction)
+#   copy_sheet_contents(...)            -- copy views / legends / schedules (no tx)
 
+from bainona.ids import id_int, make_id
+from bainona.transactions import commit, safe_rollback
 import clr
 
 from Autodesk.Revit.DB import (
@@ -34,6 +40,7 @@ from Autodesk.Revit.DB import (
     ScheduleSheetInstance,
     SetComparisonResult,
     StorageType,
+    SubTransaction,
     Transaction,
     UnitTypeId,
     UnitUtils,
@@ -74,7 +81,7 @@ def _view_name(view):
     try:
         return view.Name
     except Exception:
-        return 'id {0}'.format(view.Id.IntegerValue)
+        return 'id {0}'.format(id_int(view.Id))
 
 
 def _grid_name(grid):
@@ -82,7 +89,7 @@ def _grid_name(grid):
     try:
         return Element.Name.GetValue(grid)
     except Exception:
-        return 'id {0}'.format(grid.Id.IntegerValue)
+        return 'id {0}'.format(id_int(grid.Id))
 
 
 # =============================================================================
@@ -309,14 +316,10 @@ def align_grids_to_crop(doc, views):
                 except Exception as ex:
                     report['grids_skipped'].append((vname, gname, str(ex)))
 
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
 
     return report
@@ -353,7 +356,7 @@ def _grid_curve_map(view, doc):
         if not isinstance(crv, Line):
             skipped.append((gname, 'curved grid (arc/spline) -- not supported in v1'))
             continue
-        curve_map[g.Id.IntegerValue] = crv
+        curve_map[id_int(g.Id)] = crv
     return curve_map, skipped
 
 
@@ -506,7 +509,7 @@ def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=Tr
                 report['crop_mismatch_views'].append(tvname)
 
             for grid_id, ref_line in ref_curves.items():
-                grid = doc.GetElement(ElementId(grid_id))
+                grid = doc.GetElement(make_id(grid_id))
                 gname = _grid_name(grid) if grid is not None else 'id {0}'.format(grid_id)
                 if grid is None:
                     report['grids_skipped'].append((tvname, gname, 'grid no longer exists'))
@@ -520,14 +523,10 @@ def copy_grid_extents(doc, reference_view, target_views, fallback_on_mismatch=Tr
                 except Exception as ex:
                     report['grids_skipped'].append((tvname, gname, str(ex)))
 
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
 
     return report
@@ -541,7 +540,7 @@ def _sheet_label(sheet):
     try:
         return '{0} - {1}'.format(sheet.SheetNumber, sheet.Name)
     except Exception:
-        return 'id {0}'.format(sheet.Id.IntegerValue)
+        return 'id {0}'.format(id_int(sheet.Id))
 
 
 def _sheet_title_block(doc, sheet):
@@ -641,14 +640,10 @@ def center_in_titleblock(doc, sheets, offset_x_mm, offset_y_mm):
                 report['moved'] += 1
             except Exception as ex:
                 report['skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 
@@ -713,14 +708,10 @@ def copy_crop_from_reference(doc, reference_sheet, target_sheets):
                 report['moved'] += 1
             except Exception as ex:
                 report['skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 
@@ -748,7 +739,7 @@ def match_titles_from_reference(doc, reference_sheet, target_sheets):
     if len(ref_vps) != 1:
         report['sheets_skipped'].append(
             (report['reference_sheet'], 'reference must have exactly one viewport'))
-        report['committed'] = True
+        report['committed'] = False
         return report
     vp_ref = ref_vps[0]
     ref_offset = vp_ref.LabelOffset
@@ -777,19 +768,16 @@ def match_titles_from_reference(doc, reference_sheet, target_sheets):
                     vp.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
                     try:
                         vp.LabelLineLength = ref_len
-                    except Exception:
-                        pass   # some viewports reject line-length edits; offset still applies
+                    except Exception as ex:
+                        report['sheets_skipped'].append(
+                            (label, 'title offset applied; label line length failed: {0}'.format(str(ex))))
                     report['titles_matched'] += 1
                 except Exception as ex:
                     report['sheets_skipped'].append((label, str(ex)))
-        t.Commit()
+        commit(t)
         report['committed'] = True
     except Exception:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         raise
     return report
 
@@ -827,7 +815,7 @@ def get_sheet_layout(doc, template_sheet):
         except Exception:
             is_legend = False
         if is_legend:
-            legends.append((view.Id.IntegerValue, center))
+            legends.append((id_int(view.Id), center))
         else:
             slots.append(center)
     slots.sort(key=lambda p: (-p.Y, p.X))
@@ -844,7 +832,7 @@ def get_sheet_layout(doc, template_sheet):
             except Exception:
                 pass
             try:
-                schedules.append((inst.ScheduleId.IntegerValue, inst.Point))
+                schedules.append((id_int(inst.ScheduleId), inst.Point))
             except Exception:
                 pass
     except Exception:
@@ -879,7 +867,7 @@ def place_views_on_sheet(doc, sheet, view_ids, slots=None):
     slots = slots or []
     stack_i = 0
     for i, vid in enumerate(view_ids):
-        view_id = ElementId(vid)
+        view_id = make_id(vid)
         try:
             if not Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
                 errors.append(
@@ -908,7 +896,7 @@ def place_template_extras(doc, sheet, layout, keep_legends, keep_schedules):
     errors = []
     if keep_legends:
         for vid, center in layout.get('legends', []):
-            view_id = ElementId(vid)
+            view_id = make_id(vid)
             try:
                 if Viewport.CanAddViewToSheet(doc, sheet.Id, view_id):
                     Viewport.Create(doc, sheet.Id, view_id, center)
@@ -920,7 +908,7 @@ def place_template_extras(doc, sheet, layout, keep_legends, keep_schedules):
     if keep_schedules:
         for sid, origin in layout.get('schedules', []):
             try:
-                ScheduleSheetInstance.Create(doc, sheet.Id, ElementId(sid), origin)
+                ScheduleSheetInstance.Create(doc, sheet.Id, make_id(sid), origin)
                 placed += 1
             except Exception as ex:
                 errors.append('schedule id {0} -- {1}'.format(sid, str(ex)))
@@ -1001,10 +989,17 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
         else:
             if not opts.get('duplicate_views'):
                 continue
+            dup_id = None
             try:
                 dup_id = view.Duplicate(ViewDuplicateOption.WithDetailing)
                 Viewport.Create(doc, target_sheet.Id, dup_id, center)
             except Exception as ex:
+                if dup_id is not None:
+                    try:
+                        doc.Delete(dup_id)
+                    except Exception as cleanup_ex:
+                        errors.append(u'view copy id {0} cleanup failed -- {1}'.format(
+                            id_int(dup_id), str(cleanup_ex)))
                 errors.append(u'view "{0}" -- {1}'.format(_view_name(view), str(ex)))
 
     if opts.get('keep_schedules'):
@@ -1016,16 +1011,16 @@ def copy_sheet_contents(doc, source_sheet, target_sheet, opts):
                 try:
                     if inst.IsTitleblockRevisionSchedule:
                         continue
-                except Exception:
-                    pass
+                except Exception as ex:
+                    errors.append('could not read schedule revision status -- {0}'.format(str(ex)))
                 try:
                     ScheduleSheetInstance.Create(
                         doc, target_sheet.Id, inst.ScheduleId, inst.Point)
                 except Exception as ex:
                     errors.append('schedule id {0} -- {1}'.format(
-                        inst.ScheduleId.IntegerValue, str(ex)))
-        except Exception:
-            pass
+                        id_int(inst.ScheduleId), str(ex)))
+        except Exception as ex:
+            errors.append('could not copy schedules -- {0}'.format(str(ex)))
     return errors
 
 
@@ -1095,7 +1090,7 @@ def duplicate_sheet(doc, source_sheet, opts, taken_numbers):
 
 
 # =============================================================================
-# PUBLIC OP -- placeholder sheets (no tx -- caller owns it)
+# PUBLIC OP -- placeholder sheets (caller owns the outer transaction)
 # =============================================================================
 
 def get_placeholder_sheets(doc):
@@ -1181,28 +1176,70 @@ def convert_placeholder(doc, placeholder, titleblock_id, template_id, opts,
     then optionally populate content from a template sheet via
     copy_sheet_contents (opts: duplicate_views / keep_legends / keep_schedules).
 
-    Caller owns the transaction. Returns (new_sheet, errors:[str])."""
-    errors = []
-    number = placeholder.SheetNumber
-    name   = placeholder.Name
-    snap   = _snapshot_writable_params(placeholder)
-    taken_numbers.discard(number)
-
-    doc.Delete(placeholder.Id)
-
-    tb = ElementId(titleblock_id) if titleblock_id else ElementId.InvalidElementId
-    sheet = ViewSheet.Create(doc, tb)
-    _set_sheet_number(sheet, number, taken_numbers, errors)
+    Caller owns the outer transaction; each conversion uses a SubTransaction.
+    Returns (new_sheet, errors:[str])."""
+    sub = SubTransaction(doc)
+    original_numbers = set(taken_numbers)
     try:
-        sheet.Name = name
-    except Exception as ex:
-        errors.append(u'name -- {0}'.format(str(ex)))
-    _restore_params(sheet, snap, errors)
+        sub.Start()
+        errors = []
+        number = placeholder.SheetNumber
+        name   = placeholder.Name
+        snap   = _snapshot_writable_params(placeholder)
+        taken_numbers.discard(number)
 
-    if template_id:
-        template = doc.GetElement(ElementId(template_id))
-        if template is not None:
-            errors.extend(copy_sheet_contents(doc, template, sheet, opts))
+        doc.Delete(placeholder.Id)
+
+        tb = make_id(titleblock_id) if titleblock_id else ElementId.InvalidElementId
+        sheet = ViewSheet.Create(doc, tb)
+        _set_sheet_number(sheet, number, taken_numbers, errors)
+        try:
+            sheet.Name = name
+        except Exception as ex:
+            errors.append(u'name -- {0}'.format(str(ex)))
+        _restore_params(sheet, snap, errors)
+
+        if template_id:
+            template = doc.GetElement(make_id(template_id))
+            if template is not None:
+                errors.extend(copy_sheet_contents(doc, template, sheet, opts))
+            else:
+                errors.append('template sheet unavailable -- created empty')
+        commit(sub)
+        return sheet, errors
+    except Exception:
+        safe_rollback(sub)
+        taken_numbers.clear()
+        taken_numbers.update(original_numbers)
+        raise
+
+
+def match_viewport_title(vp_ref, vp_target):
+    """Copy reference viewport title offset and line length onto a target viewport.
+
+    Does not open a transaction -- caller manages its own transaction context.
+    Uses horizontal length compensation via _label_width.
+
+    Returns:
+        tuple (success: bool, message: str)
+    """
+    try:
+        ref_offset = vp_ref.LabelOffset
+        ref_len = vp_ref.LabelLineLength
+        ref_width = _label_width(vp_ref)
+        this_width = _label_width(vp_target)
+
+        if ref_width is not None and this_width is not None:
+            new_x = ref_offset.X + 0.5 * (ref_width - this_width)
         else:
-            errors.append('template sheet unavailable -- created empty')
-    return sheet, errors
+            new_x = ref_offset.X
+
+        vp_target.LabelOffset = XYZ(new_x, ref_offset.Y, ref_offset.Z)
+        try:
+            vp_target.LabelLineLength = ref_len
+        except Exception as ex:
+            return True, 'offset applied; line length failed: {0}'.format(str(ex))
+        return True, 'matched'
+    except Exception as ex:
+        return False, str(ex)
+

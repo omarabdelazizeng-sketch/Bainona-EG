@@ -53,17 +53,21 @@ DISCIPLINE_MAP = {
     ViewDiscipline.Electrical:    'Electrical',
     ViewDiscipline.Coordination:  'Coordination',
 }
+# Plumbing is not in every Revit version's enum -- add it only when present.
+if hasattr(ViewDiscipline, 'Plumbing'):
+    DISCIPLINE_MAP[ViewDiscipline.Plumbing] = 'Plumbing'
 
 # DisplayStyle enum attribute names vary between Revit versions.
 # Build the map safely -- silently skip any value that doesn't exist at runtime.
 _VS_ENTRIES = [
     ('Wireframe',        'Wireframe'),
-    ('HiddenLine',       'Hidden Line'),
+    ('HLR',              'Hidden Line'),
     ('Shading',          'Shaded'),
     ('ShadingWithEdges', 'Shaded with Edges'),
     ('FlatColors',       'Consistent Colors'),
     ('Realistic',        'Realistic'),
-    ('RayTrace',         'Ray Trace'),
+    ('RealisticWithEdges', 'Realistic with Edges'),
+    ('Textures',         'Textures'),
 ]
 VISUAL_STYLE_MAP = {}
 for _vs_attr, _vs_label in _VS_ENTRIES:

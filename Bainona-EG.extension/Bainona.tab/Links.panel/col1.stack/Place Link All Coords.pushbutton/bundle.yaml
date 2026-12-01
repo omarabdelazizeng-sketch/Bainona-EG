@@ -3,49 +3,73 @@
 
 title: Link to All Sites
 tooltip: >
-  Version = 3.3
-  Date    = 15.09.2026
+  Version = 1.2.1.0
+  Date    = 27.11.2026
 
   Places a loaded Revit link at ALL of its shared coordinate sites
-  in one operation.
+  in one operation. Two methods:
 
-  The placement transform is not assumed. Several candidate formulas
-  are computed, and the one that reproduces a link ALREADY placed
-  correctly by shared coordinates is used for every other site.
-  If none reproduces it, nothing is placed.
+  - Revit site dialog (default): Revit places every copy and names it
+    after its site, as when you link "Auto - By Shared Coordinates".
+    The tool answers the "Location and Site" dialog for you (site + OK
+    only, never Duplicate / Rename / Delete). Mirrored sites come out
+    mirrored. Nothing is written to the linked file.
+  - Computed (fallback): much faster, but copies read "<Not Shared>".
+    Needs one copy already linked by shared coordinates as the
+    reference. Mirrored sites are mirrored too.
 
   How-To:
-  1. Click the button.
-  2. Select the link you want to place from the dropdown.
-  3. The tool detects all shared coordinate sites in that link and
-     shows each one's position and angle.
-  4. Check/uncheck the sites you want (all selected by default).
-  5. Click "Place at All Sites" -- done.
+  1. Click the button and pick the link.
+  2. Tick the sites you want (all selected by default).
+  3. Pick the method (Revit site dialog is the default).
+  4. Click "Place at All Sites". With the site dialog method the
+     "Location and Site" dialog flashes once per copy -- do not touch it.
 
   Note:
   - The link must be LOADED (not unloaded) for site detection to work.
-  - Link the model once by shared coordinates FIRST. That placement is
-    the reference the tool checks itself against; without it the tool
-    refuses to run rather than place blind.
+  - Site dialog method needs Revit in English; about 1-4 s per copy.
   - Sites that already carry a placement are SKIPPED, so re-running
     does not create duplicates.
-  - The linked file is only ever READ.
-  - Placed instances read "<Not Shared>" in Properties. The API cannot set
-    that association; the geometry is correct, only the label is missing.
+  - Every copy is checked against the site's position (mirror included);
+    any mismatch rolls the whole run back.
+  - The linked file is only ever READ. Never use "Record current position
+    as" or "Publish" in Shared Site by hand: they write into the linked file.
 
   Last Updates:
-    - [15.09.2026] v3.3 -- Every run prints which version it is and which
-      FILE Revit loaded it from. This tooltip is a cached string that
-      survives a Reload and a full restart, so it cannot prove which code
-      is running -- the output panel now can.
-    - [15.09.2026] v3.2 -- Re-runs no longer duplicate their own placements.
-      Each placement carries "OA_LINK_SITE|<site>" in Comments, and
-      detection reads that as well as the instance name.
-    - [15.09.2026] v3.1 -- The placement formula is selected against a
-      known-good reference placement, not assumed.
-    - [11.09.2026] v2.0 -- Removed PublishCoordinates, which overwrote the
-      named ProjectLocation inside the linked file.
-    - [30.04.2026] v1.0 -- Initial release.
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  - [27.11.2026] 1.2.1.0 -- FIX. (1) Progress shown in the output window instead of pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never closed while Revit's site dialog opened and closed once per copy. (2) Computed (fallback) places MIRRORED sites (mirror, then align) instead of failing the whole run; formula check compares handedness. Confirmed by agent-runtime tests of the button code in Revit 2024.2, accepted by the owner: site dialog 10/10 (5 mirrored) with progress 0..10; fallback 7/7 with a normal reference (4 mirrored) and 7/7 with a mirrored reference (3 mirrored).
+  - [27.11.2026] 1.2.0.0 -- FEATURE. New default method "Revit site dialog": Revit places and NAMES every copy (no more <Not Shared>), mirrored sites included; the tool answers the Location and Site dialog (site + OK only) and checks every copy. Confirmed in Revit 2024.2 from the button: 94 copies of one apartment (47 mirrored) placed, named and verified in one run.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
+    - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window. Wording only: the Not Shared advice now says "Move instance to" and warns never to use "Record current position as"; window info text corrected; unreadable sites counted in the messages.
+    - [15.09.2026] 1.1.0.0 -- FEATURE (was v3.3). Prints the tool version, the extension version and the
+                              FILE Revit loaded the script from at the start of every run (the ribbon
+                              tooltip is a cached string).
+    - [15.09.2026] 1.0.4.0 -- FIX (was v3.2). Re-runs no longer duplicate placements
+                              (OA_LINK_SITE|<site> is written to Comments and detection reads both that
+                              and the instance name), plus a read-only probe of every site / shared
+                              parameter.
+    - [15.09.2026] 1.0.3.0 -- FIX (was v3.1). The formula is selected from four candidates against a
+                              link already placed through the UI; if none matches nothing is placed and
+                              every error is printed. Confirmed in Revit (0.0000 ft / 0.0000 deg).
+    - [15.09.2026] b+1 -- FAILED ATTEMPT (was v3.0). Tried ImportPlacement.Shared after pointing the
+                              linked document at the wanted site. Revit refuses: ActiveProjectLocation
+                              on a linked document needs a transaction, which cannot be opened.
+    - [11.09.2026] 1.0.2.0 -- FIX (was v2.0). Removed PublishCoordinates, which overwrote the named
+                              ProjectLocation inside the linked file (not undoable from the host,
+                              inherited by every project linking it), and a sign error in the rotation /
+                              translation maths. Positions are now derived by probing GetProjectPosition
+                              at four points, each placement is read back and verified, and warnings are
+                              logged instead of deleting. A correctness fix, not a feature.
+    - [01.07.2026] 1.0.1.0 -- FIX (was v1.1). Safe cancel.
+    - [30.04.2026] 1.0.0.0 -- Initial release (was v1.0). Places a loaded link once at each of its
+                              shared coordinate sites.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

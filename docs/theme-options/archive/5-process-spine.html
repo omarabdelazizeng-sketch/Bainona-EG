@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Process Spine — a measured, procedural, quietly industrial UI direction for Bainona Revit tools.">
+  <title>Process Spine / Bainona Interface Study 05</title>
+  <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var mode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      try { var saved = localStorage.getItem('bainona-process-spine-mode'); if (saved === 'dark' || saved === 'light') mode = saved; } catch (_) {}
+      document.documentElement.dataset.theme = mode;
+    })();
+  </script>
+  <style>
+    :root {
+      --page: #F2F3EF; --surface: #FFFFFF; --alt: #E5E8DC; --border: #B3B9A6;
+      --text: #272B20; --text-2: #59614B; --primary: #28588C; --brand: #28588C;
+      --accent: #4F620B; --success: #246443; --warning: #8F3B19; --danger: #AE2D3B;
+      --on-fill: #FFFFFF; --shadow: #272B2017;
+      --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+      --small-cut: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      --heading: 'Oxanium', sans-serif; --body: 'IBM Plex Sans', sans-serif; --mono: 'JetBrains Mono', monospace;
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+      --page: #181A16; --surface: #22251E; --alt: #2D3226; --border: #626C51;
+      --text: #F5F7EF; --text-2: #C0C8B1; --primary: #8CB8E8;
+      --accent: #BEDB78; --success: #91D2AA; --warning: #F0AC85; --danger: #FFAAB7;
+      --on-fill: #181A16; --shadow: #00000042;
+      color-scheme: dark;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-bottom: 180px; }
+    body { margin: 0; min-width: 320px; background: var(--page); color: var(--text); font: 14px/1.5 var(--body); transition: background 160ms, color 160ms; }
+    button, input, select { font: inherit; }
+    button, a, input, select, summary, [tabindex] { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; color: inherit; }
+    button:disabled { cursor: not-allowed; }
+    button, input, select { transition: background 150ms, border-color 150ms, color 150ms, transform 150ms; }
+    :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    button:focus-visible { position: relative; z-index: 3; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    a { color: var(--primary); }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { font-family: var(--heading); }
+    svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; stroke-linejoin: miter; }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .eyebrow { font: 600 10px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
+    .shell { width: min(1360px, calc(100% - 96px)); margin-inline: auto; min-width: 0; }
+    .site-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 100px; border-bottom: 1px solid var(--border); }
+    .brand-lockup { display: flex; align-items: center; gap: 26px; min-width: 0; }
+    .logo { width: 151px; height: auto; display: block; }
+    .logo-white { display: none; }
+    [data-theme="dark"] .logo-blue { display: none; }
+    [data-theme="dark"] .logo-white { display: block; }
+    .brand-caption { padding-left: 26px; border-left: 1px solid var(--border); }
+    .mode-control { display: flex; align-items: center; gap: 12px; }
+    .mode-control .eyebrow { font-size: 9px; }
+    .theme-toggle { display: inline-flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); }
+    .theme-toggle:hover { border-color: var(--primary); background: var(--alt); }
+    .toggle-track { width: 30px; height: 16px; background: var(--text-2); padding: 3px; display: flex; align-items: center; }
+    .toggle-track::after { content: ''; display: block; width: 10px; height: 10px; background: var(--surface); transition: transform 160ms; }
+    [data-theme="dark"] .toggle-track { background: var(--accent); }
+    [data-theme="dark"] .toggle-track::after { transform: translateX(14px); background: var(--page); }
+    .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 60px; align-items: end; padding: 44px 0 43px; position: relative; }
+    .hero .eyebrow { color: var(--accent); margin-bottom: 13px; }
+    h1 { font-size: clamp(44px, 5.8vw, 80px); font-weight: 500; line-height: .98; letter-spacing: -.055em; }
+    h1 span { color: var(--accent); }
+    .hero-copy { max-width: 440px; justify-self: end; padding: 0 68px 4px 0; position: relative; }
+    .hero-copy::after { content: '05'; position: absolute; right: 0; top: -3px; writing-mode: vertical-rl; font: 400 46px/1 var(--mono); letter-spacing: -.06em; color: var(--text-2); }
+    .hero-copy h2 { font-size: 16px; line-height: 1.5; font-weight: 600; margin-bottom: 10px; }
+    .hero-copy p { font-size: 14px; line-height: 1.65; color: var(--text-2); }
+    .hero-copy .motif { display: flex; gap: 5px; margin-top: 18px; }
+    .motif span { height: 4px; flex: 1; max-width: 48px; background: var(--border); }
+    .motif span:nth-child(-n+2) { background: var(--accent); }
+    .exhibit-caption { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 13px; }
+    .exhibit-caption p { color: var(--text-2); font-size: 12px; }
+    .exhibit-caption .eyebrow { display: flex; align-items: center; gap: 10px; }
+    .exhibit-caption .eyebrow::before { content: ''; width: 7px; height: 7px; background: var(--accent); }
+    .window-frame { padding: 1px; background: var(--border); clip-path: var(--cut); filter: drop-shadow(0 12px 18px var(--shadow)); }
+    .tool-window { clip-path: var(--cut); background: var(--surface); min-width: 0; }
+    .titlebar { min-height: 64px; display: flex; align-items: center; gap: 18px; padding-left: 23px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .titlebar .logo { width: 95px; }
+    .tool-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 13px; padding-left: 18px; border-left: 1px solid var(--border); min-width: 0; }
+    .tool-title h2 { font-size: 18px; font-weight: 600; }
+    .version { color: var(--text-2); font: 10px var(--mono); }
+    .window-controls { margin-left: auto; display: flex; align-self: stretch; padding: 10px 9px; }
+    .window-control { width: 38px; border: 0; background: transparent; display: grid; place-items: center; }
+    .window-control:hover { background: var(--alt); }
+    .window-control.close:hover { background: var(--danger); color: var(--on-fill); }
+    .window-control svg { width: 13px; height: 13px; }
+    .document-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--page); }
+    .document-strip p { font-size: 11px; color: var(--text-2); }
+    .document-strip strong { color: var(--text); font-weight: 500; }
+    .demo-tag { font: 600 9px var(--mono); color: var(--primary); border: 1px solid var(--primary); padding: 3px 6px; white-space: nowrap; }
+    .process { position: relative; padding: 18px 22px 20px 48px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--shadow) 31px, var(--shadow) 32px), var(--page); isolation: isolate; }
+    .spine-rail { position: absolute; left: 25px; top: 50px; bottom: 52px; width: 2px; background: var(--border); z-index: -1; }
+    .spine-fill { position: absolute; top: 0; width: 100%; height: 18%; background: var(--accent); transition: height 180ms ease; }
+    .work-section { margin-bottom: 10px; position: relative; min-width: 0; }
+    .work-section:last-child { margin-bottom: 0; }
+    .work-section::before { content: ''; position: absolute; top: 31px; left: -28px; width: 12px; height: 12px; border: 2px solid var(--border); background: var(--page); transform: rotate(45deg); }
+    .work-section.is-complete::before { background: var(--accent); border-color: var(--accent); }
+    .work-section.is-current::before { border-color: var(--accent); box-shadow: 0 0 0 4px var(--page); }
+    .plate { padding: 1px; background: var(--border); clip-path: var(--cut); }
+    .work-section.is-current .plate { background: var(--accent); }
+    .plate-head { width: 100%; display: grid; grid-template-columns: 64px minmax(130px, 1fr) auto 20px; gap: 17px; align-items: center; border: 0; background: var(--surface); text-align: left; padding: 12px 18px; min-height: 72px; position: relative; }
+    .plate-head::after { content: ''; position: absolute; inset: auto 0 0; height: 4px; background: var(--shadow); box-shadow: inset 0 1px 0 var(--border); }
+    .plate-head:hover { background: var(--alt); }
+    .plate-head:focus-visible { outline-offset: -5px; }
+    .ordinal { font: 400 35px/1 var(--mono); letter-spacing: -.06em; color: var(--text-2); border-right: 1px solid var(--border); padding-right: 17px; }
+    .is-current .ordinal { color: var(--accent); }
+    .plate-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; min-width: 0; }
+    .plate-title strong { font: 600 16px var(--heading); }
+    .plate-summary { color: var(--text-2); font-size: 12px; }
+    .phase { font: 600 9px var(--mono); display: flex; align-items: center; gap: 6px; color: var(--text-2); white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; }
+    .phase svg { width: 13px; height: 13px; }
+    .is-complete .phase { color: var(--success); }
+    .is-current .phase { color: var(--accent); }
+    .phase-dot { width: 6px; height: 6px; background: currentColor; }
+    .chevron { width: 14px; height: 14px; color: var(--text-2); transition: transform 160ms; }
+    [aria-expanded="true"] .chevron { transform: rotate(180deg); }
+    .section-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 180ms ease; }
+    .work-section[data-open="true"] .section-panel { grid-template-rows: 1fr; }
+    .panel-inner { overflow: hidden; min-height: 0; min-width: 0; background: var(--surface); }
+    .panel-content { padding: 20px; }
+    .scope-content { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .scope-content p, .execute-content p { font-size: 12px; color: var(--text-2); margin-top: 5px; }
+    .scope-content h3, .execute-content h3 { font-size: 15px; font-weight: 600; }
+    .scope-check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+    input[type="checkbox"] { appearance: none; width: 15px; height: 15px; margin: 0; border: 1px solid var(--text-2); background: var(--surface); display: inline-grid; place-content: center; flex: 0 0 auto; cursor: pointer; }
+    input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+    input[type="checkbox"]:checked::before { content: ''; width: 8px; height: 4px; border: solid var(--on-fill); border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-1px); }
+    input[type="checkbox"]:indeterminate::before { content: ''; width: 7px; height: 2px; background: var(--accent); }
+    .scope-summary-note { padding-top: 12px; margin-top: 14px; border-top: 1px solid var(--border); font: 10px var(--mono); color: var(--text-2); }
+    .configure-intro { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 16px 19px 0; }
+    .configure-intro p { color: var(--text-2); font-size: 12px; }
+    .configure-intro .edit-count { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font: 600 10px var(--mono); white-space: nowrap; }
+    .edit-count svg { width: 12px; height: 12px; }
+    .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 19px 17px; }
+    .btn { min-height: 34px; padding: 7px 11px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+    .btn svg { width: 13px; height: 13px; }
+    .btn:hover:not(:disabled) { background: var(--alt); border-color: var(--text-2); }
+    .btn.primary { background: var(--primary); color: var(--on-fill); border-color: var(--primary); }
+    .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+    .btn.danger { color: var(--danger); border-color: var(--danger); }
+    .btn.danger:hover { background: var(--danger); color: var(--on-fill); border-color: var(--danger); }
+    .btn:disabled { background: var(--alt); color: var(--text-2); border-color: var(--border); }
+    .search { margin-left: auto; display: flex; align-items: center; gap: 7px; background: var(--page); border: 1px solid var(--border); padding: 0 9px; min-height: 34px; flex: 1 1 170px; max-width: 270px; min-width: 0; color: var(--text-2); }
+    .search:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .search svg { width: 14px; height: 14px; }
+    .search input { background: transparent; color: var(--text); border: 0; outline: none; min-width: 0; width: 100%; font-size: 11px; padding: 7px 0; }
+    .search input::placeholder { color: var(--text-2); opacity: 1; }
+    .search:has(input:focus-visible) { outline-width: 3px; }
+    .columns-wrap { position: relative; }
+    .column-menu { position: absolute; top: calc(100% + 7px); left: 0; width: 175px; padding: 12px; background: var(--surface); border: 1px solid var(--primary); box-shadow: 0 8px 18px var(--shadow); z-index: 8; }
+    .column-menu label { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 12px; }
+    .grid-scroll { overflow: auto; min-width: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); scrollbar-color: var(--border) var(--page); }
+    .grid-scroll:focus-visible { outline-offset: -3px; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; min-width: 790px; table-layout: fixed; }
+    th { background: var(--alt); color: var(--text-2); font-weight: 500; font-size: 10px; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th:first-child { width: 45px; text-align: center; }
+    th:nth-child(2) { width: 96px; }
+    th:nth-child(3) { width: 29%; }
+    th:nth-child(4) { width: 15%; }
+    th:nth-child(5) { width: 11%; }
+    th:last-child { width: 21%; }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); font-size: 12px; background: var(--surface); transition: background 130ms; overflow: hidden; text-overflow: ellipsis; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover td { background: var(--page); }
+    tbody tr[aria-selected="true"] td { background: var(--alt); }
+    tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 var(--accent); }
+    tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    tbody tr:focus-visible td { background: var(--alt); }
+    td:first-child { text-align: center; }
+    td:nth-child(2), td:nth-child(5) { font: 11px var(--mono); }
+    .sheet-name { font-weight: 500; }
+    .staged-name { color: var(--primary); }
+    .before-edit { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-2); margin-top: 3px; }
+    .before-edit del { text-decoration-thickness: 1px; }
+    .before-edit svg { width: 11px; height: 11px; color: var(--primary); }
+    .no-title { color: var(--danger); }
+    .status { display: inline-flex; gap: 6px; align-items: center; font: 600 9px var(--mono); letter-spacing: .02em; }
+    .status svg { width: 12px; height: 12px; }
+    .status.ok { color: var(--success); }
+    .status.edited { color: var(--primary); }
+    .status.error { color: var(--danger); }
+    .status.warning { color: var(--warning); }
+    .status-note { display: block; color: var(--text-2); font-size: 10px; margin-top: 2px; }
+    .empty-result { padding: 28px; text-align: center; color: var(--text-2); font-size: 12px; }
+    .grid-status { display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px; font: 10px/1.5 var(--mono); color: var(--text-2); background: var(--page); }
+    .grid-status strong { color: var(--text); font-weight: 400; }
+    .legend { display: flex; align-items: center; gap: 6px; font: 10px var(--body); }
+    .legend::before { content: ''; width: 5px; height: 5px; background: var(--primary); }
+    .review-list { display: grid; gap: 9px; }
+    .review-item { display: flex; align-items: flex-start; gap: 12px; border-left: 2px solid currentColor; padding: 10px 14px; background: var(--page); }
+    .review-item.error { color: var(--danger); }
+    .review-item.warning { color: var(--warning); }
+    .review-item.edited { color: var(--primary); }
+    .review-item strong { font-size: 12px; font-weight: 600; }
+    .review-item p { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+    .execute-content { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+    .window-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border-top: 1px solid var(--border); padding: 10px 24px; font: 9px var(--mono); color: var(--text-2); }
+    .window-bottom span:last-child { color: var(--accent); }
+    .tool-window.is-minimized .window-body { display: none; }
+    .window-frame.is-wide { position: relative; z-index: 5; margin-inline: -24px; }
+    .closed-window { min-height: 190px; border: 1px solid var(--border); background: var(--surface); display: grid; place-content: center; gap: 15px; text-align: center; padding: 24px; }
+    .closed-window h2 { font-size: 22px; }
+    .closed-window p { color: var(--text-2); }
+    .below-exhibit { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0 30px; color: var(--text-2); font-size: 11px; }
+    .below-exhibit span:last-child { font: 9px var(--mono); text-align: right; }
+    .design-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; padding: 26px 0 30px; border-top: 1px solid var(--border); }
+    .design-notes > * { min-width: 0; }
+    .note-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 17px; }
+    .note-heading .mono { color: var(--accent); font-size: 11px; }
+    .note-heading h2 { font-size: 19px; font-weight: 500; letter-spacing: -.02em; }
+    .signature-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .signature-list li { display: grid; grid-template-columns: 17px 1fr; gap: 10px; font-size: 12px; color: var(--text-2); }
+    .signature-list .list-mark { color: var(--accent); font: 10px var(--mono); padding-top: 3px; }
+    .signature-list strong { color: var(--text); font-weight: 500; }
+    .platform-box { padding: 18px 20px; background: var(--alt); clip-path: var(--cut); }
+    .platform-row { display: grid; grid-template-columns: 83px 1fr; gap: 12px; font-size: 12px; }
+    .platform-row + .platform-row { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--border); }
+    .platform-row strong { color: var(--primary); font: 600 10px var(--mono); padding-top: 3px; }
+    .platform-row p { color: var(--text-2); }
+    .palette-section { border-top: 1px solid var(--border); padding: 26px 0 0; }
+    .palette-heading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+    .palette-heading h2 { font-size: 19px; font-weight: 500; }
+    .palette-heading .eyebrow { color: var(--accent); }
+    .palette { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; }
+    .token { min-width: 0; }
+    .swatch { height: 28px; margin-bottom: 7px; border: 1px solid var(--border); clip-path: var(--small-cut); background: var(--swatch); }
+    .token-name { display: block; font-size: 10px; color: var(--text-2); }
+    .token-hex { display: block; font: 600 10px/1.8 var(--mono); }
+    .contrast-ledger { margin-top: 22px; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .contrast-ledger summary { cursor: pointer; font-size: 11px; color: var(--text-2); padding: 3px 0; }
+    .contrast-ledger summary strong { color: var(--success); font-weight: 500; margin-left: 10px; }
+    .contrast-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 18px; margin-top: 14px; }
+    .contrast-pair { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--text-2); padding: 6px 0; border-top: 1px solid var(--border); }
+    .contrast-ratio { font: 600 9px var(--mono); color: var(--success); white-space: nowrap; }
+    .contrast-ratio.low { color: var(--danger); }
+    .page-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0 164px; font: 9px var(--mono); color: var(--text-2); }
+    .queue-frame { position: fixed; bottom: 18px; left: 24px; right: 24px; max-width: 1408px; margin-inline: auto; z-index: 20; filter: drop-shadow(0 5px 18px var(--shadow)); }
+    .queue { clip-path: var(--cut); background: var(--surface); border-top: 3px solid var(--accent); box-shadow: inset 0 0 0 1px var(--border); display: grid; grid-template-columns: minmax(200px, 1.2fr) 1fr auto; align-items: center; gap: 24px; padding: 15px 23px 16px; }
+    .queue-state { min-width: 0; }
+    .queue-kicker { display: flex; align-items: center; gap: 7px; font: 600 8px var(--mono); letter-spacing: .08em; color: var(--text-2); margin-bottom: 5px; }
+    .signal { width: 5px; height: 5px; background: var(--accent); }
+    .queue-state h2 { font: 600 15px/1.4 var(--heading); letter-spacing: -.015em; }
+    .queue-state h2 span { font-family: var(--mono); font-weight: 400; }
+    .progress-track { height: 5px; background: var(--alt); margin-top: 8px; overflow: hidden; }
+    .progress-value { width: 37.5%; height: 100%; background: var(--accent); position: relative; transition: width 180ms; }
+    .progress-value::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, transparent, transparent 5px, var(--surface) 5px, var(--surface) 7px); opacity: .25; animation: feed 1.8s linear infinite; background-size: 20px 20px; }
+    .queue.is-stopped .progress-value::after { animation: none; }
+    @keyframes feed { to { background-position: 20px 0; } }
+    .queue-counts { display: grid; grid-template-columns: repeat(4, minmax(42px, 1fr)); gap: 16px; min-width: 0; margin: 0; }
+    .queue-counter { padding-left: 13px; border-left: 1px solid var(--border); }
+    .queue-counter dt { font: 9px var(--mono); color: var(--text-2); margin-bottom: 4px; }
+    .queue-counter dd { margin: 0; font: 400 22px/1 var(--mono); font-variant-numeric: tabular-nums; }
+    .queue-counter.running dd { color: var(--accent); }
+    .queue-counter.completed dd { color: var(--success); }
+    .queue-counter.skipped dd { color: var(--warning); }
+    .queue-counter.failed dd { color: var(--danger); }
+    .queue-actions { text-align: right; }
+    .queue-actions .btn { min-height: 36px; font-size: 11px; }
+    .queue-actions p { margin-top: 5px; font: 8px var(--mono); color: var(--text-2); }
+    .toast { position: fixed; bottom: 146px; left: 50%; transform: translateX(-50%); max-width: min(500px, calc(100% - 32px)); padding: 12px 18px; background: var(--surface); border: 1px solid var(--primary); color: var(--text); box-shadow: 0 4px 20px var(--shadow); z-index: 40; font-size: 12px; }
+    dialog { width: min(440px, calc(100% - 32px)); padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border); box-shadow: 0 20px 80px var(--shadow); }
+    dialog::backdrop { background: #00000080; }
+    .dialog-head { padding: 20px; border-bottom: 1px solid var(--border); background: var(--alt); }
+    .dialog-head h2 { font-size: 20px; }
+    .dialog-head p { font-size: 12px; color: var(--text-2); margin-top: 6px; }
+    .dialog-body { padding: 20px; display: grid; gap: 14px; }
+    .dialog-body label { font-size: 12px; display: grid; gap: 5px; }
+    .dialog-body input { width: 100%; min-width: 0; border: 1px solid var(--border); color: var(--text); background: var(--page); padding: 9px; }
+    .dialog-body p { color: var(--text-2); font-size: 12px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 20px; }
+    body:has(dialog[open]) { overflow: hidden; }
+    @media (min-width: 1500px) { .shell { width: min(1360px, calc(100% - 144px)); } .hero { padding-top: 51px; padding-bottom: 47px; } }
+    @media (max-width: 1050px) {
+      .shell { width: calc(100% - 48px); }
+      .hero { gap: 30px; }
+      .hero-copy { padding-right: 48px; }
+      .hero-copy::after { font-size: 35px; }
+      .plate-title { display: grid; gap: 2px; }
+      .plate-head { grid-template-columns: 55px minmax(100px, 1fr) auto 16px; gap: 12px; }
+      .ordinal { font-size: 31px; }
+      .queue { gap: 18px; padding-inline: 18px; grid-template-columns: 1fr 1fr auto; }
+      .queue-counts { gap: 10px; }
+      .queue-counter { padding-left: 9px; }
+      .queue-counter dt { font-size: 8px; }
+      .queue-actions .btn { font-size: 10px; }
+      .palette { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 13px 10px; }
+      .contrast-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .toolbar .search { max-width: none; }
+      .window-frame.is-wide { margin-inline: -10px; }
+    }
+    @media (max-width: 740px) {
+      .shell { width: calc(100% - 32px); }
+      .site-header { min-height: 80px; }
+      .brand-lockup { gap: 0; }
+      .brand-lockup .logo { width: 126px; }
+      .brand-caption, .mode-control > .eyebrow { display: none; }
+      .theme-toggle { font-size: 11px; padding: 8px 9px; gap: 7px; }
+      .hero { grid-template-columns: 1fr; gap: 22px; padding: 30px 0; }
+      h1 { font-size: clamp(47px, 11vw, 72px); }
+      .hero-copy { justify-self: start; max-width: none; padding-right: 54px; }
+      .hero-copy h2 { font-size: 14px; margin-bottom: 5px; }
+      .hero-copy p { font-size: 12px; }
+      .hero-copy .motif { margin-top: 13px; }
+      .exhibit-caption { align-items: flex-start; gap: 10px; }
+      .exhibit-caption p { max-width: 150px; font-size: 10px; text-align: right; }
+      .exhibit-caption .eyebrow { font-size: 9px; }
+      .titlebar { padding-left: 14px; gap: 10px; min-height: 58px; }
+      .titlebar .logo { width: 70px; }
+      .tool-title { padding-left: 10px; column-gap: 8px; }
+      .tool-title h2 { font-size: 14px; }
+      .version { font-size: 8px; }
+      .window-controls { padding: 7px 5px; }
+      .window-control { width: 25px; }
+      .document-strip { padding: 10px 13px; flex-wrap: wrap; gap: 5px 10px; }
+      .document-strip p { font-size: 10px; }
+      .demo-tag { font-size: 8px; }
+      .process { padding: 13px 10px 14px 29px; }
+      .spine-rail { left: 13px; top: 46px; bottom: 49px; }
+      .work-section::before { left: -20px; width: 10px; height: 10px; top: 31px; }
+      .plate-head { padding: 12px 10px; grid-template-columns: 37px minmax(0, 1fr) 12px; gap: 9px; min-height: 72px; }
+      .ordinal { font-size: 26px; padding-right: 7px; }
+      .plate-title strong { font-size: 14px; }
+      .plate-summary { font-size: 10px; line-height: 1.4; }
+      .phase { grid-column: 2; grid-row: 2; font-size: 8px; margin-top: -5px; }
+      .chevron { grid-column: 3; grid-row: 1; width: 12px; }
+      .ordinal { grid-row: 1 / 3; }
+      .configure-intro { padding: 13px 10px 0; flex-wrap: wrap; gap: 6px; }
+      .configure-intro p { font-size: 11px; }
+      .configure-intro .edit-count { font-size: 9px; }
+      .toolbar { padding: 11px 10px; gap: 6px; }
+      .btn { font-size: 10px; padding: 7px 8px; }
+      .search { order: -1; flex-basis: 100%; width: 100%; }
+      .grid-status { flex-direction: column; gap: 4px; padding: 9px 10px; font-size: 9px; }
+      .legend { font-size: 9px; }
+      .panel-content { padding: 14px 12px; }
+      .scope-content, .execute-content { align-items: flex-start; flex-direction: column; gap: 13px; }
+      .scope-content h3, .execute-content h3 { font-size: 13px; }
+      .window-bottom { padding: 9px 13px; font-size: 8px; flex-wrap: wrap; gap: 5px; }
+      .below-exhibit { align-items: flex-start; padding-bottom: 24px; font-size: 10px; }
+      .below-exhibit span:last-child { font-size: 8px; }
+      .design-notes { grid-template-columns: 1fr; gap: 25px; }
+      .note-heading h2, .palette-heading h2 { font-size: 18px; }
+      .platform-box { padding: 15px; }
+      .platform-row { grid-template-columns: 72px 1fr; }
+      .palette { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .contrast-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .queue-frame { bottom: 8px; left: 8px; right: 8px; }
+      .queue { grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 14px; }
+      .queue-state { grid-column: 1; }
+      .queue-state h2 { font-size: 13px; }
+      .queue-kicker { font-size: 7px; }
+      .queue-counts { grid-column: 1 / -1; grid-row: 2; gap: 15px; margin: 0; }
+      .queue-counter { padding-left: 9px; }
+      .queue-counter dd { font-size: 18px; }
+      .queue-counter dt { font-size: 8px; }
+      .queue-actions { grid-column: 2; grid-row: 1; }
+      .queue-actions .btn { white-space: normal; text-align: left; font-size: 10px; min-height: 36px; }
+      .queue-actions p { font-size: 7px; }
+      .page-footer { padding-bottom: 183px; font-size: 8px; align-items: flex-start; }
+      .toast { bottom: 160px; }
+    }
+    @media (max-width: 390px) {
+      .titlebar { gap: 8px; }
+      .titlebar .logo { width: 57px; }
+      .tool-title h2 { font-size: 13px; }
+      .tool-title { row-gap: 2px; }
+      .window-control { width: 23px; }
+      .palette { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="site-header">
+      <div class="brand-lockup">
+        <div><img class="logo logo-blue" src="../../../docs-site/assets/logo-blue.png" alt="Bainona" width="1054" height="280"><img class="logo logo-white" src="../../../docs-site/assets/logo-white.png" alt="Bainona" width="1054" height="280"></div>
+        <p class="brand-caption eyebrow">Engineering interfaces<br>Design direction / 05</p>
+      </div>
+      <div class="mode-control"><span class="eyebrow">Viewing conditions</span><button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode"><svg aria-hidden="true"><use href="#icon-sun"></use></svg><span id="theme-label">Light</span><span class="toggle-track" aria-hidden="true"></span></button></div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="direction-title">
+        <div><p class="eyebrow">05 / A sequence you can see</p><h1 id="direction-title">Process <span>Spine.</span></h1></div>
+        <div class="hero-copy"><h2>Measured. Procedural. Quietly industrial.</h2><p>One continuous path through the work. Open what needs attention. Fold away what is settled. Keep execution in sight.</p><div class="motif" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
+      </section>
+
+      <section aria-labelledby="exhibit-label">
+        <div class="exhibit-caption"><h2 class="eyebrow" id="exhibit-label">Working interface / Sheet Manager</h2><p>Click a numbered plate to unfold the work.</p></div>
+        <div class="window-frame" id="window-frame">
+          <div class="tool-window" id="tool-window">
+            <div class="titlebar">
+              <div><img class="logo logo-blue" src="../../../docs-site/assets/logo-blue.png" alt="Bainona" width="1054" height="280"><img class="logo logo-white" src="../../../docs-site/assets/logo-white.png" alt="Bainona" width="1054" height="280"></div>
+              <div class="tool-title"><h2>Sheet Manager</h2><span class="version">v1.2.0.0</span></div>
+              <div class="window-controls"><button class="window-control" id="minimize" type="button" aria-label="Minimise tool preview" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-minus"></use></svg></button><button class="window-control" id="maximize" type="button" aria-label="Maximise tool preview" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-maximize"></use></svg></button><button class="window-control close" id="close-window" type="button" aria-label="Close tool preview"><svg aria-hidden="true"><use href="#icon-close"></use></svg></button></div>
+            </div>
+            <div class="window-body">
+              <div class="document-strip"><p><span class="eyebrow">Active set</span>&nbsp; / &nbsp;<strong>Architectural sheets</strong></p><span class="demo-tag">INTERACTIVE DESIGN PREVIEW</span></div>
+              <div class="process" id="process" aria-label="Sheet Manager workflow">
+                <div class="spine-rail" aria-hidden="true"><div class="spine-fill" id="spine-fill"></div></div>
+
+                <section class="work-section is-complete" data-step="1" data-open="false">
+                  <div class="plate">
+                    <h3><button class="plate-head" type="button" id="scope-head" aria-expanded="false" aria-controls="scope-panel"><span class="ordinal">01</span><span class="plate-title"><strong>Scope</strong><span class="plate-summary" id="scope-summary">Select sheets · 8 architectural sheets</span></span><span class="phase"><svg aria-hidden="true"><use href="#icon-check"></use></svg>Done / edit scope</span><svg class="chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></button></h3>
+                    <div class="section-panel" id="scope-panel" role="region" aria-labelledby="scope-head" inert><div class="panel-inner"><div class="panel-content"><div class="scope-content"><div><h3>Start with a deliberate scope.</h3><p>Current document · architectural drawing set</p></div><label class="scope-check"><input id="include-sheets" type="checkbox">Tick all sheets in this set</label></div><div class="scope-summary-note" id="scope-detail">08 SHEETS DISCOVERED / 08 IN SCOPE / MANUAL SELECTION</div></div></div></div>
+                  </div>
+                </section>
+
+                <section class="work-section is-current" data-step="2" data-open="true">
+                  <div class="plate">
+                    <h3><button class="plate-head" type="button" id="configure-head" aria-expanded="true" aria-controls="configure-panel"><span class="ordinal">02</span><span class="plate-title"><strong>Configure</strong><span class="plate-summary">Edit values · sheet parameters</span></span><span class="phase"><span class="phase-dot" aria-hidden="true"></span>Current</span><svg class="chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></button></h3>
+                    <div class="section-panel" id="configure-panel" role="region" aria-labelledby="configure-head"><div class="panel-inner">
+                      <div class="configure-intro"><p>Adjust the set. Every change stays visible.</p><span class="edit-count"><svg aria-hidden="true"><use href="#icon-edit"></use></svg><span id="staged-count">01 STAGED EDIT</span></span></div>
+                      <div class="toolbar" aria-label="Sheet actions">
+                        <button class="btn primary" id="apply" type="button"><svg aria-hidden="true"><use href="#icon-play"></use></svg>Apply</button>
+                        <button class="btn" id="duplicate" type="button"><svg aria-hidden="true"><use href="#icon-copy"></use></svg>Duplicate...</button>
+                        <div class="columns-wrap"><button class="btn" id="columns" type="button" aria-expanded="false" aria-controls="column-menu"><svg aria-hidden="true"><use href="#icon-columns"></use></svg>Columns...</button><div class="column-menu" id="column-menu" hidden><p class="eyebrow">Visible columns</p><label><input type="checkbox" data-column="title" checked>Title block</label><label><input type="checkbox" data-column="revision" checked>Revision</label></div></div>
+                        <button class="btn danger" id="remove" type="button"><svg aria-hidden="true"><use href="#icon-trash"></use></svg>Remove</button>
+                        <button class="btn" type="button" disabled title="Export is unavailable in this design preview"><svg aria-hidden="true"><use href="#icon-export"></use></svg>Export</button>
+                        <label class="search"><span class="sr-only">Filter sheets by number, name, title block, revision or status</span><svg aria-hidden="true"><use href="#icon-search"></use></svg><input id="sheet-filter" type="search" placeholder="Filter sheets..." autocomplete="off"></label>
+                      </div>
+                      <div class="grid-scroll" tabindex="0" aria-label="Sheet grid; scroll horizontally on small screens">
+                        <table id="sheet-grid" role="grid" aria-label="Architectural sheets" aria-multiselectable="true">
+                          <thead><tr><th scope="col"><input id="tick-all" type="checkbox" aria-label="Tick all visible sheets"></th><th scope="col">Number</th><th scope="col">Name</th><th scope="col" data-col="title">Title block</th><th scope="col" data-col="revision">Revision</th><th scope="col">Status</th></tr></thead>
+                          <tbody id="sheet-rows">
+                            <tr data-id="A-101" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-101"></td><td>A-101</td><td class="sheet-name">Ground Floor Plan</td><td data-col="title">A1 Bainona</td><td data-col="revision">R2</td><td><span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span></td></tr>
+                            <tr data-id="A-102" aria-selected="true" tabindex="0"><td><input type="checkbox" aria-label="Tick A-102" checked></td><td>A-102</td><td class="sheet-name staged-name"><span class="current-name">First Floor Plan</span><span class="before-edit"><svg aria-hidden="true"><use href="#icon-edit"></use></svg>was <del>First Floor</del></span></td><td data-col="title">A1 Bainona</td><td data-col="revision">R2</td><td><span class="status edited"><svg aria-hidden="true"><use href="#icon-edit"></use></svg>EDITED</span><span class="status-note">Name change staged</span></td></tr>
+                            <tr data-id="A-103" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-103"></td><td>A-103</td><td class="sheet-name">Roof Plan</td><td data-col="title" class="no-title">(none)</td><td data-col="revision">R1</td><td><span class="status error"><svg aria-hidden="true"><use href="#icon-error"></use></svg>ERROR</span><span class="status-note">No title block</span></td></tr>
+                            <tr data-id="A-104" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-104"></td><td>A-104</td><td class="sheet-name">Typical Floor Plan L3-L9</td><td data-col="title">A1 Bainona</td><td data-col="revision">R3</td><td><span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span></td></tr>
+                            <tr data-id="A-201" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-201"></td><td>A-201</td><td class="sheet-name">Sections A-A, B-B</td><td data-col="title">A1 Bainona</td><td data-col="revision">R1</td><td><span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span></td></tr>
+                            <tr data-id="A-301" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-301"></td><td>A-301</td><td class="sheet-name">Wall Details</td><td data-col="title">A1 Bainona</td><td data-col="revision">R0</td><td><span class="status warning"><svg aria-hidden="true"><use href="#icon-warning"></use></svg>WARNING</span><span class="status-note">Unplaced views</span></td></tr>
+                            <tr data-id="A-302" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-302"></td><td>A-302</td><td class="sheet-name">Stair Details</td><td data-col="title">A1 Bainona</td><td data-col="revision">R0</td><td><span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span></td></tr>
+                            <tr data-id="A-901" aria-selected="false" tabindex="0"><td><input type="checkbox" aria-label="Tick A-901"></td><td>A-901</td><td class="sheet-name">Door Schedule</td><td data-col="title">A3 Bainona</td><td data-col="revision">R1</td><td><span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span></td></tr>
+                          </tbody>
+                        </table>
+                        <p class="empty-result" id="empty-result" hidden>No matching sheets. Try a number, name or status.</p>
+                      </div>
+                      <div class="grid-status"><strong id="grid-status" role="status" aria-live="polite">8 sheets · 1 ticked · 1 staged edit</strong><span class="legend">Selected A-102 · changes are staged</span></div>
+                    </div></div>
+                  </div>
+                </section>
+
+                <section class="work-section" data-step="3" data-open="false">
+                  <div class="plate">
+                    <h3><button class="plate-head" type="button" id="inspect-head" aria-expanded="false" aria-controls="inspect-panel"><span class="ordinal">03</span><span class="plate-title"><strong>Inspect</strong><span class="plate-summary">Review · 1 error / 1 warning</span></span><span class="phase">Next / review</span><svg class="chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></button></h3>
+                    <div class="section-panel" id="inspect-panel" role="region" aria-labelledby="inspect-head" inert><div class="panel-inner"><div class="panel-content review-list" id="review-list">
+                      <div class="review-item error" data-review="A-103"><svg aria-hidden="true"><use href="#icon-error"></use></svg><div><strong><span class="mono">A-103</span> · No title block</strong><p>This item will be reported as failed in the queue preview.</p></div></div>
+                      <div class="review-item warning" data-review="A-301"><svg aria-hidden="true"><use href="#icon-warning"></use></svg><div><strong><span class="mono">A-301</span> · Unplaced views</strong><p>This item will be skipped in the queue preview.</p></div></div>
+                      <div class="review-item edited" data-review="A-102"><svg aria-hidden="true"><use href="#icon-edit"></use></svg><div><strong><span class="mono">A-102</span> · Name change</strong><p>First Floor → First Floor Plan. One staged parameter edit.</p></div></div>
+                    </div></div></div>
+                  </div>
+                </section>
+
+                <section class="work-section" data-step="4" data-open="false">
+                  <div class="plate">
+                    <h3><button class="plate-head" type="button" id="execute-head" aria-expanded="false" aria-controls="execute-panel"><span class="ordinal">04</span><span class="plate-title"><strong>Execute</strong><span class="plate-summary">Apply · controlled execution queue</span></span><span class="phase">Queue preview</span><svg class="chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></button></h3>
+                    <div class="section-panel" id="execute-panel" role="region" aria-labelledby="execute-head" inert><div class="panel-inner"><div class="panel-content execute-content"><div><h3>One item at a time. A visible result.</h3><p>The fixed readout stays in view as you work. Stop safely after the current item.</p></div><button class="btn primary" id="run-preview" type="button"><svg aria-hidden="true"><use href="#icon-play"></use></svg>Run queue preview</button></div></div></div>
+                  </div>
+                </section>
+              </div>
+              <div class="window-bottom"><span>BAINONA / DOCUMENT TOOLS</span><span>LOCAL SIMULATION · NO REVIT CONNECTION</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="closed-window" id="closed-window" hidden><h2>Preview closed.</h2><p>The design study is still here.</p><button class="btn primary" id="reopen" type="button">Reopen Sheet Manager</button></div>
+        <div class="below-exhibit"><span>Try the plates, sheet checkboxes, filter and queue controls.</span><span>01 SCOPE → 02 CONFIGURE → 03 INSPECT → 04 EXECUTE</span></div>
+      </section>
+
+      <section class="design-notes" aria-label="Design rationale and implementation">
+        <div><div class="note-heading"><span class="mono">/ 01</span><h2>Signature details</h2></div><ul class="signature-list"><li><span class="list-mark">↳</span><span><strong>A continuous spine.</strong> The line fills as later work sections open. Large ordinals keep the sequence legible.</span></li><li><span class="list-mark">↳</span><span><strong>Plates with a purpose.</strong> Opposing 45° cuts, shallow inset bands and graphite surfaces give each stage a physical edge.</span></li><li><span class="list-mark">↳</span><span><strong>Less work on the surface.</strong> Completed stages fold into editable summaries. The dense grid unfolds exactly where it belongs.</span></li><li><span class="list-mark">↳</span><span><strong>Execution as a readout.</strong> Persistent counts and a safe stop control make the next outcome visible.</span></li></ul></div>
+        <div><div class="note-heading"><span class="mono">/ 02</span><h2>WPF vs WebView2</h2></div><div class="platform-box"><div class="platform-row"><strong>PLAIN WPF</strong><p>The layout is feasible with custom Expander templates, a DataGrid, Path geometry for chamfers, bindings for counts and Storyboards for motion.</p></div><div class="platform-row"><strong>WEBVIEW2</strong><p>Runs this exact HTML/CSS/JS: CSS clip-path plates, grid-track disclosure, live filtering and calculated contrast. Revit actions would need a host bridge.</p></div></div></div>
+      </section>
+
+      <section class="palette-section" aria-labelledby="palette-title"><div class="palette-heading"><h2 id="palette-title">Material &amp; signal palette</h2><p class="eyebrow" id="palette-mode">Light conditions / 11 tokens</p></div><div class="palette" id="palette"></div><details class="contrast-ledger"><summary>WCAG contrast ledger <strong id="contrast-summary"></strong></summary><div class="contrast-list" id="contrast-list"></div></details></section>
+    </main>
+    <footer class="page-footer"><span>BAINONA / INTERFACE STUDIES / 05</span><span>PROCESS SPINE · A DESIGN PROPOSAL</span></footer>
+  </div>
+
+  <aside class="queue-frame" aria-label="Simulated execution queue">
+    <div class="queue" id="queue">
+      <div class="queue-state"><p class="queue-kicker"><span class="signal" aria-hidden="true"></span>EXECUTION QUEUE / SIMULATED</p><h2 id="queue-title" role="status" aria-live="polite">Applying <span>3 / 8</span> sheets</h2><div class="progress-track" id="progress-track" role="progressbar" aria-label="Queue progress" aria-valuemin="0" aria-valuemax="8" aria-valuenow="3"><div class="progress-value" id="progress-value"></div></div></div>
+      <dl class="queue-counts"><div class="queue-counter running"><dt>Running</dt><dd class="mono" id="count-running">01</dd></div><div class="queue-counter completed"><dt>Completed</dt><dd class="mono" id="count-completed">02</dd></div><div class="queue-counter skipped"><dt>Skipped</dt><dd class="mono" id="count-skipped">00</dd></div><div class="queue-counter failed"><dt>Failed</dt><dd class="mono" id="count-failed">00</dd></div></dl>
+      <div class="queue-actions"><button class="btn" id="stop-queue" type="button" aria-label="Cancel application: Stop after current item"><svg aria-hidden="true"><use href="#icon-stop"></use></svg><span>Stop after current item</span></button><p id="queue-hint">CANCEL AT AN ITEM BOUNDARY</p></div>
+    </div>
+  </aside>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="action-dialog" aria-labelledby="dialog-title"><form id="dialog-form"><div class="dialog-head"><h2 id="dialog-title">Duplicate sheet</h2><p id="dialog-description">Add a copy to this local design preview.</p></div><div class="dialog-body" id="dialog-body"></div><div class="dialog-actions"><button class="btn" id="dialog-cancel" type="button">Cancel</button><button class="btn primary" id="dialog-confirm" type="submit">Add to preview</button></div></form></dialog>
+
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <symbol id="icon-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.2"></circle><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"></path></symbol>
+      <symbol id="icon-check" viewBox="0 0 20 20"><path d="m4 10 4 4 8-8"></path></symbol>
+      <symbol id="icon-chevron" viewBox="0 0 20 20"><path d="m5 7 5 5 5-5"></path></symbol>
+      <symbol id="icon-edit" viewBox="0 0 20 20"><path d="m4 12-1 5 5-1L17 7l-4-4ZM11 5l4 4"></path></symbol>
+      <symbol id="icon-error" viewBox="0 0 20 20"><path d="m6 2 8 0 4 4 0 8-4 4H6l-4-4V6ZM10 6v5m0 3v.2"></path></symbol>
+      <symbol id="icon-warning" viewBox="0 0 20 20"><path d="m10 2 8 15H2ZM10 7v4m0 3v.2"></path></symbol>
+      <symbol id="icon-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></symbol>
+      <symbol id="icon-play" viewBox="0 0 20 20"><path d="m6 3 10 7-10 7Z"></path></symbol>
+      <symbol id="icon-stop" viewBox="0 0 20 20"><path d="M5 5h10v10H5Z"></path></symbol>
+      <symbol id="icon-copy" viewBox="0 0 20 20"><path d="M7 7h10v10H7ZM3 13V3h10"></path></symbol>
+      <symbol id="icon-columns" viewBox="0 0 20 20"><path d="M2 3h16v14H2ZM7 3v14m6-14v14"></path></symbol>
+      <symbol id="icon-trash" viewBox="0 0 20 20"><path d="M3 5h14M5 5l1 12h8l1-12M7 5V2h6v3M8 8v6m4-6v6"></path></symbol>
+      <symbol id="icon-export" viewBox="0 0 20 20"><path d="M10 2v10M6 8l4 4 4-4M3 12v5h14v-5"></path></symbol>
+      <symbol id="icon-minus" viewBox="0 0 20 20"><path d="M4 13h12"></path></symbol>
+      <symbol id="icon-maximize" viewBox="0 0 20 20"><path d="M4 4h12v12H4Z"></path></symbol>
+      <symbol id="icon-close" viewBox="0 0 20 20"><path d="m4 4 12 12M4 16 16 4"></path></symbol>
+    </defs>
+  </svg>
+
+  <script>
+    'use strict';
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const allRows = () => $$('#sheet-rows tr');
+    const checkedRows = () => allRows().filter(row => $('input', row).checked);
+    const visibleRows = () => allRows().filter(row => !row.hidden);
+    const pad = value => String(value).padStart(2, '0');
+    let toastTimer;
+    function notify(message) {
+      clearTimeout(toastTimer);
+      $('#toast').textContent = message;
+      $('#toast').hidden = false;
+      toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 4500);
+    }
+
+    // The saved preference takes priority; otherwise follow the OS, including later changes.
+    let explicitTheme = false;
+    try { explicitTheme = ['light', 'dark'].includes(localStorage.getItem('bainona-process-spine-mode')); } catch (_) {}
+    function setTheme(mode) {
+      document.documentElement.dataset.theme = mode;
+      $('#theme-toggle').setAttribute('aria-checked', String(mode === 'dark'));
+      $('#theme-label').textContent = mode === 'dark' ? 'Dark' : 'Light';
+      renderPalette();
+    }
+    $('#theme-toggle').addEventListener('click', () => {
+      const mode = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      explicitTheme = true;
+      try { localStorage.setItem('bainona-process-spine-mode', mode); } catch (_) {}
+      setTheme(mode);
+    });
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+      if (!explicitTheme) setTheme(event.matches ? 'dark' : 'light');
+    });
+
+    // Disclosure uses grid tracks rather than fixed heights, so a filtered grid still fits.
+    let reachedStep = 2;
+    function updateSpine() {
+      const sections = $$('.work-section');
+      const rail = $('.spine-rail');
+      const start = sections[0].offsetTop + 37;
+      const end = sections[3].offsetTop + 37;
+      const target = sections[reachedStep - 1].offsetTop + 37;
+      rail.style.top = start + 'px';
+      rail.style.bottom = Math.max(0, $('#process').clientHeight - end) + 'px';
+      $('#spine-fill').style.height = ((target - start) / Math.max(1, end - start) * 100) + '%';
+    }
+    function setSection(section, open) {
+      section.dataset.open = String(open);
+      $('.plate-head', section).setAttribute('aria-expanded', String(open));
+      $('.section-panel', section).inert = !open;
+      if (open) reachedStep = Math.max(reachedStep, Number(section.dataset.step));
+      updateSpine();
+    }
+    $$('.plate-head').forEach(button => button.addEventListener('click', () => {
+      const section = button.closest('.work-section');
+      setSection(section, section.dataset.open !== 'true');
+    }));
+    new ResizeObserver(updateSpine).observe($('#process'));
+    $$('.section-panel').forEach(panel => panel.addEventListener('transitionend', updateSpine));
+
+    function selectRow(row) {
+      allRows().forEach(item => item.setAttribute('aria-selected', String(item === row)));
+      $('.legend').textContent = 'Selected ' + row.dataset.id + ' · changes are staged';
+    }
+    function bindRow(row) {
+      row.addEventListener('click', () => selectRow(row));
+      row.addEventListener('keydown', event => {
+        if (event.target !== row) return;
+        if (event.key === 'Enter') { event.preventDefault(); selectRow(row); }
+        if (event.key === ' ') { event.preventDefault(); const box = $('input', row); box.checked = !box.checked; selectRow(row); updateCounts(); }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const items = visibleRows();
+          const next = items[items.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)];
+          if (next) { next.focus(); selectRow(next); }
+        }
+      });
+      $('input', row).addEventListener('change', updateCounts);
+    }
+    function updateCounts() {
+      const rows = allRows();
+      const ticks = checkedRows().length;
+      const edits = rows.filter(row => $('.edited', row)).length;
+      $('#grid-status').textContent = rows.length + ' sheets · ' + ticks + ' ticked · ' + edits + ' staged edit' + (edits === 1 ? '' : 's');
+      $('#staged-count').textContent = pad(edits) + ' STAGED EDIT' + (edits === 1 ? '' : 'S');
+      const visible = visibleRows();
+      const visibleTicks = visible.filter(row => $('input', row).checked).length;
+      $('#tick-all').checked = visible.length > 0 && visibleTicks === visible.length;
+      $('#tick-all').indeterminate = visibleTicks > 0 && visibleTicks < visible.length;
+      $('#tick-all').disabled = visible.length === 0;
+      $('#include-sheets').checked = rows.length > 0 && ticks === rows.length;
+      $('#include-sheets').indeterminate = ticks > 0 && ticks < rows.length;
+      $('#include-sheets').disabled = rows.length === 0;
+      $('#empty-result').hidden = visible.length !== 0;
+      $('#scope-summary').textContent = 'Select sheets · ' + rows.length + ' architectural sheets';
+      $('#scope-detail').textContent = pad(rows.length) + ' SHEETS DISCOVERED / ' + pad(rows.length) + ' IN SCOPE / MANUAL SELECTION';
+      $('#duplicate').disabled = ticks !== 1;
+      $('#remove').disabled = ticks === 0;
+      $('#apply').disabled = rows.length === 0;
+      $('#run-preview').disabled = rows.length === 0;
+      const errors = rows.filter(row => $('.error', row)).length;
+      const warnings = rows.filter(row => $('.warning', row)).length;
+      $('#inspect-head .plate-summary').textContent = 'Review · ' + errors + ' error' + (errors === 1 ? '' : 's') + ' / ' + warnings + ' warning' + (warnings === 1 ? '' : 's');
+      $$('[data-review]').forEach(item => { item.hidden = !rows.some(row => row.dataset.id === item.dataset.review); });
+      requestAnimationFrame(updateSpine);
+    }
+    allRows().forEach(bindRow);
+    $('#tick-all').addEventListener('change', event => { visibleRows().forEach(row => { $('input', row).checked = event.target.checked; }); updateCounts(); });
+    function filterRows() {
+      const query = $('#sheet-filter').value.trim().toLowerCase();
+      allRows().forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(query); });
+      updateCounts();
+    }
+    $('#sheet-filter').addEventListener('input', filterRows);
+    $('#include-sheets').addEventListener('change', event => {
+      allRows().forEach(row => { $('input', row).checked = event.target.checked; });
+      updateCounts();
+    });
+    $('#columns').addEventListener('click', () => {
+      $('#column-menu').hidden = !$('#column-menu').hidden;
+      $('#columns').setAttribute('aria-expanded', String(!$('#column-menu').hidden));
+    });
+    $$('#column-menu input').forEach(input => input.addEventListener('change', () => {
+      $$('[data-col="' + input.dataset.column + '"]').forEach(cell => { cell.hidden = !input.checked; });
+    }));
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.columns-wrap')) { $('#column-menu').hidden = true; $('#columns').setAttribute('aria-expanded', 'false'); }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !$('#column-menu').hidden) { $('#column-menu').hidden = true; $('#columns').setAttribute('aria-expanded', 'false'); $('#columns').focus(); }
+    });
+
+    // Optional toolbar actions operate only on this local mock, never on a Revit document.
+    let dialogAction = null;
+    const dialog = $('#action-dialog');
+    function openDialog(title, description, body, confirm, action) {
+      $('#dialog-title').textContent = title;
+      $('#dialog-description').textContent = description;
+      $('#dialog-body').replaceChildren(...body);
+      $('#dialog-confirm').textContent = confirm;
+      dialogAction = action;
+      dialog.showModal();
+    }
+    function field(label, value, id) {
+      const wrapper = document.createElement('label');
+      wrapper.textContent = label;
+      const input = document.createElement('input');
+      input.id = id; input.value = value; input.required = true; input.maxLength = 100;
+      wrapper.append(input);
+      return wrapper;
+    }
+    $('#duplicate').addEventListener('click', () => {
+      const row = checkedRows()[0];
+      if (!row || checkedRows().length !== 1) return;
+      const sourceName = $('.current-name', row) || $('.sheet-name', row);
+      openDialog('Duplicate ' + row.dataset.id, 'Add one sheet to the local preview.', [field('New sheet number', row.dataset.id + '-COPY', 'new-number'), field('Sheet name', sourceName.textContent.trim(), 'new-name')], 'Add to preview', () => {
+        const number = $('#new-number').value.trim();
+        const name = $('#new-name').value.trim();
+        if (!number || !name) return false;
+        if (allRows().some(item => item.dataset.id.toLowerCase() === number.toLowerCase())) { $('#new-number').setCustomValidity('Use a unique sheet number.'); $('#new-number').reportValidity(); return false; }
+        const copy = row.cloneNode(true);
+        copy.dataset.id = number;
+        copy.cells[1].textContent = number;
+        copy.cells[2].textContent = name;
+        copy.cells[2].className = 'sheet-name';
+        if ($('.edited', copy)) copy.cells[5].innerHTML = '<span class="status ok"><svg aria-hidden="true"><use href="#icon-check"></use></svg>OK</span>';
+        const checkbox = $('input', copy);
+        checkbox.checked = false; checkbox.setAttribute('aria-label', 'Tick ' + number);
+        $('#sheet-rows').append(copy); bindRow(copy); selectRow(copy); filterRows();
+        notify(number + ' added to the preview.');
+        return true;
+      });
+      $('#new-number').addEventListener('input', event => event.target.setCustomValidity(''));
+    });
+    $('#remove').addEventListener('click', () => {
+      const rows = checkedRows();
+      if (!rows.length) return;
+      const note = document.createElement('p');
+      note.textContent = rows.map(row => row.dataset.id).join(', ') + '. These items leave the preview set only.';
+      openDialog('Remove ' + rows.length + ' sheet' + (rows.length === 1 ? '' : 's') + '?', 'Change the scope of this local mock.', [note], 'Remove from preview', () => {
+        rows.forEach(row => row.remove());
+        const remaining = allRows();
+        if (!remaining.some(row => row.getAttribute('aria-selected') === 'true')) {
+          if (remaining[0]) selectRow(remaining[0]); else $('.legend').textContent = 'No sheet selected';
+        }
+        filterRows(); notify(rows.length + ' removed from the preview set.'); return true;
+      });
+    });
+    $('#dialog-form').addEventListener('submit', event => { event.preventDefault(); if (dialogAction && dialogAction()) dialog.close(); });
+    $('#dialog-cancel').addEventListener('click', () => dialog.close());
+
+    // A static running snapshot is visible initially. Apply plays a deterministic queue.
+    let queueTimer = null;
+    let queueItems = allRows().map(row => ({ id: row.dataset.id, result: $('.error', row) ? 'failed' : $('.warning', row) ? 'skipped' : 'completed' }));
+    let finished = 2;
+    let counts = { completed: 2, skipped: 0, failed: 0 };
+    let queueRunning = true;
+    let stopRequested = false;
+    function paintQueue() {
+      const total = queueItems.length;
+      const current = Math.min(finished + (queueRunning ? 1 : 0), total);
+      $('#count-running').textContent = pad(queueRunning ? 1 : 0);
+      Object.keys(counts).forEach(key => { $('#count-' + key).textContent = pad(counts[key]); });
+      $('#progress-value').style.width = (total ? current / total * 100 : 0) + '%';
+      $('#progress-track').setAttribute('aria-valuemax', String(total));
+      $('#progress-track').setAttribute('aria-valuenow', String(current));
+      $('#queue').classList.toggle('is-stopped', !queueRunning);
+      if (queueRunning) {
+        $('#queue-title').innerHTML = 'Applying <span>' + current + ' / ' + total + '</span> sheets';
+        $('#stop-queue').disabled = stopRequested;
+        $('#queue-hint').textContent = stopRequested ? 'STOPPING AFTER THIS ITEM' : 'CANCEL AT AN ITEM BOUNDARY';
+      } else {
+        $('#queue-title').innerHTML = finished === total ? 'Queue finished <span>' + finished + ' / ' + total + '</span>' : 'Queue stopped <span>' + finished + ' / ' + total + '</span>';
+        $('#stop-queue').disabled = true;
+        $('#queue-hint').textContent = finished === total ? 'APPLY TO REPLAY THE QUEUE' : (total - finished) + ' PENDING · APPLY TO RESTART';
+      }
+    }
+    function finishItem() {
+      clearTimeout(queueTimer);
+      if (!queueRunning) return;
+      const item = queueItems[finished];
+      if (item) counts[item.result]++;
+      finished++;
+      if (stopRequested || finished >= queueItems.length) queueRunning = false;
+      paintQueue();
+      if (queueRunning) queueTimer = setTimeout(finishItem, 1400);
+    }
+    function startQueue() {
+      clearTimeout(queueTimer);
+      queueItems = allRows().map(row => ({ id: row.dataset.id, result: $('.error', row) ? 'failed' : $('.warning', row) ? 'skipped' : 'completed' }));
+      if (!queueItems.length) { notify('Add a sheet before running the queue.'); return; }
+      finished = 0; counts = { completed: 0, skipped: 0, failed: 0 }; stopRequested = false; queueRunning = true;
+      setSection($('[data-step="4"]'), true);
+      paintQueue();
+      queueTimer = setTimeout(finishItem, 1400);
+      notify('Queue simulation started for ' + queueItems.length + ' sheets. No model changes are made.');
+    }
+    $('#apply').addEventListener('click', startQueue);
+    $('#run-preview').addEventListener('click', startQueue);
+    $('#stop-queue').addEventListener('click', () => {
+      stopRequested = true; paintQueue();
+      if (!queueTimer) queueTimer = setTimeout(finishItem, 1100);
+      notify('Stop requested. The current item will finish first.');
+    });
+
+    $('#minimize').addEventListener('click', () => {
+      const minimized = $('#tool-window').classList.toggle('is-minimized');
+      $('#minimize').setAttribute('aria-pressed', String(minimized));
+      $('#minimize').setAttribute('aria-label', minimized ? 'Restore tool preview' : 'Minimise tool preview');
+    });
+    $('#maximize').addEventListener('click', () => {
+      const wide = $('#window-frame').classList.toggle('is-wide');
+      $('#maximize').setAttribute('aria-pressed', String(wide));
+      $('#maximize').setAttribute('aria-label', wide ? 'Restore tool preview width' : 'Maximise tool preview');
+    });
+    $('#close-window').addEventListener('click', () => { $('#window-frame').hidden = true; $('#closed-window').hidden = false; $('#reopen').focus(); });
+    $('#reopen').addEventListener('click', () => { $('#closed-window').hidden = true; $('#window-frame').hidden = false; $('#close-window').focus(); updateSpine(); });
+
+    // WCAG 2.x relative luminance, with no rounding before the AA threshold check.
+    function luminance(hex) {
+      const channels = hex.replace('#', '').match(/.{2}/g).map(value => {
+        const c = parseInt(value, 16) / 255;
+        return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+      });
+      return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+    }
+    function contrast(a, b) {
+      const first = luminance(a), second = luminance(b);
+      return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+    }
+    function renderPalette() {
+      const style = getComputedStyle(document.documentElement);
+      const tokens = ['page', 'surface', 'alt', 'border', 'text', 'text-2', 'primary', 'accent', 'success', 'warning', 'danger'];
+      const colors = {};
+      tokens.concat(['on-fill']).forEach(token => { colors[token] = style.getPropertyValue('--' + token).trim().toUpperCase(); });
+      $('#palette').replaceChildren(...tokens.map(token => {
+        const card = document.createElement('div'); card.className = 'token';
+        const swatch = document.createElement('div'); swatch.className = 'swatch'; swatch.style.setProperty('--swatch', colors[token]); swatch.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span'); label.className = 'token-name'; label.textContent = token;
+        const value = document.createElement('span'); value.className = 'token-hex'; value.textContent = colors[token];
+        card.append(swatch, label, value); return card;
+      }));
+      const pairs = [];
+      ['text', 'text-2', 'primary', 'accent', 'success', 'warning', 'danger'].forEach(foreground => {
+        ['page', 'surface', 'alt'].forEach(background => pairs.push([foreground, background]));
+      });
+      ['primary', 'accent', 'danger'].forEach(background => pairs.push(['on-fill', background]));
+      let low = 0;
+      $('#contrast-list').replaceChildren(...pairs.map(([foreground, background]) => {
+        const ratio = contrast(colors[foreground], colors[background]);
+        const pass = ratio >= 4.5;
+        if (!pass) low++;
+        const item = document.createElement('div'); item.className = 'contrast-pair';
+        const label = document.createElement('span'); label.textContent = foreground + ' / ' + background;
+        const value = document.createElement('span'); value.className = 'contrast-ratio' + (pass ? '' : ' low'); value.textContent = ratio.toFixed(2) + ':1 ' + (pass ? 'PASS' : 'LOW');
+        item.append(label, value); return item;
+      }));
+      $('#contrast-summary').textContent = low ? low + ' low / ' + pairs.length + ' checked' : pairs.length + ' / ' + pairs.length + ' AA pass';
+      $('#contrast-summary').style.color = low ? 'var(--danger)' : 'var(--success)';
+      $('#palette-mode').textContent = (document.documentElement.dataset.theme === 'dark' ? 'Dark' : 'Light') + ' conditions / 11 tokens';
+    }
+    setTheme(document.documentElement.dataset.theme);
+    updateCounts();
+    paintQueue();
+    requestAnimationFrame(updateSpine);
+  </script>
+</body>
+</html>

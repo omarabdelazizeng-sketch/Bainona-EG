@@ -21,15 +21,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandNavy}"
-                        CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold"
-                               FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Symbol &amp; Detail Catalog"
-                           Foreground="{DynamicResource BrandNavy}" FontWeight="Bold" FontSize="15"
-                           FontFamily="Century Gothic, Trebuchet MS, Segoe UI"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Symbol &amp; Detail Catalog" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                        Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal"
                             VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32"
@@ -57,15 +57,17 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="CATEGORIES"
-                                   Foreground="{DynamicResource BrandNavy}"
+                        <TextBlock FontFamily="{DynamicResource FontHeading}" Grid.Column="0" Text="CATEGORIES"
+                                   Foreground="{DynamicResource BrandNavyLight}"
                                    FontSize="11" FontWeight="Bold"
                                    VerticalAlignment="Center"/>
                         <Button Grid.Column="1" Content="All" Width="44" Height="22"
+                                Padding="4,0"
                                 Margin="0,0,6,6"
                                 Style="{DynamicResource BrandSecondaryButton}"
                                 Click="UIe_btn_all"/>
                         <Button Grid.Column="2" Content="None" Width="48" Height="22"
+                                Padding="4,0"
                                 Margin="0,0,0,6"
                                 Style="{DynamicResource BrandSecondaryButton}"
                                 Click="UIe_btn_none"/>
@@ -80,13 +82,13 @@
 
                 <!-- Options -->
                 <StackPanel Grid.Column="2">
-                    <TextBlock Text="OPTIONS" Margin="0,0,0,6"
-                               Foreground="{DynamicResource BrandNavy}"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="OPTIONS" Margin="0,0,0,6"
+                               Foreground="{DynamicResource BrandNavyLight}"
                                FontSize="11" FontWeight="Bold"/>
                     <Border BorderBrush="{DynamicResource BorderLight}"
                             BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
 
-                    <TextBlock Text="Label text style (font)"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Label text style (font)"
                                Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                Margin="0,0,0,3"/>
                     <ComboBox x:Name="UI_cmb_textstyle" Height="28" Margin="0,0,0,10"
@@ -102,7 +104,7 @@
                               Content="Auto-create Drafting view if needed"
                               Foreground="{DynamicResource TextPrimary}" Margin="0,2,0,10"/>
 
-                    <TextBlock Text="Columns"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Columns"
                                Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                Margin="0,0,0,3"/>
                     <TextBox x:Name="UI_txt_columns" Text="1" Height="28" Margin="0,0,0,8"
@@ -111,7 +113,7 @@
                              BorderBrush="{DynamicResource BorderLight}"
                              VerticalContentAlignment="Center" Padding="6,0"/>
 
-                    <TextBlock Text="Row offset (mm)"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Row offset (mm)"
                                Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                Margin="0,0,0,3"/>
                     <TextBox x:Name="UI_txt_row_offset" Text="1500" Height="28" Margin="0,0,0,8"
@@ -120,7 +122,7 @@
                              BorderBrush="{DynamicResource BorderLight}"
                              VerticalContentAlignment="Center" Padding="6,0"/>
 
-                    <TextBlock Text="Label gap (mm)"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Label gap (mm)"
                                Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                Margin="0,0,0,3"/>
                     <TextBox x:Name="UI_txt_gap" Text="500" Height="28" Margin="0,0,0,8"
@@ -129,7 +131,7 @@
                              BorderBrush="{DynamicResource BorderLight}"
                              VerticalContentAlignment="Center" Padding="6,0"/>
 
-                    <TextBlock Text="Column gap (mm)"
+                    <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Column gap (mm)"
                                Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"
                                Margin="0,0,0,3"/>
                     <TextBox x:Name="UI_txt_col_gap" Text="6000" Height="28"
@@ -151,7 +153,7 @@
                                 Click="UIe_btn_cancel"/>
                         <Button Content="Generate" Width="110" Height="30"
                                 Style="{DynamicResource BrandPrimaryButton}"
-                                Foreground="White" Click="UIe_btn_ok"/>
+                                Foreground="{DynamicResource TextOnNavy}" Click="UIe_btn_ok"/>
                     </StackPanel>
                 </Grid>
             </Border>

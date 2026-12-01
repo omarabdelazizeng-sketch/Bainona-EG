@@ -15,8 +15,8 @@ import wpf
 from System import Action
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage
-from System.Windows.Media import Color, SolidColorBrush
 from System.Windows.Threading import DispatcherPriority
+from bainona.ids import id_int
 from bainona.wpf import OABaseWindow
 from Microsoft.Win32 import OpenFileDialog
 from Autodesk.Revit.DB import FilteredElementCollector, FloorType, Level
@@ -83,7 +83,6 @@ class BoundaryRampWindow(OABaseWindow):
         self.result_slopes         = []
         self.result_clamp_outside  = False
         self.result_reverse        = False
-        self.result_seg_lengths    = list(seg_lengths_ft)
         self.result_polygonise     = False
         self.result_standard       = None
 
@@ -126,7 +125,7 @@ class BoundaryRampWindow(OABaseWindow):
             if types:
                 last_id = self.config.get_option('brb_last_type_id', -1)
                 idx = next((i for i, t in enumerate(types)
-                            if t.Id.IntegerValue == last_id), 0)
+                            if id_int(t.Id) == last_id), 0)
                 self.UI_combo_types.SelectedIndex = idx
         except Exception:
             pass
@@ -135,7 +134,7 @@ class BoundaryRampWindow(OABaseWindow):
         try:
             levels = sorted(
                 FilteredElementCollector(self.doc).OfClass(Level).ToElements(),
-                key=lambda lv: lv.Elevation)
+                key=lambda lv: getattr(lv, 'ProjectElevation', getattr(lv, 'Elevation', 0.0)))
             self._levels = list(levels)
             self.UI_combo_base_level.ItemsSource = self._levels
             self.UI_combo_top_level.ItemsSource  = self._levels
@@ -271,7 +270,7 @@ class BoundaryRampWindow(OABaseWindow):
             self.config.brb_clamp      = bool(self.UI_chk_clamp.IsChecked)
             self.config.brb_polygonise = bool(self.UI_chk_polygonise.IsChecked)
             if self.UI_combo_types.SelectedItem:
-                self.config.brb_last_type_id = self.UI_combo_types.SelectedItem.Id.IntegerValue
+                self.config.brb_last_type_id = id_int(self.UI_combo_types.SelectedItem.Id)
             if self.UI_combo_base_level.SelectedItem:
                 self.config.brb_base_level = self.UI_combo_base_level.SelectedItem.Name
             if self.UI_combo_top_level.SelectedItem:
@@ -299,7 +298,9 @@ class BoundaryRampWindow(OABaseWindow):
             base_off = 0.0
         if top_off is None:
             top_off = 0.0
-        return (top_lv.Elevation + top_off) - (base_lv.Elevation + base_off)
+        base_elev = getattr(base_lv, 'ProjectElevation', getattr(base_lv, 'Elevation', 0.0))
+        top_elev  = getattr(top_lv, 'ProjectElevation', getattr(top_lv, 'Elevation', 0.0))
+        return (top_elev + top_off) - (base_elev + base_off)
 
     def _auto_index(self):
         """Row index the user asked us to solve, or -1 for none."""
@@ -399,11 +400,11 @@ class BoundaryRampWindow(OABaseWindow):
     def _set_status(self, text, level):
         self.UI_lbl_status.Text = text
         if level == 'ok':
-            self.UI_status_border.Background = SolidColorBrush(Color.FromRgb(226, 245, 232))
+            self.UI_status_border.Background = self.TryFindResource('BrandSuccessSoft')
         elif level == 'bad':
-            self.UI_status_border.Background = SolidColorBrush(Color.FromRgb(253, 232, 232))
+            self.UI_status_border.Background = self.TryFindResource('BrandDangerSoft')
         else:
-            self.UI_status_border.Background = SolidColorBrush(Color.FromRgb(253, 246, 224))
+            self.UI_status_border.Background = self.TryFindResource('BrandCautionSoft')
 
     # =========================================================================
     # HEADER CHROME
@@ -500,8 +501,14 @@ class BoundaryRampWindow(OABaseWindow):
                     'Ramp Builder', MessageBoxButton.OK, MessageBoxImage.Warning)
                 return
 
-            base_off = _parse_to_internal(self.UI_txt_base_offset.Text) or 0.0
-            top_off  = _parse_to_internal(self.UI_txt_top_offset.Text) or 0.0
+            base_off = _parse_to_internal(self.UI_txt_base_offset.Text.strip() or '0')
+            top_off  = _parse_to_internal(self.UI_txt_top_offset.Text.strip() or '0')
+            if base_off is None or top_off is None:
+                MessageBox.Show(
+                    'Invalid base or top offset.\n\nExamples: 100mm   -50mm   0.1m. '
+                    'No unit = mm; blank = 0.',
+                    'Ramp Builder', MessageBoxButton.OK, MessageBoxImage.Warning)
+                return
 
             self.result_action        = 'create'
             self.result_floor_type_id = self.UI_combo_types.SelectedItem.Id
@@ -512,7 +519,6 @@ class BoundaryRampWindow(OABaseWindow):
             self.result_slopes        = list(self._resolved)
             self.result_clamp_outside = bool(self.UI_chk_clamp.IsChecked)
             self.result_reverse       = bool(self.UI_chk_reverse.IsChecked)
-            self.result_seg_lengths   = list(self.seg_lengths)
             self.result_polygonise    = bool(self.UI_chk_polygonise.IsChecked)
             self.result_standard      = (self.UI_combo_standards.SelectedItem
                                          if self.UI_chk_standards.IsChecked else None)

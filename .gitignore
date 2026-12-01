@@ -72,3 +72,25 @@ desktop.ini
 
 # MkDocs build output
 /site/
+
+# Test render output
+.render-output/
+
+# AutoCAD crash reports from testing
+ErrorReports/
+
+# =============================================================================
+# Docs site media: tutorial videos live in the GitHub release "docs-media",
+# not in git (pyRevit clones the whole repo). Fetch: python dev-scripts/fetch_docs_media.py
+# =============================================================================
+docs-site/assets/videos/**/*.mp4
+
+# =============================================================================
+# Codex copies of CLAUDE.md and .claude/commands (made by Codex's migration).
+# Not committed: they would drift from the originals. Codex reads them from disk.
+# =============================================================================
+/AGENTS.md
+/.agents/
+
+# Local sample media (pyRevit clones the whole repo onto every office PC)
+/Video Sample/

@@ -1,0 +1,128 @@
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:667: name = 'Link id {0}'.format(inst.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:668: out.append(LinkChoice(name, inst.Id.IntegerValue))
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:704: return s.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:782: out.append(FamilyChoice(label, sym.Id.IntegerValue))
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:863: key = hid.IntegerValue
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:1115: thk = insulation_map.get(mep_elem.Id.IntegerValue, 0.0)
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:1165: host_id = se.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Coordination.panel\Builder Work Manager.pushbutton\script.py:1183: cr.MepId        = mep_elem.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:342: return (ElementId.InvalidElementId.IntegerValue, '')
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:345: return (ElementId.InvalidElementId.IntegerValue, '')
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:346: return (lvl.Id.IntegerValue, _elem_name(lvl))
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:375: equip.Id.IntegerValue,
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:399: out.append(WorksetChoice(existing[name].IntegerValue, name))
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:425: created['id'] = ws.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:583: level_id = lvl.Id.IntegerValue if lvl is not None \
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:584: else ElementId.InvalidElementId.IntegerValue
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:591: key = (link_inst.Id.IntegerValue, linked_dp.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:596: link_instance_id=link_inst.Id.IntegerValue,
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:597: linked_dp_id=linked_dp.Id.IntegerValue,
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:604: existing_id=(existing_elem.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Load Bridge.pushbutton\script.py:1555: _SYMBOL_IDS[classification] = symbol.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Electrical.panel\Panel Phase Balancer.pushbutton\script.py:216: c_id = c.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\lm_window.py:74: # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:412: id_val   = lt.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:600: errors.append('{0}: {1}'.format(eid.IntegerValue, pre_error))
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:601: output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: {1}'.format(eid.IntegerValue, pre_error))
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:651: return el.WorksetId.IntegerValue
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:681: return _workset_name_for_int(lt.WorksetId.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:750: wrote = param.Set(ws_id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Link Manager.pushbutton\script.py:761: verify.append((inst.Id, name, ws_id.IntegerValue))
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Place Link All Coords.pushbutton\script.py:327: raw = 'ElementId {0}'.format(param.AsElementId().IntegerValue)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Place Link All Coords.pushbutton\script.py:366: proj_loc.Name or '(unnamed)', proj_loc.Id.IntegerValue))
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Sync Link Coords.pushbutton\script.py:744: item[1].Origin.DistanceTo(target.Origin), item[0].Id.IntegerValue))
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Sync Link Coords.pushbutton\script.py:803: inst.Id.IntegerValue, site_name, match_reason, i + 1)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Sync Link Coords.pushbutton\script.py:821: new_inst.Id.IntegerValue, site_name, i + 1)
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Sync Link Coords.pushbutton\slc_window.py:236: ArchSource(Element.Name.GetValue(lt) or '', ('top', lt.Id.IntegerValue),
+Bainona-EG.extension\Bainona.tab\Links.panel\col1.stack\Sync Link Coords.pushbutton\slc_window.py:645: inst.Id.IntegerValue, name, site, x=x, y=y, z=z, angle=angle,
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\boundary_window.py:127: if t.Id.IntegerValue == last_id), 0)
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\boundary_window.py:272: self.config.brb_last_type_id = self.UI_combo_types.SelectedItem.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\floor_window.py:127: if t.Id.IntegerValue == last_id), 0)
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\floor_window.py:192: self.UI_combo_types.SelectedItem.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\script.py:497: created_floor_id.IntegerValue, traceback.format_exc()))
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\RampBuilder.pushbutton\script.py:756: created_floor_id.IntegerValue, traceback.format_exc()))
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\Tread Numbers.pushbutton\script.py:217: return cat is not None and cat.Id.IntegerValue == OST_STAIRS_INT
+Bainona-EG.extension\Bainona.tab\model.panel\col1.stack\Tread Numbers.pushbutton\script.py:393: return 'Stair {0}'.format(stair.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:115: SelectedCategoryIds is a set of Revit Category.Id.IntegerValue so the
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:416: c.IsSelected = c.Category.Id.IntegerValue in ids
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:423: c.Category.Id.IntegerValue for c in self._all_cats if c.IsSelected)
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:862: cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:889: cat_names = {c.Category.Id.IntegerValue: c.Name for c in self._all_cats}
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:1044: by_id       = {c.Category.Id.IntegerValue: c for c in self._all_cats}
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:1060: ids.add(by_name[cname].Category.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\bsi_window.py:1197: cat_by_id = {c.Category.Id.IntegerValue: c.Category for c in self._all_cats}
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\script.py:208: # Id.IntegerValue -- CategorySet.Contains() is flaky in
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\script.py:214: existing_ids.add(c.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\script.py:218: if target_cat and target_cat.Id.IntegerValue not in existing_ids:
+Bainona-EG.extension\Bainona.tab\Parameters.panel\Batch SP Import.pushbutton\script.py:220: existing_ids.add(target_cat.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\script.py:155: return 'id {0}'.format(sheet.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\script.py:331: result[name] = v.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\script.py:449: name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\script.py:457: s.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:197: return u'[View] {0}'.format(v.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:219: self._list_item_by_vid[v.Id.IntegerValue] = item
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:220: self._view_label[v.Id.IntegerValue]       = label
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:362: vid = view.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:367: if c.Tag.Id.IntegerValue == vid:
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:404: vid = view.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:424: vid = chip.Tag.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:431: if c.Tag.Id.IntegerValue == vid:
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Creator.pushbutton\sc_window.py:530: view_ids.append(c.Tag.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Align Grids.pushbutton\ag_window.py:30: self.Id         = view_id      # View ElementId.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Align Grids.pushbutton\script.py:119: items.append(ViewItem(v.Id.IntegerValue, v.Name, _vt_label(v.ViewType)))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Match Title.pushbutton\script.py:79: n = len(title_blocks.get(s.Id.IntegerValue, []))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Match Title.pushbutton\script.py:81: items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Position Crop.pushbutton\script.py:85: n = len(title_blocks.get(s.Id.IntegerValue, []))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Layout.pulldown\Position Crop.pushbutton\script.py:87: items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:163: return 'id {0}'.format(sheet.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:172: type_ids.add(inst.GetTypeId().IntegerValue)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:185: name_to_intid = dict((k, v.IntegerValue) for k, v in tb_types.items())
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:186: id_to_name    = dict((v.IntegerValue, k) for k, v in tb_types.items())
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:195: instances = tb_by_sheet.get(s.Id.IntegerValue, [])
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:197: infos.append((s.Id.IntegerValue, s.SheetNumber, s.Name, current, available))
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:236: revisions.append({'id': rid.IntegerValue, 'label': _revision_label(rev)})
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:244: sheet_rev_map[s.Id.IntegerValue] = [
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:245: eid.IntegerValue for eid in s.GetAdditionalRevisionIds()]
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:247: sheet_rev_map[s.Id.IntegerValue] = []
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:666: removed = set(r.IntegerValue for r in sheet.GetAdditionalRevisionIds()) - set(rev_ids)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:670: r.IntegerValue for r in sheet.GetAllRevisionIds())
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:719: ph_infos = [(p.Id.IntegerValue, p.SheetNumber, p.Name)
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\script.py:726: s.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Sheets.panel\col1.stack\Sheet Manager.pushbutton\sm_window.py:101: self.Id                   = sheet_id      # ViewSheet ElementId.IntegerValue
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:146: ids.add(inst.GetTypeId().IntegerValue)
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:169: ids.add(cat.Id.IntegerValue)
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:208: text_items = [it for it in text_items if it[1].Id.IntegerValue in used]
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:211: fill_items = [it for it in fill_items if it[1].Id.IntegerValue in used]
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:214: dim_items = [it for it in dim_items if it[1].Id.IntegerValue in used]
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Annotation Legend.pushbutton\script.py:217: line_items = [it for it in line_items if it[1].Id.IntegerValue in used]
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Model Type Legend.pushbutton\script.py:119: ids.add(inst.GetTypeId().IntegerValue)
+Bainona-EG.extension\Bainona.tab\Template.panel\col1.stack\Legends.pulldown\Model Type Legend.pushbutton\script.py:238: types = [et for et in types if et.Id.IntegerValue in used]
+Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\View Manager.pushbutton\vm_tables.py:86: row['ElementId']         = view.Id.IntegerValue
+Bainona-EG.extension\Bainona.tab\Views.panel\Column2.stack\Views From Levels.pushbutton\vfl_window.py:83: cb.Tag        = level.Id.IntegerValue
+Bainona-EG.extension\lib\bec_rename_engine.py:775: datacat = str(cat_obj.Id.IntegerValue)
+Bainona-EG.extension\lib\bec_sheet_csv.py:142: return u'{0}'.format(eid.IntegerValue) if eid is not None else u''
+Bainona-EG.extension\lib\bec_sheet_csv.py:202: values[s.Id.IntegerValue] = row
+Bainona-EG.extension\lib\bec_sheet_engine.py:82: return 'id {0}'.format(view.Id.IntegerValue)
+Bainona-EG.extension\lib\bec_sheet_engine.py:90: return 'id {0}'.format(grid.Id.IntegerValue)
+Bainona-EG.extension\lib\bec_sheet_engine.py:357: curve_map[g.Id.IntegerValue] = crv
+Bainona-EG.extension\lib\bec_sheet_engine.py:541: return 'id {0}'.format(sheet.Id.IntegerValue)
+Bainona-EG.extension\lib\bec_sheet_engine.py:816: legends.append((view.Id.IntegerValue, center))
+Bainona-EG.extension\lib\bec_sheet_engine.py:833: schedules.append((inst.ScheduleId.IntegerValue, inst.Point))
+Bainona-EG.extension\lib\bec_sheet_engine.py:1000: dup_id.IntegerValue, str(cleanup_ex)))
+Bainona-EG.extension\lib\bec_sheet_engine.py:1019: inst.ScheduleId.IntegerValue, str(ex)))
+Bainona-EG.extension\lib\bec_sheet_ui.py:36: self.Id               = sheet_id   # ViewSheet ElementId.IntegerValue
+Bainona-EG.extension\lib\oa_utils.py:44: Returns a dict { ElementId.IntegerValue --> type name string }
+Bainona-EG.extension\lib\oa_utils.py:65: key  = lt.Id.IntegerValue
+Bainona-EG.extension\lib\oa_utils.py:109: return name_map.get(type_id.IntegerValue, None)
+Bainona-EG.extension\lib\oa_utils.py:595: owner = tb.OwnerViewId.IntegerValue
+Bainona-EG.extension\lib\bainona\electrical.py:163: return cat.Id.IntegerValue == int(
+Bainona-EG.extension\lib\bainona\electrical.py:242: if eid is not None and eid.IntegerValue > 0:
+Bainona-EG.extension\lib\bainona\electrical.py:440: fed = set(c.Id.IntegerValue for c in get_branch_circuits(family_instance))
+Bainona-EG.extension\lib\bainona\electrical.py:442: if circuit.Id.IntegerValue not in fed:
+Bainona-EG.extension\lib\bainona\electrical.py:656: return str(circuit.Id.IntegerValue)
+Bainona-EG.extension\lib\bainona\links.py:63: key = inst.GetTypeId().IntegerValue
+Bainona-EG.extension\lib\bainona\links.py:223: for inst in grouped.get(link_type_id.IntegerValue, []):
+Bainona-EG.extension\lib\bainona\links.py:559: self.id = inst.Id.IntegerValue
+Bainona-EG.extension\lib\bainona\links.py:561: self.type_id = inst.GetTypeId().IntegerValue
+Bainona-EG.extension\lib\bainona\links.py:573: self.parent_type_id = link_type.GetParentId().IntegerValue
+Bainona-EG.extension\lib\bainona\links.py:620: key = type_id.IntegerValue

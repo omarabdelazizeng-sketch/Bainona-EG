@@ -1,0 +1,18 @@
+title: Parameter Link
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 21.11.2026
+
+  Copy or combine parameter values into a target parameter by saved rules.
+
+  How-To:
+  1. Add or select a rule, and set Instances or Types.
+  2. Pick the categories to target.
+  3. Build parts from parameters and text with an optional separator.
+  4. Choose a target parameter (String or Integer) and review live preview.
+  5. Tick rules and click Run ticked rules.
+
+  Last Updates:
+  - [21.11.2026] pending test -- First build: rule-based parameter combiner
+author: Omar Abdelaziz
+context: doc-project

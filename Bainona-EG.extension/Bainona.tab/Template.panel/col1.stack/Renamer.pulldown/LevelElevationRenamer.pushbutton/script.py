@@ -4,16 +4,36 @@
 
 __title__  = 'Level Elevation'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Add or remove the elevation value on level names, with a chosen
 separator, unit (mm / cm / m) and decimal precision.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- Limit decimal precision to whole numbers from 0 to 6 with a validation message.
+- [16.06.2026] 1.0.0.0 -- Initial release (was v1.0). Adds or removes the elevation value on level
+                          names.
+
+_____________________________________________________________________
 """
 
 # =============================================================================
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import re
 import sys
 import os
@@ -110,23 +130,22 @@ def main():
     # [3] Do Revit work here (proper API context, outside ShowDialog)
     errors = 0
     t = Transaction(doc, 'Level Elevation -- {0}'.format(params['action']))
+    success_messages = []
     try:
         t.Start()
         for lvl, current, new in plan:
             try:
                 lvl.Name = new
-                output.print_md(u'✓ {0} → {1}'.format(current, new))
+                success_messages.append(u'✓ {0} → {1}'.format(current, new))
             except Exception as ex:
                 output.print_md(u'ERR: {0} → {1} | {2}'.format(
                     current, new, str(ex)))
                 errors += 1
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         output.print_md('**[ERROR]** {0}'.format(str(ex)))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show('Level Elevation', str(ex))

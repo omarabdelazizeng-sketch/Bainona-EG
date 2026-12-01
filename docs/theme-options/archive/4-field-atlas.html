@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Field Atlas — Bainona UI proposal</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <script>
+    (() => {
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      try { const saved = localStorage.getItem('bainona-field-atlas-theme'); if (saved === 'light' || saved === 'dark') theme = saved; } catch (_) {}
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #F0F3ED; --surface: #FEFFFA; --alt: #E1E8DC; --border: #AFBCA8;
+      --text: #253024; --text-2: #50604B; --primary: #28588C; --brand: #28588C;
+      --accent: #21643E; --success: #1D6B57; --warning: #8B3C20; --danger: #AE2D3B;
+      --on-fill: #FFFFFF; --shadow: #25302414; --glint: #FFFFFF55; --veil: #171B1680;
+      --body: 'IBM Plex Sans', sans-serif; --display: 'Oxanium', sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+      --cut: 18px;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #171B16; --surface: #20271E; --alt: #2A3427; --border: #596B52;
+      --text: #F1F6ED; --text-2: #B9C9B0; --primary: #8CB8E8;
+      --accent: #91D2A1; --success: #8FD3C0; --warning: #F0B18D; --danger: #FFAAB7;
+      --on-fill: #171B16; --shadow: #00000032;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--page); scroll-behavior: smooth; }
+    body { margin: 0; color: var(--text); font: 14px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button, a, input, [tabindex] { -webkit-tap-highlight-color: transparent; }
+    button { transition: background-color 160ms, border-color 160ms, box-shadow 160ms, transform 160ms; }
+    :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    button:disabled { cursor: not-allowed; color: var(--text-2); background: var(--alt); }
+    button svg, .icon { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .svg-library { position: absolute; width: 0; height: 0; overflow: hidden; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { font-family: var(--display); font-weight: 500; }
+    .mono { font-family: var(--mono); }
+    .eyebrow { font: 600 11px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+    .muted { color: var(--text-2); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    .page-shell { width: min(1440px, calc(100% - 96px)); margin: auto; }
+    .site-nav { min-height: 97px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--border); }
+    .brand-lockup { display: flex; align-items: center; gap: 26px; min-width: 0; }
+    .brand-logo { display: block; width: 150px; height: auto; }
+    .logo-white { display: none; }
+    [data-theme="dark"] .logo-blue { display: none; }
+    [data-theme="dark"] .logo-white { display: block; }
+    .nav-note { padding-left: 26px; border-left: 1px solid var(--border); color: var(--text-2); }
+    .theme-switch { display: inline-flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: var(--surface); padding: 10px 14px; flex: 0 0 auto; }
+    .theme-switch:hover { background: var(--alt); border-color: var(--text-2); }
+    .theme-switch .theme-track { width: 29px; height: 16px; border: 1px solid var(--text-2); display: flex; align-items: center; padding: 2px; }
+    .theme-switch .theme-track::after { content: ''; width: 10px; height: 10px; background: var(--accent); transform: translateX(0); transition: transform 160ms; }
+    [data-theme="dark"] .theme-switch .theme-track::after { transform: translateX(13px); }
+    .hero { padding: 54px 0 42px; display: grid; grid-template-columns: 1fr 320px; gap: 40px; align-items: end; }
+    .hero .eyebrow { color: var(--accent); display: flex; gap: 16px; align-items: center; }
+    .hero .eyebrow::before { content: ''; width: 27px; height: 1px; background: var(--accent); }
+    h1 { font-size: clamp(48px, 6.2vw, 88px); line-height: 1.08; letter-spacing: -.055em; margin-top: 17px; }
+    .hero-intro { margin-top: 16px; color: var(--text-2); max-width: 590px; font-size: 17px; line-height: 1.65; }
+    .hero-note { border-left: 1px solid var(--border); padding: 0 0 1px 24px; }
+    .mood { font: 500 19px/1.5 var(--display); }
+    .hero-note p { color: var(--text-2); margin-top: 9px; font-size: 13px; line-height: 1.65; }
+    .study-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 13px; color: var(--text-2); font-size: 12px; }
+    .study-meta .eyebrow { color: var(--text); }
+    .study-meta .hint { display: inline-flex; align-items: center; gap: 7px; }
+    .tool-frame { filter: drop-shadow(0 14px 23px var(--shadow)); min-width: 0; }
+    .tool-window { background: var(--surface); border: 1px solid var(--border); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); position: relative; min-width: 0; }
+    .tool-window::before, .tool-window::after { content: ''; position: absolute; width: 26px; height: 1px; background: var(--border); transform: rotate(-45deg); z-index: 2; pointer-events: none; }
+    .tool-window::before { top: 8px; left: -4px; }
+    .tool-window::after { bottom: 8px; right: -4px; }
+    .titlebar { display: flex; align-items: center; min-height: 59px; padding-left: 25px; gap: 18px; background: var(--alt); border-bottom: 1px solid var(--border); }
+    .title-logo { width: 92px; height: auto; }
+    .window-title { border-left: 1px solid var(--border); padding-left: 18px; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .window-title h2 { font-size: 16px; font-weight: 600; }
+    .version { font: 10px/1.5 var(--mono); color: var(--text-2); }
+    .window-controls { display: flex; align-self: stretch; margin-left: auto; }
+    .window-control { border: 0; background: transparent; width: 45px; display: grid; place-items: center; }
+    .window-control:hover { background: var(--surface); }
+    .window-control.close:hover { background: var(--danger); color: var(--on-fill); }
+    .workspace-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 28px 18px; gap: 20px; }
+    .workspace-head h3 { font-size: 25px; letter-spacing: -.035em; }
+    .workspace-head p { color: var(--text-2); font-size: 12px; margin-top: 3px; }
+    .project-tag { text-align: right; color: var(--text-2); font: 11px/1.8 var(--mono); }
+    .project-tag span { display: block; color: var(--text); }
+    .flow { margin: 0 28px 25px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 24px; }
+    .step { position: relative; min-width: 0; display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; padding: 12px 14px; border: 1px solid var(--border); background: var(--page); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+    .step::after { content: ''; position: absolute; top: 6px; right: -3px; width: 17px; height: 1px; transform: rotate(45deg); background: var(--border); }
+    .step-line { position: relative; min-width: 0; }
+    .step-line:not(:last-child)::after { content: '→'; position: absolute; right: -20px; top: 22px; font: 18px/1 var(--body); color: var(--text-2); }
+    .step-index { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; align-self: center; font: 11px/1 var(--mono); color: var(--text-2); }
+    .step-index svg { width: 19px; height: 19px; }
+    .step-name { font-weight: 600; font-size: 13px; }
+    .step-count { color: var(--text-2); font: 10px/1.7 var(--mono); margin-top: 3px; }
+    .step.done .step-index { color: var(--success); }
+    .step.current { background: var(--accent); border-color: var(--accent); color: var(--on-fill); }
+    .step.current .step-count, .step.current .step-index { color: var(--on-fill); }
+    .step.current::after { background: var(--on-fill); }
+    .atlas-canvas { isolation: isolate; position: relative; padding: 23px 28px 26px; background: var(--page); border-block: 1px solid var(--border); min-width: 0; }
+    .contours { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--border); opacity: .45; z-index: -1; pointer-events: none; overflow: hidden; }
+    .canvas-caption { display: flex; align-items: center; gap: 16px; justify-content: space-between; margin-bottom: 15px; }
+    .canvas-label { background: var(--page); padding-right: 8px; }
+    .canvas-label .eyebrow { color: var(--text-2); font-size: 10px; }
+    .canvas-label p { font: 500 17px/1.5 var(--display); margin-top: 3px; }
+    .issue-total { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); color: var(--warning); font-size: 12px; white-space: nowrap; }
+    .packages { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; min-width: 0; }
+    .package-card { position: relative; isolation: isolate; display: flex; min-width: 0; flex-direction: column; align-items: stretch; text-align: left; padding: 17px 16px 13px; border: 1px solid var(--border); background: var(--surface); clip-path: polygon(0 0,calc(100% - 17px) 0,100% 17px,100% 100%,0 100%); }
+    .package-card::after { content: ''; width: 25px; height: 1px; background: var(--border); position: absolute; right: -4px; top: 7px; transform: rotate(45deg); }
+    .package-card::before { content: ''; z-index: -1; pointer-events: none; position: absolute; inset: 0; opacity: .2; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.18'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='%23808080' filter='url(%23n)' d='M0 0h140v140H0z'/%3E%3C/svg%3E"); }
+    .package-card:hover { background: var(--alt); border-color: var(--accent); transform: translateY(-2px); }
+    .package-card:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px var(--primary); }
+    .package-card[aria-expanded="true"] { background: var(--alt); border-color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
+    .package-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; color: var(--text-2); }
+    .package-top svg { width: 23px; height: 23px; stroke-width: 1.3; }
+    .package-number { font: 400 33px/1 var(--mono); letter-spacing: -.06em; color: var(--text); }
+    .package-name { font: 600 15px/1.4 var(--display); margin-top: 17px; }
+    .package-bottom { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin-top: 9px; font: 10px/1.5 var(--mono); color: var(--text-2); }
+    .package-bottom .has-issue { color: var(--warning); }
+    .package-bottom svg { width: 15px; height: 15px; }
+    .package-card[aria-expanded="true"] .package-bottom > svg { transform: rotate(90deg); color: var(--accent); }
+    .working-panel { height: auto; overflow: hidden; transition: height 160ms ease; min-width: 0; }
+    .work-inner { margin-top: 20px; border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+    .work-top { min-height: 51px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 17px; border-bottom: 1px solid var(--border); }
+    .breadcrumb { display: flex; gap: 9px; align-items: center; min-width: 0; font-size: 12px; }
+    .breadcrumb > svg { width: 13px; height: 13px; color: var(--text-2); }
+    .breadcrumb button { border: 0; background: transparent; color: var(--primary); padding: 4px 0; display: inline-flex; gap: 7px; align-items: center; }
+    .breadcrumb button:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .breadcrumb strong { font-weight: 600; }
+    .work-meta { color: var(--text-2); font: 10px/1.5 var(--mono); white-space: nowrap; }
+    .toolbar { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; padding: 13px 16px; border-bottom: 1px solid var(--border); }
+    .btn { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border); background: var(--surface); padding: 6px 10px; font-size: 12px; font-weight: 500; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); background: var(--alt); }
+    .btn.primary { background: var(--primary); color: var(--on-fill); border-color: var(--primary); clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); padding-inline: 13px; }
+    .btn.primary:hover { background: var(--primary); color: var(--on-fill); box-shadow: inset 0 0 0 1px var(--on-fill); transform: translateY(-1px); }
+    .btn.primary:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--on-fill); }
+    .btn.danger { color: var(--danger); }
+    .btn.danger:hover:not(:disabled) { border-color: var(--danger); background: color-mix(in srgb,var(--danger) 7%,var(--surface)); }
+    .search { margin-left: auto; display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); min-width: 150px; flex: 1 1 170px; max-width: 240px; padding: 0 10px; height: 34px; background: var(--page); color: var(--text-2); }
+    .search:focus-within { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .search input { width: 100%; min-width: 0; background: transparent; color: var(--text); outline: none; border: 0; padding: 5px 0; font-size: 12px; }
+    .search input::placeholder { color: var(--text-2); opacity: 1; }
+    .table-scroll { overflow: auto; min-width: 0; max-height: 530px; }
+    .table-scroll:focus-visible { outline-offset: -3px; }
+    table { border-collapse: collapse; width: 100%; min-width: 770px; font-size: 12px; }
+    thead { background: var(--alt); }
+    th { height: 37px; font-weight: 500; text-align: left; color: var(--text-2); font-size: 11px; position: sticky; top: 0; z-index: 1; background: var(--alt); }
+    td, th { padding: 10px 13px; border-bottom: 1px solid var(--border); }
+    th:first-child, td:first-child { width: 42px; padding: 10px 12px 10px 17px; }
+    th:nth-child(2) { width: 100px; }
+    th:nth-child(4) { width: 128px; }
+    th:nth-child(5) { width: 84px; }
+    th:last-child { width: 166px; }
+    tbody tr { cursor: pointer; transition: background-color 120ms; }
+    tbody tr:hover { background: var(--page); }
+    tbody tr.selected { background: var(--alt); }
+    tbody tr.selected td:first-child { box-shadow: inset 3px 0 var(--accent); }
+    tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+    tbody tr:last-child td { border-bottom: 0; }
+    td.number, td.revision { font-family: var(--mono); font-size: 11px; }
+    td.number { font-weight: 600; }
+    td.sheet-name { font-weight: 500; }
+    .staged-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .old-name { color: var(--text-2); text-decoration: line-through; font-size: 10px; }
+    .edit-arrow { color: var(--primary); font-size: 12px; }
+    .new-name { color: var(--primary); }
+    input[type="checkbox"] { appearance: none; display: inline-grid; place-content: center; vertical-align: middle; width: 15px; height: 15px; border: 1px solid var(--text-2); background: var(--surface); margin: 0; cursor: pointer; border-radius: 0; }
+    input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+    input[type="checkbox"]:checked::before { content: ''; width: 8px; height: 5px; border-left: 2px solid var(--on-fill); border-bottom: 2px solid var(--on-fill); transform: translateY(-1px) rotate(-45deg); }
+    input[type="checkbox"]:indeterminate::before { content: ''; width: 7px; height: 2px; background: var(--accent); }
+    .status { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; font: 600 9px/1.6 var(--mono); letter-spacing: .025em; }
+    .status svg { width: 13px; height: 13px; }
+    .status.ok { color: var(--success); }
+    .status.edited { color: var(--primary); }
+    .status.error, .cell-error { color: var(--danger); }
+    .status.warning { color: var(--warning); }
+    .status-detail { display: block; margin: 2px 0 0 18px; font-size: 10px; color: var(--text-2); }
+    .cell-error { display: inline-flex; gap: 5px; align-items: center; }
+    .cell-error svg { width: 13px; height: 13px; }
+    .empty-state { padding: 37px 20px; text-align: center; color: var(--text-2); }
+    .empty-state strong { color: var(--text); display: block; font: 500 17px/1.5 var(--display); }
+    .grid-foot { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 10px 17px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 10px; }
+    .key-hint { font-family: var(--mono); }
+    .progress-panel { padding: 16px 28px 18px; display: grid; grid-template-columns: 1fr auto; gap: 10px 24px; align-items: center; }
+    .progress-copy { display: flex; gap: 9px; align-items: center; font-size: 12px; min-width: 0; }
+    .activity-dot { width: 6px; height: 6px; flex: 0 0 auto; background: var(--primary); animation: breathe 1.8s ease-in-out infinite; }
+    .progress-copy .progress-tag { color: var(--text-2); margin-left: auto; font: 9px/1.5 var(--mono); }
+    .progress-track { height: 4px; background: var(--alt); overflow: hidden; grid-column: 1; }
+    .progress-fill { height: 100%; width: 37.5%; background: var(--primary); transition: width 160ms linear; position: relative; overflow: hidden; }
+    .progress-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,transparent,var(--glint),transparent); animation: traverse 2.5s ease-in-out infinite; }
+    .progress-panel .btn { grid-column: 2; grid-row: 1 / span 2; font-size: 11px; min-width: 68px; }
+    .progress-panel.idle .activity-dot, .progress-panel.idle .progress-fill::after { animation: none; }
+    .progress-panel.idle .progress-fill::after { display: none; }
+    .statusbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--alt); border-top: 1px solid var(--border); min-height: 37px; padding: 8px 28px; font-size: 11px; }
+    .statusbar-right { color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; font: 10px/1.4 var(--mono); }
+    .statusbar-right svg { width: 13px; height: 13px; }
+    .canvas-return { display: none; padding: 26px 0 7px; text-align: center; color: var(--text-2); font-size: 12px; }
+    .canvas-return.visible { display: block; }
+    .palette-section { margin-top: 43px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 16px; }
+    .section-heading h2 { font-size: 22px; letter-spacing: -.025em; }
+    .section-heading p { color: var(--text-2); font-size: 11px; }
+    .palette { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 8px; }
+    .token { min-width: 0; }
+    .token-swatch { height: 36px; border: 1px solid var(--border); clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); }
+    .token-name { font-size: 10px; font-weight: 500; margin-top: 7px; }
+    .token-hex { font: 9px/1.7 var(--mono); color: var(--text-2); }
+    .contrast-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 23px 0 10px; }
+    .contrast-title h3 { font: 600 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .07em; }
+    .contrast-title span { color: var(--text-2); font-size: 10px; }
+    .contrast-pairs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px 22px; }
+    .contrast-pair { min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 5px; padding-block: 6px; border-bottom: 1px solid var(--border); font-size: 10px; }
+    .contrast-pair .pair-label { color: var(--text-2); }
+    .contrast-result { color: var(--success); white-space: nowrap; font: 9px/1.5 var(--mono); }
+    .contrast-result.low { color: var(--danger); }
+    .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 45px; padding-top: 37px; margin-top: 35px; border-top: 1px solid var(--border); }
+    .notes h2 { font-size: 22px; letter-spacing: -.025em; }
+    .signature-list { padding: 0; list-style: none; margin: 18px 0 0; display: grid; gap: 14px; }
+    .signature-list li { display: grid; grid-template-columns: 27px 1fr; gap: 12px; }
+    .signature-list .index { font: 10px/1.8 var(--mono); color: var(--accent); }
+    .signature-list strong { font-size: 13px; font-weight: 500; }
+    .signature-list p { font-size: 12px; line-height: 1.65; color: var(--text-2); margin-top: 2px; }
+    .platform-box { border: 1px solid var(--border); padding: 23px 25px; background: var(--surface); clip-path: polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%); }
+    .platform-box h2 { font-size: 20px; }
+    .platform-row { margin-top: 17px; }
+    .platform-row strong { color: var(--primary); font: 600 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+    .platform-row p { font-size: 12px; line-height: 1.7; color: var(--text-2); margin-top: 4px; }
+    .site-footer { margin-top: 39px; padding: 20px 0 27px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--text-2); font: 10px/1.5 var(--mono); }
+    .footer-mark { display: inline-flex; align-items: center; gap: 10px; }
+    .footer-mark::before { content: ''; width: 14px; height: 14px; background: var(--brand); clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px); }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%,12px); opacity: 0; z-index: 20; padding: 12px 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: 0 7px 28px var(--shadow); max-width: calc(100% - 32px); width: max-content; font-size: 12px; pointer-events: none; transition: opacity 160ms,transform 160ms; }
+    .toast.visible { opacity: 1; transform: translate(-50%,0); }
+    dialog { max-width: min(430px,calc(100% - 36px)); width: 430px; color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 25px; box-shadow: 0 16px 55px var(--shadow); }
+    dialog::backdrop { background: var(--veil); }
+    dialog h2 { font-size: 23px; margin-bottom: 10px; }
+    dialog p { color: var(--text-2); font-size: 13px; }
+    .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 23px; }
+    .column-options { display: grid; gap: 13px; margin-top: 18px; }
+    .column-options label { display: flex; align-items: center; gap: 10px; }
+    .tool-frame.maximized { position: fixed; inset: 16px; z-index: 10; overflow: auto; background: var(--page); }
+    .tool-frame.maximized .tool-window { min-height: 100%; }
+    .tool-frame.minimized .window-body { display: none; }
+    .tool-frame.minimized .titlebar { border-bottom: 0; }
+    .window-closed { display: none; padding: 55px 25px; border: 1px solid var(--border); background: var(--surface); text-align: center; }
+    .window-closed h2 { font-size: 26px; margin-bottom: 8px; }
+    .window-closed p { color: var(--text-2); margin-bottom: 18px; }
+    @keyframes breathe { 50% { transform: scale(.65); } }
+    @keyframes traverse { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+    @media (min-width: 1500px) { .page-shell { width: min(1440px,calc(100% - 128px)); } .hero { padding-top: 64px; } td { padding-block: 12px; } }
+    @media (max-width: 1100px) {
+      .page-shell { width: calc(100% - 48px); }
+      .hero { grid-template-columns: 1fr 260px; gap: 20px; }
+      .flow { gap: 19px; } .step { padding: 11px 9px; column-gap: 5px; }
+      .step-line:not(:last-child)::after { right: -17px; }
+      .package-card { padding: 14px 12px 12px; }
+      .palette { grid-template-columns: repeat(6,minmax(0,1fr)); row-gap: 14px; }
+      .contrast-pairs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    }
+    @media (max-width: 760px) {
+      .page-shell { width: calc(100% - 32px); }
+      .site-nav { min-height: 77px; gap: 10px; } .brand-logo { width: 125px; } .nav-note { display: none; }
+      .theme-switch { padding: 9px 11px; gap: 8px; font-size: 12px; }
+      .hero { padding: 35px 0 30px; grid-template-columns: 1fr; gap: 21px; }
+      .hero-note { padding-left: 15px; max-width: 550px; } .hero-note p { margin-top: 5px; }
+      .mood { font-size: 17px; } .hero-intro { font-size: 15px; }
+      .study-meta { align-items: start; } .study-meta .hint { max-width: 180px; font-size: 10px; }
+      .titlebar { padding-left: 18px; gap: 12px; min-height: 56px; }
+      .title-logo { width: 72px; } .window-title { padding-left: 12px; gap: 1px 7px; }
+      .window-title h2 { font-size: 14px; } .version { font-size: 9px; }
+      .window-control { width: 30px; } .window-control svg { width: 14px; height: 14px; }
+      .workspace-head { padding: 20px 16px 16px; } .workspace-head h3 { font-size: 22px; }
+      .project-tag { display: none; }
+      .flow { margin: 0 16px 20px; gap: 18px 21px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .step { padding: 10px; } .step-name { font-size: 12px; } .step-count { font-size: 9px; }
+      .step-line:nth-child(2)::after { content: '↙'; top: auto; bottom: -19px; right: calc(100% + 3px); }
+      .atlas-canvas { padding: 18px 15px 20px; }
+      .packages { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+      .package-card:first-child { grid-column: span 2; display: grid; grid-template-columns: 1fr auto; gap: 0 20px; }
+      .package-card:first-child .package-top { grid-column: 2; grid-row: 1 / span 2; gap: 16px; align-items: center; }
+      .package-card:first-child .package-name { grid-column: 1; grid-row: 1; margin-top: 0; }
+      .package-card:first-child .package-bottom { grid-column: 1; grid-row: 2; justify-content: start; gap: 16px; }
+      .package-card:not(:first-child) .package-top svg { width: 20px; height: 20px; }
+      .package-name { margin-top: 9px; font-size: 14px; }
+      .package-number { font-size: 28px; }
+      .canvas-label p { font-size: 15px; } .issue-total { font-size: 10px; padding: 5px 7px; }
+      .work-top { padding: 10px 12px; flex-wrap: wrap; gap: 5px; } .work-meta { font-size: 9px; }
+      .breadcrumb { gap: 6px; font-size: 11px; }
+      .toolbar { padding: 11px; gap: 6px; } .btn { font-size: 11px; padding-inline: 8px; }
+      .search { order: -1; flex-basis: 100%; max-width: none; margin-left: 0; margin-bottom: 3px; }
+      .grid-foot { padding: 10px 12px; } .key-hint { display: none; }
+      .progress-panel { padding: 15px 16px; gap: 9px 10px; }
+      .progress-copy { font-size: 11px; } .progress-copy .progress-tag { display: none; }
+      .statusbar { padding: 9px 16px; gap: 6px; flex-wrap: wrap; font-size: 10px; }
+      .statusbar-right { font-size: 9px; }
+      .palette-section { margin-top: 31px; } .palette { gap: 11px 7px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+      .token-name { font-size: 10px; } .token-hex { font-size: 9px; }
+      .contrast-pairs { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 16px; }
+      .contrast-pair { flex-wrap: wrap; gap: 3px 7px; } .contrast-result { font-size: 9px; }
+      .notes { grid-template-columns: 1fr; gap: 27px; margin-top: 27px; padding-top: 27px; }
+      .platform-box { padding: 22px; } .site-footer { flex-wrap: wrap; font-size: 9px; margin-top: 26px; }
+      .tool-frame.maximized { inset: 6px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+      <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 10h11V3M14 10v11M14 16h7M8 10v6H3"/></symbol>
+      <symbol id="i-section" viewBox="0 0 24 24"><path d="M3 19h18M5 19V7l7-4 7 4v12M8 11h8M8 15h8M12 3v4"/></symbol>
+      <symbol id="i-detail" viewBox="0 0 24 24"><path d="M4 3v17h17M8 3v13h13M12 3v9h9M4 20l4-4 4-4M17 7h4M19 5v4"/></symbol>
+      <symbol id="i-schedule" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM4 8h16M4 13h16M4 17h16M10 8v13"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3ZM12 9v5M12 17h.01"/></symbol>
+      <symbol id="i-error" viewBox="0 0 24 24"><path d="m7 3-4 4v10l4 4h10l4-4V7l-4-4H7ZM8 8l8 8M16 8l-8 8"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l1-6L16 3l5 5-11 11-6 1Z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM16 8V3H3v13h5"/></symbol>
+      <symbol id="i-columns" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></symbol>
+      <symbol id="i-remove" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 15v6h16v-6"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-max" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-pointer" viewBox="0 0 24 24"><path d="m5 3 14 9-7 1-3 7L5 3Z"/></symbol>
+    </defs>
+  </svg>
+  <div class="page-shell">
+    <header class="site-nav">
+      <div class="brand-lockup">
+        <img class="brand-logo logo-blue" src="../../../docs-site/assets/logo-blue.png" alt="Bainona" width="1054" height="280">
+        <img class="brand-logo logo-white" src="../../../docs-site/assets/logo-white.png" alt="Bainona" width="1054" height="280">
+        <span class="nav-note eyebrow">Interface explorations / 04</span>
+      </div>
+      <button class="theme-switch" id="theme-toggle" aria-label="Switch to dark mode" aria-pressed="false">
+        <svg aria-hidden="true"><use href="#i-sun"/></svg><span id="theme-label">Light</span><span class="theme-track" aria-hidden="true"></span>
+      </button>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="direction-title">
+        <div>
+          <div class="eyebrow">04 / Field notes for better tools</div>
+          <h1 id="direction-title">Field Atlas</h1>
+          <p class="hero-intro">A quieter place to navigate complex work. Gather sheets into familiar drawing sets, find your bearings, then open the detail.</p>
+        </div>
+        <aside class="hero-note">
+          <div class="mood">Calm. Spatial. Exploratory.</div>
+          <p>Matte surfaces. Forest wayfinding. A workspace that unfolds at the scale of the task.</p>
+        </aside>
+      </section>
+      <section aria-label="Interactive Sheet Manager design exhibit">
+        <div class="study-meta"><span class="eyebrow">01 / The working landscape</span><span class="hint"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg>Open a package to explore</span></div>
+        <div class="tool-frame" id="tool-frame">
+          <article class="tool-window" aria-labelledby="tool-title">
+            <header class="titlebar">
+              <img class="title-logo logo-blue" src="../../../docs-site/assets/logo-blue.png" alt="Bainona" width="1054" height="280">
+              <img class="title-logo logo-white" src="../../../docs-site/assets/logo-white.png" alt="Bainona" width="1054" height="280">
+              <div class="window-title"><h2 id="tool-title">Sheet Manager</h2><span class="version">1.2.0.0</span></div>
+              <div class="window-controls">
+                <button class="window-control" id="minimize" aria-label="Minimise tool window" title="Minimise"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+                <button class="window-control" id="maximize" aria-label="Maximise tool window" title="Maximise"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+                <button class="window-control close" id="close-window" aria-label="Close tool preview" title="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+            </header>
+            <div class="window-body">
+              <div class="workspace-head"><div><h3>Find your working set.</h3><p>Organise sheets. Stage changes. Keep the whole in view.</p></div><div class="project-tag">SHEET WORKSPACE<span>08 SHEETS / 05 PACKAGES</span></div></div>
+              <ol class="flow" aria-label="Sheet editing workflow">
+                <li class="step-line"><div class="step done"><span class="step-index"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span><span class="step-name">Select sheets</span><span class="step-count">8 / 8 loaded · Done</span></div></li>
+                <li class="step-line"><div class="step current" aria-current="step"><span class="step-index">02</span><span class="step-name">Edit values</span><span class="step-count">1 / 8 staged · Current</span></div></li>
+                <li class="step-line"><div class="step"><span class="step-index">03</span><span class="step-name">Review</span><span class="step-count">0 / 8 reviewed</span></div></li>
+                <li class="step-line"><div class="step"><span class="step-index">04</span><span class="step-name">Apply</span><span class="step-count">0 / 8 committed</span></div></li>
+              </ol>
+              <section class="atlas-canvas" aria-label="Sheet package canvas">
+                <svg class="contours" viewBox="0 0 1300 900" preserveAspectRatio="none" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width=".8"><path d="M-90 26C66-68 170 18 190 86S105 153-10 158M-91 5C91-89 191-1 209 82S113 174-10 183M-94-19C103-110 215-17 229 77S130 198-10 210M-97-45C118-137 238-38 250 73S143 219-10 237M-100-72C135-161 263-54 272 68S155 242-10 265M1350 640c-166-72-267 12-253 95s160 73 231 166M1350 612c-194-71-289 15-275 122s164 83 225 167M1350 584c-214-76-312 24-300 145s164 93 224 172M1350 556c-235-77-337 31-326 169s168 104 226 176M1350 528c-255-76-362 34-351 194s169 113 223 179M1350 500c-277-73-385 40-377 218s173 125 225 183"/></g></svg>
+                <div class="canvas-caption"><div class="canvas-label"><div class="eyebrow">The package canvas</div><p>Start with a drawing set</p></div><span class="issue-total"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span id="global-issues">2 issues across all sheets</span></span></div>
+                <div class="packages" id="packages">
+                  <button class="package-card" data-package="all" aria-expanded="true" aria-controls="working-panel"><span class="package-top"><svg aria-hidden="true"><use href="#i-grid"/></svg><span class="package-number">8</span></span><span class="package-name">All sheets</span><span class="package-bottom"><span class="has-issue">2 issues</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></span></button>
+                  <button class="package-card" data-package="plans" aria-expanded="false" aria-controls="working-panel"><span class="package-top"><svg aria-hidden="true"><use href="#i-plan"/></svg><span class="package-number">4</span></span><span class="package-name">Plans</span><span class="package-bottom"><span class="has-issue">1 issue</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></span></button>
+                  <button class="package-card" data-package="sections" aria-expanded="false" aria-controls="working-panel"><span class="package-top"><svg aria-hidden="true"><use href="#i-section"/></svg><span class="package-number">1</span></span><span class="package-name">Sections</span><span class="package-bottom"><span>0 issues</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></span></button>
+                  <button class="package-card" data-package="details" aria-expanded="false" aria-controls="working-panel"><span class="package-top"><svg aria-hidden="true"><use href="#i-detail"/></svg><span class="package-number">2</span></span><span class="package-name">Details</span><span class="package-bottom"><span class="has-issue">1 issue</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></span></button>
+                  <button class="package-card" data-package="schedules" aria-expanded="false" aria-controls="working-panel"><span class="package-top"><svg aria-hidden="true"><use href="#i-schedule"/></svg><span class="package-number">1</span></span><span class="package-name">Schedules</span><span class="package-bottom"><span>0 issues</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></span></button>
+                </div>
+                <div class="working-panel" id="working-panel">
+                  <div class="work-inner">
+                    <div class="work-top"><nav class="breadcrumb" aria-label="Package breadcrumb"><button id="back-to-canvas"><svg aria-hidden="true"><use href="#i-grid"/></svg>Packages</button><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg><strong id="package-title">All sheets</strong></nav><span class="work-meta" id="package-meta">8 sheets / 2 issues</span></div>
+                    <div class="toolbar" aria-label="Sheet actions">
+                      <button class="btn primary" id="apply"><svg aria-hidden="true"><use href="#i-check"/></svg>Apply</button>
+                      <button class="btn" id="duplicate"><svg aria-hidden="true"><use href="#i-copy"/></svg>Duplicate...</button>
+                      <button class="btn" id="columns"><svg aria-hidden="true"><use href="#i-columns"/></svg>Columns...</button>
+                      <button class="btn danger" id="remove"><svg aria-hidden="true"><use href="#i-remove"/></svg>Remove</button>
+                      <button class="btn" disabled title="Export is unavailable while changes are staged"><svg aria-hidden="true"><use href="#i-export"/></svg>Export</button>
+                      <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Filter sheets by number, name or status</span><input id="filter" type="search" placeholder="Filter sheets…" autocomplete="off"></label>
+                    </div>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Sheet data grid; scroll horizontally for all columns">
+                      <table id="sheet-table"><caption class="sr-only">Sheet Manager working sheets. A-102 has a staged name change. Select a row with Enter; tick its checkbox to include it.</caption>
+                        <thead><tr><th scope="col"><input id="tick-all" type="checkbox" aria-label="Tick all visible sheets"></th><th scope="col">Number</th><th scope="col" data-column="name">Name</th><th scope="col" data-column="block">Title block</th><th scope="col" data-column="revision">Revision</th><th scope="col" data-column="status">Status</th></tr></thead>
+                        <tbody id="sheet-rows">
+                          <tr data-id="A-101" data-package="plans" tabindex="0" aria-label="A-101, Ground Floor Plan, OK"><td><input type="checkbox" aria-label="Tick A-101"></td><td class="number">A-101</td><td class="sheet-name" data-column="name">Ground Floor Plan</td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R2</td><td data-column="status"><span class="status ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                          <tr class="selected" data-id="A-102" data-package="plans" tabindex="0" aria-label="A-102, First Floor Plan, edited, selected"><td><input type="checkbox" checked aria-label="Tick A-102"></td><td class="number">A-102</td><td class="sheet-name" data-column="name"><span class="staged-name"><span class="old-name">First Floor</span><span class="edit-arrow" aria-hidden="true">→</span><span class="new-name">First Floor Plan</span></span></td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R2</td><td data-column="status"><span class="status edited"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>EDITED</span></td></tr>
+                          <tr data-id="A-103" data-package="plans" tabindex="0" aria-label="A-103, Roof Plan, error: No title block"><td><input type="checkbox" aria-label="Tick A-103"></td><td class="number">A-103</td><td class="sheet-name" data-column="name">Roof Plan</td><td data-column="block"><span class="cell-error"><svg class="icon" aria-hidden="true"><use href="#i-error"/></svg>(none)</span></td><td class="revision" data-column="revision">R1</td><td data-column="status"><span class="status error"><svg class="icon" aria-hidden="true"><use href="#i-error"/></svg>ERROR</span><span class="status-detail">No title block</span></td></tr>
+                          <tr data-id="A-104" data-package="plans" tabindex="0" aria-label="A-104, Typical Floor Plan L3-L9, OK"><td><input type="checkbox" aria-label="Tick A-104"></td><td class="number">A-104</td><td class="sheet-name" data-column="name">Typical Floor Plan L3-L9</td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R3</td><td data-column="status"><span class="status ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                          <tr data-id="A-201" data-package="sections" tabindex="0" aria-label="A-201, Sections A-A, B-B, OK"><td><input type="checkbox" aria-label="Tick A-201"></td><td class="number">A-201</td><td class="sheet-name" data-column="name">Sections A-A, B-B</td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R1</td><td data-column="status"><span class="status ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                          <tr data-id="A-301" data-package="details" tabindex="0" aria-label="A-301, Wall Details, warning: Unplaced views"><td><input type="checkbox" aria-label="Tick A-301"></td><td class="number">A-301</td><td class="sheet-name" data-column="name">Wall Details</td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R0</td><td data-column="status"><span class="status warning"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>WARNING</span><span class="status-detail">Unplaced views</span></td></tr>
+                          <tr data-id="A-302" data-package="details" tabindex="0" aria-label="A-302, Stair Details, OK"><td><input type="checkbox" aria-label="Tick A-302"></td><td class="number">A-302</td><td class="sheet-name" data-column="name">Stair Details</td><td data-column="block">A1 Bainona</td><td class="revision" data-column="revision">R0</td><td data-column="status"><span class="status ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                          <tr data-id="A-901" data-package="schedules" tabindex="0" aria-label="A-901, Door Schedule, OK"><td><input type="checkbox" aria-label="Tick A-901"></td><td class="number">A-901</td><td class="sheet-name" data-column="name">Door Schedule</td><td data-column="block">A3 Bainona</td><td class="revision" data-column="revision">R1</td><td data-column="status"><span class="status ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>OK</span></td></tr>
+                        </tbody>
+                      </table>
+                      <div class="empty-state" id="empty-state" hidden><strong>No sheets found</strong>Try another number, name or status.</div>
+                    </div>
+                    <div class="grid-foot"><span id="visible-count" aria-live="polite">Showing 8 of 8 sheets</span><span class="key-hint">↑ ↓ Navigate &nbsp; Enter Select &nbsp; Space Tick</span></div>
+                  </div>
+                </div>
+                <p class="canvas-return" id="canvas-return">Choose a package to unfold its working grid.</p>
+              </section>
+              <div class="progress-panel" id="progress-panel">
+                <div class="progress-copy"><span class="activity-dot" aria-hidden="true"></span><span id="progress-label" aria-live="polite">Applying <span class="mono">3 / 8</span> sheets</span><span class="progress-tag">OPERATION PREVIEW</span></div>
+                <div class="progress-track" id="progress-track" role="progressbar" aria-label="Applying sheets" aria-valuemin="0" aria-valuemax="8" aria-valuenow="3"><div class="progress-fill" id="progress-fill"></div></div>
+                <button class="btn" id="cancel-progress">Cancel</button>
+              </div>
+              <footer class="statusbar"><span id="status-count" role="status">8 sheets · 1 ticked · 1 staged edit</span><span class="statusbar-right"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>Changes held for review</span></footer>
+            </div>
+          </article>
+        </div>
+        <div class="window-closed" id="window-closed"><h2>The atlas is closed.</h2><p>Your design preview is ready to reopen.</p><button class="btn primary" id="reopen">Reopen Sheet Manager</button></div>
+      </section>
+      <section class="palette-section" aria-labelledby="palette-heading">
+        <div class="section-heading"><h2 id="palette-heading">02 / Material &amp; colour</h2><p id="palette-mode">Light palette · measured in your current mode</p></div>
+        <div class="palette" id="palette"></div>
+        <div class="contrast-title"><h3>Contrast field checks</h3><span>Computed WCAG ratios · AA pass ≥ 4.5:1 · foreground / background</span></div>
+        <div class="contrast-pairs" id="contrast-pairs" aria-live="polite"></div>
+      </section>
+      <section class="notes" aria-label="Design and implementation details">
+        <div><h2>03 / Signature details</h2><ol class="signature-list">
+          <li><span class="index">01</span><div><strong>Packages give the work a place.</strong><p>Clipped, stone-like cards keep counts and issues visible. Open a set; follow the breadcrumb back to the canvas.</p></div></li>
+          <li><span class="index">02</span><div><strong>Wayfinding, without the noise.</strong><p>Forest marks your location; blue carries the action. Faint contour lines live only in the canvas margins.</p></div></li>
+          <li><span class="index">03</span><div><strong>Unfold, then focus.</strong><p>A restrained 160 ms expansion reveals the grid. Staged values keep their history; every issue has a symbol and a label.</p></div></li>
+        </ol></div>
+        <aside class="platform-box"><h2>WPF vs WebView2</h2><div class="platform-row"><strong>Plain WPF · same visual language</strong><p>Theme resources, clipped card geometry, vector contours, the DataGrid, checkboxes, breadcrumbs and height animations are all achievable with WPF templates and storyboards.</p></div><div class="platform-row"><strong>WebView2 · this exact implementation</strong><p>The responsive CSS grid, SVG matte texture, CSS colour mixing, browser font loading and JavaScript contrast checks use the web stack. WPF equivalents need custom styling and logic.</p></div><div class="platform-row"><strong>Host boundary</strong><p>Use a non-layered WPF host for WebView2. This page demonstrates UI states locally; applying changes to Revit needs a host bridge.</p></div></aside>
+      </section>
+    </main>
+    <footer class="site-footer"><span class="footer-mark">BAINONA / FIELD ATLAS</span><span>UI DIRECTION 04 &nbsp;·&nbsp; A SPACE TO THINK CLEARLY</span></footer>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <dialog id="columns-dialog" aria-labelledby="columns-title"><h2 id="columns-title">Shape the working grid</h2><p>Choose the fields you want to keep in view. Sheet numbers always stay visible.</p><div class="column-options"><label><input type="checkbox" data-toggle-column="name" checked>Name</label><label><input type="checkbox" data-toggle-column="block" checked>Title block</label><label><input type="checkbox" data-toggle-column="revision" checked>Revision</label><label><input type="checkbox" data-toggle-column="status" checked>Status</label></div><form method="dialog" class="dialog-actions"><button class="btn primary">Done</button></form></dialog>
+  <dialog id="action-dialog" aria-labelledby="action-title"><h2 id="action-title">Sheet action preview</h2><p id="action-copy"></p><form method="dialog" class="dialog-actions"><button class="btn primary">Back to workspace</button></form></dialog>
+  <script>
+    (() => {
+      'use strict';
+      const $ = (selector) => document.querySelector(selector);
+      const $$ = (selector) => [...document.querySelectorAll(selector)];
+      const root = document.documentElement;
+      const rows = $$('#sheet-rows tr');
+      const panel = $('#working-panel');
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const packageNames = {all: 'All sheets', plans: 'Plans', sections: 'Sections', details: 'Details', schedules: 'Schedules'};
+      let currentPackage = 'all';
+      let selectedId = 'A-102';
+      let panelTimer;
+      let toastTimer;
+      let applyTimer;
+      let progressValue = 3;
+      let progressRunning = true;
+      let userTheme = false;
+      try { userTheme = ['light','dark'].includes(localStorage.getItem('bainona-field-atlas-theme')); } catch (_) {}
+
+      const tokens = [
+        ['Page','page'],['Surface','surface'],['Alt','alt'],['Border','border'],['Text','text'],['Text 2','text-2'],
+        ['Primary','primary'],['Forest','accent'],['Success','success'],['Warning','warning'],['Danger','danger'],['On fill','on-fill']
+      ];
+      const pairs = [
+        ['Text / Page','text','page'],['Text / Surface','text','surface'],['Text / Alt','text','alt'],
+        ['Text 2 / Page','text-2','page'],['Text 2 / Surface','text-2','surface'],['Text 2 / Alt','text-2','alt'],
+        ['Primary / Page','primary','page'],['Primary / Surface','primary','surface'],['Primary / Alt','primary','alt'],
+        ['Forest / Page','accent','page'],['Success / Page','success','page'],['Success / Surface','success','surface'],['Success / Alt','success','alt'],
+        ['Warning / Page','warning','page'],['Warning / Surface','warning','surface'],['Warning / Alt','warning','alt'],
+        ['Danger / Page','danger','page'],['Danger / Surface','danger','surface'],['Danger / Alt','danger','alt'],
+        ['On fill / Primary','on-fill','primary'],['On fill / Forest','on-fill','accent'],['On fill / Danger','on-fill','danger']
+      ];
+      function luminance(hex) {
+        const rgb = hex.replace('#','').match(/.{2}/g).map(v => parseInt(v,16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+        return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+      }
+      function updatePalette() {
+        const style = getComputedStyle(root);
+        const value = name => style.getPropertyValue('--' + name).trim().toUpperCase();
+        $('#palette').innerHTML = tokens.map(([name,key]) => '<div class="token"><div class="token-swatch" style="background:var(--' + key + ')" aria-hidden="true"></div><div class="token-name">' + name + '</div><div class="token-hex">' + value(key) + '</div></div>').join('');
+        $('#contrast-pairs').innerHTML = pairs.map(([name,foreground,background]) => {
+          const a = luminance(value(foreground)), b = luminance(value(background));
+          const ratio = (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
+          const pass = ratio >= 4.5;
+          return '<div class="contrast-pair"><span class="pair-label">' + name + '</span><span class="contrast-result' + (pass ? '' : ' low') + '">' + (pass ? '✓ ' : '! ') + ratio.toFixed(2) + ':1 ' + (pass ? 'PASS' : 'LOW') + '</span></div>';
+        }).join('');
+        const dark = root.dataset.theme === 'dark';
+        $('#theme-toggle').setAttribute('aria-pressed', String(dark));
+        $('#theme-toggle').setAttribute('aria-label', 'Switch to ' + (dark ? 'light' : 'dark') + ' mode');
+        $('#theme-label').textContent = dark ? 'Dark' : 'Light';
+        $('#palette-mode').textContent = (dark ? 'Dark' : 'Light') + ' palette · measured in your current mode';
+      }
+      $('#theme-toggle').addEventListener('click', () => {
+        root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        userTheme = true;
+        try { localStorage.setItem('bainona-field-atlas-theme',root.dataset.theme); } catch (_) {}
+        updatePalette();
+      });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+        if (!userTheme) { root.dataset.theme = event.matches ? 'dark' : 'light'; updatePalette(); }
+      });
+      updatePalette();
+
+      function toast(message) {
+        clearTimeout(toastTimer);
+        $('#toast').textContent = message;
+        $('#toast').classList.add('visible');
+        toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 3500);
+      }
+      function visibleRows() { return rows.filter(row => !row.hidden); }
+      function updateCounts() {
+        const count = rows.filter(row => row.querySelector('input').checked).length;
+        $('#status-count').textContent = '8 sheets · ' + count + ' ticked · 1 staged edit';
+        const visible = visibleRows();
+        const checked = visible.filter(row => row.querySelector('input').checked).length;
+        $('#tick-all').checked = visible.length > 0 && checked === visible.length;
+        $('#tick-all').indeterminate = checked > 0 && checked < visible.length;
+        $('#tick-all').disabled = visible.length === 0;
+      }
+      function applyFilter() {
+        const query = $('#filter').value.trim().toLowerCase();
+        rows.forEach(row => { row.hidden = !((currentPackage === 'all' || row.dataset.package === currentPackage) && row.textContent.toLowerCase().includes(query)); });
+        const visible = visibleRows();
+        $('#visible-count').textContent = 'Showing ' + visible.length + ' of 8 sheets';
+        $('#empty-state').hidden = visible.length > 0;
+        const packageRows = rows.filter(row => currentPackage === 'all' || row.dataset.package === currentPackage);
+        const issues = packageRows.filter(row => row.querySelector('.error, .warning')).length;
+        $('#package-meta').textContent = packageRows.length + (packageRows.length === 1 ? ' sheet' : ' sheets') + ' / ' + issues + (issues === 1 ? ' issue' : ' issues');
+        updateCounts();
+      }
+      function animatePanel(open, mutate) {
+        clearTimeout(panelTimer);
+        const height = panel.getBoundingClientRect().height;
+        panel.style.height = height + 'px';
+        if (mutate) mutate();
+        panel.inert = !open;
+        panel.setAttribute('aria-hidden', String(!open));
+        void panel.offsetHeight;
+        const target = open ? panel.firstElementChild.getBoundingClientRect().height + 20 : 0;
+        panel.style.height = target + 'px';
+        panelTimer = setTimeout(() => { if (open) panel.style.height = 'auto'; }, reducedMotion.matches ? 0 : 170);
+      }
+      $$('.package-card').forEach(card => card.addEventListener('click', () => {
+        currentPackage = card.dataset.package;
+        animatePanel(true, () => {
+          $$('.package-card').forEach(item => item.setAttribute('aria-expanded', String(item === card)));
+          $('#package-title').textContent = packageNames[currentPackage];
+          $('#filter').value = '';
+          $('#canvas-return').classList.remove('visible');
+          applyFilter();
+        });
+      }));
+      $('#back-to-canvas').addEventListener('click', () => {
+        const card = $('.package-card[aria-expanded="true"]');
+        if (card) card.focus();
+        $$('.package-card').forEach(item => item.setAttribute('aria-expanded','false'));
+        animatePanel(false);
+        $('#canvas-return').classList.add('visible');
+      });
+      $('#filter').addEventListener('input', applyFilter);
+      $('#tick-all').addEventListener('change', event => { visibleRows().forEach(row => { row.querySelector('input').checked = event.target.checked; }); updateCounts(); });
+      function selectRow(row) {
+        selectedId = row.dataset.id;
+        rows.forEach(item => {
+          item.classList.toggle('selected',item === row);
+          const label = item.getAttribute('aria-label').replace(/, selected$/,'');
+          item.setAttribute('aria-label',label + (item === row ? ', selected' : ''));
+        });
+      }
+      rows.forEach(row => {
+        row.addEventListener('click', event => { selectRow(row); if (event.target.matches('input')) updateCounts(); });
+        row.querySelector('input').addEventListener('change',updateCounts);
+        row.addEventListener('keydown', event => {
+          if (event.target.matches('input')) return;
+          if (event.key === 'Enter') { event.preventDefault(); selectRow(row); }
+          if (event.key === ' ') { event.preventDefault(); row.querySelector('input').checked = !row.querySelector('input').checked; updateCounts(); }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault(); const visible = visibleRows(); const index = visible.indexOf(row);
+            const next = visible[index + (event.key === 'ArrowDown' ? 1 : -1)]; if (next) next.focus();
+          }
+        });
+      });
+      updateCounts();
+      $('#columns').addEventListener('click', () => $('#columns-dialog').showModal());
+      $$('[data-toggle-column]').forEach(input => input.addEventListener('change', () => {
+        $$('[data-column="' + input.dataset.toggleColumn + '"]').forEach(cell => { cell.hidden = !input.checked; });
+      }));
+      function showAction(action) {
+        const ticked = rows.filter(row => row.querySelector('input').checked).map(row => row.dataset.id);
+        $('#action-title').textContent = action + ' sheets';
+        $('#action-copy').textContent = ticked.length ? action + ' targets ' + ticked.join(', ') + '. This design preview keeps the shared eight-sheet example intact; no Revit document is connected.' : 'Tick at least one sheet to build a working set. The selected row is ' + selectedId + '.';
+        $('#action-dialog').showModal();
+      }
+      $('#duplicate').addEventListener('click', () => showAction('Duplicate'));
+      $('#remove').addEventListener('click', () => showAction('Remove'));
+      function updateProgress(value) {
+        progressValue = value;
+        $('#progress-label').innerHTML = 'Applying <span class="mono">' + value + ' / 8</span> sheets';
+        $('#progress-track').setAttribute('aria-valuenow',String(value));
+        $('#progress-fill').style.width = value / 8 * 100 + '%';
+      }
+      $('#cancel-progress').addEventListener('click', () => {
+        if (!progressRunning) { $('#apply').click(); return; }
+        clearInterval(applyTimer); progressRunning = false;
+        $('#progress-panel').classList.add('idle');
+        $('#progress-label').textContent = 'Cancelled · ' + progressValue + ' / 8 sheets';
+        $('#cancel-progress').textContent = 'Replay';
+        toast('Operation preview cancelled. Your staged edit is preserved.');
+      });
+      $('#apply').addEventListener('click', () => {
+        clearInterval(applyTimer); progressRunning = true;
+        $('#progress-panel').classList.remove('idle');
+        $('#cancel-progress').textContent = 'Cancel';
+        updateProgress(0);
+        applyTimer = setInterval(() => {
+          updateProgress(progressValue + 1);
+          if (progressValue >= 8) {
+            clearInterval(applyTimer); progressRunning = false;
+            $('#progress-panel').classList.add('idle');
+            $('#progress-label').textContent = 'Preview complete · 8 / 8 sheets';
+            $('#cancel-progress').textContent = 'Replay';
+            toast('Animation complete. This UI study has not changed a Revit model.');
+          }
+        },750);
+      });
+      $('#minimize').addEventListener('click', () => {
+        const minimized = $('#tool-frame').classList.toggle('minimized');
+        $('#minimize').setAttribute('aria-label', minimized ? 'Restore tool window' : 'Minimise tool window');
+      });
+      $('#maximize').addEventListener('click', () => {
+        const maximized = $('#tool-frame').classList.toggle('maximized');
+        $('#tool-frame').classList.remove('minimized');
+        $('#minimize').setAttribute('aria-label','Minimise tool window');
+        $('#maximize').setAttribute('aria-label', maximized ? 'Restore tool window size' : 'Maximise tool window');
+      });
+      $('#close-window').addEventListener('click', () => {
+        $('#tool-frame').hidden = true; $('#tool-frame').classList.remove('maximized');
+        $('#window-closed').style.display = 'block'; $('#reopen').focus();
+      });
+      $('#reopen').addEventListener('click', () => {
+        $('#tool-frame').hidden = false; $('#tool-frame').classList.remove('minimized');
+        $('#window-closed').style.display = 'none'; $('#close-window').focus();
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && $('#tool-frame').classList.contains('maximized')) {
+          $('#tool-frame').classList.remove('maximized'); $('#maximize').setAttribute('aria-label','Maximise tool window'); $('#maximize').focus();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

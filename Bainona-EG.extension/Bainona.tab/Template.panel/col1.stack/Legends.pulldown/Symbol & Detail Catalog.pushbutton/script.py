@@ -5,22 +5,42 @@
 
 __title__  = 'Symbol &\nDetail Catalog'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 02.06.2026
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Places one instance of every chosen annotation symbol, tag and detail
 component, grouped category > family > type, each with a text label.
 Cascades down the view with optional multi-column wrapping.
 
-Best run on a Legend (annotation symbols only display there). Detail
-components also work on Drafting views. If no suitable view is active the
-tool can auto-create a Drafting view.
+Placement depends on symbol category and view type. Detail components
+also work on Drafting views. If no suitable view is active the tool can
+auto-create a Drafting view.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Enclose symbol placement, regeneration and label in a per-row SubTransaction; abort the run on regeneration failure.
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- Validate finite layout numbers, whole columns and positive row offset; clarify placement depends on category and view.
+- [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Merges pyChilizer List Project Symbols and
+                          List Detail Items.
+
+_____________________________________________________________________
 """
 
 # =============================================================================
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import math
 from collections import OrderedDict
 
@@ -31,6 +51,7 @@ from Autodesk.Revit.DB import (
     FamilyPlacementType,
     FilteredElementCollector,
     Line,
+    SubTransaction,
     Transaction,
     ViewDrafting,
     ViewFamily,
@@ -38,6 +59,7 @@ from Autodesk.Revit.DB import (
     ViewType,
     XYZ,
 )
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 from pyrevit.framework import List
 
@@ -176,7 +198,7 @@ def main():
 
         view, created = resolve_view(p)
         if view is None:
-            t.RollBack()
+            safe_rollback(t)
             output.print_md('**[SKIP] Could not resolve a usable view.**')
             return
 
@@ -223,7 +245,9 @@ def main():
                 for typ in structure[cat][fam]:
                     sym = structure[cat][fam][typ]
                     point = cur.point
+                    row_tx = SubTransaction(doc)
                     try:
+                        row_tx.Start()
                         inst = place_symbol(sym, point)
                         # label to the right of the symbol's bounding box
                         bb = inst.get_BoundingBox(view)
@@ -231,15 +255,19 @@ def main():
                         label_h = (bb.Max.Y - bb.Min.Y) if bb else row_off
                         place_label(doc, view.Id,
                                     XYZ(label_x, point.Y, z), typ, label_id)
+                        commit(row_tx)
                         placed['types'] += 1
                         cur.advance(max(label_h, row_off))
+                    except RegenerationFailedException:
+                        raise
                     except Exception as ex:
+                        safe_rollback(row_tx)
                         placed['errors'] += 1
                         output.print_md('  - skipped {0} : {1} -- {2}'.format(
                             fam, typ, str(ex)))
                         cur.advance(row_off)
 
-        t.Commit()
+        commit(t)
 
         if created:
             try:
@@ -249,11 +277,7 @@ def main():
             output.print_md('*(Created a new Drafting view for the catalog.)*')
 
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error('Building symbol catalog', ex, output, __title__)
         return
 

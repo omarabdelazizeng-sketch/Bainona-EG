@@ -10,7 +10,10 @@ a WPF quirk, or a workflow constraint that cost meaningful debugging time.
 ### `PublishCoordinates` OVERWRITES shared sites inside the linked file — do not call it
 **Buttons:** Place Link All Coords, Sync Link Coords
 **Revit version:** 2024/2025
-**Status:** removed from the extension in v1.28.0. Do not reintroduce it.
+**Status:** removed from both tools in v1.28.0. Still **banned in Link to All Sites**
+(derived positions). **Restored in Sync Link Coords** (1.0.4.0, was v2.2) behind four
+gates, because there it publishes a position COPIED from a human-placed AR instance;
+see CLAUDE.md, Shared Coordinates. Do not add it anywhere else.
 
 `Document.PublishCoordinates(LinkElementId(instanceId, projectLocationId))` is the
 API form of Revit's **Publish Coordinates** command. It takes **wherever the link
@@ -76,6 +79,11 @@ M = host_location_transform.Inverse.Multiply(link_location_transform)
 `Transform.Multiply` applies its right operand first, so `M` maps link-internal
 coordinates to host-internal coordinates — exactly the link instance transform.
 
+Link to All Sites does not trust any single formula: `choose_formula` computes four
+candidates and keeps the one that reproduces a link already placed through the UI by
+shared coordinates ("explicit R_host^T" won live; it is algebraically the same as
+the line above). If none matches, nothing is placed.
+
 Always read the placement back afterwards (`verify_placement`) and roll the
 transaction back on a mismatch. The original bug was a wrong transform that nothing
 ever checked.
@@ -96,13 +104,15 @@ Transaction(linked_doc, 'name')  # throws:
 ```
 
 So there is no API route to bind an instance to a named site without writing to the
-linked file. Instances placed by these tools therefore show `<Not Shared>`.
+linked file. Instances placed by these tools therefore show `<Not Shared>`. (There IS a
+non-API route that writes nothing -- answer Revit's own Location and Site dialog; see the
+next entry. Link to All Sites uses it by default since 1.2.0.0.)
 
 Autodesk's own Revit API Developers Guide says the same thing outright: a
 shared-coordinates relationship **cannot be established with a link instance through
 the API**, and the shared location of a link instance cannot be read from it either.
 The property does exist as `BuiltInParameter.GEO_LOCATION`, but it is not writable —
-`Place Link All Coords` v3.2 prints it, read-only, for both a UI placement and its own,
+`Place Link All Coords` 1.0.4.0 (was v3.2) prints it, read-only, for both a UI placement and its own,
 so the claim is checked against the Revit actually in front of you rather than taken on
 trust. The single API call that touches the relationship is `PublishCoordinates`, and
 that is the one banned above.
@@ -115,9 +125,63 @@ property is not worth corrupting a file shared across the project.
 an instance's *name* when that instance carries the association. No association means
 no suffix, and the suffix is what `sites_already_placed` matched on to spot an existing
 placement. So the tool could not see its own output: a second run placed every site
-again, on top of the first. Fixed in v3.2 by stamping `OA_LINK_SITE|<site>` into each
+again, on top of the first. Fixed in 1.0.4.0 (was v3.2) by stamping `OA_LINK_SITE|<site>` into each
 placement's **Comments** and matching on both. The general lesson: when you give up a
 piece of Revit's own bookkeeping, find everything that was reading it.
+
+---
+
+### A NAMED shared site without writing to the link: answer Revit's own Location and Site dialog
+**Button:** Place Link All Coords (Link to All Sites) 1.2.0.0
+**Revit version:** 2024.2 (confirmed)
+
+The API cannot associate an instance with a site (previous entry), but Revit can, and
+it does so without touching the linked file: `RevitLinkInstance.Create(doc, type_id,
+ImportPlacement.Shared)` opens the same **Location and Site** dialog a person gets when
+linking "Auto - By Shared Coordinates". Pick the site, press OK, and Revit places the
+copy and names it ` : location <site>`. A background thread can do the picking
+(`plac_site_dialog.py`). Confirmed from the button: 94 copies of one apartment (47
+mirrored) in one run, all named and verified; through the agent runtime the whole AR
+federated (264 copies) was rebuilt and matched the original to 1.7e-7 ft. The link's
+sites were identical before/after and Save showed no "Location Position Changed".
+
+Traps, each of which cost a run:
+
+- **UI Automation `SelectionItemPattern.Select()` does not register.** It moves the
+  highlight, the dialog's own handler never hears it, and Revit places the copy at the
+  default site. Select like a click: `LB_SETCURSEL` then `WM_COMMAND` with
+  `LBN_SELCHANGE` to the parent (`GetDlgCtrlID`, `GetParent`).
+- **The dialog has two lists** (the site list and the East/West combo's list). Pick the
+  one whose items are exactly the link's site names.
+- **Used sites are listed as `<site> (in use)`**, so a literal compare fails after the
+  first copy. Strip the suffix to match; refuse a target that is in use.
+- **Window handles get reused.** Remembering handled HWNDs made the watcher skip a new
+  dialog that reused an old handle; the agent runtime then closed it with the default
+  site. Instead wait until the dialog you answered is destroyed before looking again.
+- **The window exists before its controls are filled.** Wait for the label/list text.
+- **A UI Automation search of Revit's tree slows down as the model grows** (it walks the
+  Project Browser). Find the dialog with `FindWindowEx(title)` + process id instead.
+  What still grows (~0.07 s per existing copy of that link) is Revit filling the dialog;
+  nothing to do about it.
+- **pyRevit's title-bar progress bar breaks** under ~100 modal dialogs: it froze at
+  "0 of N", showed "Cancelling..." and never closed. Use `output.update_progress`.
+- **The host must already share coordinates with the link** (Acquire from the site /
+  coordinates file first). Otherwise `Create(..., Shared)` throws "The host model and
+  the link do not share the same coordinate system."
+
+Never automate the dialog's **Duplicate / Rename / Delete**, nor the Properties Shared
+Site dialog's **Publish / Record current position / Acquire**: those write.
+
+**Mirrored copies DO carry named sites.** On the live federated file 92 of 268 copies
+are mirrored and named (B unit = A unit mirrored), and placing those sites through the
+dialog reproduces the mirror. The older belief that a `ProjectLocation` cannot express a
+reflection is wrong for these files.
+
+The computed fallback can reproduce them too: `apply_transform(..., allow_mirror=True)`
+mirrors the new copy about a vertical plane through its origin, then aligns it. With a
+mirrored reference, `choose_formula` still finds the formula once it also compares
+handedness (`explicit R_host^T`, 0.0000 ft). Confirmed in 1.2.1.0: 7/7 copies with a
+normal reference and 7/7 with a mirrored one.
 
 ---
 
@@ -139,13 +203,14 @@ auto-resolving anything.
 ### Reading `ProjectLocations` from a linked document
 **Button:** Place Link All Coords
 
-The in-memory `Document` for a loaded link can be retrieved by matching names:
+Get the in-memory `Document` for a loaded link with `link_doc_for_type` from
+`lib/bainona/links.py` (`GetLinkDocument()` first, then an exact normalised path).
+**Never match by title substring**: `APT-A` matches `APT-A10`, which once sent
+`PublishCoordinates` a `ProjectLocation` from the wrong document.
 
 ```python
-for d in app.Documents:
-    if d.IsLinked and link_name in (d.Title or ''):
-        linked_doc = d
-        break
+from bainona.links import link_doc_for_type
+linked_doc = link_doc_for_type(doc, link_type_id)
 
 # Read all named coordinate sites
 for proj_loc in linked_doc.ProjectLocations:
@@ -183,6 +248,102 @@ def _extract_site_name(full_instance_name):
 If the instance is **not** shared (placed origin-to-origin), the name has no
 `: location ` marker — the fallback returns the full name, which won't match
 any `ProjectLocation` but won't crash.
+
+---
+
+### Nested links: read the host's OWN `RevitLinkInstance`s — never walk the linked documents
+**Button:** Sync Link Coords (now 1.1.0.0 → 1.2.1.0; was v2.3 → v2.7)
+**Revit version:** 2024/2025
+**Status:** verified in Revit (1.2.1.0, was v2.7).
+
+A link attached inside a linked project (a "nested" link) still gets **its own real
+`RevitLinkInstance` in the host document**, flagged by `RevitLinkType.IsNestedLink`.
+That instance has a non-null `GetLinkDocument()` and a `GetTotalTransform()` that is
+**already in host coordinates** — no composing needed. Live count on the federated
+model: 561 instances = 12 top-level + 549 nested.
+
+v2.3–v2.6 did it the other way: host instance → `GetLinkDocument()` → collector on the
+parent document → recurse, multiplying `parent_total.Multiply(child_total)`. A linked
+document's own instance list also holds routes Revit **never loads** (federated and
+cyclic links: every apartment file links its neighbours). Symptoms:
+
+- a file showed 4–5× its real count (189 vs 42, 450 vs 100);
+- the same file appeared twice, once under the resolved `W:` path and once under the
+  raw UNC path, because the path was used as the grouping key.
+
+```python
+# Group by TYPE name, not by path, and take only what the host really holds:
+for inst in FilteredElementCollector(host).OfClass(RevitLinkInstance):
+    ctype = host.GetElement(inst.GetTypeId())
+    if ctype.IsNestedLink:
+        ...          # inst.GetLinkDocument() is the nested file, already open
+```
+
+**There is no API from a nested instance to its parent instance.** Find it
+geometrically: `ctype.GetParentId()` gives the parent link *type*; exactly one parent
+instance `P` satisfies `P.total⁻¹ · N.total == ` the local transform of one of the
+parent file's own link instances of that type. 549 of 549 matched, 0 ambiguous.
+
+A change under `lib/` — a full Revit restart is needed, a Reload keeps the old scan.
+
+---
+
+### Name a nested link's site from each hop's own transform, not from the composed one
+**Button:** Sync Link Coords (two failed attempts, was v2.5 → v2.6; fixed in 1.2.1.0)
+**Status:** verified in Revit (1.2.1.0, was v2.7).
+
+Matching the **composed** host-level transform of a nested link against the nested
+file's saved sites only works when every parent is *itself* placed by shared
+coordinates. On the live model 24 of 33 rows stayed `<Not Shared>`.
+
+Compare each hop instead: the nested link's transform **inside its parent file** (the
+instance's own `GetTotalTransform()` read in the parent document) against
+`site_transforms(parent_doc, child_doc)`. That is independent of how the parents
+above it are placed, so a nested file sitting on one of its saved sites reads that
+name even when its tower sits on a different site.
+
+Equality used (all three must hold): origin within 0.01 ft, axes within 1e-4,
+handedness equal.
+
+---
+
+### A parent link placed twice doubles every nested link — dedupe by position INSIDE the parent
+**Button:** Sync Link Coords (now 1.3.1.0; was v2.9)
+**Revit version:** 2024/2025
+**Status:** verified in Revit (1.3.1.0, was v2.9).
+
+The tower file was linked twice in the federated model (T01 and T08). Revit then holds
+**one nested instance of every apartment per tower copy**, so each apartment listed
+twice. The tell in the grid: two parents, **identical** Shared Site names and
+identical Elev on the duplicated rows.
+
+They are identical on purpose. The hop-based reading above is independent of where the
+parent sits, and both copies of a nested link have the **same local frame inside the
+tower file**. So the host-level transform is the only thing that differs, and it cannot
+tell you which copy is "real".
+
+```python
+def _copy_key(p):
+    last = p.hops[-1]                       # NestedHop: the nested link itself
+    return (last.key, frame_signature(last.local))
+    # last.key = (parent link type id, nested link type id)
+    # frame_signature = the 12 numbers of last.local, rounded to 1e-5
+```
+
+Same key = the same nested link seen through different copies of its parent. Keep one
+per key — the member whose host transform sits on a saved site of the nested file, else
+the lowest element id — and hide the rest. Show them on demand, **unticked**, so a sync
+can never place a copy by accident.
+
+Traps:
+
+- Do **not** key on the nested file name alone: a tower holds 40 different apartments
+  of the same file at different positions inside it.
+- A placement with no identified parent (old lib after a Reload, unmatched parent)
+  gets a key of its own and is never called a copy. Wrongly hiding a real placement is
+  worse than showing one duplicate.
+- A link nested only one level deep with a single parent copy has no duplicates;
+  nothing changes for it.
 
 ---
 
@@ -292,6 +453,59 @@ This re-evaluates bindings in place without clearing the selection. If you
 must rebuild the collection, re-apply `SelectedItems` manually afterwards.
 
 ---
+
+### Right-click column show/hide on a DataGrid: key columns by HEADER, not by `x:Name`
+**Button:** Sync Link Coords (now 1.3.0.0; was v2.8)
+**Status:** verified in Revit (1.3.0.0, was v2.8).
+
+DiRoots-style "right-click the grid, tick the columns you want". Four things decide
+whether it works under `wpf.LoadComponent`:
+
+- **Key columns by their header text.** `x:Name` on a `DataGridColumn` is unreliable
+  there (a column is not in the visual tree, so it is not a normal named element).
+  Read `col.Header` once at start-up and build the menu from that.
+- **One `ContextMenu` on the `DataGrid`** opens from the column headers, the rows and
+  the blank space below them. Per-row or per-header menus leave dead zones.
+- **Checkable items toggle `IsChecked` BEFORE `Click` fires**, so the handler reads the
+  new state — do not invert it. Set `StaysOpenOnClick = True` so several columns can be
+  ticked in one visit.
+- **Persist the hidden headers**, not the visible ones: a column added later then shows
+  by default instead of being hidden forever. Plain JSON in `%APPDATA%\Bainona\`
+  (`{version, hidden: [headers]}`), restore wrapped in `except Exception` — a corrupt
+  file must never stop the window opening.
+
+```python
+for col in grid.Columns:
+    key = str(col.Header)               # not col.Name
+    item = MenuItem(); item.Header = key
+    item.IsCheckable = True; item.IsChecked = key not in hidden
+    item.StaysOpenOnClick = True
+    item.Click += self._on_column_toggled
+    ...
+col.Visibility = Visibility.Visible if item.IsChecked else Visibility.Collapsed
+```
+
+A column that only makes sense in some modes (Sync Link Coords: Via, Parent Site, only
+for a nested source) is **forced collapsed by the mode**, whatever the menu says; its
+item is disabled while the mode does not apply, and the user's tick is remembered.
+
+---
+
+### A DataGrid's visible order is `grid.Items`, not `ItemsSource`
+**Buttons:** Sheet Studio (1.2.0.0)
+
+Header sorting on a grid without a `Sorting` handler reorders the grid's own view, so a Shift+click range taken from
+`ItemsSource` ticks the wrong rows. Use `grid.Items`. Commit the cell and the row before `Items.Refresh()`: it throws
+while a row is being edited. `SelectionUnit="CellOrRowHeader"` does NOT swallow Shift+click on a template CheckBox.
+
+### Testing a WPF tool window without the mouse
+**Buttons:** Sheet Studio (1.4.1.0)
+
+Window messages are ignored when the real cursor is not over the window. Feed `InputManager.ProcessInput` with a
+`RawMouseInputReport` (reflection) and set the Shift / left-button state with `SetKeyboardState` on the UI thread. It
+drives the real window, also inside Revit from a `DispatcherTimer` while `ShowDialog()` is open. UI Automation cannot
+reach Revit while an export blocks its thread. Keep such scripts in small functions: IronPython 2.7 fails to compile a
+large generator ("Unable to cast FieldExpression to BlockExpression").
 
 ## WPF / XAML — Window Chrome & Resizing
 
@@ -990,8 +1204,8 @@ run ends mid-curve (winders).
 
 **Wider lesson:** when simplifying a tool's UI, check whether an option being
 dropped is *cosmetic* or *semantic*. The Tread/Riser toggle looked like a
-placement option and was removed with the justify/offset controls during a v2.1
-UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
+placement option and was removed with the justify/offset controls during the
+1.3.0.0 (was v2.1) UI cleanup — but it governed **counting**, and hardcoding one branch shipped the
 off-by-one.
 
 ---

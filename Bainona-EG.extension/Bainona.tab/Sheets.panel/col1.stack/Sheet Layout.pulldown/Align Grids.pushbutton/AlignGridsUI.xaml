@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Align Grids" Height="600" Width="860"
+        Title="Align Grids" Height="600" Width="1000"
         WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen">
@@ -11,7 +11,7 @@
                             GlassFrameThickness="0"
                             CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
@@ -28,10 +28,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Align Grids" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Align Grids" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
@@ -78,7 +80,7 @@
                     <!-- Copy-mode controls: reference picker + crop-mismatch fallback -->
                     <StackPanel x:Name="UI_copy_panel" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Reference view:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="UI_ref_combo" Width="280" Height="26" VerticalContentAlignment="Center"
+                        <ComboBox x:Name="UI_ref_combo" Width="220" Height="26" VerticalContentAlignment="Center"
                                   Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
                                   BorderBrush="{DynamicResource BorderLight}"/>
                         <CheckBox x:Name="UI_chk_fallback" Content="Fall back to reach-the-crop on crop mismatch" IsChecked="True"
@@ -156,8 +158,8 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button x:Name="UI_btn_active" Content="Run on Active View" Width="150" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_active"/>
-                        <Button x:Name="UI_btn_selected" Content="Run on Selected Views" Width="170" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_selected"/>
-                        <Button x:Name="UI_btn_copy" Content="Copy to Selected Views" Width="180" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_copy"/>
+                        <Button x:Name="UI_btn_selected" Content="Run on Selected Views" Width="170" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_selected"/>
+                        <Button x:Name="UI_btn_copy" Content="Copy to Selected Views" Width="180" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_copy"/>
                     </StackPanel>
                 </Grid>
             </Border>

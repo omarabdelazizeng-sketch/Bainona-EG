@@ -4,7 +4,7 @@
 
 __title__  = '<TOOL_NAME>'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
+__doc__    = """Version = 1.0.0.0
 Date    = <DATE>
 
 <DESCRIPTION>
@@ -14,13 +14,14 @@ Date    = <DATE>
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import traceback
 
 from Autodesk.Revit.DB import Transaction
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from _window import <TOOL_NAME>Window   # noqa: replace with actual window class name
+import _window
 
 output = pyscript.get_output()
 uidoc  = __revit__.ActiveUIDocument   # noqa: F821
@@ -38,7 +39,7 @@ def main():
     # [1] Show window -- collect user input only, NO Revit writes inside
     output.print_md('**[1] Launching window...**')
     try:
-        window = <TOOL_NAME>Window(doc)
+        window = getattr(_window, '<TOOL_NAME>Window')(doc)
     except Exception as ex:
         output.print_md('**[ERROR] Could not create window:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
@@ -59,11 +60,9 @@ def main():
     try:
         t.Start()
         # --- Revit writes here ---
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR]** {0}'.format(str(ex)))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
         TaskDialog.Show('<TOOL_NAME>', str(ex))

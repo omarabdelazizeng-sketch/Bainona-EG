@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from bainona.ids import id_int
+from bainona.transactions import commit, safe_rollback, CommitFailed
 from Autodesk.Revit.DB import (
     Transaction,
     FilteredElementCollector,
@@ -29,6 +31,13 @@ except ImportError:
 import re
 import os
 import shutil
+import codecs
+import datetime
+
+try:
+    _unicode = unicode
+except NameError:
+    _unicode = str
 
 from pyrevit import script as _pyscript
 
@@ -102,7 +111,7 @@ def apply_transform(name, config):
         if config.get("case_sensitive", False):
             result = result.replace(find, replace)
         else:
-            result = re.sub(re.escape(find), replace, result, flags=re.IGNORECASE)
+            result = re.sub(re.escape(find), lambda m: replace, result, flags=re.IGNORECASE)
     return config.get("prefix", "") + result + config.get("suffix", "")
 
 
@@ -261,7 +270,10 @@ def _scan_anno_styles(doc, config):
     for cls in anno_classes:
         try:
             for elem in FilteredElementCollector(doc).OfClass(cls):
-                name = elem.Name
+                try:
+                    name = Element.Name.GetValue(elem)
+                except Exception:
+                    continue
                 new_name = apply_transform(name, config)
                 if new_name != name:
                     results.append({
@@ -577,88 +589,329 @@ def scan_model(doc, categories, config):
 # SHARED PARAMETER FILE HELPERS
 # =============================================================================
 
+def _detect_file_encoding(path):
+    """Detect whether a shared parameter file is UTF-16 LE/BE with BOM, UTF-8 with BOM,
+    or plain UTF-8. Defaults to utf-16 (Revit's standard UTF-16 LE with BOM)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4)
+        if head.startswith(codecs.BOM_UTF16_LE):
+            return "utf-16"
+        if head.startswith(codecs.BOM_UTF16_BE):
+            return "utf-16-be"
+        if head.startswith(codecs.BOM_UTF8):
+            return "utf-8-sig"
+        with open(path, "rb") as f:
+            f.read().decode("utf-8")
+        return "utf-8"
+    except Exception:
+        return "utf-16"
+
+
+def _create_timestamped_backup(path):
+    """Create a timestamped .bak copy of path. Never overwrite an existing .bak blindly."""
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    candidate = "{0}.{1}.bak".format(path, timestamp)
+    counter = 1
+    while os.path.exists(candidate):
+        candidate = "{0}.{1}_{2}.bak".format(path, timestamp, counter)
+        counter += 1
+    shutil.copy2(path, candidate)
+    return candidate
+
+
 def _update_txt_file_inplace(txt_path, items):
-    """Mode A: backup .txt then regex-replace NAME fields for selected items."""
-    bak_path = txt_path + ".bak"
-    shutil.copy2(txt_path, bak_path)
-
-    with open(txt_path, "r", encoding="utf-8") as f:
-        content = f.read()
-
+    """Mode A: parse tab-separated PARAM lines and match the GUID field exactly
+    for selected definitions only. Writes back using the detected encoding."""
+    guid_map = {}
     for item in items:
         if not item.get("selected", True):
             continue
-        content = re.sub(
-            r'(^PARAM\t[^\t]+\t)' + re.escape(item["current"]),
-            r'\g<1>' + item["new"],
-            content,
-            flags=re.MULTILINE,
-        )
+        guid = item.get("extra", {}).get("guid")
+        if not guid and item.get("element") and hasattr(item["element"], "GuidValue"):
+            guid = str(item["element"].GuidValue)
+        if guid:
+            guid_map[guid.strip().lower()] = item["new"]
 
-    with open(txt_path, "w", encoding="utf-8") as f:
-        f.write(content)
+    enc = _detect_file_encoding(txt_path)
+    with codecs.open(txt_path, "r", encoding=enc) as f:
+        lines = f.readlines()
 
-    return bak_path
+    new_lines = []
+    renamed_count = 0
+    for line in lines:
+        if line.startswith(u"PARAM\t"):
+            ends_crlf = line.endswith(u"\r\n")
+            ends_lf = line.endswith(u"\n") and not ends_crlf
+            content = line.rstrip(u"\r\n")
+            parts = content.split(u"\t")
+            if len(parts) > 2:
+                param_guid = parts[1].strip().lower()
+                if param_guid in guid_map:
+                    parts[2] = _unicode(guid_map[param_guid])
+                    content = u"\t".join(parts)
+                    renamed_count += 1
+            if ends_crlf:
+                line = content + u"\r\n"
+            elif ends_lf:
+                line = content + u"\n"
+            else:
+                line = content
+        new_lines.append(line)
+
+    with codecs.open(txt_path, "w", encoding=enc) as f:
+        f.writelines(new_lines)
+
+    return renamed_count
+
+
+def _read_definition_datatype(defn):
+    """Resolve shared parameter datatype string across Revit 2021-2026 without defaulting to TEXT."""
+    from Autodesk.Revit import DB
+    if hasattr(defn, "GetDataType"):
+        try:
+            forge_id = defn.GetDataType()
+            if forge_id:
+                if hasattr(DB, "UnitUtils") and hasattr(DB.UnitUtils, "GetTypeCatalogStringForSpec"):
+                    try:
+                        s = DB.UnitUtils.GetTypeCatalogStringForSpec(forge_id)
+                        if s:
+                            return str(s).upper()
+                    except Exception:
+                        pass
+                if hasattr(DB, "SpecUtils") and hasattr(DB.SpecUtils, "GetTypeCatalogStringForSpec"):
+                    try:
+                        s = DB.SpecUtils.GetTypeCatalogStringForSpec(forge_id)
+                        if s:
+                            return str(s).upper()
+                    except Exception:
+                        pass
+                if hasattr(DB, "SpecTypeId"):
+                    for attr in ["Length", "Area", "Volume", "Angle", "Number"]:
+                        if hasattr(DB.SpecTypeId, attr) and getattr(DB.SpecTypeId, attr) == forge_id:
+                            return attr.upper()
+                    if hasattr(DB.SpecTypeId, "String") and hasattr(DB.SpecTypeId.String, "Text") and DB.SpecTypeId.String.Text == forge_id:
+                        return "TEXT"
+                    if hasattr(DB.SpecTypeId, "Int") and hasattr(DB.SpecTypeId.Int, "Integer") and DB.SpecTypeId.Int.Integer == forge_id:
+                        return "INTEGER"
+                    if hasattr(DB.SpecTypeId, "Boolean") and hasattr(DB.SpecTypeId.Boolean, "YesNo") and DB.SpecTypeId.Boolean.YesNo == forge_id:
+                        return "YESNO"
+        except Exception:
+            pass
+
+    if hasattr(defn, "ParameterType"):
+        try:
+            pt = defn.ParameterType
+            if pt != DB.ParameterType.Invalid:
+                return str(pt).upper()
+        except Exception:
+            pass
+
+    return None
 
 
 def _reconstruct_txt_file(doc, save_path, rename_map):
     """
     Mode B: write a fresh shared parameter .txt from model GUIDs.
     rename_map: { old_name: new_name } for params being renamed.
+    Preserves datatype, data category, group, visibility, description and user-modifiable flags.
+    Refuses any definition whose metadata cannot be read.
     """
     all_shared = list(
         FilteredElementCollector(doc).OfClass(SharedParameterElement)
     )
 
-    # Collect unique groups (BuiltInParameterGroup → label)
-    groups = {}  # label → id
+    from Autodesk.Revit import DB
+
+    ext_defs = {}
+    try:
+        sp_file = doc.Application.OpenSharedParameterFile()
+        if sp_file:
+            for grp in sp_file.Groups:
+                for ed in grp.Definitions:
+                    if hasattr(ed, "GUID"):
+                        ext_defs[str(ed.GUID).lower()] = ed
+    except Exception:
+        pass
+
+    groups = {}  # label -> id
+    valid_defs = []
+    refused_defs = []
+
     for elem in all_shared:
         try:
             defn = elem.GetDefinition()
-            label = str(defn.ParameterGroup)
-        except Exception:
-            label = "Other"
-        if label not in groups:
-            groups[label] = len(groups) + 1
+            if defn is None:
+                refused_defs.append((str(elem.Id), "Definition is None"))
+                continue
+            name = defn.Name
+            guid = str(elem.GuidValue)
+            ext_def = ext_defs.get(guid.lower())
+
+            # Datatype
+            dtype = _read_definition_datatype(defn)
+            if not dtype and ext_def:
+                dtype = _read_definition_datatype(ext_def)
+            if not dtype:
+                refused_defs.append((name, "Cannot read datatype"))
+                continue
+
+            # Data category
+            datacat = ""
+            cat_obj = None
+            if hasattr(defn, "FamilyTypeCategory"):
+                try:
+                    cat_obj = defn.FamilyTypeCategory
+                except Exception:
+                    refused_defs.append((name, "Cannot read FamilyTypeCategory"))
+                    continue
+            elif ext_def and hasattr(ext_def, "FamilyTypeCategory"):
+                try:
+                    cat_obj = ext_def.FamilyTypeCategory
+                except Exception:
+                    refused_defs.append((name, "Cannot read FamilyTypeCategory"))
+                    continue
+            if cat_obj is not None:
+                try:
+                    datacat = str(id_int(cat_obj.Id))
+                except Exception:
+                    refused_defs.append((name, "Cannot read FamilyTypeCategory Id"))
+                    continue
+
+            # Group
+            group_label = None
+            if hasattr(defn, "GetGroupTypeId"):
+                try:
+                    gt = defn.GetGroupTypeId()
+                    if gt:
+                        if hasattr(DB, "LabelUtils") and hasattr(DB.LabelUtils, "GetLabelForGroup"):
+                            try:
+                                group_label = DB.LabelUtils.GetLabelForGroup(gt)
+                            except Exception:
+                                pass
+                        if not group_label:
+                            group_label = gt.TypeId if hasattr(gt, "TypeId") else str(gt)
+                except Exception:
+                    group_label = None
+            if not group_label and hasattr(defn, "ParameterGroup"):
+                try:
+                    group_label = str(defn.ParameterGroup)
+                except Exception:
+                    group_label = None
+            if not group_label and ext_def and hasattr(ext_def, "OwnerGroup"):
+                try:
+                    group_label = ext_def.OwnerGroup.Name
+                except Exception:
+                    group_label = None
+            if not group_label:
+                refused_defs.append((name, "Cannot read group"))
+                continue
+
+            if group_label not in groups:
+                groups[group_label] = len(groups) + 1
+            gid = groups[group_label]
+
+            # Visibility
+            vis = None
+            if hasattr(defn, "Visible"):
+                try:
+                    vis = 1 if defn.Visible else 0
+                except Exception:
+                    pass
+            if vis is None and ext_def and hasattr(ext_def, "Visible"):
+                try:
+                    vis = 1 if ext_def.Visible else 0
+                except Exception:
+                    pass
+            if vis is None:
+                refused_defs.append((name, "Cannot read Visible flag"))
+                continue
+
+            # Description
+            desc = None
+            if hasattr(defn, "Description"):
+                try:
+                    desc_val = defn.Description
+                    if desc_val is not None:
+                        desc = _unicode(desc_val).replace(u"\t", u" ").replace(u"\r", u"").replace(u"\n", u" ")
+                    else:
+                        desc = u""
+                except Exception:
+                    pass
+            if desc is None and ext_def and hasattr(ext_def, "Description"):
+                try:
+                    desc_val = ext_def.Description
+                    if desc_val is not None:
+                        desc = _unicode(desc_val).replace(u"\t", u" ").replace(u"\r", u"").replace(u"\n", u" ")
+                    else:
+                        desc = u""
+                except Exception:
+                    pass
+            if desc is None:
+                desc = u""
+
+            # User-modifiable
+            umod = None
+            if hasattr(defn, "UserModifiable"):
+                try:
+                    umod = 1 if defn.UserModifiable else 0
+                except Exception:
+                    pass
+            if umod is None and ext_def and hasattr(ext_def, "UserModifiable"):
+                try:
+                    umod = 1 if ext_def.UserModifiable else 0
+                except Exception:
+                    pass
+            if umod is None:
+                refused_defs.append((name, "Cannot read UserModifiable flag"))
+                continue
+
+            final_name = rename_map.get(name, name)
+            valid_defs.append({
+                "guid": guid,
+                "name": final_name,
+                "datatype": dtype,
+                "datacategory": datacat,
+                "group_id": gid,
+                "visible": vis,
+                "description": desc,
+                "usermodifiable": umod,
+            })
+        except Exception as ex:
+            refused_defs.append((str(elem.Id), str(ex)))
+
+    if not valid_defs:
+        return 0, refused_defs
 
     lines = [
-        "# This is a Revit shared parameter file.",
-        "# Do not edit manually.",
-        "*META\tVERSION\tMINVERSION",
-        "META\t2\t1",
-        "*GROUP\tID\tNAME",
+        u"# This is a Revit shared parameter file.",
+        u"# Do not edit manually.",
+        u"*META\tVERSION\tMINVERSION",
+        u"META\t2\t1",
+        u"*GROUP\tID\tNAME",
     ]
     for label, gid in sorted(groups.items(), key=lambda x: x[1]):
-        lines.append("GROUP\t{0}\t{1}".format(gid, label))
+        lines.append(u"GROUP\t{0}\t{1}".format(gid, label))
 
-    lines.append("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE")
+    lines.append(u"*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE")
 
-    for elem in all_shared:
-        try:
-            defn = elem.GetDefinition()
-            guid = str(elem.GuidValue)
-            name = defn.Name
-            final_name = rename_map.get(name, name)
-            try:
-                dtype = str(defn.ParameterType).upper()
-            except Exception:
-                dtype = "TEXT"
-            try:
-                group_label = str(defn.ParameterGroup)
-            except Exception:
-                group_label = "Other"
-            gid = groups.get(group_label, 1)
-            lines.append(
-                "PARAM\t{0}\t{1}\t{2}\t\t{3}\t1\t\t1".format(
-                    guid, final_name, dtype, gid
-                )
+    for vd in valid_defs:
+        lines.append(
+            u"PARAM\t{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}".format(
+                vd["guid"], vd["name"], vd["datatype"], vd["datacategory"],
+                vd["group_id"], vd["visible"], vd["description"], vd["usermodifiable"]
             )
-        except Exception:
-            pass
+        )
 
-    content = "\r\n".join(lines) + "\r\n"
-    with open(save_path, "w", encoding="utf-8") as f:
+    enc = "utf-16"
+    if os.path.exists(save_path):
+        enc = _detect_file_encoding(save_path)
+
+    content = u"\r\n".join(lines) + u"\r\n"
+    with codecs.open(save_path, "w", encoding=enc) as f:
         f.write(content)
+
+    return len(valid_defs), refused_defs
 
 
 # =============================================================================
@@ -682,37 +935,72 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
     sp_items = scan_results.get(CAT_SHARED_PARAMS, [])
     sp_mode = sp_config.get("mode") if sp_config else None
     txt_was_modified = False
+    backup_file = None
+    target_file = None
+    is_new_file = False
+    errors = 0
 
     if sp_items and sp_mode == "txt_file":
         txt_path = sp_config.get("txt_path", "")
         if txt_path and os.path.isfile(txt_path):
             try:
-                bak = _update_txt_file_inplace(txt_path, sp_items)
-                log_callback(u"✓ Backup saved: " + bak)
-                log_callback(u"✓ Shared parameter .txt file updated")
+                backup_file = _create_timestamped_backup(txt_path)
+                target_file = txt_path
+                log_callback(u"✓ Backup saved: " + backup_file)
+                renamed_count = _update_txt_file_inplace(txt_path, sp_items)
+                log_callback(u"✓ Shared parameter .txt file updated ({0} matched)".format(renamed_count))
                 txt_was_modified = True
             except Exception as ex:
                 log_callback(u"ERR: Could not update .txt file | " + str(ex))
+                errors += 1
+                return errors
+        else:
+            log_callback(u"ERR: Shared parameter .txt file not found: " + str(txt_path))
+            errors += 1
+            return errors
 
     elif sp_items and sp_mode == "reconstruct":
         save_path = sp_config.get("save_path", "")
         if save_path:
             try:
+                target_file = save_path
+                if os.path.isfile(save_path):
+                    backup_file = _create_timestamped_backup(save_path)
+                    log_callback(u"✓ Backup saved: " + backup_file)
+                else:
+                    is_new_file = True
+
                 rename_map = {
                     item["current"]: item["new"]
                     for item in sp_items
                     if item.get("selected", True)
                 }
-                _reconstruct_txt_file(doc, save_path, rename_map)
+                valid_count, refused_defs = _reconstruct_txt_file(doc, save_path, rename_map)
+                for ref_name, ref_reason in refused_defs:
+                    log_callback(u"ERR: Refused shared parameter '{0}': {1}".format(ref_name, ref_reason))
+                    errors += 1
+                if valid_count == 0:
+                    log_callback(u"ERR: No shared parameters could be reconstructed.")
+                    errors += 1
+                    return errors
+                refused_names = set(r[0] for r in refused_defs)
+                for item in sp_items:
+                    if item.get("current") in refused_names:
+                        item["selected"] = False
                 log_callback(
-                    u"✓ Shared parameter .txt reconstructed and saved: " + save_path
+                    u"✓ Shared parameter .txt reconstructed and saved ({0} parameter(s)): {1}".format(
+                        valid_count, save_path
+                    )
                 )
+                txt_was_modified = True
             except Exception as ex:
                 log_callback(u"ERR: Could not reconstruct .txt file | " + str(ex))
+                errors += 1
+                return errors
 
     # --- Revit transaction ---
     t = Transaction(doc, "Project Rebrand — BEC Tools")
-    errors = 0
+    success_messages = []
     try:
         t.Start()
         for cat_key, items in scan_results.items():
@@ -729,7 +1017,7 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                             BuiltInParameter.ROOM_NAME).Set(item["new"])
                     elif item["element"] is not None:
                         item["element"].Name = item["new"]
-                    log_callback(
+                    success_messages.append(
                         u"✓ {0} → {1}".format(item["current"], item["new"])
                     )
                 except Exception as ex:
@@ -739,23 +1027,37 @@ def execute_rename(doc, scan_results, sp_config, log_callback):
                         )
                     )
                     errors += 1
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            log_callback(message)
     except Exception as commit_ex:
-        try:
-            if t.HasStarted():
-                t.RollBack()
-        except Exception:
-            pass
+        safe_rollback(t)
         log_callback(
             u"⚠ Transaction failed and was rolled back. "
             u"No Revit elements were renamed."
         )
         log_callback(u"  Detail: " + str(commit_ex))
         if txt_was_modified:
-            log_callback(
-                u"⚠ .txt file was updated before the failure. "
-                u"Restore from .bak if needed."
-            )
+            if backup_file and os.path.isfile(backup_file):
+                try:
+                    shutil.copy2(backup_file, target_file)
+                    log_callback(
+                        u"⚠ Restored original shared parameter file from backup: " + backup_file
+                    )
+                except Exception as rest_ex:
+                    log_callback(
+                        u"ERR: Failed to restore backup file: " + str(rest_ex)
+                    )
+            elif is_new_file and target_file and os.path.isfile(target_file):
+                try:
+                    os.remove(target_file)
+                    log_callback(
+                        u"⚠ Removed reconstructed file: " + target_file
+                    )
+                except Exception:
+                    pass
+        if isinstance(commit_ex, CommitFailed):
+            raise
         errors += 1
 
     return errors

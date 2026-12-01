@@ -1,0 +1,5 @@
+# Explicit order (pyRevit otherwise sorts alphabetically). A stack holds max 3.
+layout:
+  - View Manager
+  - Views From Levels
+  - Room Views

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 __title__  = 'Ramp\nBuilder'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 6.0
-Date    = 26.08.2026
+__doc__ = """Version = 1.2.2.0
+Date    = 14.10.2026
 
 Builds a sloped floor as a ramp. Two ways in:
 
@@ -19,7 +19,42 @@ Builds a sloped floor as a ramp. Two ways in:
 
 Cross-sections stay horizontal in both modes: elevation is a function of
 distance along the ramp only.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+- [14.11.2026] pending test -- Geometry guards: roll back floor if shape points are rejected or editor unavailable; read back vertex elevations; use ProjectElevation for levels and rise; robust chaining with open-chain endpoint start and gap/branch rejection; axis continuity and collinearity checks; non-arc curve rebuild rejection; corrected inside/outside corner guard; separate post-commit report errors.
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- Report achieved rise and narrowest width, mark unmeasured width as unchecked, clarify input units, and reject invalid offsets.
+- [26.08.2026] pending test -- FEATURE (was v6.0, PR #103). Boundary + Slope Path mode: build a ramp
+                               from its closed outline (the width can vary) with more than one slope
+                               segment and a solve-for-top-level segment. Open question: DrawPoint
+                               on arc floor edges.
+- [20.07.2026] 1.2.2.0 -- FIX (was v5.1, PR #98). Corners between straight legs are mitered, so a
+                          right-angle turn keeps its full width and no longer cuts diagonally or
+                          folds. Very sharp hairpins are capped, and a corner that cannot be built
+                          is reported up front.
+- [10.06.2026] 1.2.1.0 -- FIX (was v5.0). Load crash fixed by declaring UTF-8 on the source files.
+- [10.05.2026] 1.2.0.0 -- FEATURE (was v5.0). Compliance report window replaces the output-panel
+                          report, plus a standards toggle.
+- [09.05.2026] 1.1.0.0 -- FEATURE (was v4.0). Rebuilt with curved paths, slope applied through shape
+                          points (DrawPoint), and a design-standard compliance check.
+- [04.05.2026] 1.0.0.0 -- Initial release (was v1.0). First release of the ramp button.
+
+_____________________________________________________________________
 """
+from bainona.ids import id_int
+from bainona.transactions import commit, safe_rollback
 import math
 import traceback
 
@@ -27,7 +62,7 @@ import clr
 clr.AddReference('RevitAPI')
 clr.AddReference('RevitAPIUI')
 
-from pyrevit import forms
+from pyrevit import forms, script as pyscript
 
 from System.Collections.Generic import List as NetList
 from Autodesk.Revit.DB import CurveElement, CurveLoop, Floor, Line, Transaction, UnitUtils, XYZ
@@ -131,43 +166,7 @@ def _corner_normal(t_in, t_out):
     return m[0] * scale, m[1] * scale
 
 
-def _find_tight_corner(raw, tangents, off_l, off_r):
-    """Return (index, needed_len, available_len) for the first corner whose
-    inside boundary folds back on itself, or None if every corner fits.
-
-    At a vertex turning through angle t, the inside offset edge eats
-    `offset * tan(t / 2)` off each adjoining segment. If that exceeds the
-    segment length the offset polyline reverses direction and the floor
-    boundary self-intersects, which Floor.Create rejects.
-    """
-    for i in range(1, len(raw) - 1):
-        t_in, t_out = tangents[i]
-        cross = t_in[0] * t_out[1] - t_in[1] * t_out[0]
-        dot   = t_in[0] * t_out[0] + t_in[1] * t_out[1]
-        turn  = abs(math.atan2(cross, dot))
-        if turn < 1e-6:
-            continue
-
-        # Inside of the turn: left when turning left (cross > 0), else right.
-        inner = off_l if cross > 0 else off_r
-        if inner < 1e-9:
-            continue
-
-        d_prev = math.sqrt((raw[i].X - raw[i-1].X) ** 2 + (raw[i].Y - raw[i-1].Y) ** 2)
-        d_next = math.sqrt((raw[i+1].X - raw[i].X) ** 2 + (raw[i+1].Y - raw[i].Y) ** 2)
-
-        # Only judge real straight-line corners. On a tessellated curve the
-        # adjoining segments are one sample step long, which says nothing about
-        # how much run is actually available.
-        if min(d_prev, d_next) < _CURVE_SAMPLE_SPACING * 1.5:
-            continue
-
-        needed = inner * math.tan(min(turn, math.pi - 1e-6) / 2.0)
-        avail  = min(d_prev, d_next)
-        if needed > avail:
-            return i, needed, avail
-
-    return None
+_find_tight_corner = geo.find_tight_corner
 
 
 def _build_path_data(chain, off_l, off_r, level_z):
@@ -262,34 +261,82 @@ def _build_loop(left_pts, right_pts):
 # SLOPE APPLICATION
 # =============================================================================
 
-def _draw_point(slab, xyz):
-    """Add one slab shape point. Returns True if Revit accepted it.
-
-    DrawPoint is Revit 2020+; AddPoint is the older name. A silently flat ramp
-    is the worst failure this tool can produce, so callers count the rejections
-    and say so rather than leaving the user to spot it.
-    """
+def _draw_point(slab, xyz, level_z=None):
+    """Add one slab shape point. Returns True if Revit accepted it, False if None or failed."""
     try:
-        slab.DrawPoint(xyz)
-        return True
+        res = slab.DrawPoint(xyz)
+        if res is not None:
+            return True
     except AttributeError:
         try:
-            slab.AddPoint(xyz)
-            return True
+            res = slab.AddPoint(xyz)
+            if res is not None:
+                return True
         except Exception:
-            return False
+            pass
     except Exception:
-        return False
+        pass
+
+    # If DrawPoint returned None, check if an existing vertex sits at (xyz.X, xyz.Y)
+    if level_z is not None:
+        try:
+            for v in slab.SlabShapeVertices:
+                p = v.Position
+                if abs(p.X - xyz.X) < 1e-3 and abs(p.Y - xyz.Y) < 1e-3:
+                    offset = xyz.Z - level_z
+                    slab.ModifySubElement(v, offset)
+                    return True
+        except Exception:
+            pass
+
+    return False
 
 
-def _rejection_message(placed, rejected):
-    """What to tell the user when Revit refused some slab shape points."""
-    return (
-        'The ramp was created, but Revit refused {0} of {1} shape points, so '
-        'parts of it may be flat or distorted.\n\n'
-        'If the boundary has curved edges, tick "Replace curved boundary edges '
-        'with straight segments" and build it again.'.format(
-            rejected, placed + rejected))
+def _verify_shape(slab, requested_points, level_z):
+    """Read back the slab's shape vertices; return [(point, reason)] that did not stick.
+
+    A vertex counts when one lies within 0.05 ft in plan and its Z matches the
+    requested elevation to 0.01 ft. The Z is accepted either as an absolute
+    elevation or as an offset from the unshaped slab top (level_z), so the
+    check does not depend on which convention SlabShapeVertex.Position uses.
+    """
+    positions = []
+    try:
+        for v in slab.SlabShapeVertices:
+            positions.append(v.Position)
+    except Exception:
+        pass
+    bad = []
+    for pt in requested_points:
+        best_dz = None
+        for v_pos in positions:
+            if math.hypot(v_pos.X - pt.X, v_pos.Y - pt.Y) > 0.05:
+                continue
+            dz = min(abs(v_pos.Z - pt.Z), abs(v_pos.Z - (pt.Z - level_z)))
+            if best_dz is None or dz < best_dz:
+                best_dz = dz
+        if best_dz is None:
+            bad.append((pt, 'vertex not found on slab'))
+        elif best_dz > 0.01:
+            bad.append((pt, 'elevation did not stick (diff={0:.4f} ft)'.format(best_dz)))
+    return bad
+
+
+def _format_rejected_points_msg(rejected_points, unit, from_internal):
+    """Message describing rejected shape points when floor is rolled back."""
+    lines = [
+        'Floor creation rolled back: {0} shape point{1} rejected by Revit.\n'
+        'No flat floor was committed.\n\nRejected points:'.format(
+            len(rejected_points), 's were' if len(rejected_points) > 1 else ' was')
+    ]
+    for pt, reason in rejected_points[:10]:
+        lines.append('  • ({0:.2f}, {1:.2f}) {2}: {3}'.format(
+            from_internal(pt.X), from_internal(pt.Y), unit, reason))
+    if len(rejected_points) > 10:
+        lines.append('  ... and {0} more.'.format(len(rejected_points) - 10))
+    lines.append('\nIf the boundary has curved edges, tick "Replace curved boundary '
+                 'edges with straight segments" and build it again.')
+    return '\n'.join(lines)
 
 
 # =============================================================================
@@ -333,9 +380,11 @@ def _run_path_mode():
 
         base_lv   = doc.GetElement(level_id)
         top_lv    = doc.GetElement(window.result_top_level_id)
-        base_elev = base_lv.Elevation + base_off
-        top_elev  = top_lv.Elevation  + top_off
-        level_z   = base_lv.Elevation
+        base_proj = getattr(base_lv, 'ProjectElevation', getattr(base_lv, 'Elevation', 0.0))
+        top_proj  = getattr(top_lv, 'ProjectElevation', getattr(top_lv, 'Elevation', 0.0))
+        base_elev = base_proj + base_off
+        top_elev  = top_proj  + top_off
+        level_z   = base_proj
 
         if align == 0:
             off_l = off_r = width / 2.0
@@ -344,7 +393,11 @@ def _run_path_mode():
         else:
             off_l, off_r = 0.0, width
 
-        chain = _sort_chain(elems)
+        try:
+            chain = _sort_chain(elems)
+        except Exception as chain_err:
+            TaskDialog.Show('Ramp Builder', str(chain_err))
+            return
 
         path_pts, left_pts, right_pts, cum_dists, total_len, tight = \
             _build_path_data(chain, off_l, off_r, level_z)
@@ -371,6 +424,8 @@ def _run_path_mode():
         loops.Add(loop)
 
         t = Transaction(doc, 'Ramp Builder')
+        floor_created = False
+        created_floor_id = None
         try:
             t.Start()
 
@@ -383,33 +438,53 @@ def _run_path_mode():
                 slab = getattr(floor, 'SlabShapeEditor', None)
 
             if slab is None:
-                t.Commit()
+                safe_rollback(t)
                 TaskDialog.Show('Ramp Builder',
-                    'Floor created flat — SlabShapeEditor is not available '
-                    'for the selected floor type.')
+                    'Floor creation rolled back: SlabShapeEditor is not available '
+                    'for the selected floor type. No flat floor was committed.')
                 return
 
             slab.Enable()
             doc.Regenerate()
 
-            placed = rejected = 0
+            requested_points = []
             for path_pt, left_pt, right_pt, cum_d in \
                     zip(path_pts, left_pts, right_pts, cum_dists):
                 ratio = max(0.0, min(1.0, cum_d / total_len))
                 Z     = base_elev + ratio * (top_elev - base_elev)
                 for pt in (path_pt, left_pt, right_pt):
-                    if _draw_point(slab, XYZ(pt.X, pt.Y, Z)):
-                        placed += 1
-                    else:
-                        rejected += 1
+                    requested_points.append(XYZ(pt.X, pt.Y, Z))
 
-            t.Commit()
+            rejected_points = []
+            for pt in requested_points:
+                if not _draw_point(slab, pt, level_z):
+                    rejected_points.append((pt, 'DrawPoint returned null'))
 
-            if rejected:
+            # Post-shaping verification: read back vertex elevations
+            if not rejected_points:
+                doc.Regenerate()
+                rejected_points = _verify_shape(slab, requested_points, level_z)
+            if rejected_points:
+                safe_rollback(t)
+                unit = _get_unit_label()
                 TaskDialog.Show('Ramp Builder',
-                                _rejection_message(placed, rejected))
+                                _format_rejected_points_msg(rejected_points, unit, _from_internal))
+                return
 
-            if window.result_standard:
+            commit(t)
+            floor_created = True
+            created_floor_id = floor.Id
+
+        except Exception as ex:
+            if not floor_created:
+                safe_rollback(t)
+                TaskDialog.Show('Ramp Builder',
+                    'Floor creation failed:\n\n{0}'.format(traceback.format_exc()))
+                return
+
+        # AFTER floor is committed -- compliance report errors only
+        if floor_created and window.result_standard:
+            try:
                 std      = window.result_standard
                 unit     = _get_unit_label()
                 length_d = _from_internal(total_len)
@@ -417,15 +492,11 @@ def _run_path_mode():
                 width_d  = _from_internal(window.result_width)
                 passed, results = std.check_ramp(length_d, rise_d, width_d, unit)
                 RampReportWindow(std.CodeName, passed, results).ShowDialog()
-
-        except Exception as ex:
-            if t.HasStarted():
-                try:
-                    t.RollBack()
-                except Exception:
-                    pass
-            TaskDialog.Show('Ramp Builder',
-                'Floor creation failed:\n\n{0}'.format(traceback.format_exc()))
+            except Exception:
+                TaskDialog.Show('Ramp Builder',
+                    'Floor {0} was created successfully, but the compliance '
+                    'report failed:\n\n{1}'.format(
+                        id_int(created_floor_id), traceback.format_exc()))
 
     except Exception:
         TaskDialog.Show('Ramp Builder',
@@ -489,14 +560,24 @@ def _run_boundary_mode():
 
     try:
         # [2] The outline has to close before Floor.Create will look at it.
-        b_chain = _sort_chain(b_elems)
+        try:
+            b_chain = _sort_chain(b_elems)
+        except Exception as b_err:
+            TaskDialog.Show('Ramp Builder', str(b_err))
+            return
+
         gaps = geo.find_closure_gaps(b_chain)
         if gaps:
             TaskDialog.Show('Ramp Builder', _closure_message(gaps))
             return
 
         # [3] Reduce the axis to an origin, a direction and one length per slope.
-        a_chain = _sort_chain(a_elems)
+        try:
+            a_chain = _sort_chain(a_elems)
+        except Exception as a_err:
+            TaskDialog.Show('Ramp Builder', str(a_err))
+            return
+
         origin, direction, seg_lengths, err = geo.axis_from_chain(a_chain)
         if err:
             TaskDialog.Show('Ramp Builder', err)
@@ -520,12 +601,28 @@ def _run_boundary_mode():
 
         base_lv   = doc.GetElement(window.result_base_level_id)
         top_lv    = doc.GetElement(window.result_top_level_id)
-        base_elev = base_lv.Elevation + window.result_base_offset
-        top_elev  = top_lv.Elevation + window.result_top_offset
-        level_z   = base_lv.Elevation
+        base_proj = getattr(base_lv, 'ProjectElevation', getattr(base_lv, 'Elevation', 0.0))
+        top_proj  = getattr(top_lv, 'ProjectElevation', getattr(top_lv, 'Elevation', 0.0))
+        base_elev = base_proj + window.result_base_offset
+        top_elev  = top_proj  + window.result_top_offset
+        level_z   = base_proj
 
         prof = geo.Profile(seg_lengths, window.result_slopes, base_elev,
                            clamp_outside=window.result_clamp_outside)
+
+        # RB-6: If not polygonising, verify that all boundary curves are Lines or Arcs
+        if not window.result_polygonise:
+            from Autodesk.Revit.DB import Arc, Line
+            for i, (elem, _flipped) in enumerate(b_chain):
+                c = elem.GeometryCurve
+                if not isinstance(c, (Line, Arc)):
+                    TaskDialog.Show('Ramp Builder',
+                        'Outline segment {0} is a {1}. Ramp Builder supports '
+                        'straight lines and circular arcs only.\n\n'
+                        'Tick "Replace curved boundary edges with straight segments" '
+                        'or redraw the curve as an arc.'.format(
+                            i + 1, type(c).__name__))
+                    return
 
         # [5] Sample the outline, then force a point row on every slope break
         #     so Revit cannot round the crease off.
@@ -577,6 +674,8 @@ def _run_boundary_mode():
         loops.Add(loop)
 
         t = Transaction(doc, 'Ramp Builder - Boundary')
+        floor_created = False
+        created_floor_id = None
         try:
             t.Start()
 
@@ -590,52 +689,73 @@ def _run_boundary_mode():
                 slab = getattr(floor, 'SlabShapeEditor', None)
 
             if slab is None:
-                t.Commit()
+                safe_rollback(t)
                 TaskDialog.Show('Ramp Builder',
-                    'Floor created flat - SlabShapeEditor is not available '
-                    'for the selected floor type.')
+                    'Floor creation rolled back: SlabShapeEditor is not available '
+                    'for the selected floor type. No flat floor was committed.')
                 return
 
             slab.Enable()
             doc.Regenerate()
 
-            placed = rejected = 0
+            requested_points = []
             for x, y in poly:
                 z = prof.z_at(geo.station(x, y, origin, direction))
-                if _draw_point(slab, XYZ(x, y, z)):
-                    placed += 1
-                else:
-                    rejected += 1
+                requested_points.append(XYZ(x, y, z))
             for x, y, s in inner:
-                if _draw_point(slab, XYZ(x, y, prof.z_at(s))):
-                    placed += 1
-                else:
-                    rejected += 1
+                requested_points.append(XYZ(x, y, prof.z_at(s)))
 
-            t.Commit()
+            rejected_points = []
+            for pt in requested_points:
+                if not _draw_point(slab, pt, level_z):
+                    rejected_points.append((pt, 'DrawPoint returned null'))
 
-            if rejected:
+            # Post-shaping verification: read back vertex elevations
+            if not rejected_points:
+                doc.Regenerate()
+                rejected_points = _verify_shape(slab, requested_points, level_z)
+            if rejected_points:
+                safe_rollback(t)
+                unit = _get_unit_label()
                 TaskDialog.Show('Ramp Builder',
-                                _rejection_message(placed, rejected))
+                                _format_rejected_points_msg(rejected_points, unit, _from_internal))
+                return
 
-            if window.result_standard:
+            commit(t)
+            floor_created = True
+            created_floor_id = floor.Id
+
+        except Exception:
+            if not floor_created:
+                safe_rollback(t)
+                TaskDialog.Show('Ramp Builder', _floor_failure_message())
+                return
+
+        # AFTER floor is committed -- compliance report errors only
+        if floor_created and window.result_standard:
+            try:
                 std = window.result_standard
                 segs = [(_from_internal(L), m)
                         for L, m in zip(seg_lengths, window.result_slopes)]
                 width_d = (_from_internal(min_width)
                            if min_width is not None else None)
                 passed, results = std.check_ramp_profile(
-                    segs, width_d, _from_internal(abs(top_elev - base_elev)),
+                    segs, width_d, _from_internal(abs(prof.total_rise)),
                     unit)
+                target_rise = top_elev - base_elev
+                if abs(prof.total_rise - target_rise) > geo.EPS:
+                    pyscript.get_output().print_md(
+                        'Target mismatch: achieved rise {0:.2f} {1}; target '
+                        'rise {2:.2f} {1}; difference {3:.2f} {1}.'.format(
+                            _from_internal(prof.total_rise), unit,
+                            _from_internal(target_rise),
+                            _from_internal(prof.total_rise - target_rise)))
                 RampReportWindow(std.CodeName, passed, results).ShowDialog()
-
-        except Exception:
-            if t.HasStarted():
-                try:
-                    t.RollBack()
-                except Exception:
-                    pass
-            TaskDialog.Show('Ramp Builder', _floor_failure_message())
+            except Exception:
+                TaskDialog.Show('Ramp Builder',
+                    'Floor {0} was created successfully, but the compliance '
+                    'report failed:\n\n{1}'.format(
+                        id_int(created_floor_id), traceback.format_exc()))
 
     except Exception:
         TaskDialog.Show('Ramp Builder',

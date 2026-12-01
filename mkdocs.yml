@@ -66,6 +66,10 @@ plugins:
 extra_css:
   - stylesheets/extra.css
 
+# Resolves src="@site/..." on raw <video> tags for both the English and Arabic builds
+hooks:
+  - docs-hooks/site_paths.py
+
 markdown_extensions:
   - admonition                # note/warning/tip callout boxes
   - pymdownx.details          # collapsible callouts
@@ -102,7 +106,7 @@ nav:
           - Site Audit: tools/links/site-audit.md
           - Recovering Shared Sites: tools/links/shared-coords-recovery.md
       - Sheets:
-          - Sheet Manager: tools/sheets/sheet-manager.md
+          - Sheet Studio: tools/sheets/sheet-studio.md
           - Sheet Layout:
               - Align Grids: tools/sheets/sheet-layout/align-grids.md
               - Position Crop: tools/sheets/sheet-layout/position-crop.md

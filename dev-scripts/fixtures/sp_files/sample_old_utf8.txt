@@ -1,0 +1,9 @@
+# This is a Revit shared parameter file.
+# Do not edit manually.
+*META	VERSION	MINVERSION
+META	2	1
+*GROUP	ID	NAME
+GROUP	1	Identity Data
+*PARAM	GUID	NAME	DATATYPE	DATACATEGORY	GROUP	VISIBLE
+PARAM	d2a6e833-9f15-4c70-a4b2-6e8c1d5f73b6	Door Code	TEXT		1	1
+PARAM	7b9c4e52-1a86-4d39-bf03-8c2e5a7d91f7	Panel Mark	TEXT		1	1

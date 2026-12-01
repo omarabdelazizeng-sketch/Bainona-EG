@@ -4,8 +4,8 @@
 
 __title__  = 'Views From\nLevels'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.2
-Date    = 06.07.2026
+__doc__    = """Version = 1.0.2.0
+Date    = 14.10.2026
 
 _____________________________________________________________________
 Description:
@@ -38,12 +38,27 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
-- [06.07.2026] v1.2 -- Audit pass: Remove Row now deletes by row identity
-  instead of Name+Suffix match (fixed wrong-row deletion when two rows
-  share the same name/suffix); dropped dead MessageBox import and
-  load-time log noise
-- [12.04.2026] v1.1 -- Moved Revit writes to main() (proper API context)
-- [11.04.2026] v1.0 -- Initial release
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- FIX. Keep rows on invalid presets, warn about
+                               missing templates and plan types, count only
+                               valid tasks, and follow theme colours.
+- [06.07.2026] 1.0.2.0 -- FIX (was v1.2). Audit pass: Remove Row now deletes by row identity instead
+                          of a Name + Suffix match, fixing a wrong-row deletion. Dead MessageBox
+                          import and load-time log noise dropped.
+- [12.04.2026] 1.0.1.0 -- FIX (was v1.1). Revit writes moved to main() so they run in a proper API
+                          context.
+- [11.04.2026] 1.0.0.0 -- Initial release (was v1.0).
 
 _____________________________________________________________________
 """
@@ -53,6 +68,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import traceback
 
 from Autodesk.Revit.DB import Transaction, ViewFamily, ViewPlan
@@ -71,7 +87,6 @@ output = pyscript.get_output()
 logger = pyscript.get_logger()
 uidoc  = __revit__.ActiveUIDocument   # noqa: F821
 doc    = uidoc.Document
-app    = __revit__.Application        # noqa: F821
 
 
 # =============================================================================
@@ -106,16 +121,13 @@ def _run_generation(tasks, plan_types, template_dict):
             if tmpl_name and tmpl_name != NO_TEMPLATE_LABEL and tmpl_name in template_dict:
                 new_view.ViewTemplateId = template_dict[tmpl_name]
 
-            t.Commit()
+            commit(t)
             created += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}  ({1})  {2}'.format(
                 new_view.Name, label, output.linkify(new_view.Id)))
 
         except Exception as ex:
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+            safe_rollback(t)
             errors += 1
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} ({1}): {2}'.format(
                 desired_name, label, str(ex)))

@@ -39,29 +39,103 @@ EPS = 1e-9
 # REVIT-TYPED: CHAIN SORT AND CURVE SAMPLING
 # =============================================================================
 
-def sort_chain(elems):
-    """Sort curve elements end-to-end. Returns [(elem, flipped), ...]."""
+def _pt_dist(p0, p1):
+    try:
+        return p0.DistanceTo(p1)
+    except Exception:
+        return math.sqrt((p0.X - p1.X) ** 2 +
+                         (p0.Y - p1.Y) ** 2 +
+                         (getattr(p0, 'Z', 0.0) - getattr(p1, 'Z', 0.0)) ** 2)
+
+
+def sort_chain(elems, tol=CLOSURE_TOL):
+    """Sort curve elements end-to-end. Returns [(elem, flipped), ...].
+
+    Finds an open-chain endpoint when the curves form an open path, walks
+    connected edges within tolerance, and rejects gaps or branches with a clear
+    message (no invented bridging segments, no backtracking chain).
+    """
     if len(elems) <= 1:
         return [(e, False) for e in elems]
 
-    remaining = list(elems)
-    chain = [(remaining.pop(0), False)]
+    n = len(elems)
+    pts = []
+    for e in elems:
+        c = e.GeometryCurve
+        pts.append((c.GetEndPoint(0), c.GetEndPoint(1)))
 
-    while remaining:
-        last_elem, last_flipped = chain[-1]
-        c = last_elem.GeometryCurve
-        tail = c.GetEndPoint(0) if last_flipped else c.GetEndPoint(1)
+    # Adjacency: for each endpoint (i, end_idx) where end_idx is 0 or 1,
+    # find all other elements j and their end_idx within tolerance.
+    adj = {}
+    for i in range(n):
+        for end_i in (0, 1):
+            adj[(i, end_i)] = []
 
-        best_i, best_d, best_flip = 0, float('inf'), False
-        for i, e in enumerate(remaining):
-            c2 = e.GeometryCurve
-            d0 = tail.DistanceTo(c2.GetEndPoint(0))
-            d1 = tail.DistanceTo(c2.GetEndPoint(1))
-            if d0 < best_d:
-                best_d, best_i, best_flip = d0, i, False
-            if d1 < best_d:
-                best_d, best_i, best_flip = d1, i, True
-        chain.append((remaining.pop(best_i), best_flip))
+    for i in range(n):
+        for end_i in (0, 1):
+            pt_i = pts[i][end_i]
+            for j in range(i + 1, n):
+                for end_j in (0, 1):
+                    pt_j = pts[j][end_j]
+                    if _pt_dist(pt_i, pt_j) <= tol:
+                        adj[(i, end_i)].append((j, end_j))
+                        adj[(j, end_j)].append((i, end_i))
+
+    # Reject branches: any endpoint connected to more than 1 other element
+    for (i, end_i), neighbours in adj.items():
+        if len(neighbours) > 1:
+            p = pts[i][end_i]
+            raise ValueError(
+                'Branch in curve chain: {0} curves meet near ({1:.2f}, {2:.2f}). '
+                'Curves must form a single unbranched path.'.format(
+                    len(neighbours) + 1, p.X, p.Y))
+
+    # Identify open-chain endpoints (endpoints with 0 neighbours)
+    open_ends = [(i, end_i) for (i, end_i), neighbours in adj.items()
+                 if len(neighbours) == 0]
+
+    if len(open_ends) == 2:
+        # Open chain: start at a free endpoint (prefer end 0 to preserve forward direction)
+        forward_ends = [oe for oe in open_ends if oe[1] == 0]
+        start_i, start_end = forward_ends[0] if forward_ends else open_ends[0]
+        start_flipped = (start_end == 1)
+    elif len(open_ends) == 0:
+        # Closed loop: pick the first element as start
+        start_i = 0
+        start_flipped = False
+    else:
+        # Multiple disconnected open ends or odd topology -> gaps exist
+        raise ValueError(
+            'Gap in curve chain: curves do not form a single continuous '
+            'chain ({0} disconnected endpoints found).'.format(len(open_ends)))
+
+    chain = [(elems[start_i], start_flipped)]
+    visited = set([start_i])
+    cur_i = start_i
+    cur_flipped = start_flipped
+
+    while len(chain) < n:
+        tail_end = 0 if cur_flipped else 1
+        tail_pt = pts[cur_i][tail_end]
+        neighbours = adj[(cur_i, tail_end)]
+
+        if not neighbours:
+            raise ValueError(
+                'Gap in curve chain: curve ends near ({0:.2f}, {1:.2f}) '
+                'with no connected curve within tolerance.'.format(
+                    tail_pt.X, tail_pt.Y))
+
+        next_i, next_end = neighbours[0]
+        if next_i in visited:
+            raise ValueError(
+                'Gap in curve chain: curves form disconnected groups.')
+
+        # next_end connects to tail_pt. If next_end == 1, next runs 1 -> 0 (flipped)
+        next_flipped = (next_end == 1)
+        visited.add(next_i)
+        chain.append((elems[next_i], next_flipped))
+        cur_i = next_i
+        cur_flipped = next_flipped
 
     return chain
 
@@ -240,6 +314,11 @@ def build_boundary_loop(chain, level_z, polygonise=False,
         except Exception:
             is_line = False
 
+        try:
+            is_arc = isinstance(curve, Arc)
+        except Exception:
+            is_arc = False
+
         if is_line:
             _append(start, end)
             continue
@@ -248,13 +327,20 @@ def build_boundary_loop(chain, level_z, polygonise=False,
             _append_polyline(curve, flipped, start, end)
             continue
 
-        # Curved edge kept as a real curve: rebuild it through its own
-        # mid-point so the snapped ends stay on the original arc shape.
-        try:
-            mid = curve.Evaluate(0.5, True)
-            loop.Append(Arc.Create(start, end, XYZ(mid.X, mid.Y, level_z)))
-        except Exception:
-            _append_polyline(curve, flipped, start, end)
+        if is_arc:
+            try:
+                mid = curve.Evaluate(0.5, True)
+                loop.Append(Arc.Create(start, end, XYZ(mid.X, mid.Y, level_z)))
+                continue
+            except Exception:
+                _append_polyline(curve, flipped, start, end)
+                continue
+
+        # RB-6: Ellipses, splines, or other non-arc curves rejected when polygonise is False
+        raise ValueError(
+            'Outline segment {0} is a {1}. Only real circular arcs can be rebuilt '
+            'as arcs; splines and ellipses must be polygonised or redrawn as arcs.'.format(
+                i + 1, type(curve).__name__))
 
     return loop
 
@@ -269,18 +355,19 @@ def axis_from_chain(chain):
     Returns (origin_xy, dir_xy, seg_lengths, error) where error is None on
     success or a plain-language sentence naming what is wrong. V1 accepts a
     straight axis only: every link must be a Line, and all links must run in
-    the same direction.
+    the same direction, connect end-to-end without gaps, and be collinear.
     """
-    from Autodesk.Revit.DB import Line
-
     if not chain:
         return None, None, [], 'No slope axis lines were picked.'
 
     for i, (elem, _flipped) in enumerate(chain):
+        c = elem.GeometryCurve
         try:
-            straight = isinstance(elem.GeometryCurve, Line)
+            from Autodesk.Revit.DB import Line
+            straight = isinstance(c, Line)
         except Exception:
-            straight = False
+            straight = getattr(c, '__class__', None).__name__ in ('Line', 'MockLine') or hasattr(c, 'GetEndPoint')
+
         if not straight:
             return None, None, [], (
                 'Slope axis segment {0} is curved. Ramp Builder can only slope '
@@ -310,10 +397,79 @@ def axis_from_chain(chain):
                 'segment. Every axis segment has to be in line with the others '
                 '-- they mark where one slope ends and the next begins, not a '
                 'change of direction.'.format(i + 1, ang))
+
+        # Endpoint continuity with previous segment
+        if i > 0:
+            prev_tail = ends[i - 1][1]
+            gap = math.sqrt((p0.X - prev_tail.X) ** 2 + (p0.Y - prev_tail.Y) ** 2)
+            if gap > CLOSURE_TOL:
+                return None, None, [], (
+                    'Slope axis segments {0} and {1} do not meet end-to-end '
+                    '(gap of {2:.2f} ft). Axis segments must be continuous.'.format(
+                        i, i + 1, gap))
+
+        # Collinearity with the first segment (perpendicular offset from origin line)
+        off0 = abs(offset(p0.X, p0.Y, origin, first))
+        off1 = abs(offset(p1.X, p1.Y, origin, first))
+        if max(off0, off1) > CLOSURE_TOL:
+            return None, None, [], (
+                'Slope axis segment {0} is displaced {1:.2f} ft off the axis '
+                'line. All slope axis segments must be collinear.'.format(
+                    i + 1, max(off0, off1)))
+
         seg_lengths.append(
             math.sqrt((p1.X - p0.X) ** 2 + (p1.Y - p0.Y) ** 2))
 
     return origin, first, seg_lengths, None
+
+
+def find_tight_corner(raw, tangents, off_l, off_r, sample_spacing=CURVE_SAMPLE_SPACING):
+    """Return (index, needed_len, available_len) for the first corner whose
+    inside boundary folds back on itself, or None if every corner fits.
+
+    At a vertex turning through angle t, the inside offset edge eats
+    `offset * tan(t / 2)` off each adjoining segment. If that exceeds the
+    segment length the offset polyline reverses direction and the floor
+    boundary self-intersects, which Floor.Create rejects.
+    """
+    for i in range(1, len(raw) - 1):
+        t_in, t_out = tangents[i]
+        cross = t_in[0] * t_out[1] - t_in[1] * t_out[0]
+        dot   = t_in[0] * t_out[0] + t_in[1] * t_out[1]
+        turn  = abs(math.atan2(cross, dot))
+        if turn < 1e-6:
+            continue
+
+        # RB-7: Inside of the turn:
+        # In _build_path_data, left_pts subtracts nx,ny and right_pts adds nx,ny.
+        # nx,ny is normal to the left (+90 deg), so right_pts (+nx,+ny) is to the left,
+        # and left_pts (-nx,-ny) is to the right.
+        # For a left turn (cross > 0), the inside of the turn is to the left,
+        # which corresponds to off_r.
+        # For a right turn (cross < 0), the inside of the turn is to the right,
+        # which corresponds to off_l.
+        inner = off_r if cross > 0 else off_l
+        if inner < 1e-9:
+            continue
+
+        p_prev = raw[i - 1]
+        p_cur  = raw[i]
+        p_next = raw[i + 1]
+        d_prev = math.sqrt((p_cur.X - p_prev.X) ** 2 + (p_cur.Y - p_prev.Y) ** 2)
+        d_next = math.sqrt((p_next.X - p_cur.X) ** 2 + (p_next.Y - p_cur.Y) ** 2)
+
+        # Only judge real straight-line corners. On a tessellated curve the
+        # adjoining segments are one sample step long, which says nothing about
+        # how much run is actually available.
+        if min(d_prev, d_next) < sample_spacing * 1.5:
+            continue
+
+        needed = inner * math.tan(min(turn, math.pi - 1e-6) / 2.0)
+        avail  = min(d_prev, d_next)
+        if needed > avail:
+            return i, needed, avail
+
+    return None
 
 
 # =============================================================================
@@ -546,9 +702,9 @@ def collect_interior_points(poly, origin, direction, break_stations,
         if not spans:
             continue
 
-        widest = max(b - a for a, b in spans)
-        if min_width is None or widest < min_width:
-            min_width = widest
+        narrowest = min(b - a for a, b in spans)
+        if min_width is None or narrowest < min_width:
+            min_width = narrowest
 
         bx = origin[0] + direction[0] * s
         by = origin[1] + direction[1] * s

@@ -3,8 +3,8 @@
 
 title: Position Crop
 tooltip: >
-  Version = 1.0.1
-  Date    = 16.07.2026
+  Version = 1.0.0.0
+  Date    = 14.10.2026
 
   Move the main viewport on sheets (this moves the viewport, not the view's
   crop region).
@@ -24,10 +24,22 @@ tooltip: >
     * All changes run in one transaction (single Ctrl+Z).
 
   Last Updates:
-    - [16.07.2026] v1.0.1 -- Reference-match scope now targets only sheets
-      that host at least one viewport of the reference viewport's view type,
-      instead of every sheet in scope.
-    - [05.06.2026] v1.0 -- Initial release
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. On 14.10.2026 the whole history below
+  was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
+    - [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
+                                   title blocks in one pass.
+    - [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
+                                   sheets that host at least one viewport of the reference viewport's
+                                   view type, instead of every sheet in scope.
+    - [05.06.2026] 1.0.0.0 -- Initial release (was v1.0).
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

@@ -4,7 +4,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterScreen">
 
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="2" CornerRadius="0">
+    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="2" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>
@@ -19,10 +19,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Compliance Report" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Compliance Report" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                        Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
                 <Button Grid.Column="2" Content="&#x2715;" Width="32" Height="32"
                         Style="{DynamicResource HeaderCloseButtonStyle}"
                         Click="UIe_btn_close" Margin="0,0,4,0"/>
@@ -40,9 +45,9 @@
                 <!-- Status badge — Background colour set from Python -->
                 <Border Grid.Row="0" x:Name="UI_status_border" CornerRadius="6" Padding="0,14" Margin="0,0,0,14">
                     <TextBlock x:Name="UI_lbl_status"
-                               FontSize="20" FontWeight="Bold" Foreground="White"
+                               FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"
                                HorizontalAlignment="Center"
-                               FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                               FontFamily="{DynamicResource FontHeading}"/>
                 </Border>
 
                 <!-- Standard name -->
@@ -52,7 +57,7 @@
                            TextWrapping="Wrap" TextAlignment="Center"/>
 
                 <!-- Divider -->
-                <Border Grid.Row="2" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="0,0,0,1" Margin="0,0,0,16"/>
+                <Border Grid.Row="2" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="0,0,0,1" Margin="0,0,0,16"/>
 
                 <!-- Check rows -->
                 <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto"
@@ -67,21 +72,21 @@
                                 </Grid.ColumnDefinitions>
 
                                 <!-- Pass icon (green ✓) -->
-                                <TextBlock Grid.Column="0" Text="&#x2713;" FontSize="16" FontWeight="Bold"
-                                           Foreground="#22C55E" VerticalAlignment="Top" Margin="0,2,0,0"
+                                <TextBlock FontFamily="{DynamicResource FontHeading}" Grid.Column="0" Text="&#x2713;" FontSize="16" FontWeight="Bold"
+                                           Foreground="{DynamicResource BrandSuccess}" VerticalAlignment="Top" Margin="0,2,0,0"
                                            Visibility="{Binding PassedVisibility}"/>
                                 <!-- Fail icon (red ✗) -->
-                                <TextBlock Grid.Column="0" Text="&#x2717;" FontSize="16" FontWeight="Bold"
-                                           Foreground="#EF4444" VerticalAlignment="Top" Margin="0,2,0,0"
+                                <TextBlock FontFamily="{DynamicResource FontHeading}" Grid.Column="0" Text="&#x2717;" FontSize="16" FontWeight="Bold"
+                                           Foreground="{DynamicResource BrandDanger}" VerticalAlignment="Top" Margin="0,2,0,0"
                                            Visibility="{Binding FailedVisibility}"/>
 
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                     <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource BrandEmerald}"
+                                               Foreground="{DynamicResource BrandNavyLight}"
                                                FontWeight="SemiBold" FontSize="13"
-                                               FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
+                                               FontFamily="{DynamicResource FontHeading}"/>
                                     <TextBlock Text="{Binding Detail}"
-                                               Foreground="{DynamicResource TextLight}"
+                                               Foreground="{DynamicResource TextPrimary}"
                                                FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                 </StackPanel>
                             </Grid>
@@ -94,7 +99,7 @@
 
             <!-- FOOTER -->
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}"
-                    BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="0,1,0,0" Padding="20,0">
+                    BorderBrush="{DynamicResource BrandNavy}" BorderThickness="0,1,0,0" Padding="20,0">
                 <Button Content="Close" Width="100" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"/>
             </Border>

@@ -4,8 +4,8 @@
 
 __title__  = 'Position\nCrop'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0.1
-Date    = 16.07.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -36,15 +36,37 @@ Notes:
   of the reference viewport's view type.
 - All changes run in one transaction (single Ctrl+Z).
 _____________________________________________________________________
+Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them. "pending test" marks a release
+not yet confirmed in Revit.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- FIX. Select only filtered sheets and collect
+                               title blocks in one pass.
+- [16.07.2026] pending test -- FIX (was v1.0.1, PR #86). Reference-match scope now targets only
+                               sheets that host at least one viewport of the reference viewport's
+                               view type, instead of every sheet in scope.
+- [05.06.2026] 1.0.0.0 -- Initial release (was v1.0).
+
+_____________________________________________________________________
 """
 
 import traceback
 
-from Autodesk.Revit.DB import ElementId
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from oa_utils import get_all_sheets, get_title_block_instances
+from bainona.ids import id_int, make_id
+from oa_utils import get_all_sheets, get_title_blocks_by_sheet
 from bec_sheet_engine import center_in_titleblock, copy_crop_from_reference
 from bec_sheet_ui import SheetItem, OA_SheetToolWindow, TOOL_POSITION_CROP
 
@@ -59,11 +81,12 @@ doc    = uidoc.Document
 
 def _collect_sheets():
     items = []
+    title_blocks = get_title_blocks_by_sheet(doc)
     for s in get_all_sheets(doc):
         vpc = s.GetAllViewports().Count
-        n = len(get_title_block_instances(doc, s.Id))
+        n = len(title_blocks.get(id_int(s.Id), []))
         tb_status = 'None' if n == 0 else ('Multiple' if n > 1 else '1')
-        items.append(SheetItem(s.Id.IntegerValue, s.SheetNumber, s.Name, vpc, tb_status))
+        items.append(SheetItem(id_int(s.Id), s.SheetNumber, s.Name, vpc, tb_status))
     items.sort(key=lambda it: (it.SheetNumber or ''))
     return items
 
@@ -106,11 +129,11 @@ def _resolve_targets(window, all_ids):
         ids = [i for i in ids if i != window.result_reference_id]
     targets = []
     for i in ids:
-        el = doc.GetElement(ElementId(i))
+        el = doc.GetElement(make_id(i))
         if el is not None:
             targets.append(el)
     if window.result_scope == 'refmatch' and window.result_reference_id is not None:
-        ref = doc.GetElement(ElementId(window.result_reference_id))
+        ref = doc.GetElement(make_id(window.result_reference_id))
         ref_type = _reference_view_type(ref) if ref is not None else None
         if ref_type is not None:
             targets = [s for s in targets if _sheet_has_view_type(s, ref_type)]
@@ -194,7 +217,7 @@ def main():
                             'Viewports moved : {0}\nSheets skipped  : {1}'.format(
                                 report['moved'], len(report['skipped'])))
         else:  # copy
-            ref = doc.GetElement(ElementId(window.result_reference_id)) \
+            ref = doc.GetElement(make_id(window.result_reference_id)) \
                 if window.result_reference_id is not None else None
             if ref is None:
                 output.print_md('**[SKIP] Reference sheet unavailable.**')

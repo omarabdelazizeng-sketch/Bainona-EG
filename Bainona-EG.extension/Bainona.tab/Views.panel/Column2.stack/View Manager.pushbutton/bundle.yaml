@@ -1,7 +1,7 @@
 title: "View\nManager"
 tooltip: |
-  Version = 1.4
-  Date    = 06.07.2026
+  Version = 1.1.1.0
+  Date    = 14.10.2026
 
   Batch-edit view properties across the entire model in a
   spreadsheet-style grid. Edit Detail Level, Discipline, Scale,
@@ -9,10 +9,54 @@ tooltip: |
   Annotation Crop, Section Box, Scope Box, and Far Clipping — all
   committed in a single undo-able transaction.
 
+  How-To:
+
+  1. Open View Manager; use Views as before to edit properties or import CSV.
+  2. In View Templates, tick rows for Duplicate, Delete or Rename; edit names,
+     scale, detail level and discipline inline. Used templates require the
+     inline "also remove from N views" consent before staging a delete.
+  3. In Template Transfer, choose a source and tick compatible targets, select
+     settings and a filter mode, then review each target preview.
+  4. In View Range, edit plan views or plan templates; tick rows to batch-set
+     one column. Offsets default to mm; project-unit display is also available.
+     Template-controlled rows are read-only. Red invalid rows are not written.
+  5. Apply acts on the active tab after the dialog closes, then reopens it.
+     Transfer and Range isolate target failures and give one Undo per batch.
+  6. Reload all tabs discards staged edits after confirmation. Cancel writes
+     nothing. Restart Revit fully before testing the new shared module.
+
   Last Updates:
-  - [06.07.2026] v1.4 -- Audit pass: fixed silent per-row edit loss on
-                         Sheets/Schedules/Legends; Rename dialog styling;
-                         doc updated to list all editable columns.
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new
+  feature tested and working in Revit, v a fix confirmed working, b a failed
+  attempt. Only a Revit-confirmed outcome moves the number. On 14.10.2026
+  the whole history below was replayed under that rule; "(was vN.N)" is the
+  old label.
+
+  - [21.11.2026] pending test -- Add View Templates, Template Transfer and View Range tabs with staged edits and per-target reports.
+  - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+  - [14.11.2026] pending test -- Write only edited cells, apply the view template first, and
+    report incompatible templates while continuing other edits.
+  - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+    instead of done (shared commit check).
+  - [14.11.2026] pending test -- FIX. Correct style and discipline labels, skip
+                                 unknown values, validate CSV matches and
+                                 values, report failed writes, confirm
+                                 discarded edits, and search literal
+                                 symbols.
+  - [06.07.2026] 1.1.1.0 -- FIX (was v1.4). Audit pass: fixed silent per-row edit loss on unsupported
+                            view types (Sheets, Schedules, Legends) and the Rename dialog styling (it
+                            now inherits OABaseWindow). Docs now list Annotation Crop / Scope Box;
+                            load-time log noise dropped.
+  - [13.06.2026] 1.1.0.0 -- FEATURE (was v1.3). Removed the separate View Templates tab, dropped the
+                            Workset / Author / Edited By columns, added a per-row "modified" dot, and
+                            restyled the type-filter pills and the rename dialog to the light UI
+                            theme.
+  - [10.04.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2). Phase 1. Over 10-11.04.2026 the shared
+                            collectors were extracted to lib/oa_utils.py, a missing get_user_worksets
+                            def (a SyntaxError) was fixed, and the code was split into focused modules
+                            (vm_constants, vm_readers, vm_writers, vm_operations, vm_tables,
+                            vm_window, vm_dialogs).
 
   Author: Omar Abdelaziz
 min_revit_ver: 2022

@@ -35,6 +35,7 @@ Verified API behaviour this module depends on
    Convert ONLY for display -- see to_va() / format_apparent().
 """
 
+from bainona.ids import id_int, cat_id_equals
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
@@ -160,45 +161,9 @@ def is_electrical_equipment(element):
         cat = element.Category
         if cat is None:
             return False
-        return cat.Id.IntegerValue == int(
-            BuiltInCategory.OST_ElectricalEquipment)
+        return cat_id_equals(cat.Id, BuiltInCategory.OST_ElectricalEquipment)
     except Exception:
         return False
-
-
-def representative_devices(panel_fi):
-    """{load classification name: one terminal device} off a panel's circuits.
-
-    These are the objects Panel Load Bridge borrows out of a linked model to
-    act as load carriers in the host. They matter because a device's family
-    already has the correct load classification baked into its connector --
-    and load classification is the one thing that cannot be set from a
-    project document, only at family-authoring time. Borrowing a real device
-    sidesteps authoring a family entirely.
-
-    Sub-panels are skipped: a panel is not a terminal device, and copying one
-    would nest another board rather than carry a load. Mixed-classification
-    circuits are skipped too, because there is no single classification to
-    file the device under.
-    """
-    found = {}
-    for circuit in get_branch_circuits(panel_fi):
-        names = circuit_classifications(circuit)
-        if len(names) != 1:
-            continue
-        name = names[0]
-        if name in found:
-            continue
-        try:
-            elements = list(circuit.Elements)
-        except Exception:
-            continue
-        for elem in elements:
-            if is_electrical_equipment(elem):
-                continue
-            found[name] = elem
-            break
-    return found
 
 
 def is_panel(family_instance):
@@ -274,7 +239,7 @@ def distribution_system_info(family_instance):
     if not text:
         try:
             eid = p.AsElementId()
-            if eid is not None and eid.IntegerValue > 0:
+            if eid is not None and id_int(eid) > 0:
                 text = '(set)'
         except Exception:
             pass
@@ -372,6 +337,35 @@ def phase_loads(family_instance):
     return out
 
 
+def panel_diversity(family_instance):
+    """A panel's overall diversity: Total Estimated Demand / Total Connected.
+
+    This is the figure the panel schedule prints as "Overall Diversity", and
+    the one its Load After Diversity is built from (uniform across phases).
+    Returns a float, or None when the panel has no connected load or reports
+    no usable demand -- the caller then leaves the stand-in undiversified
+    rather than guessing.
+
+    Falls back to the panel's Total Demand Factor when the two totals are not
+    both readable.
+    """
+    connected = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALLOAD_PARAM',),
+        StorageType.Double)
+    demand = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALESTLOAD_PARAM',),
+        StorageType.Double)
+    if connected is not None and connected > 0 \
+            and demand is not None and demand > 0:
+        return demand / connected
+    factor = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTAL_DEMAND_FACTOR_PARAM',),
+        StorageType.Double)
+    if factor is not None and factor > 0:
+        return factor
+    return None
+
+
 def _lookup_double(element, name):
     """A Double parameter read by display name, or None."""
     try:
@@ -429,6 +423,35 @@ def get_branch_circuits(family_instance):
         return []
 
 
+def feeder_circuit(family_instance):
+    """The circuit that FEEDS this panel (its row on the upstream board).
+
+    GetElectricalSystems() returns parents and children; the children are
+    what get_branch_circuits() returns, so the feeder is what is left over.
+    None for a panel that has not been circuited to anything yet.
+    """
+    mep = get_mep_model(family_instance)
+    if mep is None:
+        return None
+    try:
+        everything = list(mep.GetElectricalSystems() or [])
+    except Exception:
+        return None
+    fed = set(id_int(c.Id) for c in get_branch_circuits(family_instance))
+    for circuit in everything:
+        if id_int(circuit.Id) not in fed:
+            return circuit
+    return None
+
+
+def circuit_power_factor(circuit):
+    """A circuit's power factor, or None if it cannot be read."""
+    try:
+        return float(circuit.PowerFactor)
+    except Exception:
+        return None
+
+
 def circuit_classifications(circuit):
     """Load classification names on a circuit, as a list.
 
@@ -456,7 +479,7 @@ def circuit_apparent_load(circuit):
 # THE MAIN READ  --  per-classification connected load
 # =============================================================================
 
-def loads_by_classification(family_instance):
+def loads_by_classification(family_instance, has_carrier=None):
     """Connected load per load classification for one panel.
 
     Returns (loads, notes) where:
@@ -472,6 +495,12 @@ def loads_by_classification(family_instance):
     circuit alone.  This resolves them per-connector where possible and, when
     that fails, attributes the whole load to the first classification and
     records a note.  Nothing is ever silently dropped.
+
+    has_carrier -- optional callable(classification) -> bool.  When given, an
+    unsplittable mixed circuit goes to the first of its classifications that
+    this returns True for, so the load lands somewhere that can hold it
+    instead of on a classification the caller has no carrier for.  Falls back
+    to the first classification when none qualify.
     """
     loads = {}
     notes = []
@@ -481,9 +510,11 @@ def loads_by_classification(family_instance):
         total = circuit_apparent_load(circuit)
 
         if not names:
-            notes.append('circuit {0} has no load classification; '
-                         '{1:.1f} VA not attributed'.format(
-                             _circuit_label(circuit), to_va(total)))
+            # An empty circuit (no devices, 0 VA) loses nothing: stay silent.
+            if to_va(total) >= 0.05:
+                notes.append('circuit {0} has no load classification; '
+                             '{1:.1f} VA not attributed'.format(
+                                 _circuit_label(circuit), to_va(total)))
             continue
 
         if len(names) == 1:
@@ -496,11 +527,17 @@ def loads_by_classification(family_instance):
             for name, value in split.items():
                 _add(loads, name, value)
         else:
-            _add(loads, names[0], total)
+            target = names[0]
+            if has_carrier is not None:
+                for name in names:
+                    if has_carrier(name):
+                        target = name
+                        break
+            _add(loads, target, total)
             notes.append('circuit {0} mixes {1}; could not split per '
                          'connector, attributed all {2:.1f} VA to {3}'.format(
                              _circuit_label(circuit), ' + '.join(names),
-                             to_va(total), names[0]))
+                             to_va(total), target))
 
     return (loads, notes)
 
@@ -616,6 +653,6 @@ def _circuit_label(circuit):
     except Exception:
         pass
     try:
-        return str(circuit.Id.IntegerValue)
+        return str(id_int(circuit.Id))
     except Exception:
         return '?'

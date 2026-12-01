@@ -4,6 +4,7 @@
 
 import os
 import json
+import traceback
 
 import clr
 clr.AddReference('PresentationFramework')
@@ -14,7 +15,7 @@ clr.AddReference('System.Windows.Forms')
 import wpf
 from System import Action
 from System.Windows import Thickness
-from System.Windows.Controls import CheckBox
+from System.Windows.Controls import CheckBox, Control
 from System.Data import DataTable, DataColumn
 from System.Windows.Forms import (
     OpenFileDialog,
@@ -22,10 +23,12 @@ from System.Windows.Forms import (
     DialogResult as WinDialogResult,
 )
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 from Autodesk.Revit.DB import ElementId, ViewFamily
 from pyrevit import script as pyscript
 
+from bainona.ids import id_int, make_id
 from oa_utils import get_all_levels
 
 output    = pyscript.get_output()
@@ -79,9 +82,9 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
         for level in levels:
             cb            = CheckBox()
             cb.Content    = level.Name
-            cb.Tag        = level.Id.IntegerValue
+            cb.Tag        = id_int(level.Id)
             cb.IsChecked  = True
-            cb.Foreground = self.Resources['TextLight']
+            cb.SetResourceReference(Control.ForegroundProperty, 'TextPrimary')
             cb.Margin     = Thickness(0, 3, 0, 3)
             cb.Checked   += self._on_level_toggled
             cb.Unchecked += self._on_level_toggled
@@ -102,6 +105,8 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
 
         self._dt_disciplines = dt
         self.UI_disciplines_grid.ItemsSource = dt.DefaultView
+        enable_range_tick(self.UI_disciplines_grid, lambda row: bool(row[self._discipline_tick_key()]),
+                          self._set_discipline_ticks)
 
         template_names = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
         col_fp = self._get_column(self.UI_disciplines_grid, 'FP Template')
@@ -134,18 +139,20 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
     def _update_status(self):
         """Recalculates and displays the view count summary in the status bar."""
         try:
-            levels_sel  = sum(1 for cb in self.UI_levels_panel.Children if cb.IsChecked)
+            levels_sel  = len(self._get_selected_levels())
             disciplines = self._get_enabled_disciplines()
             total_views = 0
             for d in disciplines:
-                types = sum(1 for col_key, _, _ in PLAN_TYPE_KEYS if d[col_key])
+                types = sum(1 for col_key, family, _ in PLAN_TYPE_KEYS
+                            if d[col_key] and family in self._plan_types)
                 total_views += levels_sel * types
             self.UI_status_label.Text = (
                 '{0} levels  --  {1} disciplines enabled  --  '
                 'Will create: {2} views'.format(levels_sel, len(disciplines), total_views)
             )
         except Exception:
-            pass
+            output.print_md('**[WARN] Could not update view count:**')
+            output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
 
     # =========================================================================
     # [C] UTILITY HELPERS
@@ -158,7 +165,7 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
         result = []
         for cb in self.UI_levels_panel.Children:
             if cb.IsChecked:
-                level = doc.GetElement(ElementId(int(cb.Tag)))
+                level = doc.GetElement(make_id(int(cb.Tag)))
                 if level:
                     result.append(level)
         return result
@@ -178,6 +185,24 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
                     'CPTemplateName': str(dr['CPTemplateName']),
                 })
         return result
+
+    def _configuration_warnings(self, enabled_only=False):
+        warnings = []
+        for dr in self._dt_disciplines.Rows:
+            if enabled_only and not bool(dr['Enabled']):
+                continue
+            for col_key, family, label in PLAN_TYPE_KEYS:
+                if not bool(dr[col_key]):
+                    continue
+                if family not in self._plan_types:
+                    warnings.append('{0}: {1} plan type is missing; views will be skipped'.format(
+                        dr['Name'], label))
+                key = 'FPTemplateName' if col_key == 'FloorPlan' else 'CPTemplateName'
+                name = str(dr[key])
+                if name and name != NO_TEMPLATE_LABEL and name not in self._template_dict:
+                    warnings.append('{0}: {1} template "{2}" is missing; no template will be applied'.format(
+                        dr['Name'], label, name))
+        return warnings
 
     def _get_all_rows_for_preset(self):
         """Returns ALL rows (enabled or not) serialised for JSON preset save."""
@@ -219,6 +244,22 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
     # DataTable column key in the same order as XAML columns
     _DT_KEYS = ['Enabled', 'Name', 'Prefix', 'Suffix',
                 'FloorPlan', 'CeilingPlan', 'FPTemplateName', 'CPTemplateName']
+
+    def _discipline_tick_key(self):
+        column = self.UI_disciplines_grid.CurrentCell.Column
+        for index, candidate in enumerate(self.UI_disciplines_grid.Columns):
+            if candidate is column and index < len(self._DT_KEYS):
+                key = self._DT_KEYS[index]
+                if key in ('Enabled', 'FloorPlan', 'CeilingPlan'):
+                    return key
+        return 'Enabled'
+
+    def _set_discipline_ticks(self, items, value):
+        key = self._discipline_tick_key()
+        for row in items:
+            row[key] = value
+        self.UI_disciplines_grid.Items.Refresh()
+        self._update_status()
 
     def UIe_disciplines_cell_edit_ending(self, sender, e):
         if str(e.EditAction) != 'Commit':
@@ -280,6 +321,15 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
                 return
             with open(dlg.FileName, 'r') as f:
                 data = json.load(f)
+            if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+                raise ValueError('Preset must be a list of objects.')
+            for item in data:
+                for key in ('enabled', 'floor_plan', 'ceiling_plan'):
+                    if key in item and not isinstance(item[key], bool):
+                        raise ValueError('Preset {0} must be true or false.'.format(key))
+                for key in ('name', 'prefix', 'suffix', 'fp_template', 'cp_template'):
+                    if key in item and not isinstance(item[key], basestring):  # noqa: F821
+                        raise ValueError('Preset {0} must be text.'.format(key))
             self._dt_disciplines.Rows.Clear()
             for item in data:
                 self._add_row(
@@ -294,6 +344,11 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
                 )
             self._update_status()
             output.print_md('**[OK] Preset loaded: {0}**'.format(dlg.FileName))
+            warnings = self._configuration_warnings()
+            if warnings:
+                for warning in warnings:
+                    output.print_md('**[WARN] {0}**'.format(warning))
+                self._alert('Preset loaded with warnings:\n' + '\n'.join(warnings))
         except Exception as ex:
             output.print_md('**[ERROR] Load preset: {0}**'.format(str(ex)))
             self._alert('Could not load preset:\n{0}'.format(str(ex)))
@@ -324,17 +379,23 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
                     if disc[col_key] and family in self._plan_types:
                         tasks.append((level, disc, family, label))
 
+        warnings = self._configuration_warnings(enabled_only=True)
         if not tasks:
             self._alert(
                 'No valid combinations found.\n'
                 'Check that at least one plan type (FP / CP) is ticked\n'
-                'for each enabled discipline.')
+                'for each enabled discipline.'
+                + ('\n\n' + '\n'.join(warnings) if warnings else ''))
             return
 
-        if not self._confirm(
-            'This will create {0} view(s) across {1} level(s) '
-            'and {2} discipline(s).\n\nContinue?'.format(
-                len(tasks), len(selected_levels), len(disciplines))):
+        message = ('This will create {0} view(s) across {1} level(s) '
+                   'and {2} discipline(s).'.format(
+                       len(tasks), len(selected_levels), len(disciplines)))
+        if warnings:
+            message += '\n\nWarnings:\n' + '\n'.join(warnings)
+            for warning in warnings:
+                output.print_md('**[WARN] {0}**'.format(warning))
+        if not self._confirm(message + '\n\nContinue?'):
             return
 
         self.result_params = {

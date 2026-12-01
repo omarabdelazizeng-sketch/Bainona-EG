@@ -4,8 +4,8 @@
 
 __title__  = 'Link Manager'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.4
-Date    = 22.08.2026
+__doc__ = """Version = 1.3.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -14,6 +14,8 @@ project with its load status, attachment, path, level, workset, pinned
 state, and source file size + date. Lets you Reload / Unload / Remove
 in batch, reassign workset, apply levels, pin/unpin, bulk-repath, and
 export -- no more click-per-link in Revit's modal Manage Links dialog.
+Site Audit (toolbar) reports the shared coordinate sites of this model
+and its links, or compares them with a table saved earlier.
 
 _____________________________________________________________________
 How-To:
@@ -25,11 +27,20 @@ How-To:
    To move links to different worksets in one go, edit the Workset cell
    on each row (no ticking needed) and click Apply Worksets.
 4. Check the output panel for a per-link report.
+5. Site Audit needs no ticking: click it, then choose "Audit sites" (list
+   the sites of what you pick) or "Compare with a saved table" (pick an
+   earlier CSV and see only the sites that changed, were added or removed).
 
 _____________________________________________________________________
 Notes:
 
-- v1.4 makes the Workset column editable per row (same ComboBox pattern
+- Site Audit is READ-ONLY. It never writes to any document; the only file
+  it can write is a CSV you choose. Compare also opens the automatic
+  snapshots Sync Link Coords saves in %APPDATA%\\Bainona\\site_snapshots
+  before it publishes shared sites. Site Audit used to be its own ribbon
+  button; it now lives here.
+
+- 1.3.0.0 makes the Workset column editable per row (same ComboBox pattern
   as Level): pick a workset on any rows you want, then Apply Worksets
   writes every one of them in a single transaction. The toolbar's
   Set Workset (one target for all ticked links) still works as before.
@@ -39,13 +50,13 @@ Notes:
   workset. Links are checked out first, and a pinned link is unpinned
   for the write and re-pinned straight after (Revit will not move a
   pinned element between worksets) -- all inside the one transaction.
-- v1.3 is an internal audit pass: link names in the output log now
+- The audit pass of 01.07.2026 is internal: link names in the output log now
   resolve via Element.Name.GetValue (so per-link messages show the real
   name, not "id 12345"); the action dispatch was consolidated; no
   user-facing action changed.
-- v1.2 adds Attachment / Pinned / Size / Modified columns, Pin All /
+- 1.2.0.0 adds Attachment / Pinned / Size / Modified columns, Pin All /
   Unpin All, Bulk Repath (dry-run preview), and Export (CSV / HTML).
-- v1.1 added Level column, Workset column, Set Workset, and Reload All.
+- 1.1.0.0 added Level column, Workset column, Set Workset, and Reload All.
 - Handles RVT links only. CAD / IFC / PDF / Image support is on the
   backlog (same API shape, different collector pass).
 - Reload / Unload / Repath are called with NO open transaction (the Revit
@@ -66,6 +77,43 @@ TODO:
 [FEATURE] - Path Type column (Absolute / Relative / Server)
 
 _____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. "pending test" marks a
+release not yet confirmed in Revit. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on both windows (Remove is red).
+  Select All / None / Only Missing act on the visible (filtered) rows only; the Remove confirm
+  lists the link names; Repath refuses to apply a stale preview and "Resolves" needs a file;
+  tooltip no longer claims Reload/Unload use a transaction.
+- [16.10.2026] pending test -- FEATURE. Site Audit moved here from its own ribbon button, as a
+                          toolbar button next to Export, and gained a Compare mode: load a saved
+                          CSV (or one of Sync Link Coords' automatic snapshots) and see only the
+                          sites that changed, were added or removed since. New code: lm_audit.py
+                          plus the shared lib/bainona/site_snapshots.py, which needs a FULL Revit
+                          restart. Not yet run in Revit.
+- [22.08.2026] 1.3.0.0 -- FEATURE (was v1.4). The Workset column is editable per row (same ComboBox
+                          pattern as Level) and a new Apply Worksets action writes every changed row
+                          in one transaction.
+- [01.07.2026] 1.2.0.0 -- FEATURE (was v1.2 and v1.3). Attachment / Pinned / Size / Modified
+                          columns, Pin All / Unpin All, Bulk Repath with a dry-run preview, and
+                          Export. The audit pass of the same day (old v1.3) changed no action: log
+                          messages now resolve real link names through Element.Name.GetValue and the
+                          action dispatch is consolidated.
+- [26.04.2026] 1.1.0.0 -- FEATURE (was v1.1). Level column, Workset column, Set Workset, Reload All
+                          and Apply Levels.
+- [23.04.2026] 1.0.0.0 -- Initial release (was v1.0).
+
+_____________________________________________________________________
 """
 
 
@@ -73,6 +121,8 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
+from bainona.transactions import commit, safe_rollback, CommitFailed
 import os
 import clr
 import codecs
@@ -103,6 +153,7 @@ from pyrevit import script as pyscript
 
 from oa_utils import get_link_type_name_map, get_user_worksets
 from lm_window import LinkData, OA_LinkManagerWindow
+from lm_audit import run_site_audit
 from rp_window import OA_RepathWindow
 
 output = pyscript.get_output()
@@ -361,7 +412,7 @@ def _build_link_data_list(workset_names):
         if lt.IsNestedLink:
             continue
 
-        id_val   = lt.Id.IntegerValue
+        id_val   = id_int(lt.Id)
         name     = name_map.get(id_val, '<unknown id {0}>'.format(id_val))
         status   = _status_label(lt)
         path, path_status = _resolve_path(lt)
@@ -406,7 +457,7 @@ def _do_change_levels(level_changes):
     try:
         t.Start()
         for raw_id, new_lv_name in level_changes.items():
-            eid = ElementId(raw_id)
+            eid = make_id(raw_id)
             target_lv_id = level_map.get(new_lv_name)
 
             if target_lv_id is None:
@@ -428,12 +479,12 @@ def _do_change_levels(level_changes):
                     fail += 1
                     errors.append('id {0}: {1}'.format(raw_id, str(ex)))
 
-        t.Commit()
+        commit(t)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(level_changes), [str(ex)]
 
 
@@ -451,7 +502,7 @@ def _do_reload(link_ids):
     ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -504,7 +555,7 @@ def _do_unload(link_ids):
     ok, fail, errors = 0, 0, []
 
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -533,7 +584,7 @@ def _do_remove(link_ids):
     """
     id_name_pairs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             id_name_pairs.append((eid, None, 'not found in document'))
@@ -542,31 +593,34 @@ def _do_remove(link_ids):
         id_name_pairs.append((eid, name, None))
 
     t = Transaction(doc, 'Link Manager -- Remove links')
+    success_messages = []
     try:
         t.Start()
         ok, fail, errors = 0, 0, []
         for eid, name, pre_error in id_name_pairs:
             if pre_error is not None:
                 fail += 1
-                errors.append('{0}: {1}'.format(eid.IntegerValue, pre_error))
-                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: {1}'.format(eid.IntegerValue, pre_error))
+                errors.append('{0}: {1}'.format(id_int(eid), pre_error))
+                output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] id {0}: {1}'.format(id_int(eid), pre_error))
                 continue
             try:
                 doc.Delete(eid)
                 ok += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] Removed: {0}'.format(name))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] Removed: {0}'.format(name))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Remove failed: {0} -- {1}'.format(name, str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Remove transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(id_name_pairs), [str(ex)]
 
 
@@ -696,7 +750,7 @@ def _write_worksets(inst_specs, tx_name):
                         '&nbsp;&nbsp;&nbsp;[WARN] Workset param not writable: {0}'.format(name))
                     continue
 
-                wrote = param.Set(ws_id.IntegerValue)
+                wrote = param.Set(ws_id.IntegerValue)  # workset id
 
                 if not wrote:
                     fail += 1
@@ -707,7 +761,7 @@ def _write_worksets(inst_specs, tx_name):
                             name, _workset_block_reason(inst, was_pinned)))
                     continue
 
-                verify.append((inst.Id, name, ws_id.IntegerValue))
+                verify.append((inst.Id, name, ws_id.IntegerValue))  # workset id
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
@@ -719,13 +773,13 @@ def _write_worksets(inst_specs, tx_name):
                         inst.Pinned = True
                     except Exception:
                         pass
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] Workset transaction rolled back:**')
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(inst_specs), [str(ex)]
 
     # Post-commit verification -- the only thing that earns an OK
@@ -765,7 +819,7 @@ def _do_change_workset(link_ids, target_workset_id):
     # Collect (instance, link_name, workset_id) triples up-front for logging
     inst_specs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -802,7 +856,7 @@ def _do_change_worksets(workset_changes, workset_dict):
             output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] Workset not found: {0}'.format(new_ws_name))
             continue
 
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -841,7 +895,7 @@ def _do_set_pinned(link_ids, pin_state):
     # Collect (instance, link_name) pairs up-front for logging
     inst_pairs = []
     for raw_id in link_ids:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail_line = 'id {0}: not found in document'.format(raw_id)
@@ -856,6 +910,7 @@ def _do_set_pinned(link_ids, pin_state):
 
     ok, fail, errors = 0, 0, []
     t = Transaction(doc, 'Link Manager -- {0} Links'.format(verb))
+    success_messages = []
     try:
         t.Start()
         for inst, name in inst_pairs:
@@ -863,27 +918,39 @@ def _do_set_pinned(link_ids, pin_state):
                 if inst.Pinned != pin_state:
                     inst.Pinned = pin_state
                 ok += 1
-                output.print_md('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
+                success_messages.append('&nbsp;&nbsp;&nbsp;[OK] {0}ned: {1}'.format(verb, name))
             except Exception as ex:
                 fail += 1
                 errors.append('{0}: {1}'.format(name, str(ex)))
                 output.print_md('&nbsp;&nbsp;&nbsp;[ERROR] {0} failed: {1} -- {2}'.format(verb, name, str(ex)))
-        t.Commit()
+        commit(t)
+        for message in success_messages:
+            output.print_md(message)
         return ok, fail, errors
     except Exception as ex:
-        if t.HasStarted():
-            try: t.RollBack()
-            except Exception: pass
+        safe_rollback(t)
         output.print_md('**[ERROR] {0} transaction rolled back:**'.format(verb))
         output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
+        if isinstance(ex, CommitFailed):
+            raise
         return 0, len(inst_pairs), [str(ex)]
+
+
+def _remove_name_list(ids, link_data):
+    """First 10 selected link names, one per line, plus '+N more'."""
+    by_id = dict((it.Id, it.Name) for it in link_data)
+    names = [str(by_id.get(i, i)) for i in ids]
+    text = '\n'.join(names[:10])
+    if len(names) > 10:
+        text += '\n+{0} more'.format(len(names) - 10)
+    return text
 
 
 def _do_repath(changes):
     """
     Repoints selected link types at a new resolved path via
-    RevitLinkType.LoadFrom. One transaction per link so a single bad path
-    does not abort the batch.
+    RevitLinkType.LoadFrom. Run with no API transaction (Revit does its own),
+    one link at a time so a single bad path does not abort the batch.
 
     changes : list of (link_type_id_int, new_user_visible_path). Every entry
               was preview-verified to resolve on disk in the Repath dialog.
@@ -900,7 +967,7 @@ def _do_repath(changes):
     ok, fail, errors = 0, 0, []
 
     for raw_id, new_path in changes:
-        eid = ElementId(raw_id)
+        eid = make_id(raw_id)
         lt  = doc.GetElement(eid)
         if lt is None:
             fail += 1
@@ -1069,9 +1136,9 @@ def main():
     # bundle, so "the fix did not work" and "the fix was never loaded" look
     # identical without this line.
     try:
-        output.print_md('`v1.4 | running: {0}`'.format(os.path.abspath(__file__)))  # noqa: F821
+        output.print_md('`v1.3.0.0 | running: {0}`'.format(os.path.abspath(__file__)))  # noqa: F821
     except Exception:
-        output.print_md('`v1.4 | running: <path unavailable>`')
+        output.print_md('`v1.3.0.0 | running: <path unavailable>`')
 
     # [1a] Collect worksets first (empty dict if not workshared) -- the grid's
     #      editable Workset column needs the names to build its dropdowns.
@@ -1124,6 +1191,8 @@ def main():
     elif action == 'apply_worksets':
         output.print_md('**[3] Action:** `apply_worksets` on **{0}** link(s)'.format(
             len(window.result_workset_changes)))
+    elif action == 'site_audit':
+        output.print_md('**[3] Action:** `site_audit`')
     else:
         output.print_md('**[3] Action:** `{0}` on **{1}** link(s)'.format(action, len(ids)))
 
@@ -1136,8 +1205,10 @@ def main():
         confirm = TaskDialog.Show(
             'Link Manager -- Confirm Remove',
             'Remove {0} link(s) from the document?\n\n'
+            '{1}\n\n'
             'This deletes the link types and all their placed instances.\n'
-            'Use Unload instead if you might want them back later.'.format(len(ids)),
+            'Use Unload instead if you might want them back later.'.format(
+                len(ids), _remove_name_list(ids, link_data)),
             TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No
         )
         if confirm != TaskDialogResult.Yes:
@@ -1209,6 +1280,12 @@ def main():
         # Read-only: prints its own summary + writes the chosen file, then
         # returns so the ok/fail summary block below is skipped.
         _export_report(link_data)
+        return
+    elif action == 'site_audit':
+        # Read-only: lists or compares the shared sites of this model and its
+        # links. Runs here, after the window has closed, and returns so the
+        # ok/fail summary block below is skipped.
+        run_site_audit(doc, output)
         return
     else:
         output.print_md('**[ERROR] Unknown action: {0}**'.format(action))

@@ -18,6 +18,7 @@ from System.Windows import Visibility
 from System.Windows.Forms import FolderBrowserDialog, DialogResult
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from oa_utils import pick_files
 import standards_catalog
 
@@ -61,6 +62,7 @@ class OA_LineWeightsWindow(OABaseWindow):
 
         self.handler   = handler
         self.ext_event = ext_event
+        self.Closed += self.UIe_closed
 
         self.source_path = None
         self.targets     = []           # list[TargetRow]
@@ -72,6 +74,8 @@ class OA_LineWeightsWindow(OABaseWindow):
 
         self._collection = ObservableCollection[TargetRow]()
         self.UI_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_grid, lambda row: row.IsSelected,
+                          self._set_target_ticks)
 
         self.standard_items = [
             CheckItem(item.key, item.label, item.default_checked)
@@ -85,6 +89,11 @@ class OA_LineWeightsWindow(OABaseWindow):
     # =========================================================================
     # CALLED BY THE HANDLER (runs on the Revit UI thread -- direct updates OK)
     # =========================================================================
+
+    def _set_target_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
+        self.refresh_rows()
 
     def refresh_rows(self):
         self._collection.Clear()
@@ -126,6 +135,14 @@ class OA_LineWeightsWindow(OABaseWindow):
         if picked:
             self.source_path = picked[0]
             self.UI_source_path.Text = picked[0]
+            src = os.path.normcase(os.path.abspath(picked[0]))
+            kept = [r for r in self.targets
+                    if os.path.normcase(os.path.abspath(r.Path)) != src]
+            if len(kept) != len(self.targets):
+                self.targets = kept
+                self._reindex()
+                self.refresh_rows()
+                self.set_status('Source set; removed the source from the targets.')
 
     def UIe_btn_add_files(self, sender, e):
         if self.mode != 'idle':
@@ -170,8 +187,14 @@ class OA_LineWeightsWindow(OABaseWindow):
         if not self.source_path:
             self._alert('Pick a source standard file first.')
             return
+        # Revalidate at Run as well as when either file picker changes.
+        src = os.path.normcase(os.path.abspath(self.source_path))
+        self.targets = [r for r in self.targets
+                        if os.path.normcase(os.path.abspath(r.Path)) != src]
+        self._reindex()
+        self.refresh_rows()
         if not self.targets:
-            self._alert('Add at least one target project file.')
+            self._alert('Add at least one target project file other than the source.')
             return
 
         checked_keys = [item.Key for item in self.standard_items if item.IsChecked]
@@ -201,17 +224,32 @@ class OA_LineWeightsWindow(OABaseWindow):
         if not self._confirm('Stop after the current file? Remaining files '
                              'will be left untouched.'):
             return
-        self._raise('stop')
+        # Do not overwrite the watcher's completion message. The current file
+        # still follows its normal transfer and save/sync path.
+        self.handler.stop_requested = True
+        self.UI_btn_stop.IsEnabled = False
+        self.set_status('Stopping after the current file. Finish any manual step first.')
 
     def UIe_btn_close(self, sender, e):
         self.UIe_header_btn_close(sender, e)
 
     def UIe_header_btn_close(self, sender, e):
         if self.mode in ('running', 'manual'):
-            if not self._confirm('A batch is in progress. Close anyway? Any file '
-                                 'left open will NOT be saved by the tool.'):
+            if not self._confirm('Close and cancel the batch? No more targets will '
+                                 'be processed. The current file will be abandoned '
+                                 'without saving. Cancel any open Revit dialog '
+                                 'so the tool can close that file.'):
                 return
         self.Close()
+
+    def UIe_closed(self, sender, e):
+        # Also covers the title-bar X, Alt+F4 and owner shutdown. No Revit API
+        # calls here: cleanup runs through the ExternalEvent.
+        self.handler.cancel_requested = True
+        self.handler.window = None
+        if self.handler._watcher is not None:
+            self.handler._watcher.cancel()
+        self.ext_event.Raise()
 
     # =========================================================================
     # MANUAL-MODE EVENTS

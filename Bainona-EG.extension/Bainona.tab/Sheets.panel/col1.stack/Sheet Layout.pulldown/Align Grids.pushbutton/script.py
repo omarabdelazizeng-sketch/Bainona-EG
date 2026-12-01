@@ -4,8 +4,8 @@
 
 __title__  = 'Align\nGrids'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0
-Date    = 05.06.2026
+__doc__ = """Version = 1.0.0.0
+Date    = 14.10.2026
 _____________________________________________________________________
 Description:
 
@@ -28,6 +28,27 @@ Notes:
 - Views with the annotation crop OFF are skipped and reported.
 - Arc / curved grids are skipped and reported (straight grids only in v1).
 _____________________________________________________________________
+Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- FIX. Reject unsupported active views and copy
+                               references without annotation crop; remove
+                               startup noise.
+- [05.06.2026] 1.0.0.0 -- Initial release (was v1.0 and v1.1). Reach-the-crop mode, plus a
+                          copy-from-reference mode with a crop-mismatch fallback (same-day
+                          build-up).
+
+_____________________________________________________________________
 """
 
 
@@ -35,6 +56,7 @@ _____________________________________________________________________
 # STEP 1 -- IMPORTS
 # =============================================================================
 
+from bainona.ids import id_int, make_id
 import traceback
 
 from Autodesk.Revit.DB import (
@@ -46,7 +68,9 @@ from Autodesk.Revit.DB import (
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from bec_sheet_engine import align_grids_to_crop, copy_grid_extents
+from bec_sheet_engine import (
+    align_grids_to_crop, copy_grid_extents, _annotation_crop_edges,
+)
 from ag_window import ViewItem, OA_AlignGridsWindow
 
 output = pyscript.get_output()
@@ -54,7 +78,6 @@ output = pyscript.get_output()
 uidoc = __revit__.ActiveUIDocument  # noqa: F821
 doc   = uidoc.Document
 
-output.print_md('**[STEP 1] Imports -- OK**')
 
 
 # =============================================================================
@@ -81,7 +104,7 @@ def _resolve_views(view_ids):
     """Map a list of int view-ids back to live View elements (drop missing)."""
     views = []
     for vid in view_ids:
-        v = doc.GetElement(ElementId(vid))
+        v = doc.GetElement(make_id(vid))
         if v is not None:
             views.append(v)
     return views
@@ -96,7 +119,7 @@ def _collect_views():
                 continue
             if v.ViewType not in _TYPE_LABELS:
                 continue
-            items.append(ViewItem(v.Id.IntegerValue, v.Name, _vt_label(v.ViewType)))
+            items.append(ViewItem(id_int(v.Id), v.Name, _vt_label(v.ViewType)))
         except Exception:
             continue
     items.sort(key=lambda it: (it.ViewType, it.ViewName))
@@ -211,10 +234,15 @@ def main():
     mode = window.result_mode
 
     if mode == 'copy':
-        ref = doc.GetElement(ElementId(window.result_reference_id))
+        ref = doc.GetElement(make_id(window.result_reference_id))
         if ref is None:
             output.print_md('**[SKIP] Reference view no longer available.**')
             TaskDialog.Show('Align Grids', 'The reference view is no longer available.')
+            return
+        if not _annotation_crop_edges(ref):
+            output.print_md('**[SKIP] Reference has no annotation crop -- copy cancelled.**')
+            TaskDialog.Show('Align Grids',
+                            'Reference has no annotation crop. Enable it before copying.')
             return
         targets = _resolve_views(window.result_view_ids)
         if not targets:
@@ -250,6 +278,10 @@ def main():
         if active is None:
             output.print_md('**[SKIP] No active view.**')
             TaskDialog.Show('Align Grids', 'There is no active view.')
+            return
+        if active.ViewType not in _TYPE_LABELS:
+            output.print_md('**[SKIP] Active view type not supported.**')
+            TaskDialog.Show('Align Grids', 'Active view type not supported.')
             return
         views = [active]
     else:  # 'reach_selected'

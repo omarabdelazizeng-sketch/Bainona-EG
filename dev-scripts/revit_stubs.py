@@ -414,12 +414,24 @@ def install():
 
     # oa_utils reaches for these at import time too.
     _module('clr', AddReference=lambda *a, **k: None)
-    system = _module('System')
+    system = _module('System',
+                     Uri=_Placeholder('Uri'),
+                     UriKind=_Placeholder('UriKind'),
+                     String=str,
+                     Object=object,
+                     Action=_Placeholder('Action'),
+                     Array=_Placeholder('Array'),
+                     TimeSpan=_Placeholder('TimeSpan'))
     collections = _module('System.Collections')
     generic = _module('System.Collections.Generic', List=List)
     system.Collections = collections
     collections.Generic = generic
-    windows = _module('System.Windows')
+    windows = _module('System.Windows',
+                      Window=_Placeholder('Window'),
+                      Visibility=_Placeholder('Visibility'),
+                      Thickness=_Placeholder('Thickness'),
+                      HorizontalAlignment=_Placeholder('HorizontalAlignment'),
+                      VerticalAlignment=_Placeholder('VerticalAlignment'))
     forms_ns = _module('System.Windows.Forms',
                        OpenFileDialog=_Placeholder('OpenFileDialog'),
                        DialogResult=_Placeholder('DialogResult'))

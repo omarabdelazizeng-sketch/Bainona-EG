@@ -1,11 +1,13 @@
 # TEST_CASES — Link Manager
 
+Tool version under test: 1.3.0.0
+
 ## v1.4 baseline
 
 ### Window launch
 - [ ] Window opens, grid populated with all loaded Revit links
-- [ ] Status column reflects each link's actual state (Loaded / Not Loaded / etc.)
-- [ ] Path Status column correct (Local / Server / Relative)
+- [ ] Status column reflects each link's actual state (Loaded / Unloaded / etc.)
+- [ ] Path Status column correct (OK / Missing / Unknown)
 - [ ] Instance count matches number of instances in model
 - [ ] Level column shows host level or nearest level by Z
 - [ ] Workset column visible and correct (workshared model)
@@ -25,7 +27,7 @@
 - [ ] Link with broken path — shows error in output panel, does not crash
 
 ### Unload
-- [ ] Unload selected — link unloads, status changes to Not Loaded
+- [ ] Unload selected — link unloads, status changes to Unloaded
 - [ ] Attempting to unload an already-unloaded link — graceful skip
 
 ### Remove
@@ -88,8 +90,92 @@
 - [ ] Save as .html → branded report, missing links flagged red
 - [ ] Cancel the save dialog → summary still printed, no file written
 
+### Site Audit (`pending test`)
+Moved here from the old standalone Site Audit button (v1.0.0.0), plus the new
+Compare mode. Needs a FULL Revit restart first (`lib/bainona/site_snapshots.py`).
+
+**Entry point**
+- [ ] The Links panel has NO separate Site Audit button any more
+- [ ] The toolbar shows **Site Audit** between Unpin All and Export
+- [ ] Clicking it closes the window, then asks "Audit sites" / "Compare with a
+      saved table"; the output panel header reads "Shared Coordinate Site Audit"
+- [ ] Closing the mode picker without choosing → "[SKIP] User cancelled", nothing else
+- [ ] Works with no links ticked (it ignores the ticks)
+- [ ] The output panel shows no ok/fail summary and no "Done" dialog afterwards
+- [ ] Known limit: with 0 RVT links Link Manager stops before the window, so
+      Site Audit is not reachable on such a model
+
+**Audit sites — Targets**
+- [ ] Picker lists "This model" first, then every loaded non-nested link
+- [ ] Cancel → nothing printed, no changes
+- [ ] Pick this model only → its own ProjectLocations are listed
+- [ ] Pick one link → that link's sites are listed
+- [ ] Pick several → all appear, grouped by the Document column
+
+**Audit sites — Table**
+- [ ] One row per ProjectLocation
+- [ ] Columns: Document / Site Name / East-West / North-South / Elevation / Angle / Status
+- [ ] Values shown to 6 decimal places
+- [ ] A model with only "Project Internal" produces exactly one row
+- [ ] Angle matches the angle shown by Link to All Sites for the same site
+
+**Audit sites — CSV**
+- [ ] Answering Yes offers a save dialog; the file is written
+- [ ] Header row matches the printed columns
+- [ ] Non-ASCII (Arabic) site names round-trip correctly — file is UTF-8
+- [ ] Site names containing a comma or quote are quoted correctly
+- [ ] Answering No → no file written, no error
+
+**Compare with a saved table**
+- [ ] The file dialog opens in `%APPDATA%\Bainona\site_snapshots`
+- [ ] Cancel the file dialog → "[SKIP] User cancelled", nothing else
+- [ ] Pick a CSV saved by Audit sites, nothing changed since → "no differences"
+      style result, no rows flagged
+- [ ] Pick a snapshot, edit one site's position (or angle) in Revit, compare →
+      only that site is listed, as `<before> -> <after>  (+delta)`
+- [ ] A site that exists now but not in the CSV → listed as Added
+- [ ] A site that is in the CSV but gone now → listed as Removed
+- [ ] A site that could not be read now → listed separately, NOT as Removed
+- [ ] Sites whose rows are identical are not printed at all
+- [ ] A document named in the CSV that is not open / loaded here → named in
+      the output, not compared, never reported as "all sites removed"
+- [ ] A CSV that names no open document → "[STOP]" with both lists and an alert
+- [ ] Compare reads only the documents the CSV names; no second picker appears
+- [ ] An unreachable linked document in the comparison → a warning, and no
+      placeholder row that would read as a changed site
+- [ ] Pick a file that is not a Site Audit table (wrong header) → clear error
+      message in the output and in an alert, no traceback dialog
+- [ ] Pick a CSV with a non-numeric value in an OK row → clear error, no crash
+- [ ] A CSV edited in Excel (extra blank lines, BOM) still loads
+- [ ] A snapshot written by Sync Link Coords opens and compares correctly
+
+**Read-only guarantee**
+- [ ] Run Audit and Compare on a model with links, then close Revit → **no** save
+      prompt for any link
+- [ ] Audit a link, run Link to All Sites, audit again → rows unchanged
+- [ ] No Transaction is opened by lm_audit.py or site_snapshots.py (only CSV
+      files are written, and only ones the user chose; snapshots are written by
+      Sync Link Coords, never by Site Audit)
+
+**Edge cases**
+- [ ] Link loaded but document unreachable → row with status `Unreachable` (Audit)
+- [ ] A ProjectLocation that throws on GetProjectPosition → row with the error
+      in Status, other rows still printed
+- [ ] Unloaded link → does not appear in the picker
+
 ### Edge cases
-- [ ] Model with 0 links — window opens, grid empty, no crash
+- [ ] Model with 0 RVT links — tool stops before the window with a "No RVT links" message, no crash
 - [ ] Non-workshared model — Set Workset button hidden or disabled
 - [ ] Link file on disconnected server — error logged, other links unaffected
 - [ ] CAD / PDF links — currently out of scope (gracefully omitted from grid)
+
+## Theme — Field Atlas Blue (pending test, 14.11.2026)
+
+1. Open the tool in Light (default). Header shows the Bainona logo and the title. Buttons are chamfered.
+   Expected: grid rows, hover and selection are readable.
+2. Dev panel → Theme → Dark, then reopen the tool.
+   Expected: same layout as Light. No white boxes, dropdowns or scrollbars.
+3. In both themes, open every dropdown and pick a value.
+   Expected: the list opens readable and the selected value sticks.
+4. In both themes, run the main action: Reload the ticked links and check the output panel.
+   Expected: it does exactly what it did before the theme change. The theme must not change behaviour.

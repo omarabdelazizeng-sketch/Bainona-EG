@@ -1,0 +1,21 @@
+# Bainona-EG -- Report Bug.pushbutton
+# bundle.yaml
+
+title: Report Bug
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 14.10.2026
+
+  Opens a dialog with the last log entries and a direct link to the
+  GitHub Issues page so you can report a bug with full context.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new
+  feature tested and working in Revit, v a fix confirmed working, b a failed
+  attempt. Only a Revit-confirmed outcome moves the number. On 14.10.2026
+  the whole history below was replayed under that rule; "(was vN.N)" is the
+  old label.
+
+  - [14.11.2026] pending test -- Keep only the requested tail lines in memory when reading the error log.
+  - [25.05.2026] 1.0.0.0 -- Initial release (was v1.0). Shows the last log entries and links to the
+                            GitHub Issues page.

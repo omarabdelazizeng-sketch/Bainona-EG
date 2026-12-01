@@ -1,0 +1,18 @@
+title: Model Cleanup
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Preview model cleanup candidates; delete only deliberately selected items.
+
+  How-To:
+  1. Review each group and its usage rule. Everything starts unticked.
+  2. Tick individual items or select a group; export CSV or Excel for review.
+  3. Type exactly DELETE and click Delete selected. Extra dependents are refused.
+  4. Review the per-group report and fresh scan. Undo restores the batch in one step.
+
+  Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  - [22.11.2026] pending test -- Initial tool; strict per-item deletion and cascade checks.
+author: Omar Abdelaziz
+context: doc-project

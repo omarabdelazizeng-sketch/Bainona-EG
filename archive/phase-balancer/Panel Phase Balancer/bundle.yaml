@@ -1,0 +1,54 @@
+# Bainona-EG -- Panel Phase Balancer.pushbutton
+# bundle.yaml
+
+title: Phase Balancer
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 14.11.2026
+
+  Rebalances 1-pole branch circuits across phases A, B, and C to achieve
+  the Egyptian Code of Practice (ECP 203) and IEC unbalance threshold (<10%)
+  without altering circuit contents, downstream loads, or annotations.
+
+  What this does:
+    Electrical branch circuits in Revit inherit their phase strictly from the
+    panel schedule slot position they occupy. Over-loading one phase causes
+    transformer heating, neutral current rise, and nuisance tripping. This
+    tool analyzes current phase unbalance and uses a Greedy Largest-First
+    with Minimal-Move Refinement (GLF-MMR) algorithm to compute the minimal
+    set of physical slot moves required to reach balanced loads.
+
+  How-To:
+    1. Click Phase Balancer to open the dialog.
+    2. Select a 3-phase branch panel from the dropdown.
+    3. Review the current phase loads (A/B/C), initial unbalance %, and the
+       projected loads in the summary cards.
+    4. Adjust the target unbalance threshold if desired (default 10.0%), and
+       review the proposed circuit moves in the preview table.
+    5. Click "Apply Phase Balance". The tool moves circuits safely through
+       available buffer slots, regenerates the model, verifies actual loads,
+       and prints a before/after report.
+
+  Limits & Safety:
+    * 1-pole circuits only: 2-pole and 3-pole circuits are locked in place
+      and treated as immutable base loads.
+    * User-locked slots and spares: slots locked in the panel schedule
+      (IsSlotLocked) or designated as spares are kept untouched.
+    * Empty slot requirement: physical moves are sequenced through existing
+      free slots or spaces. If a panel has no free slot, needed moves are
+      skipped ("panel has no free slot -- add a space/spare to balance further").
+      The tool NEVER changes the panel slot count or template parameters.
+    * Host panels only: circuits on linked models cannot be circuited or
+      moved across link boundaries.
+    * Rollback protection: if post-move loads do not match the preview or
+      worsen phase balance, the transaction rolls back automatically.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main, c feature proven in Revit, v fix confirmed,
+  b failed attempt. A tool's version only moves on an outcome in Revit.
+
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+    - [14.11.2026] pending test -- Initial release. Reassign 1-pole circuits across phases A/B/C to balance panel loads without altering circuit contents.
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

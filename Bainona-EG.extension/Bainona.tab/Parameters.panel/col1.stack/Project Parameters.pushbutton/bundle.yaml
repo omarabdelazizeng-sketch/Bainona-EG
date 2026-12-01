@@ -1,0 +1,21 @@
+title: Project Parameters
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 22.11.2026
+
+  Review project parameter bindings, add categories and create shared parameters.
+
+  How-To:
+  1. Search or filter the grid; select a parameter to review its locked binding.
+  2. Tick unbound categories and stage additions, or tick rows and Add categories.
+  3. Choose New from shared parameter file, browse definitions and stage creation.
+  4. Export the project list to Excel; add category names separated by semicolons.
+  5. Import, review the plan, then Stage preview. Apply writes the staged changes.
+  6. Read the report and reopened status. Save or sync the project yourself.
+  7. Restart Revit after installing the new shared modules.
+
+  Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  - [22.11.2026] pending test -- First build: additive bindings, shared creation and Excel preview
+author: Omar Abdelaziz
+context: doc-project

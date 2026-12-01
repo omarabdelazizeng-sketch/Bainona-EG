@@ -1,0 +1,19 @@
+title: Renumber
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 21.11.2026
+
+  Number any elements in an order you control (by pick, line, path or sort).
+
+  How-To:
+  1. Choose a scope and tick categories.
+  2. Select a target parameter (String or Integer).
+  3. Configure number format (prefix, start, step, pad, suffix, tokens).
+  4. Choose an ordering mode (Pick, Along a line, Along a path, or Automatic sort).
+  5. Preview and click Apply.
+
+  Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  - [21.11.2026] pending test -- First build: number elements by pick order, line, path or sort with live preview
+author: Omar Abdelaziz
+context: doc-project

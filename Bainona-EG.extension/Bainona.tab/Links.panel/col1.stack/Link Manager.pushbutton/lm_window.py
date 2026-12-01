@@ -11,6 +11,7 @@ import wpf
 from System.Windows import MessageBox, MessageBoxButton, Visibility
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'LinkManagerUI.xaml')
 
@@ -69,8 +70,9 @@ class OA_LinkManagerWindow(OABaseWindow):
 
         # result_action : 'reload' / 'unload' / 'remove' / 'set_workset' /
         #                 'reload_all' / 'apply_levels' / 'apply_worksets' /
-        #                 'pin' / 'unpin' / 'repath' / 'export' / None (cancelled)
-        # result_ids    : list of int (ElementId.IntegerValue of RevitLinkType)
+        #                 'pin' / 'unpin' / 'repath' / 'export' / 'site_audit' /
+        #                 None (cancelled)
+        # result_ids    : list of int id of RevitLinkType
         # result_workset_name : str key into workset_dict (set_workset only)
         # result_level_changes : {link_type_id: new_level_name}
         # result_workset_changes : {link_type_id: new_workset_name}
@@ -89,6 +91,8 @@ class OA_LinkManagerWindow(OABaseWindow):
         self._collection = ObservableCollection[LinkData]()
         self._rebuild_collection()
         self.UI_links_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_links_grid, lambda item: item.IsSelected,
+                          self._set_link_ticks)
 
         self._refresh_status_label()
         self._setup_workset_combo()
@@ -145,20 +149,20 @@ class OA_LinkManagerWindow(OABaseWindow):
     # =========================================================================
     # TOOLBAR HANDLERS
     # =========================================================================
-    def UIe_btn_select_all(self, sender, e):
-        for item in self._all_links:
-            item.IsSelected = True
+    def _set_link_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
         self._refresh_status_label()
+
+    def UIe_btn_select_all(self, sender, e):
+        self._set_link_ticks(list(self._collection), True)
 
     def UIe_btn_select_none(self, sender, e):
-        for item in self._all_links:
-            item.IsSelected = False
-        self._rebuild_collection()
-        self._refresh_status_label()
+        self._set_link_ticks(list(self._collection), False)
 
     def UIe_btn_select_missing(self, sender, e):
-        for item in self._all_links:
+        for item in list(self._collection):
             item.IsSelected = (item.PathStatus == 'Missing')
         self._rebuild_collection()
         self._refresh_status_label()
@@ -172,6 +176,12 @@ class OA_LinkManagerWindow(OABaseWindow):
     def UIe_btn_export(self, sender, e):
         """Export the full audit table (read-only; script.py writes the file)."""
         self.result_action = 'export'
+        self.result_ids    = self._all_ids()
+        self.Close()
+
+    def UIe_btn_site_audit(self, sender, e):
+        """Site Audit (read-only; script.py runs it once this window is closed)."""
+        self.result_action = 'site_audit'
         self.result_ids    = self._all_ids()
         self.Close()
 

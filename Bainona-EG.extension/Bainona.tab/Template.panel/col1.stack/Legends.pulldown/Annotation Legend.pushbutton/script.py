@@ -5,8 +5,8 @@
 
 __title__  = 'Annotation\nLegend'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0
-Date    = 02.06.2026
+__doc__    = """Version = 1.0.0.0
+Date    = 14.10.2026
 
 Builds a legend of the project's annotation standards. For each chosen type it
 draws a graphic sample and a text label, cascading top-to-bottom with optional
@@ -20,12 +20,33 @@ Covers in one run:
 
 Best run on a Drafting View or Legend. Spacing, label gap and the label font
 (text style) are all controllable in the dialog.
+
+_____________________________________________________________________
+Last Updates:
+Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+tested and working in Revit, v a fix confirmed working, b a failed attempt.
+Only a Revit-confirmed outcome moves the number. Failed attempts are counted
+until the next confirmed version resets them.
+On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
+the old two-part numbers. "(was vN.N)" is the old label, which the commits,
+PRs, CHANGELOG and TEST_CASES.md still use for that release.
+
+- [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+- [14.11.2026] pending test -- Disable 3D model text and make code path unreachable; fail row on LineStyle error with per-row SubTransaction rollback; wire Bold headers option to header formatting.
+- [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+  instead of done (shared commit check).
+- [14.11.2026] pending test -- Enable the 3D type picker only for 3D text and explain the project-view limitation.
+- [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Ported from pyChilizer List Text Styles / Line
+                          Styles / Filled Regions, plus Dimension Styles.
+
+_____________________________________________________________________
 """
 
 # =============================================================================
 # IMPORTS
 # =============================================================================
 
+from bainona.transactions import commit, safe_rollback
 import datetime
 
 from Autodesk.Revit.DB import (
@@ -39,22 +60,20 @@ from Autodesk.Revit.DB import (
     FilledRegionType,
     FilteredElementCollector,
     GraphicsStyleType,
-    HorizontalAlign,
     Line,
-    ModelTextType,
-    Plane,
     ReferenceArray,
-    SketchPlane,
     TextNote,
     TextNoteType,
+    SubTransaction,
     Transaction,
-    ViewType,
     XYZ,
 )
+from Autodesk.Revit.Exceptions import RegenerationFailedException
 from pyrevit import script as pyscript
 from pyrevit.framework import List
 
 from al_window import OA_AnnotationLegendWindow
+from bainona.ids import id_int
 from bainona.legend import (
     mm_to_internal,
     pick_point,
@@ -120,13 +139,13 @@ def collect_dim_types():
 
 
 def used_type_ids(cls):
-    """IntegerValue set of type ids actually placed in the model for cls."""
+    """Set of type id ints actually placed in the model for cls."""
     ids = set()
     try:
         coll = FilteredElementCollector(doc).OfClass(cls).WhereElementIsNotElementType()
         for inst in coll:
             try:
-                ids.add(inst.GetTypeId().IntegerValue)
+                ids.add(id_int(inst.GetTypeId()))
             except Exception:
                 pass
     except Exception:
@@ -135,7 +154,7 @@ def used_type_ids(cls):
 
 
 def used_line_style_ids():
-    """IntegerValue set of line subcategory ids used by curves in the model.
+    """Set of line subcategory id ints used by curves in the model.
 
     collect_line_styles() yields line *subcategories* (Category objects), so we
     must compare against subcategory ids -- NOT the GraphicsStyle id that
@@ -149,7 +168,7 @@ def used_line_style_ids():
             try:
                 gs = ce.LineStyle  # GraphicsStyle
                 cat = gs.GraphicsStyleCategory  # the line subcategory
-                ids.add(cat.Id.IntegerValue)
+                ids.add(id_int(cat.Id))
             except Exception:
                 pass
     except Exception:
@@ -172,24 +191,11 @@ def main():
         return
     p = window.result_params
 
-    # [1b] View-type guard for 3D model text
-    # ModelText cannot be placed in Drafting Views or Legends (Revit API restriction).
-    if p['mode_3d'] and p['include_text']:
-        _allowed_3d = (
-            ViewType.FloorPlan,
-            ViewType.CeilingPlan,
-            ViewType.StructuralPlan,
-            ViewType.Section,
-            ViewType.Elevation,
-            ViewType.Detail,
-        )
-        if view.ViewType not in _allowed_3d:
-            output.print_md(
-                '**[ERROR] 3D model text** requires a plan, section or '
-                'elevation view. Switch to one of those views and re-run.\n'
-                'Drafting Views and Legends are not supported by the Revit '
-                'API for ModelText placement.')
-            return
+    # Guard saved settings / external callers as well as the disabled UI.
+    if p.get('mode_3d'):
+        output.print_md('**[SKIP] 3D model text is family-only and cannot be '
+                        'created in a project. Use 2D text notes.**')
+        return
 
     # [2] Collect
     text_items = collect_text_types() if p['include_text'] else []
@@ -201,16 +207,16 @@ def main():
     if p['used_only']:
         if text_items:
             used = used_type_ids(TextNote)
-            text_items = [it for it in text_items if it[1].Id.IntegerValue in used]
+            text_items = [it for it in text_items if id_int(it[1].Id) in used]
         if fill_items:
             used = used_type_ids(FilledRegion)
-            fill_items = [it for it in fill_items if it[1].Id.IntegerValue in used]
+            fill_items = [it for it in fill_items if id_int(it[1].Id) in used]
         if dim_items:
             used = used_type_ids(Dimension)
-            dim_items = [it for it in dim_items if it[1].Id.IntegerValue in used]
+            dim_items = [it for it in dim_items if id_int(it[1].Id) in used]
         if line_items:
             used = used_line_style_ids()
-            line_items = [it for it in line_items if it[1].Id.IntegerValue in used]
+            line_items = [it for it in line_items if id_int(it[1].Id) in used]
 
     total = len(text_items) + len(line_items) + len(fill_items) + len(dim_items)
     if total == 0:
@@ -246,41 +252,19 @@ def main():
 
     placed = {'text': 0, 'line': 0, 'fill': 0, 'dim': 0, 'errors': 0}
 
-    # Fixed 3-D extrusion depth: 100 mm, NOT view-scaled (true model element).
-    _depth_3d_ft = mm_to_internal(100)
-
     # --- per-type draw functions ------------------------------------------
     def draw_text(point, data):
-        """Place a 2D TextNote and/or a 3D ModelText for one text style."""
+        """Place a 2D sample rendered in its own text style."""
         name, tnt = data
         if p['mode_2d']:
-            # TextNote type IS the style being sampled (renders in its own font).
             place_label(doc, view.Id, point, name, tnt.Id)
-        if p['mode_3d']:
-            # Orient the model text to face the active view so it reads
-            # correctly: it stands up in Section/Elevation views and lies
-            # in-plane in Plan views. (A fixed horizontal plane made the text
-            # lie flat everywhere -- looking 2D in plan, edge-on in elevation.)
-            try:
-                plane = Plane.CreateByOriginAndBasis(
-                    point, view.RightDirection, view.UpDirection)
-            except Exception:
-                plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, point)
-            sp    = SketchPlane.Create(doc, plane)
-            mtt   = doc.GetElement(p['model_text_type_id'])
-            doc.Create.NewModelText(
-                name, mtt, sp, point,
-                HorizontalAlign.Left, _depth_3d_ft)
 
     def draw_line(point, data):
         name, subcat = data
         p2 = XYZ(point.X + swatch_w, point.Y, z)
         line = Line.CreateBound(XYZ(point.X, point.Y, z), p2)
         dc = doc.Create.NewDetailCurve(view, line)
-        try:
-            dc.LineStyle = subcat.GetGraphicsStyle(GraphicsStyleType.Projection)
-        except Exception:
-            pass
+        dc.LineStyle = subcat.GetGraphicsStyle(GraphicsStyleType.Projection)
         place_label(doc, view.Id, p2, name, label_id, gap=gap)
 
     def draw_fill(point, data):
@@ -339,7 +323,7 @@ def main():
             stamp = datetime.datetime.now().strftime('%Y-%m-%d')
             place_label(doc, view.Id, XYZ(origin.X, origin.Y, z),
                         'ANNOTATION LEGEND  ({0})'.format(stamp),
-                        label_id, bold=True, all_caps=True)
+                        label_id, bold=bold, all_caps=True)
             cascade_origin_y = origin.Y - row_off * 1.5
 
         for idx, (kind, drawer, data) in enumerate(entries):
@@ -347,21 +331,23 @@ def main():
             row = idx % rows_per_col
             point = XYZ(origin.X + col * col_gap,
                         cascade_origin_y - row * row_off, z)
+            row_tx = SubTransaction(doc)
             try:
+                row_tx.Start()
                 drawer(point, data)
+                commit(row_tx)
                 placed[kind] += 1
+            except RegenerationFailedException:
+                raise
             except Exception as ex:
+                safe_rollback(row_tx)
                 placed['errors'] += 1
                 output.print_md('  - skipped {0} "{1}": {2}'.format(
                     kind, data[0], str(ex)))
 
-        t.Commit()
+        commit(t)
     except Exception as ex:
-        if t.HasStarted():
-            try:
-                t.RollBack()
-            except Exception:
-                pass
+        safe_rollback(t)
         report_error('Drawing annotation legend', ex, output, __title__)
         return
 

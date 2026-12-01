@@ -3,8 +3,8 @@
 
 title: Sync Link Coords
 tooltip: >
-  Version = 2.2
-  Date    = 22.09.2026
+  Version = 1.3.1.0
+  Date    = 14.10.2026
 
   Copies all shared-coordinate placements from an Existing link
   (Ex: AR) to its counterpart link (Ex: EL).
@@ -22,18 +22,46 @@ tooltip: >
   1. Save the federated model first.
   2. Click the button to open the Sync Link Coords window.
   3. Pick the MEP Link (to be copied) on the left.
-  4. Pick the Arch Link (coordinate source) on the right.
-  5. Tick the shared-coordinate instances to acquire.
-  6. Click "Sync Coordinates".
-  7. Answer the "Publish Shared Sites?" prompt -- Yes writes the site
-     names into the MEP file, No leaves them "<Not Shared>".
-  8. Done -- check the output panel for the full report.
+  4. If the Arch link is attached INSIDE a linked project, tick
+     "Show nested links (inside linked projects)" above the right box.
+  5. Pick the Arch Link (coordinate source) on the right.
+  6. Tick the shared-coordinate instances to acquire. Each row shows its
+     Shared Site name, its X / Y / Z / Angle and its shared E/W, N/S, Elev.
+     A nested source also shows the Parent Site.
+     Right-click the grid (header, a row or the blank space) to show or
+     hide columns. Instance Identifier, E/W and N/S start hidden.
+  7. Click "Sync Coordinates".
+  8. Answer the "Publish Shared Sites?" prompt -- Yes saves a read-only
+     snapshot of the MEP file's sites, writes the site names into the
+     file, then prints a before/after comparison. No leaves them
+     "<Not Shared>". (Not asked for nested sources -- see below.)
+  9. Done -- check the output panel for the full report.
 
   Naming Convention:
     {FLAT-TYPE}-{DISCIPLINE}  e.g.  2BT3-EL / 2BT3-ME / 2BT3-ST
     AR file must end with  -AR
 
   Note:
+  - The grid shows the saved Shared Site name and X / Y / Z (ft) / Angle of
+    each AR placement (instance origin, model-internal coordinates -- Z is
+    the instance elevation, not the shared-coordinate Elevation). The site
+    name comes from Revit's " : location <Site>" instance-name suffix. Many
+    instances read "<Not Shared>" there however they were placed (Link to
+    All Sites placements do), so each placement is also compared with every
+    saved site of the AR file and shows the site it sits on. One that sits
+    on no saved site stays "<Not Shared>". Hover the status line to list the
+    file's saved sites with their shared E/W, N/S, Elev and X / Y / Z /
+    Angle. Display only -- the sync and what it may publish still use the
+    instance name.
+  - E/W, N/S, Elev (ft) is where each link's origin lands in this model's
+    shared coordinates. Always shown, assigned to a site or not.
+  - NESTED source: each link on the way down is compared with the saved
+    sites of the file it places, using its own transform inside its
+    parent. "Shared Site" = the nested file's site, "Parent Site" = the
+    site each parent link sits on. Independent of how the parent is
+    placed, so a nested file on one of its saved sites reads that name
+    even when its parent sits on a different tower. A nested file is
+    listed ONCE, with the number of nested links Revit really loaded.
   - Mirrored AR placements ARE copied, mirrored to match. The AR
     placement is the authority: a handed flat type placed left handed
     gets a left handed MEP copy. Position, angle AND hand are read back
@@ -46,35 +74,117 @@ tooltip: >
     already exist in it. Say No and the geometry is still correct.
   - MIRRORED placements can never be published: a shared site is a rigid
     transform and cannot express a reflection. Those stay "<Not Shared>".
-  - Run Site Audit on the MEP file before and after to diff its sites.
+  - Publishing has an automatic safety net. After you answer Yes and
+    before anything is written, EVERY shared site in the MEP file is saved
+    to a read-only CSV in %APPDATA%\Bainona\site_snapshots; if that cannot
+    be saved, nothing is published. After the write the file is read again,
+    an "after" snapshot is saved, and the output panel flags any site this
+    run did not publish. Older snapshots can be viewed with Link Manager >
+    Site Audit > Compare.
+  - NESTED links: the checkbox is opt-in and affects the Arch box only.
+    Revit loads every link attached inside a linked project as its own
+    link instance in this model, so each one is read from this model's
+    instance list, already in this model's coordinates. The MEP link must
+    still be linked directly in this model. One grid row per nested link
+    instance (the Via column names its parent link). X / Y / Angle are
+    shown so a position can be checked before syncing.
+  - Nested sources NEVER publish shared sites -- the position depends on
+    how the parent project is placed here, and a wrong site would be
+    written into a file other projects link. Geometry is still placed
+    and verified; instances read "<Not Shared>".
+  - An unloaded or overlay nested link cannot be read: it is reported
+    and surplus deletion is skipped for that run.
+  - A parent link placed more than once in this model (a tower copied
+    in the federated file) carries every nested link once per copy.
+    Those are duplicates: one placement per position is listed, the
+    combo caption and status line say how many are hidden. Right-click
+    the grid > "Show duplicate placements" lists them too, unticked.
+  - The checkbox caption shows how many nested link files were found.
+    If none, a popup lists what the scan read.
 
   TODO:
   [FEATURE] - Batch mode for all disciplines in one run
 
   Last Updates:
-  - [22.09.2026] v2.2 -- Shared site publishing RESTORED behind four gates:
-                         verified placements only, non-mirrored only, site
-                         names that already exist in the MEP file only, and
-                         an explicit confirmation naming that file. v2.0 had
-                         removed it after PublishCoordinates corrupted files
-                         -- but that damage came from Link to All Sites,
-                         which DERIVES placements by formula. This tool
-                         copies a transform a human placed, so it publishes
-                         the architect's own coordinate.
-  - [22.09.2026] v2.1 -- Mirrored AR placements REPRODUCED, not skipped.
-                         v1.3 placed an unmirrored copy at the mirrored spot
-                         (right place, wrong hand); v2.0 skipped them, which
-                         on a handed project left half the units unsynced.
-                         verify_placement now checks handedness too.
-  - [11.09.2026] v2.0 -- Removed PublishCoordinates: it overwrote the named
-                         shared site inside the MEP file with wherever the
-                         instance sat, which the host's undo cannot revert and
-                         which reaches every project linking that file.
-                         Mirrored AR placements skipped and reported; every
-                         placement verified against its target.
-  - [01.07.2026] v1.3 -- Safe cancel (rolls back, no surplus deletion);
-                         progress bar for publish step; code cleanup
-  - [01.04.2026] Initial release
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. On 14.10.2026 the whole history below
+  was replayed under that rule; "(was vN.N)" is the old label.
+
+  - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe)
+  - [14.11.2026] pending test -- Match existing instances by site, then distance, keeping
+    their hand; block syncing a link type to itself.
+  - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+    instead of done (shared commit check).
+  - [14.11.2026] pending test -- AUDIT. Field Atlas Blue theme on the window (logo header,
+    no hard-coded colours; Angle / Element ID columns widened for the new font). Docstring of
+    publish_shared_sites corrected: PublishCoordinates OVERWRITES the site, it does not bind.
+  - [16.10.2026] pending test -- FEATURE. Automatic site snapshot around
+                            Publish Shared Sites. A read-only CSV of every shared site in the MEP
+                            file is saved before the first write (no snapshot, no publish); after
+                            the write the file is re-read, an "after" snapshot is saved, and a
+                            before/after table flags every site this run did not publish. New
+                            shared module lib/bainona/site_snapshots.py -- needs a FULL Revit
+                            restart. Not yet run in Revit.
+  - [13.10.2026] 1.3.1.0 -- FIX (was v2.9). A nested file is listed once per
+                            position when its parent link is placed more than once (a tower copied
+                            in the federated file doubled every apartment's placements). Duplicates
+                            are hidden and counted; the right-click menu can show them, unticked.
+                            Window code only -- a pyRevit Reload is enough.
+  - [13.10.2026] 1.3.0.0 -- FEATURE (was v2.8). Right-click the grid to show or
+                            hide columns, like DiRoots. Instance Identifier, E/W (ft) and N/S (ft)
+                            are hidden by default; the choice is remembered between sessions. Show
+                            all / Reset to default at the bottom of the menu. Window code only -- a
+                            pyRevit Reload is enough.
+  - [14.10.2026] 1.2.1.0 -- FIX (was v2.7). Nested links are read from this
+                            model's own link instances. v2.6 walked the linked projects' links and
+                            composed placements, which also followed routes Revit never loads: a
+                            file showed 4-5x its real count, twice under two names, and many rows
+                            could not name their site. Now each file is listed once with its real
+                            count and every row can name its site. This is the confirmed fix for the
+                            Shared Site name added in 1.2.0.0 (three attempts had failed: the name
+                            column of v2.4, v2.5 and v2.6). lib changed -- needs a FULL Revit
+                            restart.
+  - [13.10.2026] b+1 -- FAILED ATTEMPT (was v2.6). Read the coordinates from
+                            the links themselves and added Parent Site and E/W, N/S, Elev columns.
+                            Some rows were right, some wrong, and counts were absurd.
+  - [13.10.2026] b+1 -- FAILED ATTEMPT (was v2.5). Matched each placement
+                            against the saved sites by transform equality. Only some names became
+                            readable.
+  - [12.10.2026] 1.2.0.0 -- FEATURE (was v2.4). Grid shows the Z coordinate and
+                            the saved Shared Site name (own column). Z was confirmed working; the
+                            site name could not be read on a real model. Display only; the sync is
+                            unchanged. A pyRevit Reload is enough.
+  - [07.10.2026] 1.1.0.0 -- FEATURE (was v2.3 and its fix). Optional NESTED
+                            link sources: a checkbox lists an AR link attached inside a linked
+                            project, reading through the parent link. Source only; publishing is
+                            disabled for nested sources. The first build listed nothing on a real
+                            model (one failed attempt); the fix lists nested links, still shows ones
+                            whose document cannot be opened, and says why when none are found.
+                            Needs a full Revit restart (lib changed).
+  - [22.09.2026] 1.0.4.0 -- FIX (was v2.2). Shared site publishing RESTORED
+                            behind four gates: verified placements only, non-mirrored only, site
+                            names that already exist in the MEP file only, and an explicit
+                            confirmation naming that file. Reported as a bug (v2.0 had left every
+                            MEP link "<Not Shared>"). v2.0 had removed it after PublishCoordinates
+                            corrupted files -- but that damage came from Link to All Sites, which
+                            DERIVES placements by formula. This tool copies a transform a human
+                            placed, so it publishes the architect's own coordinate.
+  - [22.09.2026] 1.0.3.0 -- FIX (was v2.1). Mirrored AR placements REPRODUCED,
+                            not skipped. v1.3 placed an unmirrored copy at the mirrored spot (right
+                            place, wrong hand); v2.0 skipped them, which on a handed project left
+                            half the units unsynced. verify_placement now checks handedness too.
+  - [11.09.2026] 1.0.2.0 -- FIX (was v2.0). Removed PublishCoordinates: it
+                            overwrote the named shared site inside the MEP file with wherever the
+                            instance sat, which the host's undo cannot revert and which reaches
+                            every project linking that file. Mirrored AR placements skipped and
+                            reported; every placement verified against its target.
+  - [01.07.2026] 1.0.1.0 -- FIX (was v1.3). Safe cancel (rolls back, no surplus
+                            deletion); progress bar for publish step; code cleanup.
+  - [01.04.2026] 1.0.0.0 -- Initial release (was v1.0 to v1.2, all built on the
+                            release day).
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

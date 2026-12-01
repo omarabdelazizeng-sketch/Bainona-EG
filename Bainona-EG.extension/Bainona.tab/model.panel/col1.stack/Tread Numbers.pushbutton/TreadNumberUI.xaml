@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Tread Numbers" Height="680" Width="560"
-        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource CyberBlack}"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource BgCard}"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen">
     <shell:WindowChrome.WindowChrome>
@@ -11,7 +11,7 @@
                             GlassFrameThickness="0"
                             CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
-    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandEmerald}" BorderThickness="1.5" CornerRadius="0">
+    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="48"/>
@@ -26,10 +26,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource BrandEmerald}" CornerRadius="4" Margin="10,0,0,0" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="BEC" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Century Gothic, Trebuchet MS, Segoe UI"/>
-                </Border>
-                <TextBlock Grid.Column="1" Text="Tread Numbers" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" FontSize="15" FontFamily="Century Gothic, Trebuchet MS, Segoe UI" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Tread Numbers" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1"
+                        Background="{DynamicResource BorderLight}" IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
                     <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
@@ -40,11 +45,11 @@
             <StackPanel Grid.Row="1" Margin="24,16,24,10">
 
                 <!-- ===== TEXT ===== -->
-                <TextBlock Text="Text" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Text" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold" Margin="0,0,0,6"/>
 
                 <TextBlock Text="Font" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                 <ComboBox x:Name="UI_font_combo" Height="28" IsEditable="True" VerticalContentAlignment="Center"
-                          Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                          Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                           BorderBrush="{DynamicResource BorderLight}"/>
 
                 <Grid Margin="0,12,0,0">
@@ -59,17 +64,17 @@
                     <TextBlock Grid.Column="0" Text="Size (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="UI_text_size" Grid.Column="1" Text="2.5" Height="28"
                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                     <TextBlock Grid.Column="3" Text="Colour" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Border x:Name="UI_text_color_swatch" Grid.Column="4" Height="28" HorizontalAlignment="Left" Width="52"
-                            Background="Black" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2"/>
+                            Background="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" CornerRadius="2"/>
                     <Button Grid.Column="5" Content="Pick..." Width="70" Height="28" Margin="8,0,0,0"
                             Style="{DynamicResource BrandSecondaryButton}" Click="UIe_pick_color"/>
                 </Grid>
 
                 <!-- ===== NUMBERING ===== -->
-                <TextBlock Text="Numbering" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Numbering" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -81,17 +86,17 @@
                     <TextBlock Grid.Column="0" Text="Start number" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="UI_start" Grid.Column="1" Text="1" Height="28"
                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                     <TextBlock Grid.Column="3" Text="Digits (e.g. 2 = 01, 02)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="UI_digits" Grid.Column="4" Text="2" Height="28"
                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
                 <!-- ===== PLACEMENT ===== -->
-                <TextBlock Text="Placement" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Placement" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -107,27 +112,27 @@
 
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Orientation" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
                     <ComboBox x:Name="UI_orientation" Grid.Row="0" Grid.Column="1" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
-                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}">
                         <ComboBoxItem Content="Horizontal"/><ComboBoxItem Content="Aligned to run"/>
                     </ComboBox>
                     <TextBlock Grid.Row="0" Grid.Column="3" Text="Offset (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
                     <TextBox x:Name="UI_offset" Grid.Row="0" Grid.Column="4" Text="0" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"/>
 
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Display rule" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
                     <ComboBox x:Name="UI_display_rule" Grid.Row="1" Grid.Column="1" Height="26" SelectedIndex="0" Margin="0,4" VerticalContentAlignment="Center"
-                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}">
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}">
                         <ComboBoxItem Content="All"/><ComboBoxItem Content="Both ends"/><ComboBoxItem Content="Every Nth"/>
                     </ComboBox>
                     <TextBlock Grid.Row="1" Grid.Column="3" Text="N (every Nth)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,4,8,4"/>
-                    <TextBox x:Name="UI_nth" Grid.Row="1" Grid.Column="4" Text="2" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}" BorderBrush="{DynamicResource BorderLight}"/>
+                    <TextBox x:Name="UI_nth" IsEnabled="False" Grid.Row="1" Grid.Column="4" Text="2" Height="26" Margin="0,4" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
                 <!-- ===== CIRCLE ===== -->
-                <TextBlock Text="Circle" Foreground="{DynamicResource BrandEmerald}" FontWeight="Bold" Margin="0,16,0,6"/>
+                <TextBlock FontFamily="{DynamicResource FontHeading}" Text="Circle" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold" Margin="0,16,0,6"/>
                 <CheckBox x:Name="UI_show_circle" Content="Draw a circle around each number" IsChecked="True"
-                          Foreground="{DynamicResource TextLight}" Margin="0,0,0,8"/>
+                          Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -139,19 +144,19 @@
                     <TextBlock Grid.Column="0" Text="Radius (mm)" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="UI_circle_radius" Grid.Column="1" Text="3.5" Height="28"
                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderLight}"/>
                     <TextBlock Grid.Column="3" Text="Line style" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="UI_circle_style" Grid.Column="4" Height="28" VerticalContentAlignment="Center"
-                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextLight}"
+                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                               BorderBrush="{DynamicResource BorderLight}"/>
                 </Grid>
 
                 <!-- ===== GROUPING ===== -->
                 <CheckBox x:Name="UI_group_per_stair" Content="Group each stair's numbers into a detail group" IsChecked="True"
-                          Foreground="{DynamicResource TextLight}" Margin="0,16,0,0"/>
+                          Foreground="{DynamicResource TextPrimary}" Margin="0,16,0,0"/>
 
-                <TextBlock x:Name="UI_scale_label" Text="" Foreground="{DynamicResource BrandEmerald}"
+                <TextBlock x:Name="UI_scale_label" Text="" Foreground="{DynamicResource BrandNavyLight}"
                            FontSize="11" Margin="0,10,0,0"/>
                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,4,0,0"
                            Text="Works in plan and section / elevation views. In sections the numbers climb the run, follow the slope (with 'Aligned to run'), and Offset lifts them above the tread (positive = up). In plans Offset nudges across the run. Text size is a paper size; the circle radius is scaled by the view scale. A text style matching your font/size/colour is created only if one does not already exist."/>
@@ -162,7 +167,7 @@
                 <Grid Margin="20,0">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="90" Height="30" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Place" Width="120" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_place"/>
+                        <Button Content="Place" Width="120" Height="30" Style="{DynamicResource BrandPrimaryButton}" Foreground="{DynamicResource TextOnNavy}" Click="UIe_btn_place"/>
                     </StackPanel>
                 </Grid>
             </Border>

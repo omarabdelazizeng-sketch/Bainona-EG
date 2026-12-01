@@ -48,10 +48,10 @@ class OA_LevelElevationWindow(OABaseWindow):
         # Parse decimals
         try:
             decimals = int(self.UI_txt_decimals.Text.strip())
-            if decimals < 0:
+            if decimals < 0 or decimals > 6:
                 raise ValueError()
         except (ValueError, TypeError):
-            self._alert('Decimals must be a whole number (0 or greater).')
+            self._alert('Decimals must be a whole number from 0 to 6.')
             return
 
         # Unit from the selected ComboBoxItem content

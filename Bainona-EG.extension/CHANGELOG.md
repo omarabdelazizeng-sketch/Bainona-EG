@@ -5,6 +5,966 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.53.0]
+**Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
+Shared `lib/bainona` modules changed: a full Revit restart is needed.
+### Added
+- **Sheet Studio, Export: PDF Processing** (Vector / Raster) beside Colour. Raster quality still applies. Profiles saved
+  before this load as Vector. Raster changes the views only: Revit keeps text and title block lines as vector.
+- **Sheet Studio, Export: Shift+click** ticks or unticks a range in the Export list (in the order shown, after search,
+  filter and sort) and in the "Tick printable views" list.
+- **Sheet Studio, Export settings: one card per format**, shown only while that format is ticked. Hidden values are kept.
+### Changed
+- **Sheet Studio starts clean**: a fresh launch has no ticks, renamed files or old export results. Settings, profile,
+  filters, sort, columns and window position are kept, and a reopen after an export still shows its results.
+### Fixed
+- **Sheet Studio, Export folders**: only folders that receive a file are created. Folders a run created and left empty
+  (failed or cancelled export) are removed, folders that existed before are never touched, and the `~stg-` folder is
+  always removed; if Windows refuses, the run's manifest names it.
+
+## [1.52.3]
+### Fixed
+- **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
+  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+
+## [1.52.2]
+### Changed
+- **Link to All Sites is now 1.2.1.0**: both fixes from 1.52.0/1.52.1 are confirmed -- the computed fallback
+  places mirrored sites (7 of 7 with a normal reference, 7 of 7 with a mirrored one), and the site dialog
+  run reports progress in the output window (10 of 10, progress 0..10). Tested by running the button's own
+  code in Revit 2024.2 through the agent runtime; accepted by the owner.
+
+## [1.52.1]
+### Fixed
+- **Link to All Sites** (`pending test`): progress now shows in the output window. pyRevit's progress bar in
+  Revit's title bar froze at "0 of N", showed "Cancelling..." and stayed on screen after the run, because
+  Revit's Location and Site dialog opens and closes once per copy.
+### Changed
+- **Link to All Sites is now 1.2.0.0**: the "Revit site dialog" method was confirmed in Revit 2024.2 from the
+  button (94 copies of one apartment, 47 of them mirrored, placed, named and verified in one run). The
+  mirrored fix in the computed fallback is still `pending test`. LESSONS_LEARNED has the traps.
+
+## [1.52.0]
+### Added
+- **Link to All Sites: copies now get their site NAME** (`pending test`, tool version stays 1.1.0.0). New
+  default method "Revit site dialog": each copy is created the way linking "Auto - By Shared Coordinates"
+  does, and the tool answers Revit's own Location and Site dialog for you (selects the site, presses OK --
+  never Duplicate / Rename / Delete). Revit places the copy and Properties shows its site instead of
+  `<Not Shared>`; mirrored sites come out mirrored; nothing is written to the linked file. Every copy is
+  still checked against the site's position, and the linked file's sites are compared before and after; any
+  mismatch rolls the run back. Needs Revit in English. About 1-4 s per copy. Tried first through the agent
+  runtime by rebuilding the AR federated model into an empty file: 264 of 264 copies matched the original.
+### Fixed
+- **Link to All Sites, computed method** (now "Computed (fallback)"): a mirrored site no longer fails the
+  whole run -- the copy is mirrored and then aligned, and the formula check also compares handedness.
+
+## [1.51.2]
+### Fixed
+- **DWG Layers** (`pending test`): the DWG list and layer grid show only DWGs visible in the target views
+  (a view-specific import in its owner view, a model DWG when the view's collector returns it). Changing
+  the target views refilters the list and unticks layers that drop out; edits on DWGs outside the target
+  views are never applied. Clear message when no DWG is in the target views.
+- **Room Views** (`pending test`): the default callout type is an enlarged floor-plan type that Revit accepts
+  for the host plan (a type named Callout/Enlarged, else the host plan's own type, else the first floor-plan
+  type, a Detail type only as a last resort). Labels show the family, e.g. `Callout (Floor Plan)`; a saved
+  choice is kept only while valid, and Create is blocked up front when the type cannot be used on a host plan.
+- **Parameter Extractor** (`pending test`): after Extract the window reopens with the same scope, ticked
+  categories and mappings; categories or mappings that no longer fit are dropped and listed beside the summary.
+- **Family Health** (Family Reloader, `pending test`): a family with no placed instances is called a purge
+  candidate only when Revit's own Purge Unused check (`Document.GetUnusedElements`) agrees. Families kept
+  by other types (callout heads, section marks, level heads...) now read "No placed instances (retained by
+  Revit)" as info; if Revit cannot answer, "check before purging". Needs a full Revit restart (shared lib).
+
+## [1.51.0]
+### Added
+- **Every tick grid: Shift+click and Space** (`pending test`). Click a row, Shift+click another and every row
+  between is selected (Ctrl+click adds one); Space ticks or unticks all selected rows (if any is unticked it
+  ticks them all, otherwise it unticks them all). Rows the tool would not let you tick are skipped; Space
+  still types normally in search boxes and cell editors. 41 grids in 25 tools, through one shared helper
+  `lib/bainona/grid_ticks.py` (`enable_range_tick`), each wired to the tool's own tick path so counts and
+  buttons update as with a mouse click. Grids with several tick columns (Views From Levels, Batch SP Import,
+  SP File Editor) toggle the column of the current cell. New rule in CLAUDE.md, the new-tool checklist and
+  `/new-tool`, so future grids get it too. Needs a full Revit restart (new shared module).
+
+## [1.50.1]
+### Changed
+- **Compact ribbon**: the new buttons sit in columns of up to three small buttons instead of one large
+  button each. Parameters = two columns (Batch SP Import, Data Link, Project Parameters | Parameter Link,
+  Parameter Extractor); Coordination, Select and Sheets = one column each (Excel Table joins Sheet Studio
+  and Sheet Layout). Folders moved into `col1.stack` / `col2.stack`; no tool code changed. DWG Layers stays
+  a large button because the Links column is already full and a one-button column renders nothing.
+
+## [1.50.0]
+### Added
+Free equivalents of the DiRoots plugins. Every new tool is Version 1.0.0.0 `pending test`; most were
+run live in Revit 2025 on a test copy (2026-11-22), which found and fixed the crashes listed under Fixed.
+- **Data Link** (Parameters): one modeless grid for Elements, Rooms & Spaces, Schedules and Find & Replace,
+  with an Excel round trip (Import Preview, three-way conflict check), a Family : Type column, unplaced
+  room/space creation from Excel, and linked models shown read-only. Verified chunked Apply.
+- **Parameter Link**, **Parameter Extractor**, **Project Parameters** (Parameters): fill a parameter from
+  other parameters and text; write coordinates, bounding box, ids and orientation into parameters; add,
+  edit and bind project parameters per category.
+- **SP File Editor** inside Batch SP Import: edit a shared parameter file's groups and parameters.
+- **Smart Filter** and **3D Ruler** (new **Select** panel): rule-based filtering with nested logic, then
+  Select / Show / Isolate / Section Box / selection sets; true 3D distance between two picked points
+  (host or linked) in Internal, Project or Shared coordinates.
+- **DWG Layers** (Links): hide and override linked/imported DWG layers across views; template-controlled
+  views are skipped and reported.
+- **Excel Table** (Sheets): draw an Excel range as text notes and lines.
+- **Align Viewports** (Sheet Layout pulldown): align plan viewports to a reference sheet.
+- **Sheet Studio**: Remove Clouds dialog (revision clouds) and an IDS failures list after an IFC check.
+- **Merge & Purge Styles** and **Model Cleanup** (Template): merge duplicate annotation/graphic styles
+  and delete unused styles and types; families are refused, and only a type's own internal records are deleted with it.
+- **Room Views** (Views): callouts, interior elevations and two sections per host-model room.
+- **View Manager**: View Templates, Template Transfer and View Range tabs with staged edits.
+- **Family Library** inside Family Reloader: browse, health check and thumbnails.
+- **Renumber** (model): number elements in an order you control (pick, line, path or sort), with
+  prefix / start / step / pad / suffix and tokens such as `{Level}`.
+- **Workset Rules** (Coordination): assign elements to user worksets by ordered rules (category, family
+  and type patterns, level, parameter conditions), previewed before writing.
+- **Relinquish All Mine (Coordination panel, `pending test`, tool version
+  1.0.0.0).** Releases every element and workset you have borrowed in one
+  or many workshared central models, with no project open (works from the
+  Revit start screen). Each ticked central is opened with all worksets
+  closed, synchronized with every relinquish option on, then closed.
+  Runs in every Revit version pyRevit runs in, 2024 to 2027.
+- Safety: a central saved in another Revit version is never opened (it
+  would be upgraded); a picked local copy shows its central unticked and
+  says so; a model open in this session, as a local or as a link, is
+  skipped, even when it was opened through a mapped drive and listed
+  through its UNC path; a document that was already open is never closed.
+### Fixed
+- Live-test fixes before merge: Revit 2025 / IronPython crashes (`ListSortDirection` needs
+  `System.ComponentModel.TypeConverter`, `DataGridLength` for column widths, `Element.Name` read via
+  `__get__`, `get_Parameter` with a BuiltInParameter), blank rows and a duplicate column in Smart Filter,
+  `{Level}` never resolving in Renumber, Parameter Extractor's category list multiplying on one click.
+- New gate `dev-scripts/test_revit_runtime_pitfalls.py` catches those patterns before Revit.
+
+## [1.49.8]
+### Changed
+- **Repository housekeeping**: Codex's generated copies of CLAUDE.md and the slash commands
+  (`AGENTS.md`, `.agents/`) and the local `Video Sample/` folder are git-ignored, so they never land on
+  office PCs or drift from the originals. The BIM AI assistant planning handoff
+  (`docs/claude-code-bim-ai-product-handoff.md`) is now kept in git. No plugin code changed.
+
+## [1.49.7]
+### Changed
+- **Docs site restyled in the plugin's Field Atlas Blue theme** (`docs-site/stylesheets/extra.css`): the
+  tool windows' colours in light and dark, Oxanium headings, IBM Plex Sans body, JetBrains Mono code,
+  square corners and chamfered buttons, a light header bar with the blue logo (white logo in dark mode),
+  theme-coloured callouts, a new home hero.
+- **Sheet Studio docs page with the video tutorial**: the page from PR #176 is merged, its placeholder
+  screenshots replaced by real ones, and the eight tutorial sections are embedded where each feature is
+  explained (Bulk editing, Excel and New Sheets as tabs). Notes updated: 1.0.0.0 verified, Sheet
+  Creator and Sheet Manager retired. The retired Sheet Manager page and its nav entry are removed.
+- **Videos are kept out of git**: they live in the private GitHub release `docs-media`;
+  `dev-scripts/fetch_docs_media.py` downloads them into the git-ignored `docs-site/assets/videos/`
+  (pyRevit clones the whole repo, so committed video would reach every office PC).
+- `docs-hooks/site_paths.py` (mkdocs hook) resolves `@site/...` in raw `<video>` tags, so the
+  videos also load on the Arabic copy of the page (one folder deeper).
+### Fixed
+- `VERSION.md` was empty since 1.49.3; it carries the version again.
+
+## [1.49.6]
+### Fixed
+- **Sheet Studio Revisions grid: a single click did nothing** (it took a double-click). The click often
+  reports the cell text Run, which is not a Visual, and walking up from it threw. The walk now falls
+  back to the logical tree. Verified live: one click stages the revision.
+
+## [1.49.5]
+### Fixed (`pending test`)
+- **Sheet Studio: exports of views whose names contain braces failed** (Revit's default 3D view
+  is "{3D}"). The run-time pre-flight re-read the finished file name as a naming template and
+  stopped with "Unknown token {3D}"; the name is now passed as a value. Found while recording the
+  IFC + IDS tutorial.
+
+## [1.49.4]
+### Changed
+- **Sheets panel: Sheet Studio and Sheet Layout share one stacked column** (`Sheets.panel/col1.stack`,
+  order Sheet Studio, Sheet Layout). Test paths updated.
+
+## [1.49.3]
+### Fixed
+- **Empty Electrical panel and missing Sheet Layout on the ribbon.** Removing Phase Balancer and
+  the old Sheets buttons left `col1.stack` folders holding a single item, and pyRevit draws nothing
+  for a one-item stack. Panel Load Bridge and the Sheet Layout pulldown now sit directly in their
+  panels (Sheets panel layout: Sheet Studio, Sheet Layout).
+
+## [1.49.2]
+### Changed
+- **Sheet Studio is released as 1.0.0.0** (was `pending test`). Verified live in Revit 2025 from
+  the ribbon: sheet editing, New Sheets, placeholders, revisions, and export of PDF, DWG with AutoCAD
+  clean-up, DGN, DWF, images, IFC with the IDS check and Schedules to Excel, with the issue register.
+  Not yet live-tested: NWC (exporter not installed) and the revision grid on a workshared model.
+
+## [1.49.1]
+### Fixed (`pending test`)
+- **Sheet Studio: "Could not save Sheet Studio preferences" on close after an export.** IronPython's
+  JSON encoder in ASCII mode fails on Latin-1 characters such as the · in export notes (AutoCAD
+  clean-up, IDS). Preferences, and the Excel round-trip column keys, are now written as UTF-8.
+
+## [1.49.0]
+### Removed
+- **Sheet Creator and Sheet Manager are retired; Sheet Studio replaces both.** Their folders are
+  removed from `Sheets.panel/col1.stack` (Sheet Layout stays there). Sheet Studio covers creating
+  sheets (New Sheets: from a template, views, Excel or placeholders), editing them (staged grid,
+  Modify Names, Title Block, Duplicate, Delete, Excel round trip), placeholders, revisions and
+  export. The shared `bec_sheet_engine.py` / `bec_sheet_csv.py` libraries stay because Sheet
+  Studio uses them. Restore either button from git history before 1.49.0 if needed. The docs-site
+  pages for the old buttons stay until the docs redesign.
+
+## [1.48.3]
+### Fixed (`pending test`)
+- **Sheet Studio Sheets, New Sheets, Revisions and Excel (code audit).** Excel import maps each
+  column by the workbook's `_keys` row (reordered columns no longer write into the wrong
+  parameter), reads root-prefixed worksheet paths, and loads the workbook's parameter columns
+  before comparing. Failed revision-grid edits stay staged after Apply. Creating a revision under
+  per-sheet numbering no longer reports a false failure. Duplicate works for placeholders.
+  New Sheets from a template now applies "Views (duplicates)" and "Title block parameters"
+  (without copying the template's Sheet Number), revalidates edited preview rows, plans nothing
+  when no level is ticked, and flags name token errors.
+
+## [1.48.2]
+### Fixed (`pending test`)
+- **Sheet Studio export engine (code audit).** A companion file (image, xref) no longer overwrites
+  another export's file from the same run; it is marked failed with the reason. Replacing an
+  existing export keeps a backup until the new file is in place. AutoCAD clean-up measures MTEXT
+  by its real height and keeps anything it cannot measure. Unticked schedules no longer reach the
+  schedules workbook, schedules keep their Folder Tree folder (one workbook per folder), and
+  "Export schedules placed on ticked sheets" now works when unticked.
+
+## [1.48.1]
+### Removed
+- **Panel Phase Balancer is off the Electrical ribbon.** It was never run in Revit (`pending test`
+  since 1.39.0). The code is kept unchanged in `archive/phase-balancer/` (outside the extension,
+  so pyRevit does not load it and `validate.py` does not scan it); the README there has the
+  restore steps. Its offline test left `run_checks.py` and moved into the archive folder.
+  Panel Load Bridge is now the only Electrical button (a one-item stack shows as a plain
+  button). The 1.39.0 entry below stays as history.
+
+## [1.48.0]
+### Added (`pending test`)
+- **Sheet Studio: IDS check of exported IFC files (P10).** Check IFC exports against
+  Information Delivery Specification (IDS 1.0) files using an external CPython runtime with
+  IfcOpenShell and `ifctester`. Exports write a companion `<stem> IDS report.xlsx` workbook
+  (Summary, Failures, Specifications) next to the IFC and append pass/fail/unsupported summary
+  notes to the manifest. Options are saved in profiles and greyed with installation instructions
+  when the runtime is missing. A check failure or crash never fails the export.
+
+## [1.47.0]
+### Added (`pending test`)
+- **Sheet Studio: AutoCAD clean-up for DWG exports (P11a-b).** Needs full AutoCAD (not LT),
+  found automatically; the options are greyed with the reason when it is missing. Runs
+  AutoCAD's core console on a scratch copy of each sheet's DWG group, reopens the result to
+  verify it, and only then replaces the files. A clean-up failure never fails the export.
+  - **Viewport frames to a non-plot layer:** paper-space viewports go to `G-ANNO-NPLT`
+    (Plot = No, Off). Other layers are never changed.
+  - **Delete entities wholly outside the title block** (paper space): uses the title-block
+    outline Revit reports; anything crossing or of unknown size is kept. Refuses to delete
+    when the drawing units differ from the outline, or when more than 10% would go.
+  - Whenever the clean-up runs, xref and image paths are made relative (`.\<file>`):
+    Revit writes them pointing into the temporary export folder, which is deleted.
+- **Tested by Claude in Revit 2025.4** (AutoCAD 2027): A-110 exported with both options from
+  Sheet Studio; viewport layer off/no-plot, 0 entities deleted (correct: everything lies inside
+  the title block), 2 xrefs + 4 images relative, verified by reopening in AutoCAD; about 16 s
+  per sheet. Not tested: a drawing with real content outside the title block, cancel during
+  clean-up, desktop image embedding (P11c, not built).
+
+### Fixed (found in review and live testing)
+- IronPython stopped the export with "Sequence contains no elements" (a compiler fault
+  triggered by the new code inside the export runner) and then with "no attribute
+  TimeoutExpired" (IronPython not detected); both fixed, and clean-up errors can no longer stop
+  an export.
+- An issue was recorded even when no file was exported.
+
+## [1.46.0]
+### Added (`pending test`)
+- **Sheet Studio: New Sheets, placeholders, revisions matrix and View/Sheet sets.** Tool
+  version unchanged until you confirm it.
+  - **New Sheets...** (Sheets tab): from a template sheet (optionally one per level), from
+    views not yet on a sheet, from an Excel list, or as placeholders. Numbering with
+    prefix / start / step / padding, a live preview that flags duplicates (per Sheet
+    Collection) and other problems, and "Create N sheets".
+  - **Placeholders tab:** Add, Delete and **Convert** to real sheets (native conversion keeps
+    the sheet; title block required, template content optional).
+  - **Revisions tab:** **New Revision...**, and a sheet x revision matrix: click a cell to
+    add/remove an additional revision (cloud and issued cells are locked), Add/Remove for
+    all ticked sheets, Current Rev updates live, Apply / Clear Edits.
+  - **Sets ▾:** save ticked sheets as a new set, add to / remove from a set, delete a set.
+- **Tested by Claude in Revit 2025.4** (test copy, worktree code): 2 sheets from a template
+  (template's title block), 2 placeholders created then converted, a revision cell staged and
+  applied, revision 02 created with Enter, a set saved (4), extended (5) and deleted; all read
+  back from the model. Not tested live: From Views / From Excel sources, one-sheet-per-level,
+  Remove from set.
+
+### Fixed (found live while testing the above)
+- New Sheets crashed on open; duplicate sheet numbers were not detected in Revit 2025 models
+  with Sheet Collections; the title block defaulted to the first type instead of the template's.
+- The Revisions tab crashed while building the matrix.
+- "Add ticked to set" would have replaced the set with only the ticked sheets.
+- Placeholder counts included ticked sheets; placeholders now reopen on their own tab; new
+  sheets hidden by the current filter are pointed out; set/revision errors no longer close the
+  tool; name fields get focus when their dialog opens.
+
+## [1.45.0]
+### Added (`pending test`)
+- **Sheet Studio: Excel round trip, more export formats, Issue Register, Schedules to
+  Excel, Folder Tree and export profiles.** Tool version unchanged until you confirm it.
+  - **Export Excel / Import Excel** (Sheets tab): a real .xlsx of the visible sheets and
+    displayed columns (locked headers, hidden key row); importing stages the changed cells
+    (tinted) with a summary, and Apply writes them.
+  - **More formats:** DGN, DWF, Images (PNG/JPG/TIFF + DPI), NWC (when the Navisworks
+    exporter is installed) and IFC, each with its own options and default folder
+    (`01 CAD`, `03 DWF`, `04 Images`, `05 Models`). NWC/IFC accept 3D views only.
+  - **Schedules -> Excel:** one workbook `<model> Schedules <date>.xlsx` in `06 Schedules`,
+    one tab per schedule: schedules placed on the exported sheets, or picked in Views.
+  - **Record this export as an issue:** files go to `<root>\<date> <Purpose> (<id>)`,
+    an immutable issue record (files with SHA-256, member sheets) is saved under
+    `_register`, and `Issue Register.xlsx` is regenerated (an open copy is reported and
+    updated on the next issue).
+  - **Folder Tree** designer and **named export profiles** (Save / Save As / Delete,
+    dirty `*`, Save / Discard / Cancel when switching).
+  - Engines for the next phases (no UI yet): new sheets and placeholders (native
+    conversion keeps the sheet id), revision matrix, View/Sheet sets.
+- **Tested by Claude in Revit 2025.4** (test copy, worktree code): Excel export -> edit
+  in real Excel (Arabic name + renamed sheet) -> import (2 staged) -> Apply -> values
+  read back from the model; DGN (sheet + view xrefs + images), DWF (6/6), PNG (6/6),
+  schedules workbook (6 tabs, opens in Excel, totals match Revit), two issues recorded
+  and the register opens in Excel; engines run live (create real + placeholder sheet,
+  convert placeholder, add revision, save/overwrite a sheet set; all rolled back).
+  Not tested live: NWC (exporter not installed), IFC, the register "open in Excel" path.
+
+### Fixed (found live while testing the above)
+- Profiles rejected every new format ("must contain PDF and/or DWG") and reset to defaults.
+- New formats landed in the root folder when the saved Folder Tree predated them.
+- DGN wrote nothing (empty seed file) -> Revit's own seed is used. DWF failed ("document
+  must be modifiable") -> exported inside a rolled-back transaction.
+- The DGN/DWG xref path check under-counted Area Plan labels and let a too-long path through.
+- Schedules on sheets were dropped when no sheet was ticked, and arrived unticked when the
+  format was added after others. Issue members were empty.
+- Typing in "Issued to" lost characters; folder/name typing now debounced. Enter/Esc work
+  in the name prompt. Shorter format chips (IMG, XLSX) and a wider Folder column.
+
+## [1.44.1]
+### Fixed (`pending test`)
+- **Sheet Studio export polish** (found by Claude testing 1.44.0 from the real
+  ribbon in Revit 2025; all re-verified live):
+  - **Cancel stopped several files late.** Between files the progress window now
+    drains every queued click before checking Cancel; live, a cancel clicked
+    during file 1 stopped the batch right after it (before: file 2 -> stopped
+    after file 5).
+  - **Grouped PDFs are named after the group parameter:** "Rev 01.pdf" instead
+    of a bare "01.pdf" (blank values stay "Ungrouped"). Results saved under the
+    old naming rules no longer overwrite the preview name.
+  - Wording: "Export 1 file", "1 file exported, 0 failed, 5 skipped" (no
+    "+0 companion files"), and "Mixed" in the Paper column of combined rows.
+
+## [1.44.0]
+### Added (`pending test`)
+- **Sheet Studio: PDF and DWG export (P2).** Tool version unchanged until you
+  confirm it in Revit.
+  - **Export tab** (built to the approved mockup): the same filters as the Sheets
+    tab, a Sheets / Views source, and one row per output file with a live file
+    name, folder, paper and status. Duplicate names and paths that are too long
+    are shown in red with the reason and block Export.
+  - **PDF:** one file per sheet, one combined file, or combined per group
+    (any parameter); colour, raster quality and the four hide options.
+    **DWG:** the model's export setups, views as xrefs or merged.
+  - **Naming and output:** removable name tokens (separate patterns for sheets
+    and views; a blank token drops its separator), per-file rename, issue root
+    with date tokens, a subfolder per format, overwrite / skip / add " (2)",
+    a CSV report, open the folder when done, and saved export profiles.
+  - **Progress window:** file-by-file status, elapsed and remaining time, and
+    "Cancel after this file". Finished files are kept; results show on each row
+    after the window reopens.
+  - **Export engine** (new shared modules `export_model`, `path_planner`,
+    `folder_tree`, `xlsx_core`, `sheet_export`, `export_queue`,
+    `export_profiles`): files are written to a short staging folder, then moved;
+    a run manifest is saved after every file; DWG xref, image and .pcp companions
+    are recorded and never renamed (identical ones are shared between sheets);
+    Revit dialogs during export are answered automatically and the file fails
+    with Revit's message instead of the batch hanging; xref names that would
+    pass the Windows path limit fail fast with a clear sentence. The `.xlsx`
+    writer opens in Excel without a repair prompt (Schedules / Excel round trip
+    arrive in later phases).
+  - **Tested by Claude in Revit 2025.4** on a copy of a 46-sheet project, into a
+    scratch folder: PDF (3-7 s per sheet) and DWG with xrefs (6-11 s) exported
+    with correct names and folders; shared images kept their names; the CSV and
+    manifest were written; cancelled-dialog and long-path failures were reported
+    without hanging; Views mode, ticks and search were exercised. Combined /
+    grouped PDF and profiles are not yet verified live.
+  - Other formats, Folder Tree and Issue Register are visible but disabled
+    ("Arrives in a later phase").
+  - Needs a full Revit restart (new shared `lib/` modules).
+
+## [1.43.0]
+### Added (`pending test`)
+- **Sheet Studio P1b: editing sheets** (tool stays 1.0.0.0 until Omar confirms).
+  - **Edit in the grid:** Number, Name and writable parameters; edits stay
+    staged (tinted) until Apply. Duplicate or invalid numbers turn red with the
+    reason ("Same number as A-104 — THIRD FLOOR") and block Apply.
+  - **Apply:** number swaps work (two-pass, the sheets keep their identity);
+    each sheet's parameters are written separately so one failure doesn't undo
+    the rest; workshared elements owned by others are skipped and reported. The
+    window reopens on the same rows with a result line ("6 edits applied").
+  - **Modify Names...:** Find & Replace, Prefix & Suffix and a token builder,
+    with a live old/new preview and conflict check.
+  - **Delete** (lists the views that become unplaced, optionally deletes them
+    too), **Duplicate** (1–10 copies, detailing / legends / schedules /
+    revisions / title-block values), **Title Block** change, **Ctrl+D** fill-down
+    and pasting a column from Excel.
+  - **Tested by Claude in Revit 2025.4** on a copy of a real 46-sheet project:
+    swap, rename, Modify Names, duplicate, title block, delete (+2 views),
+    Ctrl+D fill-down and pasting a 3-row Arabic column all verified in the model.
+  - Needs a full Revit restart (shared `lib/` changes).
+
+### Fixed (`pending test`)
+- **Sheet Studio: typing into a cell starts editing it.** The editable columns
+  are template columns, which WPF never puts into edit mode on a keystroke, so
+  only F2 or double-click worked. The first typed character now opens the
+  editor and replaces the value (verified in Revit 2025).
+- **`bainona.ids.id_int` returns a plain Python int.** On Revit 2024+
+  `ElementId.Value` is a .NET Int64, and IronPython set operations mixing it with
+  Python ints raise "Unable to cast Int64 to Int32" (found live: Sheet Studio
+  Delete crashed safely before deleting anything). Every tool using `id_int`
+  benefits.
+
+## [1.42.1]
+### Fixed (`pending test`)
+- **Sheet Studio did not open from the ribbon** ("No module named _wpf").
+  `script.py` imported the window module, and with it `wpf`, before anything
+  from pyRevit; pyRevit has to be imported first to set up the path that makes
+  `wpf` loadable in a button run (same rule as RampBuilder and Link Manager).
+  Claude's test harness always had pyRevit loaded, which hid it. Found by
+  clicking the real ribbon button in Revit 2025 after the 1.42.0 merge; the
+  fix was verified the same way. Window first paint: about 2.9 s after the
+  click, of which about 2 s is pyRevit and Python start-up.
+
+## [1.42.0]
+### Added (`pending test`)
+- **Sheet Studio (Sheets panel, new button, 1.0.0.0), phase P1a: read-only.**
+  One window to browse sheets, placeholders and revisions. Editing and export
+  buttons are shown but disabled until the next phases.
+  - **Sheets tab:** search as you type; combine filters for View/Sheet Sets,
+    a chosen Group by parameter (Sheet Collection on Revit 2025+), current
+    revision and title block; tick rows (Shift+click for a range, Space,
+    Select All / None / Invert); add parameter columns from a short, grouped
+    list (Columns...).
+  - **Checks:** sheet numbers or names with hidden characters (for example
+    `A-001` plus an invisible U+001F used to fake a duplicate number) are
+    shown in orange and listed under Checks.
+  - **Placeholders and Revisions tabs** (read-only), with cloud-driven
+    revisions marked with a lock.
+  - **Remembers your place:** tab, filters, ticks, columns, sort and window
+    size, per user in `%APPDATA%\Bainona\sheet_studio\`. The window always
+    fits the screen. Errors are logged to `errors.log` and shown in red.
+  - **Tested by Claude in Revit 2025.4** on a copy of a real 46-sheet project:
+    data read in about 0.2 s (was 0.75-1.0 s before tuning), window built in
+    about 0.7 s. Three IronPython-only crashes were found and fixed during the
+    test. Needs a full Revit restart (new shared `lib/bainona/` modules).
+  - Sheet Creator and Sheet Manager are unchanged.
+
+## [1.41.1]
+### Removed
+- **Export Probe** (Sheets panel). It started exporting PDF, DWG, IFC and other
+  test files as soon as it was clicked, with no window, warning or cancel, and
+  on a real 46-sheet A0 project one PDF took about 90 seconds, so Revit froze
+  for a long time. The export behaviour it was meant to measure will be checked
+  inside Sheet Studio's own export phases instead, behind a proper dialog.
+  First results kept in the plan: PDF `FileName` is used only when combining,
+  and Revit 2025 allows two sheets with the same number (Sheet Collections).
+
+## [1.41.0]
+### Added (`pending test`)
+- **Sheet Studio, P0 (planning and probes).** The redesign that will replace
+  Sheet Creator and Sheet Manager with one button (Sheets, Placeholders,
+  Revisions and Export tabs, plus a New Sheets dialog).
+  - **Plan:** `docs/plans/sheet-studio-plan.md`, reviewed twice by Codex.
+  - **Mockups:** `docs/mockups/sheet-studio/`, real WPF windows rendered in
+    light and dark (approved 2026-11-15).
+  - **Export Probe** (Sheets panel, temporary, 1.0.0.0). Click it once on a
+    real project: it exports test PDF, DWG, DGN, DWF, image, NWC and IFC files
+    to `Desktop\SheetStudio_P0\<time>\` and writes `report.md` /
+    `report.json`. It changes nothing in the model; only the IFC test opens a
+    transaction, and it is always rolled back. It will be removed once the
+    export phases are built.
+  - `dev-scripts/render_xaml.ps1`: optional `-SampleData` and `-Tab`.
+  - Sheet Creator and Sheet Manager are unchanged.
+
+## [1.40.2]
+### Changed (`pending test`)
+- **Ribbon takes less space.**
+  - **Dev:** one stack of three: About, Theme, Panels.
+  - **Help:** a stack with Report Bug and View Logs (View Logs moved from Dev).
+  - **Electrical:** Panel Load Bridge and Phase Balancer are now stacked.
+  - Each stack's order is set in its `bundle.yaml` layout.
+  - Panels now finds the extension folder by walking up, so it no longer
+    depends on how deep the button sits.
+  - No tool behaviour changed. Panels saved in `panels.json` keep working,
+    because the panel names are the same.
+
+## [1.40.1]
+### Fixed (`pending test`)
+- **Window header buttons have a default 32 x 32 size**
+  (`HeaderButtonStyle`, inherited by `HeaderCloseButtonStyle`). A header button
+  with no Width shrank to its glyph, so Level Elevation's minimize and close
+  buttons crowded into the corner. The new-tool template had the same gap, so
+  future tools would have inherited it. Windows that set their own size are
+  unchanged. A pyRevit Reload is enough.
+- **Panels:** the footer now says "1 custom group" (singular).
+
+## [1.40.0]
+### Added (`pending test`)
+- **Panels** (Dev panel, new tool, 1.0.0.0). Choose which Bainona ribbon
+  panels appear on this PC.
+  - **Quick pick:** All, Structural, Mechanical, Electrical, Plumbing or
+    Architecture, or tick panels by hand.
+  - **Your own groups:** create, rename and delete groups, move panels with
+    Move to or by dragging, and hide a whole group with one tick.
+  - **Saved per user** in `%APPDATA%\Bainona\panels.json`, never in a model.
+    It stores the hidden panels, so new panels appear by default.
+  - **Applies immediately**, and is re-applied at the first idle moment after
+    Revit starts or pyRevit reloads.
+  - **Dev and Help** can never be hidden. Hidden panels still load their tools.
+  - New shared modules: `lib/bainona/panel_prefs.py` (discovery, groups,
+    presets, settings) and `lib/bainona/ribbon_panels.py` (live ribbon
+    visibility), plus the extension `startup.py`.
+  - Tag a new panel's discipline in `panel_prefs.DISCIPLINES`; an untagged
+    panel counts as "All".
+
+## [1.39.1]
+### Fixed (`pending test`)
+- **Chamfered buttons no longer have gaps at their cut corners.** The shared
+  button template placed the label in the same grid as the 6 px corner shapes.
+  A button sized to its text (no Width) spread the label's width into the
+  corner columns, so the top and bottom edges stopped short of the diagonals.
+  The label is now a separate layer (`lib/OAStyles.xaml`). This fixes every
+  auto-width button in every tool. A pyRevit Reload is enough.
+- **Every action button now uses the shared chamfer styles.** The Renamer
+  window (all 16 renamers) and View Manager (its main window, type-filter pills
+  and Rename dialog) had their own rounded buttons.
+### Added
+- **Regression guards in `run_checks.py`** (they run when Windows PowerShell +
+  WPF are available):
+  - `test_chamfer_buttons.ps1` pixel-checks the outlines of auto-width and
+    fixed-width buttons in both themes. It fails on the old template.
+  - `test_render_all_xaml.ps1` checks that every tool window loads.
+  - `validate.py` warns when a tool XAML defines its own Button template.
+  - A matching rule is added to CLAUDE.md.
+
+## [1.39.0]
+### Added (`pending test`)
+- **Panel Phase Balancer** (Electrical panel, new tool, 1.0.0.0). Proposes
+  moving unlocked 1-pole circuits between phases A/B/C of a 3-phase panel so
+  each phase stays within the target unbalance (default 10%). The window shows
+  every move and the before/after per-phase load before anything is changed.
+  Apply makes one transaction per panel and only moves circuits through an
+  empty slot (`CanMoveSlotTo`). It never changes the panel's slot count. It
+  reads the loads back and rolls the panel back if the result differs from the
+  preview. The balancing is pure Python (`pb_balance.py`), with tests in
+  `dev-scripts/test_phase_balancer.py`.
+
+### Fixed (audit follow-ups, all `pending test`, no tool version changed)
+- **Revit 2026 element ids.** Revit 2026 removed `ElementId.IntegerValue`.
+  Every id is now read through the new `lib/bainona/ids.py` (`id_int`,
+  `make_id`), which uses `.Value` on Revit 2024 and later. Workset ids keep
+  `IntegerValue`. The new `dev-scripts/test_element_ids.py` blocks any return
+  of the old reads.
+- **Standards Manager:** closing the window stops the batch. A target that is
+  already open in Revit is skipped, never saved or closed. The source can never
+  be a target. The Duplicate Types prompt is answered with Overwrite. The
+  dialog watcher only drives this Revit session.
+- **Panel Load Bridge:**
+  - On re-runs, a classification no longer in the source has its carriers set
+    to 0 VA, and a classification new in the source gets carriers.
+  - Carriers that share a phase split that phase's load.
+  - Every built or updated panel is verified, not only the first.
+  - A failed tag stamp, or a carrier that can't be circuited, is reported.
+- **Shared Parameters renamer** works again on IronPython 2.7. It renames by
+  exact GUID (`OA_A` no longer touches `OA_AX`), keeps the file's encoding, and
+  restores a `.bak` copy if the model step fails.
+- **Legends:**
+  - Model Type Legend prints lengths in project units and uses the view's own
+    level.
+  - The 3D model text option is removed from Annotation Legend; it could never
+    work in a project.
+  - Annotation Legend's "Bold headers" option works.
+  - In all three legends, each row is atomic.
+- **Tread Numbers:** in sections, upper runs now sit at the right height. A
+  failed run no longer shifts the numbering. Cancel rolls everything back.
+- **Builder Work Manager:**
+  - Trays and ducts get openings sized to their real width x height.
+  - A run that crosses the same host twice gets two openings.
+  - Duplicate clashes are matched by host + position + size.
+  - Lintel width is measured along the wall.
+  - `nearest_level` compares with `Level.ProjectElevation`.
+- **RampBuilder:**
+  - A rejected slope point rolls the floor back; no flat floor is left behind.
+  - The slope is read back after shaping.
+  - Elevations use `ProjectElevation`.
+  - Sketch chains with gaps or branches, and broken or non-collinear axes, are
+    rejected.
+  - Only true arcs are rebuilt as arcs.
+  - The corner check's left/right convention is fixed.
+
+### Known open item
+- Panel Load Bridge's `_host_level` still compares geometry Z with
+  `Level.Elevation`. It was left unchanged because the tool was verified live.
+  It matters only when the project base point elevation is not 0.
+
+## [1.38.4]
+### Fixed (data-safety wave 1, all `pending test`)
+- **Sync Link Coords:** existing MEP instances are matched to AR placements by
+  SITE first, then by nearest position, never by list order, and an instance
+  whose mirroring differs from the target is never reused (S2). The same link
+  can no longer be picked as both target and source (S3).
+- **Sheet Manager:** renumbering parks sheets on legal temporary numbers
+  (`BECTMP-...`, not `~BEC1~`); if any final number fails, the whole edit is
+  rolled back ("No sheet numbers were changed"), and that step cannot be
+  cancelled half-way. A failed placeholder conversion restores the
+  placeholder. Duplicate counts placeholder numbers as taken.
+- **Sheet Creator:** re-importing a CSV updates existing placeholders instead
+  of creating `*` duplicates; CSV view names are matched across all views and
+  an ambiguous name is skipped.
+- **View Manager:** Apply writes only the cells you changed, writes the view
+  template first, and skips a template that does not fit the view type while
+  keeping the row's other edits.
+
+## [1.38.3]
+### Fixed (all `pending test`)
+- **Every tool now notices when Revit undoes its work.** Revit can finish a
+  transaction as "rolled back" without raising an error (for example when you
+  cancel its warning dialog); every tool used to report that as success. A new
+  shared helper, `lib/bainona/transactions.py` (`commit`, `assimilate`,
+  `safe_rollback`), is used for all 45 commit points in 20 tools, and success
+  messages are printed only after Revit confirms the commit.
+  - **Sync Link Coords:** a sync Revit rolled back can no longer lead to
+    Publish (audit finding S1).
+  - **Panel Load Bridge, Builder Work Manager, Link Manager, Sheet Manager,
+    RampBuilder, Tread Numbers, legends, renamers and the rest:** a rolled-back
+    step is reported as failed and its dependent steps stop.
+- CLAUDE.md Transaction Rules: always finish with `commit()` / `assimilate()`.
+
+## [1.38.2]
+### Fixed (extension audit, batch 4 -- model, legends, renamers, dev tools, all `pending test`)
+- **Field Atlas Blue theme** on RampBuilder (3 windows), Tread Numbers, the 3
+  Legends, Level Elevation and the shared Renamer window, light and dark.
+- **RampBuilder:** the compliance report checks the rise actually built (and
+  prints any gap to the target), the NARROWEST width (it took the widest), and
+  an unmeasured width no longer counts as passed. Width label says bare
+  numbers are millimetres; an invalid offset is refused instead of becoming 0.
+- **Tread Numbers:** "N (every Nth)" is enabled only for Every Nth; tooltip
+  says a re-run adds numbers (delete the old group first).
+- **Legends:** Annotation Legend's 3D type picker follows its checkbox and the
+  tooltip says 3D model text is not available in project views; Model Type
+  Legend's "Bold headers" is now "Bold labels"; Symbol & Detail Catalog rejects
+  impossible layout numbers.
+- **Renamer:** Run button follows the ticks; backslashes in a replacement are
+  literal (`` no longer crashes); one unreadable annotation style no longer
+  hides the rest; new read-only Context column (sheet number, family, room
+  number, parent category, style class) to tell same-named rows apart; clearer
+  Shared Parameters and Worksets messages. Level Elevation precision limited
+  to 0-6.
+- **About / Report Bug:** version test reads VERSION.md; Report Bug reads only
+  the end of the log.
+
+## [1.38.1]
+### Fixed (extension audit, batch 3 -- sheets and views, all `pending test`)
+- **Every Sheets and Views window** (Sheet Manager and its 3 dialogs, Sheet
+  Creator, Align Grids, Position Crop / Match Title, View Manager and its
+  rename dialog, Views From Levels) now uses the Field Atlas Blue theme, light
+  and dark.
+- **Tabs (shared style):** a tab's heading font and weight no longer leak into
+  everything inside the tab.
+- **View Manager:** Hidden Line views were read as the wrong visual style and
+  Plumbing views as Coordination, and Apply wrote those wrong values back on
+  any edit of the row. Unreadable values are now left alone. Writes that do not
+  take (e.g. controlled by a template) are reported as [WARN] instead of [OK].
+  CSV import matches by element id (then name + type), validates every value
+  and stages only real changes. Rename and Close ask before discarding pending
+  edits. Search accepts `[`, `*`, `%`.
+- **Sheet Manager:** duplicate / blank number checks use the cleaned numbers
+  and cover placeholders; duplicate numbers in an imported CSV are reported; a
+  revision kept on a sheet by a cloud is flagged on removal; an unparseable
+  number in a length/area parameter is an error instead of being written as
+  feet. Failed view copies during Duplicate are deleted instead of left behind.
+- **Sheet Creator:** CSV files saved with `;` and in the Windows code page
+  (e.g. Arabic) are read correctly; a CSV with no SheetNumber column is
+  refused; a failed CSV load clears the old preview; Auto-number skips empty
+  cards; "one sheet per ticked view" follows the list order; schedules are no
+  longer offered (they can't be placed); a cancelled run says how many sheets
+  were created; number substitutions (`A105 -> A105*`) are reported.
+- **Position Crop / Match Title:** Select All / None act on the filtered rows
+  only; title blocks are collected once (faster on big models); Match Title
+  needs Revit 2022 and reports a title line length it could not apply.
+- **Align Grids:** refuses a reference view with no annotation crop and an
+  unsupported active view, with a clear message.
+- **Views From Levels:** a bad preset file no longer wipes the table; missing
+  templates and plan types are warned about and counted consistently.
+- **Family Reloader:** declined loads now show `[SKIP]` instead of OK.
+
+## [1.38.0]
+### Added
+- **New look for every tool window: the "Field Atlas Blue" theme, in light
+  and dark (`pending test`).** Built on the logo blue #28588C, with 45-degree
+  chamfered button corners taken from the wordmark and no gold. Proposal and
+  alternatives: `docs/theme-options/`.
+  - Colours moved out of `lib/OAStyles.xaml` into
+    `lib/themes/OAColors.Light.xaml` and `OAColors.Dark.xaml`. Every existing
+    key name is kept, so no tool XAML breaks; the gold keys now hold the azure
+    accent, so `BrandGoldButton` becomes the accent button.
+  - Bundled fonts in `lib/fonts` (SIL OFL): Oxanium for headings, IBM Plex
+    Sans for body text, JetBrains Mono for numbers. They load from the
+    extension folder; nothing needs installing.
+  - Default styles for text boxes, dropdowns, checkboxes, radio buttons, data
+    grids, tabs, lists, scrollbars and tooltips, so dark mode leaves no white
+    controls behind.
+  - New button styles `BrandAccentButton` and `BrandDangerButton`, and text
+    styles `OAWindowTitle`, `OASectionHeading`, `OAMonoText`.
+  - `OABaseWindow` applies the saved theme, the body font and the main text
+    colour to every window, and puts the logo (blue on light, white on dark)
+    into any header that has an `Image x:Name="UI_brand_logo"`.
+- **Theme button (Dev panel, `pending test`, tool version 1.0.0.0).** Pick
+  Light, Dark or Auto (follow Revit's own theme, Revit 2024+). Saved per user
+  in `%APPDATA%\Bainona\theme.json`; light is the default.
+- `dev-scripts/render_xaml.ps1`: renders any tool window to a PNG in the light
+  or dark theme without Revit, using the real WPF parser, so a broken XAML is
+  caught before it reaches Revit.
+
+### Fixed (extension audit, batches 1-2, all `pending test`)
+- **Link to All Sites:** the advice to "assign the site by hand in Properties"
+  now says "Move instance to <site>" and warns never to use "Record current
+  position as", which publishes the computed position into the linked file.
+- **Batch SP Import:** your shared-parameter file setting is restored on every
+  exit (it was read after the wizard had already changed it, so it stayed
+  switched); one file that fails to open no longer stops the batch; family
+  documents are refused; an Untitled active document is not saved; Select All
+  acts on the filtered rows only; Add Folder skips `.0001.rvt` backups.
+- **Builder Work Manager:** Un-merge in the preview now changes what is placed
+  (the merged opening was placed anyway); an empty mark prefix continues
+  numbering; a cancelled placement says how many openings were not placed.
+- **Standards Manager:** a failed sync is reported as an error (changes only in
+  the temporary local copy) instead of "Done"; the source file is dropped from
+  the targets.
+- **Link Manager:** Select All / Only Missing no longer tick rows hidden by the
+  search filter (Remove then deleted them); the Remove confirm lists the links;
+  Repath refuses a stale preview.
+- **Panel Load Bridge:** a cancelled build reports "Cancelled after N of M".
+- Sync history comments now name the tool (`oa_utils.do_sync(comment=...)`);
+  every window above uses the Field Atlas Blue theme with the logo header.
+- Findings that change what is written to the model are listed in the audit
+  PRs for the owner's decision and are NOT in this release.
+
+### Changed
+- `BrandPrimaryButton` text is now white (`TextOnNavy`). It used the main text
+  colour before (about 1.4:1 on navy), which is why many windows set the text
+  colour on each primary button by hand.
+
+## [1.37.0]
+### Added
+- **Water-Proofing (new Structure panel, `pending test`, tool version
+  1.0.0.0).** Calculates the waterproofing area of foundation slabs (Floor
+  elements in Structural Foundations) as top face + all side faces, bottom
+  excluded -- the same rule as the footing family formula
+  L*W + 2*(L+W)*T -- and writes it to the instance parameter
+  "Water-Proofing". Works on the selected slabs, or every foundation slab
+  in the model when nothing is selected. Footing family instances and
+  linked models are never touched.
+- On the first run it creates the "Water-Proofing" project parameter
+  (shared, Area, Instance, Structural Foundations, grouped under
+  Structural) through a temporary shared parameter file and restores your
+  own shared parameter file setting afterwards. An existing compatible
+  "Water-Proofing" parameter (Area, Instance) is reused instead. Footing
+  instances may then show two "Water-Proofing" entries; the report says so.
+- The report lists each slab's Area, Waterproofing and a check value
+  (Area + Perimeter x Thickness), flags slabs more than 5% off it (usually
+  slopes or joins), and lists every skipped slab with its reason: owned by
+  another user, not current with central, read-only parameter, a group the
+  parameter cannot vary in, or no valid solid. Unchanged values are not
+  rewritten, and no transaction is opened when nothing changed.
+
+## [1.36.0]
+### Added
+- **Sync Link Coords -- an automatic safety snapshot around every publish of
+  shared sites (`pending test`, tool version stays 1.3.1.0).** Once you confirm
+  the publish, and before anything is written to the discipline file, the tool
+  saves a read-only CSV snapshot of ALL shared sites in that file to
+  `%APPDATA%\Bainona\site_snapshots`. If the snapshot cannot be saved, nothing
+  is published. After the write it re-reads the file, saves an "after"
+  snapshot and prints a before/after table that flags any site this run was
+  not expected to change. The four publish gates are unchanged.
+- **Site Audit -- Compare mode (`pending test`).** Pick a CSV saved earlier
+  (a Site Audit export or a Sync Link Coords snapshot) and Site Audit reads
+  the current sites of the documents that CSV names, then prints only what
+  changed, was added or was removed, with each changed cell as
+  `before -> after (+delta)`. A document that is not open now is named and
+  skipped, never reported as "removed".
+- New shared module `lib/bainona/site_snapshots.py` (read, save and diff
+  shared sites; read-only, writes only CSV files). It is new under `lib/`:
+  do a FULL Revit restart, not just a pyRevit Reload.
+
+### Changed
+- **Site Audit moved inside Link Manager.** It is now the **Site Audit**
+  toolbar button in Link Manager (between Unpin All and Export), with the
+  same Audit sites mode plus the new Compare mode. The code lives in
+  `lm_audit.py` and runs after the window closes, so no Revit work happens
+  inside the dialog. Link Manager needs at least one RVT link to open, so
+  Site Audit is reached only on models that have one. The tool versions stay
+  at Link Manager 1.3.0.0 and Sync Link Coords 1.3.1.0 until the owner
+  confirms them in Revit.
+- Docs: Site Audit, Link Manager, Sync Link Coords and the shared-coordinates
+  recovery guide describe the new location, the Compare mode and the
+  automatic snapshot.
+
+### Removed
+- The standalone **Site Audit** ribbon button (`SiteAudit.pushbutton`) and
+  its `Links.panel` layout slot. Nothing is lost -- the same Audit mode is
+  inside Link Manager.
+
+## [1.35.0]
+### Added
+- **Panel Load Bridge v2.3 -- a stand-in DP now carries the source DP's overall
+  diversity, so the board's native panel schedule shows it.** The schedule's
+  red columns (Connected R/Y/B/Total) already matched. Its yellow columns
+  (Overall Diversity and True Load R/Y/B/Total) read each circuit's power
+  factor and true load, which were left at 1.0 and so showed connected load.
+  The tool now reads the source DP's overall diversity (Total Estimated
+  Demand / Total Connected) and writes it to every carrier's new
+  `BEC Bridge PF` instance parameter. The board's schedule then shows the
+  source's Load After Diversity per phase and its Overall Diversity. Connected
+  load, Total Estimated Demand and demand factors are unchanged, and the
+  schedule template is not touched.
+- The 7 carrier families (`PLB_Load_*.rfa`) gain the `BEC Bridge PF` instance
+  parameter (default 1.0, drives the connector's Power Factor). Families
+  already loaded in a model by v2.2 are reloaded once, on first use, with
+  their circuits and loads kept.
+- The first built panel is also verified on diversity: the run stops if the
+  stand-in's feeder circuit does not report the expected power factor.
+- `lib/bainona/electrical.py` changed (`panel_diversity`, `feeder_circuit`,
+  `circuit_power_factor`): do a FULL Revit restart, not just a pyRevit Reload.
+
+## [1.34.1]
+### Fixed
+- **Panel Load Bridge (still v2.2) -- a mixed-classification circuit no longer
+  loses its load when the first classification has no carrier family.** A
+  circuit can carry several classifications (for example
+  `SOCKETS - NORMAL; SOCKET-1`). When it cannot be split per connector, the
+  tool puts its whole load on one classification -- until now always the first
+  listed, which was dropped if that class has no `PLB_Load_*` family. It now
+  goes to the first listed classification that HAS a family, so the load lands
+  on the stand-in and the board's schedule total is no longer short.
+- Empty circuits (no devices, 0 VA) no longer raise a "no load classification"
+  warning in the picker. A circuit that does carry load but has no
+  classification is still reported.
+- The full Status text now shows as a tooltip on the review grid, since the
+  column cuts long messages off.
+- `lib/bainona/electrical.py` changed: do a FULL Revit restart, not just a
+  pyRevit Reload.
+
+## [1.34.0]
+### Changed
+- **Panel Load Bridge v2.2 — the load is carried by empty carrier families, not
+  real devices copied out of the link.** v2.0 copied about three real devices
+  per load type per DP into the host. That made the federated model heavy and
+  failed whenever a device was face-hosted or under Copy/Monitor. Now only the
+  DP itself is copied; each classification's load rides on a tiny family with
+  no geometry and no host, placed fresh in the host.
+
+  Seven families ship in `Panel Load Bridge.pushbutton/families/`:
+  `PLB_Load_` + `LIGTHING` (spelled as in the model), `SOCKET`, `SOCKET-1`,
+  `HVAC`, `WH`, `Motor`, `Spare`. Each has one Power-Balanced, single-pole,
+  power-factor-1.0 connector, and two instance parameters: `BEC Bridge Load`
+  (apparent power) and `BEC Bridge Voltage`. Load classification cannot be
+  changed from a project document, which is why there is one family per
+  classification. `families/FAMILY_SPEC.md` says how to add another.
+
+  Kept as before: three carriers per classification so the phase split is
+  reproduced, the first-panel self-check, in-place update on re-run, the
+  distribution-system and REVIT-180706 guards. A classification with no family
+  is named in that panel's problems and its load is left out.
+
+  **Limits:** kW equals kVA (power factor 1.0); the element and circuit count
+  per DP is not reduced, only the geometry and the family/type clutter.
+
+  Removed from `script.py`: the EditFamily "adjustable family" repair, the
+  type-level and private-type load-parameter guessing, and the pilot repair
+  loop. `lib/bainona/electrical.py` is untouched; `representative_devices` is
+  now unused.
+
+  **Not yet verified end to end in Revit.** The carrier families themselves
+  were built and tested in a live model; the rewritten tool paths are checked
+  offline only. Does not fix the separate DP copy failure (a face-hosted or
+  monitored DP) or the long board list in the picker.
+
+---
+
+## [1.33.1]
+### Fixed
+- **Sync Link Coords v2.3 (fix) — nested links now appear, and say why when
+  they do not.** The tool stays at v2.3. The first v2.3 build showed nothing
+  on a real federated model: ticking *Show nested links* left the Arch box
+  and grid unchanged. A nested link instance
+  whose document did not resolve through `GetLinkDocument()` was skipped
+  silently, with the reason only in a status-line tooltip that never showed
+  once a source was selected.
+
+  `collect_nested_placements` now also finds the nested document by **exact
+  path** among the open linked documents (never by title), lists a nested
+  placement even when its own document cannot be opened (with a note, and
+  without following links inside it), reports overlay links explicitly, and
+  falls back to the Revit Links category if the class collector returns
+  nothing. The window shows **"N found"** on the checkbox, and when the first
+  scan finds nothing it pops up what was read in each project (link instances
+  seen, documents opened, found by path, not open, overlays).
+
+  Also fixes a latent bug in `link_doc_for_type` (used by Link to All Sites
+  and the publish step): its path fallback called
+  `ModelPathUtils.ModelPathToUserVisiblePath`, which does not exist — the real
+  API is `ConvertModelPathToUserVisiblePath` — so the fallback never ran and
+  the swallowed exception hid it.
+
+  Changed `lib/bainona/links.py`: needs a **full Revit restart**.
+
+---
+
+## [1.33.0]
+### Added
+- **Sync Link Coords v2.3 — optional nested-link sources.**
+  A federated model often links a project whose `-AR` links are attached
+  *inside* it. The tool could not see them: Revit's host collector returns
+  top-level link instances only, and the window filtered every nested link
+  type out of both dropdowns. Simply removing that filter would have been a
+  trap — a nested type has **zero** host instances, so it would have listed
+  "0 instances", and it can never be a *target* because Revit will not move or
+  create an instance that lives inside another linked file.
+
+  A new **Show nested links (inside linked projects)** checkbox, **off by
+  default** (off = v2.2 behaviour, unchanged), adds the nested AR links to the
+  **Arch (source) box only**. The MEP box stays top-level.
+
+  `lib/bainona/links.py` gains `collect_nested_placements(host_doc)`, a purely
+  read-only walk: host instance → its linked document → every link instance in
+  that document, recursing (depth cap 4, cycle guard). Each nested placement is
+  composed into host coordinates (`parent_total.Multiply(child_total)`). Rows are
+  one per parent placement × nested placement, labelled in a **Via (parent
+  link)** column; the grid also gains **X / Y / Angle** columns so a position can
+  be eyeballed before syncing. Unloaded / overlay / unreadable nested links are
+  counted and reported, never silently dropped, and any such note suppresses
+  surplus deletion for the run.
+
+  **Nested sources never publish shared sites** — a fifth restriction beside the
+  four publishing gates. The composed position is only as good as the parent
+  project's placement here; publishing it would write a possibly-wrong site into
+  a file other projects link. Geometry is still placed and read-back verified;
+  the instances read `<Not Shared>`.
+
+  A nested run prints the tool version, extension version, the executing
+  `script.py` path and, for the first row, the parent / local / composed
+  transforms. **Unverified in Revit:** the composition assumes a nested
+  instance's `GetTotalTransform()` is relative to its owning project. Compare one
+  row's X / Y / Angle against the same unit in the parent project before
+  trusting a large run. Needs a **full Revit restart** (lib change).
+
 ## [1.32.0]
 ### Added
 - **Sync Link Coords v2.1 — mirrored placements are reproduced, not skipped.**

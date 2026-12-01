@@ -1,0 +1,46 @@
+# Bainona-EG -- DWG Layers.pushbutton
+# bundle.yaml
+
+title: "DWG\nLayers"
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 21.11.2026
+
+  Manage the layers of imported and linked DWG files per view --
+  show/hide, recolour, and line weight from one searchable list.
+
+  Features:
+    * List all CAD links and imports with instance count and owner view
+    * Search layers with literal case-insensitive matching
+    * Filter layers by DWG file and visible/hidden state
+    * Natural alphanumeric sorting for DWGs and layer names
+    * Show / Hide / Isolate ticked layers
+    * Recolour layers via preset CAD palette or custom hex code
+    * Override line weights (1-16 or By layer)
+    * Multi-view targeting with view-type filter and search
+    * Automatic detection and disabling of view-template-controlled views
+    * Save and apply layer profiles (JSON v1) across DWGs and views
+    * Reset overrides for ticked layers
+    * Read-back verification and change reporting
+
+  How-To:
+    1. Click the button to open DWG Layers.
+    2. Select a DWG file on the left or view all layers together.
+    3. Tick layers to show/hide, recolour, or change line weight.
+    4. Choose target views (active view by default, or click 'Apply to views...').
+    5. Click Apply to commit overrides, or Reset overrides to clear them.
+    6. Save or load layer profiles to reuse layer configurations.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit.
+
+    - [23.11.2026] pending test -- The DWG list and layer grid show only DWGs visible in the target views (view-specific imports in their owner view, model DWGs collected in the view); changing target views refilters, unticks layers that drop out and never applies them; empty-state message when no DWG is in the target views.
+    - [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
+    - [21.11.2026] 1.0.0.0 pending test -- Initial release: per-view DWG layer visibility, colour and weight with profiles.
+
+author: Omar Abdelaziz
+min_revit_ver: 2021
+max_revit_ver: 2026

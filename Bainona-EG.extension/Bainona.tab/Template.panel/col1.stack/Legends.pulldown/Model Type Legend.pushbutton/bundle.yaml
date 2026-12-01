@@ -3,8 +3,8 @@
 
 title: List Model Type
 tooltip: >
-  Version = 1.0
-  Date    = 02.06.2026
+  Version = 1.0.0.0
+  Date    = 14.10.2026
 
   Build a legend of model system types -- Walls, Floors, Ceilings and
   Roofs -- each with a graphic sample and a labelled name, optionally
@@ -31,8 +31,18 @@ tooltip: >
       Floors / Ceilings / Roofs need a Legend.
 
   Last Updates:
-    - [02.06.2026] v1.0 -- Initial release (generalises pyChilizer
-      List Walls to Floors / Ceilings / Roofs)
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
+  history below was replayed under that rule; "(was vN.N)" is the old label.
+
+    - [14.11.2026] pending test -- Revit 2026: element ids read via bainona.ids (64-bit safe).
+    - [14.11.2026] pending test -- Format lengths with SpecTypeId.Length; use GenLevel for floor plans and stop if unresolved; isolate each row in a SubTransaction with regeneration abort; reject missing bounding boxes.
+    - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
+      instead of done (shared commit check).
+    - [14.11.2026] pending test -- Rename Bold headers to Bold labels to match what the option controls.
+    - [02.06.2026] 1.0.0.0 -- Initial release (was v1.0). Generalises pyChilizer List Walls to Floors /
+                              Ceilings / Roofs.
 
 author: Omar Abdelaziz
 min_revit_ver: 2021

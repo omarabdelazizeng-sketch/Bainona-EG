@@ -1,5 +1,7 @@
 <div class="bec-hero" markdown>
 
+<p class="bec-eyebrow">pyRevit · Revit 2022 – 2026</p>
+
 # أدوات باينونا
 
 إضافة pyRevit لأوتوديسك ريفِت — أتمتة سير العمل في نمذجة معلومات البناء، مطوّرة داخليًا.

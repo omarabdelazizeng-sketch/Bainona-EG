@@ -1,0 +1,27 @@
+title: Panels
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 15.11.2026
+
+  What:
+  Choose which Bainona ribbon panels appear for your Windows user on this PC.
+
+  How-To:
+  1. Choose a quick pick or tick the panels you want.
+  2. Create groups, then use Move to or drag a panel by its handle.
+  3. Click Apply to save and update the ribbon immediately.
+     Cancel discards edits. Show all restores every panel.
+
+  Limits:
+  Per Windows user/PC; no Revit model changes.
+  Dev and Help cannot be hidden. Hidden panels still load their tools.
+  Groups organize this list; they do not reorder the ribbon.
+
+  Last Updates:
+  - [15.11.2026] pending test -- Moved into the Dev stack; finds the extension folder by walking up.
+  - [15.11.2026] pending test -- Footer says "1 custom group" (singular).
+  - [15.11.2026] pending test -- New Ribbon Panels tool, groups and startup restore.
+author: Omar Abdelaziz
+min_revit_ver: 2022
+max_revit_ver: 2026
+context: zero-doc

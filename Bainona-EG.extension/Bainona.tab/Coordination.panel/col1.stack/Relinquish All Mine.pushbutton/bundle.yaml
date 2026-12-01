@@ -1,0 +1,66 @@
+# Bainona-EG -- Relinquish All Mine.pushbutton
+# bundle.yaml
+
+title: "Relinquish\nAll Mine"
+tooltip: |
+  Version = 1.0.0.0
+  Date    = 19.11.2026
+
+  _____________________________________________________________________
+  Description:
+
+  Releases every element and workset YOU have borrowed in one or many
+  workshared central models -- without opening a project first (the
+  button also works from the Revit start screen).
+
+  Use it when a local copy is lost, corrupted or on another PC and your
+  team is blocked by elements still borrowed under your name.
+
+  Each ticked central is opened with all worksets closed, synchronized
+  with every relinquish option on (borrowed elements; user, standard,
+  view and family worksets), then closed. "Mine" means the Revit
+  username shown in the window (Options > General).
+
+  Runs in every Revit version pyRevit runs in (2024-2027 and later).
+  A central saved in another Revit version is never opened.
+
+  _____________________________________________________________________
+  How-To:
+
+  1. Sync any local copy that has changes you have NOT synced yet.
+  2. Click the button -- the Relinquish All Mine window opens.
+  3. + Add Files (pick centrals) or + Add Folder (scans subfolders,
+     skips backups). Remembered models come back as "Not checked yet":
+     click Re-check to read them.
+  4. Check the Status column. Only "Ready" rows can be ticked:
+     - Picked a local copy           -> its CENTRAL is listed, unticked.
+                                        Tick it if that is the right file.
+     - Saved in another Revit version -> run it in that version.
+     - Open / loaded as a link here    -> close that model, Re-check.
+     - Read-only                       -> you need write access.
+  5. Optional: Compact central model (slow, not needed to release).
+  6. Click Relinquish (N) and confirm. Results print to the output
+     window; a summary dialog shows Released / Skipped / Failed.
+
+  _____________________________________________________________________
+  TODO:
+  - [FEATURE] Show which worksets you own per file before running
+  - [FEATURE] Cloud (ACC / BIM 360) models
+
+  _____________________________________________________________________
+  Last Updates:
+  - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new
+  feature tested and working in Revit, v a fix confirmed working, b a failed
+  attempt. Only a Revit-confirmed outcome moves the number.
+
+  - [19.11.2026] pending test -- First release. Same open/sync/close sequence
+                                 as the RelinquishAllMineTool add-in, written
+                                 from scratch for pyRevit. Version gate, local
+                                 copy shown and unticked, already-open models
+                                 never closed, mapped drive = UNC, folder scan,
+                                 remembered list read only on Re-check.
+
+  _____________________________________________________________________
+author: Omar Abdelaziz
+context: zero-doc

@@ -11,13 +11,9 @@ from pyrevit import script as pyscript  # must come before 'import wpf' to init 
 
 import wpf
 from System.Windows import Visibility
-from System.Windows.Media import SolidColorBrush, Color
 from bainona.wpf import OABaseWindow
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'report_ui.xaml')
-
-_GREEN = SolidColorBrush(Color.FromRgb(34, 197, 94))
-_RED   = SolidColorBrush(Color.FromRgb(220, 38, 38))
 
 
 class CheckItem(object):
@@ -35,7 +31,10 @@ class RampReportWindow(OABaseWindow):
         wpf.LoadComponent(self, PATH_XAML)
         super(RampReportWindow, self).__init__()   # injects OAStyles
 
-        self.UI_status_border.Background = _GREEN if overall_passed else _RED
+        self.UI_status_border.Background = self.TryFindResource(
+            'BrandSuccessSoft' if overall_passed else 'BrandDangerSoft')
+        self.UI_lbl_status.Foreground = self.TryFindResource(
+            'BrandSuccess' if overall_passed else 'BrandDanger')
         self.UI_lbl_status.Text = (
             u'✓  ALL CHECKS PASSED' if overall_passed else u'✗  COMPLIANCE FAILED'
         )

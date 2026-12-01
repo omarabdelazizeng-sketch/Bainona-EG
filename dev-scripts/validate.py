@@ -13,6 +13,7 @@ import ast
 import os
 import sys
 import re
+import xml.etree.ElementTree as ET
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 EXT  = os.path.join(ROOT, 'Bainona-EG.extension')
@@ -203,8 +204,8 @@ def check_pushbutton_title(pb_dir):
 # Panel Load Bridge's was the worst: it still documented the hand-built
 # template workflow that v2.0 had removed.
 #
-# Versioning is OPT-IN. 16 of 40 pushbuttons carry no version in either file
-# (the Renamer family, Batch SP Import), and requiring one everywhere would be
+# Versioning is OPT-IN. 15 of 40 pushbuttons carry no version in either file
+# (the Renamer family), and requiring one everywhere would be
 # a policy change, not a check. So:
 #
 #     both present, differ  -> ERROR    (the actual bug)
@@ -270,6 +271,37 @@ def check_version_sync(pb_dir):
 
 
 # =============================================================================
+# CHECK 9 - Local Button templates bypass the shared chamfer styles
+# =============================================================================
+
+WPF_NS = '{http://schemas.microsoft.com/winfx/2006/xaml/presentation}'
+XAML_KEY = '{http://schemas.microsoft.com/winfx/2006/xaml}Key'
+BUTTON_TYPE_RE = re.compile(r'(?:^|[:\s])Button(?:Base)?\}?$')
+
+
+def check_button_templates(path):
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        # The WPF render suite reports XAML parse/load failures.
+        return
+    for style in root.iter(WPF_NS + 'Style'):
+        for template in style.iter(WPF_NS + 'ControlTemplate'):
+            target = template.get('TargetType', style.get('TargetType', ''))
+            if BUTTON_TYPE_RE.search(target):
+                # Text-only hyperlinks do not draw an action-button surface.
+                visual_root = next((child for child in template
+                                    if '.' not in child.tag.rsplit('}', 1)[-1]), None)
+                if visual_root is not None and visual_root.tag == WPF_NS + 'TextBlock':
+                    continue
+                warnings.append(
+                    '{0} defines a local Button ControlTemplate inside Style '
+                    '"{1}"; use shared Brand*Button styles for action buttons'.format(
+                        rel(path), style.get(XAML_KEY, '(implicit)')))
+                return  # One warning per file; text-only links are exempt.
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
@@ -296,6 +328,15 @@ def main():
         check_icons(pb)
         check_pushbutton_title(pb)
         check_version_sync(pb)
+
+    shared_styles = os.path.join(EXT, 'lib', 'OAStyles.xaml')
+    for dirpath, _, filenames in os.walk(EXT):
+        if is_third_party(dirpath):
+            continue
+        for filename in sorted(filenames):
+            path = os.path.join(dirpath, filename)
+            if filename.endswith('.xaml') and path != shared_styles:
+                check_button_templates(path)
 
     # ---- Report
     if errors:

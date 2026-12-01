@@ -7,6 +7,7 @@ import clr
 clr.AddReference('System.Windows.Forms')
 from System.Windows.Forms import OpenFileDialog, DialogResult
 
+from bainona.ids import id_int
 from pyrevit import forms
 
 from Autodesk.Revit.DB import (
@@ -41,7 +42,7 @@ from Autodesk.Revit.DB import (
 
 def get_link_type_name_map(doc, output):
     """
-    Returns a dict { ElementId.IntegerValue --> type name string }
+    Returns a dict { ElementId int id --> type name string }
     for every RevitLinkType in the document.
 
     Falls back through three parameter reads before giving up on a type.
@@ -62,7 +63,7 @@ def get_link_type_name_map(doc, output):
         return name_map
 
     for lt in link_types:
-        key  = lt.Id.IntegerValue
+        key  = id_int(lt.Id)
         name = None
 
         # Try 1: .Name property directly on RevitLinkType
@@ -106,7 +107,7 @@ def get_link_type_name(name_map, link_instance, output):
     """
     try:
         type_id = link_instance.GetTypeId()
-        return name_map.get(type_id.IntegerValue, None)
+        return name_map.get(id_int(type_id), None)
     except Exception as ex:
         output.print_md(
             '&nbsp;&nbsp;&nbsp;[ERROR] get_link_type_name: {0}'.format(str(ex))
@@ -198,17 +199,20 @@ def do_save(doc):
     doc.Save(opts)
 
 
-def do_sync(doc, output):
+def do_sync(doc, output, comment='Reload families -- Bainona-EG'):
     """
     Syncs the local copy back to central. Use when get_save_method() returns 'sync'.
     RelinquishOwnership is intentionally skipped -- SynchronizeWithCentral
     handles relinquishing internally and calling it explicitly throws a
     managed exception when no elements are explicitly borrowed.
+
+    comment -- the text recorded in the central's sync history. The default is
+    Family Reloader's; other tools pass their own name.
     """
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-1] Building sync options...')
     transact_opts     = TransactWithCentralOptions()
     sync_opts         = SynchronizeWithCentralOptions()
-    sync_opts.Comment = 'Reload families -- Bainona-EG'
+    sync_opts.Comment = comment
     sync_opts.Compact = False
 
     output.print_md('&nbsp;&nbsp;&nbsp;[sync-2] Calling SynchronizeWithCentral...')
@@ -420,7 +424,9 @@ def nearest_level(doc, z, levels=None):
     if not levels:
         return None
     try:
-        return min(levels, key=lambda lv: abs(lv.Elevation - z))
+        def _get_elev(lv):
+            return getattr(lv, 'ProjectElevation', getattr(lv, 'Elevation', 0.0))
+        return min(levels, key=lambda lv: abs(_get_elev(lv) - z))
     except Exception:
         return None
 
@@ -587,7 +593,7 @@ def get_title_blocks_by_sheet(doc):
                  .ToElements())
     for tb in instances:
         try:
-            owner = tb.OwnerViewId.IntegerValue
+            owner = id_int(tb.OwnerViewId)
         except Exception:
             continue
         result.setdefault(owner, []).append(tb)
