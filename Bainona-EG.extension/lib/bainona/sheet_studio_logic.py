@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Revit-free Sheet Studio display logic and tolerant per-user preferences."""
+import copy
 import io
 import json
 import math
@@ -144,6 +145,16 @@ def tick_range(ordered_ids, anchor, clicked):
     return ordered_ids[a:b+1]
 
 
+def range_ticks(visible_keys, anchor, clicked, shift, blocked=()):
+    """Keys a click ticks, in visible order. Shift extends from the anchor;
+    blocked keys are skipped except the clicked one itself."""
+    if not shift:
+        return [clicked]
+    keys = list(visible_keys)
+    return [key for key in tick_range(keys, anchor, clicked)
+            if key == clicked or key not in blocked]
+
+
 def _number(value, default, low, high):
     # Type-check first: IronPython's float(None) raises SystemError
     # (a .NET NullReferenceException), not the TypeError CPython raises.
@@ -259,6 +270,22 @@ def normalise_state(value):
                 record[field] = (_number(value[field], None, 0, 1e18)
                                  if value.get(field) is not None else None)
             out['export_results'][text_type(key)] = record
+    return out
+
+
+def clear_selection_state(state):
+    """Detached copy of a normalised state with no ticks and no old export
+    results (a fresh launch). Settings, profile, filters, layout are kept."""
+    if not isinstance(state, dict):
+        return normalise_state(None)
+    out = copy.deepcopy(state)
+    out['ticks'] = {}
+    out['export_results'] = {}
+    out.pop('last_ids_result', None)
+    export = out.get('export')
+    if isinstance(export, dict):
+        for key in ('file_ticks', 'unchecked', 'file_selection', 'view_ticks', 'overrides'):
+            export.pop(key, None)
     return out
 
 

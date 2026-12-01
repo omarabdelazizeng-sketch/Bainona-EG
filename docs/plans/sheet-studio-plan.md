@@ -122,7 +122,7 @@ Profiles store a **versioned tree of relative folder templates**, per-format def
 per-source overrides (by element UniqueId). Dragging a file onto a folder changes its assignment
 and re-runs path validation. Project/issue tokens (date, purpose, issue id) may name empty folders;
 `{Sheet Group}`-type tokens resolve per file with a stated rule for empty values. Absolute paths,
-`..` and file/folder name clashes are rejected. Empty folders are created when the run starts.
+`..` and file/folder name clashes are rejected. Only folders that receive a file (plus their parents) are created; folders from the tree that get no file are never created, and folders a run created but left empty are removed when it ends.
 
 ### Issue Register
 - One **shared project issue root** chosen once and saved with the project's profile (not derived
