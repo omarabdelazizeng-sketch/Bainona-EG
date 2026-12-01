@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.52.3]
+### Fixed
+- **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
+  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+
 ## [1.52.2]
 ### Changed
 - **Link to All Sites is now 1.2.1.0**: both fixes from 1.52.0/1.52.1 are confirmed -- the computed fallback
