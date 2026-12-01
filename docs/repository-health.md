@@ -30,9 +30,8 @@ shared-coordinate suite `test_link_coords.py`, which runs the real
 Python standard library and returns a nonzero status when any check fails.
 
 CI runs the same command: `.github/workflows/checks.yml` executes
-`python dev-scripts/run_checks.py` on ubuntu-latest for every push and pull
-request, so every check must also work on Linux (no Windows-only paths, no
-case-insensitive file names, explicit UTF-8 when reading files).
+`python dev-scripts/run_checks.py` on windows-latest for every push and pull
+request, because the tools and several suites use Windows paths and WPF.
 
 The validator covers production Python syntax, f-strings, `rpw` imports,
 wildcard imports, pushbutton icon presence, unquoted `\n` in pushbutton titles,
