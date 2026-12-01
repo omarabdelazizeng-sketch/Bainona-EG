@@ -17,6 +17,7 @@ import os
 import hashlib
 import shutil
 import re
+import stat
 import sys
 import time
 import uuid
@@ -286,6 +287,39 @@ def _ids_post_process(job, records, final_dir, should_cancel, progress, runtime=
     return rec_dict
 
 
+def _remove_staging(path):
+    """Delete a staging folder; True when it is gone. Never raises.
+
+    Read-only files are made writable and retried; if the folder is still there
+    (locked file, antivirus) it is retried up to 3 times with a short pause.
+    """
+    def _clear_readonly(func, target, exc_info):
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            func(target)
+        except Exception:
+            pass
+
+    for attempt in range(3):
+        try:
+            if not os.path.exists(path):
+                return True
+            shutil.rmtree(path, onerror=_clear_readonly)
+        except Exception:
+            pass
+        try:
+            if not os.path.exists(path):
+                return True
+        except Exception:
+            return False
+        if attempt < 2:
+            time.sleep(0.2)
+    try:
+        return not os.path.exists(path)
+    except Exception:
+        return False
+
+
 def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                existing_policy=POLICY_OVERWRITE, manifest_path=None, user='',
                document_info=None, profile_name=''):
@@ -412,8 +446,6 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
     # Staging directory for this attempt: short staging folder ~stg-<first 6 hex>
     staging_dir = os.path.join(root, '~stg-{0}'.format(attempt_id[:6]))
-    if not os.path.exists(staging_dir):
-        os.makedirs(staging_dir)
 
     output_file_dicts = []
     manifest_errors = []
@@ -436,6 +468,9 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
         finished_at=None,
     )
 
+    # Last step before the try: nothing can fail between creating and removing it.
+    if not os.path.exists(staging_dir):
+        os.makedirs(staging_dir)
     try:
         for job_idx, job in enumerate(jobs):
             index_1based = job_idx + 1
@@ -814,12 +849,10 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             save_manifest(manifest, manifest_path)
 
     finally:
-        # Best-effort cleanup of staging directory
-        try:
-            if os.path.exists(staging_dir):
-                shutil.rmtree(staging_dir, ignore_errors=True)
-        except Exception:
-            pass
+        # Staging must never be left behind; say so in the manifest if it is.
+        if not _remove_staging(staging_dir):
+            manifest_errors.append(
+                u'Could not remove the temporary staging folder: ' + _text(staging_dir))
 
     # Final manifest save
     manifest['finished_at'] = _iso_now()
@@ -1093,6 +1126,11 @@ class RevitExportAdapter(object):
                 opts.RasterQuality = DB.RasterQualityType.Presentation
             else:
                 opts.RasterQuality = DB.RasterQualityType.High
+
+            # Vector keeps lines and text sharp (Revit still rasters what it must);
+            # Raster prints every view as an image.
+            pr_val = str(job.options.get('processing', self.options.get('processing', 'Vector'))).strip().lower()
+            opts.AlwaysUseRaster = pr_val == 'raster'
 
             opts.HideCropBoundaries = bool(job.options.get(
                 'hide_crop_boundaries', self.options.get('hide_crop_boundaries', True)))

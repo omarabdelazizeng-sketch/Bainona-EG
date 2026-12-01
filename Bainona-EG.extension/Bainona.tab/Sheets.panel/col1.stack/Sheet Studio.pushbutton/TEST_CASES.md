@@ -234,7 +234,7 @@ Record Revit version, theme and actual output folder for acceptance.
 | F1-04 | Change a default, rename a referenced parent and delete a referenced child (confirm). Cancel the dialog. Reopen and compare. Repeat changes and Save Tree. With Office default, cancel Save As once, then repeat and save as `P3b_A`. | Cancel/header close discard every tree edit. Rename updates descendant assignments; confirmed configuration delete sends affected assignments to root without deleting disk folders. Save Tree refreshes Export List Folder and saves the named profile. Cancelling Office-default Save As preserves the old tree. |
 | F2-01 | In `P3b_A`, PDF defaults to `02 PDF`, DWG to `01 CAD`; retain a PDF override to `03 Reports`. Turn Subfolder per format off, inspect rows; turn it on again. Assign one other PDF explicitly to the root in Folder Tree. | Off: default-routed files use root, explicit overrides survive. On: format defaults return. An explicit root override remains at root. No cross-format override leakage. |
 | F2-02 | Add `{yyyy}-{MM}-{dd} {Purpose}` and a child `{Sheet Group}`. Make that child the PDF default. Test Omit empty segment, Use fallback (`Unassigned`), and Report an error. Save Tree after each change; inspect both sheet rows. | Date resolves. Purpose is empty until issue context supplies it. Named Sheet Group resolves per file; blank values omit their segment, use the fallback, or show a row problem that blocks export. A missing/unloaded group parameter is loaded before routing; ambiguous same-name tokens report a problem. |
-| F2-03 | Add empty `03 Reports/Record_Copy`, save the tree. Export only one small PDF. Inspect the root and manifest/report. Repeat with an existing file occupying the empty folder path. | Empty listed folders exist before export; the primary goes to the previewed relative path. Everything is below the resolved root. A file occupying a folder path stops the batch with a visible reason and no adapter call. |
+| F2-03 | Add empty `03 Reports/Record_Copy`, save the tree. Export only one small PDF. Inspect the root and manifest/report. Repeat with an existing file occupying the empty folder path. | The empty listed folder is NOT created (only the folder that receives the PDF, and its parents, exist); the primary goes to the previewed relative path. Everything is below the resolved root. A file occupying a folder path stops the batch with a visible reason and no adapter call. |
 | F2-04 | Create a folder whose path equals a previewed PDF filename (including `.pdf`). Then use combined PDF while two member sources have different folder overrides. | File/folder clashes appear on rows. Combined PDF with differing destinations blocks and explains the ambiguity. Resolve by assigning members to one folder or switching to per-sheet PDF. No arbitrary first-member routing. |
 | F3-01 | With Office default selected, inspect Save/Delete. Save As `P3b_A`; enter blank, `CON`, `bad:name`, then an existing name with different casing. Cancel overwrite; repeat and confirm overwrite. | Save/Delete disabled for Office default. Invalid names blocked; existing names require explicit overwrite confirmation, case-insensitively. Cancelling keeps both profiles/settings intact. |
 | F3-02 | Save `P3b_A` with PDF+DWG, grouped PDF/colour/quality/hide options, DWG setup/xrefs, sheet pattern, view pattern, separator, tree/defaults/overrides, root, policy and report/open flags. Save distinct settings as `P3b_B`. Switch between A/B and between Sheets/Views. | Every setting restores, including the two independent name patterns and folder tree. Merely switching Sheets/Views does not dirty a saved profile. An unavailable model-specific group/setup is retained visibly rather than silently replaced. |
@@ -284,6 +284,77 @@ dialog capture and real PDF/DWG output remain live acceptance items.
 | RR-08 | Model execution & Reopening: confirm deletion of selected revision clouds. | Target clouds (and tags if opted in) are deleted in one Transaction "Sheet Studio: remove revision clouds". Revision elements are never deleted and no sheet loses a revision assignment. After commit, Sheet Studio reopens on Revisions tab with report banner summarizing deleted clouds, tags, and any skipped elements. |
 | RR-09 | Keep on sheets: a sheet whose title-block revision schedule shows Rev B ONLY because of a cloud on the sheet (or on a placed view). Delete that cloud with "Keep the revisions on the sheets' revision schedules" ticked, then repeat on Undo with it unticked. | Ticked: Rev B stays on the sheet's revision schedule (now listed in the sheet's additional revisions; report says "1 sheet kept their revisions"). Unticked: Rev B drops off that sheet. Ctrl+Z restores the cloud in both cases. |
 | RR-09 | Worksharing guard: in a workshared model, have another user own a view or cloud element. Attempt removal. | Owned clouds/views are skipped and reported in the report details with owner name. Non-owned candidate clouds commit successfully. |
+
+## T1 — PDF Processing: Vector / Raster (confirmed 2026-11-30)
+
+**Setup:** Restart Revit completely (new code in `lib/bainona/`). Use one A1 plan sheet with hatches, text and an image. Offline evidence: `test_sheet_export.py`, `test_export_profiles.py`, `test_sheet_studio_export_ui.py`, `test_sheet_studio_wpf.ps1`. Live results (2026-11-30, Revit 2024.2): passed on the real button (plan sheets, one file per sheet) and through `_do_export` (combined two-sheet PDF, Low / Medium / Presentation). T1-06 to T1-08 are covered offline only.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| T1-01 | Export tab, PDF OPTIONS, light then dark theme. | "Processing" (Vector / Raster) is beside "Colour"; "Raster quality" is full width below. Processing starts on Vector. Nothing is clipped. |
+| T1-02 | Processing = Vector, export one sheet to PDF, zoom in and select text. | Lines stay sharp at any zoom and text can be selected (a view Revit must raster, e.g. shaded or transparent, may still be an image). |
+| T1-03 | Processing = Raster, Raster quality = Low, export the same sheet. | The sheet's views are raster images (text and title block lines stay vector, that is Revit's own behaviour). Use a sheet with a model view: a sheet without views looks the same as Vector. The row changed from Exported to Ready before this export, because an option changed. |
+| T1-04 | Processing = Raster, Raster quality = Presentation, export the same sheet. | Clearly finer pixels than T1-03 (the quality setting still applies). |
+| T1-05 | Processing = Raster, then Vector, with One combined file and with Combined, grouped by. | Combined and grouped PDFs follow the setting, like one file per sheet. |
+| T1-06 | Load a profile saved before this change. | Loads with no error message, Processing = Vector, caption has no `*`. |
+| T1-07 | Set Raster, Save As a new profile, switch to Office default, switch back. Close and reopen Sheet Studio. | Office default shows Vector; the new profile shows Raster, also after reopening. |
+| T1-08 | Export DWG with Processing = Raster. | DWG output is unchanged. |
+
+## T2 — Create only the folders that receive files (confirmed 2026-11-30)
+
+**Setup:** Restart Revit completely (new code in `lib/bainona/`). Use the default Folder Tree (`01 CAD`, `02 PDF`, ... as saved) and an empty test export root. Offline evidence: `test_folder_tree.py`, `test_sheet_studio_folders_profiles.py`, `test_sheet_export.py`. Live results (2026-11-30, Revit 2024.2): T2-01 and T2-04 passed on the real button (the five formats together too); T2-05 and T2-06 through `_do_export`. T2-07 not run.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| T2-01 | Default tree, tick formats PDF only, export one sheet to the empty root. | Only the PDF folder (e.g. `02 PDF`) exists in the root, holding the file. No empty folders for the other formats, no `~stg-` folder. |
+| T2-02 | Tick PDF + DWG, export one sheet. | Exactly the PDF folder and the DWG folder exist, each holding its file; nothing else. |
+| T2-03 | PDF + DWG ticked, untick the DWG rows in the queue, export. | No DWG folder is created. |
+| T2-04 | Export several sheets, press Cancel in the progress window after the first file. | The folder holding the first file stays; a folder that would only have received later files is not left behind empty. No `~stg-` folder. |
+| T2-05 | Cause a failing export (e.g. DWG with an unavailable setup, or a read-only output root) into a new, empty root. | The run reports the failure; no empty folders created by this run remain; no `~stg-` folder. |
+| T2-06 | Before exporting, create an empty folder `02 PDF` by hand in the root, then run a PDF export that fails or is cancelled before writing. | The hand-made `02 PDF` is still there (never removed); folders created by this run are gone. |
+| T2-07 | Record as an issue (Issue Register) with PDF only. | The issue folder holds only the folder(s) that received files plus `_bainona`; the Issue Register still updates. |
+| T2-08 | After every case above, look in the root for `~stg-xxxxxx` and in the manifest `errors`. | No `~stg-` folder. If one could not be deleted (locked file), the manifest errors name it. |
+
+## T3 — Shift+click range ticking (confirmed 2026-11-30)
+
+**Setup:** Restart Revit completely (new code in `lib/bainona/`). Use a model with 10+ sheets, some placeholders, 2+ revisions, 10+ views and 2+ schedules. Offline evidence: `test_sheet_studio_logic.py` (`range_ticks`), `test_sheet_studio_export_ui.py`. Live results (2026-11-30, Revit 2024.2): Export list and Sheets grid passed on the real button; view list, Placeholders, Revisions, sorted, searched, Show: Ticked and after an edit passed in the real window outside Revit. T3-05 is covered offline only.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| T3-01 | Export tab, Source = Sheets. Tick one file row, then Shift+click the checkbox of a row five rows lower. | All rows between the two, both included, become ticked; the footer count follows. |
+| T3-02 | Sort the Export list by a header (e.g. Name, descending), tick one row, Shift+click a row lower in the sorted order. | The range follows the order shown on screen, not the original order. |
+| T3-03 | Type a search term in the sidebar search so only some rows show, then tick a row and Shift+click another visible row. | Only visible rows in the range are ticked; hidden rows stay as they were. |
+| T3-04 | Set Show: Ticked, then Shift+click an already ticked row against the anchor row. | Range unticks (new state of the clicked box applies to the range); rows leave the list as expected for the filter and nothing throws. |
+| T3-05 | Tick formats incl. Schedules so a schedules row sits in the range; Shift+click across it, then export-preview/footer. | The schedules row is ticked with the rest; its workbook entries are included in the queue. Unticking the range removes it again. |
+| T3-06 | Click a row's File Name cell into edit mode (text cursor visible), then Shift+click another row's checkbox. | Range is ticked, no error, edit is kept or committed; the grid repaints. |
+| T3-07 | Source = Views. Open the "Tick printable views" expander, tick one view in its list, then Shift+click another five below. (This list is not filtered by the sidebar search, so every row in it is in range.) | Every view in the range is ticked once; the export list rebuilds once. Shift+click again with the opposite state unticks the range. |
+| T3-08 | Regression: on the Sheets, Placeholders and Revisions tabs tick a row and Shift+click another, also after sorting and after editing a cell. | Range ticking still works exactly as before. A plain click still ticks one row only. |
+
+## T4 — Fresh launch starts with a clean selection (confirmed 2026-11-30)
+
+**Setup:** Restart Revit completely (new code in `lib/bainona/`). Offline evidence: `test_sheet_studio_logic.py` (`clear_selection_state`, AST check of `main()`). Live results (2026-11-30, Revit 2024.2): T4-01, T4-03 and T4-05 (after an export) passed on the real button; T4-02, T4-04 and T4-06 in the real window outside Revit. T4-07 not run.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| T4-01 | Tick several sheets on the Sheets tab and several rows on the Export tab. Close Sheet Studio, open it again from the ribbon. | Nothing is ticked on the Sheets, Placeholders and Revisions tabs. The Export list is back to its default: every visible sheet (nothing ticked means all). |
+| T4-02 | Before closing, change an export setting (e.g. PDF Processing), set a search, a group-by and a filter, switch to Views source. Close and reopen. | Settings, profile, search, group-by, filters and source are still as left. |
+| T4-03 | Export one sheet, then look at the Export list status columns. Close and reopen Sheet Studio. | The previous export result states are gone on a fresh launch. |
+| T4-04 | Rename a file in the Export list (File Name override), close and reopen. | The override is gone; default names are shown. |
+| T4-05 | Tick sheets, use an action that reopens the window by itself (Export, Apply or Refresh). | After the reopen the ticks are kept and the export results are shown. |
+| T4-06 | Tick views in the Views sidebar list, close and reopen with Source = Views. | No view is ticked. |
+| T4-07 | Close Sheet Studio with ticks, open it in another model and back. | Fresh launch each time: nothing ticked. |
+
+## T5 — Export settings per format (confirmed 2026-11-30)
+
+**Setup:** A pyRevit Reload is enough (XAML only). Offline evidence: `dev-scripts/test_sheet_studio_wpf.ps1` (card visibility, both themes). Live results (2026-11-30, Revit 2024.2): T5-01 and T5-02 passed on the real button; T5-03 and T5-04 in the real window outside Revit, both themes.
+
+| ID | Exact live steps | Expected |
+|---|---|---|
+| T5-01 | Export tab, look at the right-hand settings panel with PDF and DWG ticked. | FORMATS first, then one bordered card per ticked format (PDF, DWG), each with a header strip and a blue accent bar on its left. FILE NAMING, OUTPUT, ISSUE REGISTER and PROFILE follow below a separator line, as plain sections. |
+| T5-02 | Tick DGN, DWF, Images, NWC, IFC and Schedules → Excel one at a time, then untick each. | The card of a format appears when it is ticked and disappears when it is unticked; the other cards do not move or change. With no format ticked the text "Tick a format to see its settings." shows. |
+| T5-03 | Tick DGN, untick "Export views on sheets as xrefs", untick DGN, tick DGN again. Repeat with one combo box (e.g. DWG Export setup). | The value is exactly as you left it; hiding a card resets nothing. |
+| T5-04 | Pick another Export profile (e.g. one that ticks only IFC), then back to the first. | The cards shown match the ticked formats of each profile and the values inside them are the profile's. |
+| T5-05 | Tick PDF and IFC only, change a setting in the DWG card first (before unticking DWG), then export. | Only PDF and IFC files are produced, using the PDF and IFC settings; the hidden DWG settings are not used. |
 
 ## IDS — Select Failing Elements (pending test)
 

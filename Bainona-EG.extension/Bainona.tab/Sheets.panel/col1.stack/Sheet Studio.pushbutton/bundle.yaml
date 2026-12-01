@@ -1,6 +1,6 @@
 title: Sheet Studio
 tooltip: |
-  Version = 1.0.0.0
+  Version = 1.4.1.0
   Stage sheet edits, modify names, swap title blocks, delete and duplicate sheets.
 
   How-To:
@@ -20,6 +20,11 @@ tooltip: |
   After an IFC + IDS check in Export, use Failing elements... to select or isolate non-compliant elements in a new 3D view.
 
   Last Updates:
+  - [30.11.2026] 1.4.1.0 -- Export: only folders that receive a file are created; empty folders from the run and the ~stg- folder are removed.
+  - [30.11.2026] 1.4.0.0 -- Export settings: one card per format, shown only while that format is ticked.
+  - [30.11.2026] 1.3.0.0 -- A fresh launch starts with nothing ticked and no old export results; settings, profile and filters are kept.
+  - [30.11.2026] 1.2.0.0 -- Export: Shift+click ticks a range in the Export list and the view list.
+  - [30.11.2026] 1.1.0.0 -- Export: PDF Processing option (Vector / Raster); older profiles load as Vector.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   - [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
   - [22.11.2026] pending test -- Select failing elements: select or isolate in a new 3D view the Revit elements behind IDS-failing IFC entities.

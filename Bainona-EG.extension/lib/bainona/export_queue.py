@@ -291,7 +291,7 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
             rows.append(row_dict)
     if tree is not None:
         try:
-            folders = get_folders_to_create(tree, context_tokens, [r['folder'] for r in rows])
+            folders = get_folders_to_create([r['folder'] for r in rows])
         except ValueError as ex:
             folders = []
             for row in rows:
