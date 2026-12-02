@@ -54,17 +54,21 @@ def diff_excel_rows(excel_rows, sheets, mapping):
     """
     result = {'new': [], 'changed': [], 'missing': [], 'problems': [], 'unchanged_count': 0}
     number_header = mapping.get('number')
-    rows = [r for r in excel_rows if not _is_blank_row(r)]
     headers = {}
-    for row in rows:
+    for row in excel_rows:  # before dropping blank rows: a column can exist with every cell empty
         for key in row:
             if key != '_row':
                 headers.setdefault(_header_key(key), key)
+    rows = [r for r in excel_rows if not _is_blank_row(r)]
     if number_header is None or _header_key(number_header) not in headers:
         result['problems'].append({'row': None, 'number': u'', 'message': u'Sheet number column "{0}" was not found in the Excel file.'.format(normalise_number(number_header))})
         return result
 
     use_coll = 'collection' in mapping
+    if use_coll and _header_key(mapping['collection']) not in headers:
+        # A missing column is not a blank collection: matching on it would create duplicates.
+        result['problems'].append({'row': None, 'number': u'', 'message': u'Sheet collection column "{0}" was not found in the Excel file.'.format(normalise_number(mapping['collection']))})
+        return result
     uid_header = mapping.get('unique_id')
     has_uid = uid_header is not None and _header_key(uid_header) in headers
 
@@ -127,6 +131,8 @@ def diff_excel_rows(excel_rows, sheets, mapping):
         if uid:
             sheets_by_uid[uid] = sheet
 
+    # Sheets whose ID appears in Excel at all (even on rejected duplicate rows) are present, not missing.
+    present = set(sheets_by_uid[u].get('id') for u in by_uid if u in sheets_by_uid)
     claimed = {}        # sheet id -> final key; a sheet matched by ID is never matched by number
     targets = {}        # final key -> rows that would give a sheet that key (new or renumbered)
     pending = []        # (row, sheet or None, final key)
@@ -187,7 +193,7 @@ def diff_excel_rows(excel_rows, sheets, mapping):
         if key in by_key:
             continue
         for sheet in matches:
-            if sheet.get('id') not in claimed:
+            if sheet.get('id') not in claimed and sheet.get('id') not in present:
                 item = {'id': sheet.get('id'), 'number': sheet.get('number'), 'name': sheet.get('name')}
                 if use_coll:
                     item['collection'] = sheet.get('collection')

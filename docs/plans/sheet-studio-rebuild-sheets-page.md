@@ -80,7 +80,10 @@ Normal `x.c.v.b` rule, no jump to 2.0.0.0. The new Sheet Studio continues from *
 ## Verification (each step)
 - `python dev-scripts/run_checks.py`; new offline tests for pure logic (Excel diff, rename preview, mapping) added to `CHECKS`
 - `dev-scripts/render_xaml.ps1` light + dark screenshots of every new window
-- Live test in Revit on a test copy (`bainona-live-test` skill): every toolbar action, multi-row edit, Preview → Apply, undo
+- Live test in Revit on a test copy (`bainona-live-test` skill):
+  - Step 1: window stays open, search, filters collapse + badges, column menu remembered, Sets create / add / remove / delete / filter, Shift-click + Space, model-changed banner, closes on pyRevit Reload
+  - Step 2 onward: editable cells, title block / revisions dropdowns, multi-row edit, Preview → Apply, Revit Undo
+  - Step 3: New sheet, Duplicate, Rename selected, Delete
 - Step 4: edit the linked xlsx (add / change / remove rows), Sync, check preview and model
 - Step 5: open the exported file in real Excel, check formatting kept
 - Omar reviews the UI before each merge to main

@@ -248,5 +248,27 @@ class RenameTests(unittest.TestCase):
             S.rename_preview(self.ITEMS, 'title', 'set', u'x')
 
 
+class ReviewRegressionTests(unittest.TestCase):
+    """CodeRabbit review of PR #211."""
+
+    def test_all_blank_rows_still_find_the_number_column(self):
+        d = S.diff_excel_rows([{'_row': 2, 'Sheet Number': None}], [sheet(1, u'A-101', u'Plan')], MAP)
+        self.assertEqual(d['problems'], [])
+        self.assertEqual([m['id'] for m in d['missing']], [1])
+
+    def test_mapped_collection_column_missing_is_reported(self):
+        d = S.diff_excel_rows([xl(2, u'101', u'Arch')],
+                              [dict(sheet(1, u'101', u'Arch'), collection=u'AR')], CMAP)
+        self.assertEqual(d['new'], [])
+        self.assertEqual(len(d['problems']), 1)
+        self.assertIn(u'Collection', d['problems'][0]['message'])
+
+    def test_duplicate_valid_id_rows_are_rejected_but_sheet_not_missing(self):
+        sheets = [sid(1, u'u1', u'A-101', u'Plan')]
+        d = S.diff_excel_rows([xid(2, u'u1', u'A-101', u'Plan'), xid(3, u'u1', u'A-101', u'Plan')], sheets, IDMAP)
+        self.assertEqual(len(d['problems']), 2)
+        self.assertEqual(d['missing'], [])
+
+
 if __name__ == '__main__':
     unittest.main()
