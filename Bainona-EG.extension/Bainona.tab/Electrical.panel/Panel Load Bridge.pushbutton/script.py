@@ -2642,7 +2642,7 @@ def main():
             TaskDialog.Show(
                 __title__,
                 'No SMDP or MDP panel was found. The family or type name must '
-                'contain SMDP (or SMDB) or MDP (or MDB).\n\n'
+                'contain SMDP (or SMDB) or MDP (or MDB, MSMDB, EMDB).\n\n'
                 'Place or rename the tower SMDP or MDP board, then run the '
                 'tool again.')
             return
