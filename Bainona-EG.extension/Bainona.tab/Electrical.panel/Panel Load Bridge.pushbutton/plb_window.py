@@ -436,18 +436,9 @@ class OA_PanelBridgeWindow(OABaseWindow):
             self.Close()
             return
 
-        # Slot budget is advisory: the count is what the board family
-        # declares, and we cannot see how many slots are already taken, so
-        # refusing outright would be wrong as often as it was right.
-        slots = self._smdb.SlotCount
-        if slots is not None and len(selected) > slots:
-            if not self._confirm(
-                    '{0} has {1} breaker slots and you have ticked {2} '
-                    'panels.\n\n'
-                    'Revit will refuse the ones that do not fit, and those '
-                    'rows will come back as failures.\n\nCarry on?'.format(
-                        self._smdb.Name, slots, len(selected))):
-                return
+        # Board capacity (poles used, side-by-side slots) is checked by
+        # script.py after this window closes, where the board's circuits
+        # can be read; it asks before building when something will not fit.
 
         blocked = [r for r in selected if r.Severity == STATUS_ERROR]
         if blocked:

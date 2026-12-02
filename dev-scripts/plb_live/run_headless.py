@@ -34,14 +34,21 @@ class _Output(object):
 
 
 class _Dialogs(object):
+    # Answer for the capacity prompt ("may not have room"); Yes elsewhere.
+    capacity_answer = None
+
     @staticmethod
     def Show(*args):
         message = args[1] if len(args) > 1 else (args[0] if args else '<empty dialog>')
         _log('[TaskDialog] {0}'.format(message))
+        if 'may not have room' in str(message) and _Dialogs.capacity_answer is not None:
+            _log('[TaskDialog answer] capacity prompt -> {0}'.format(_Dialogs.capacity_answer))
+            return _Dialogs.capacity_answer
         return _Dialogs.Yes
 
 
 _Dialogs.Yes = None
+_Dialogs.No = None
 
 
 def _name(element):
@@ -215,7 +222,8 @@ class _FakeSetup(object):
         self.result_action = 'scan'
         self.result_mode = 'connect_smdp' if scenario in ('connect', 'connect_rerun') else 'fill_dp'
         choices = self.mdp_choices if self.result_mode == 'connect_smdp' else self.smdb_choices
-        wanted = 'MDP' if self.result_mode == 'connect_smdp' else ('SMDP-P01' if scenario == 'fill_copy' else 'SMDP-T01-L01')
+        wanted = 'MDP' if self.result_mode == 'connect_smdp' else (
+            'SMDP-P01' if scenario in ('fill_copy', 'capacity_probe') else 'SMDP-T01-L01')
         choice = None
         for candidate in choices:
             if candidate.Name == wanted:
@@ -248,24 +256,39 @@ class _FakeGrid(object):
 
     def ShowDialog(self):
         self.result_action = 'build'
+        scenario = self.scenario
+        window_module = sys.modules.get('plb_window')
+        default_filter = self.tower_filter
+        filter_text = u'' if scenario == 'capacity_probe' else self.tower_filter
         visible = list(self.rows)
-        if self.mode != 'connect_smdp' and self.tower_filter:
-            text = str(self.tower_filter).strip().lower()
-            bounded = re.compile(r'(?<![a-z0-9])' + re.escape(text) + r'(?![a-z0-9])')
-            visible = [row for row in visible
-                       if bounded.search(str(getattr(row, 'Source', '') or '').lower())]
+        if self.mode != 'connect_smdp' and filter_text and window_module is not None:
+            # The real window's own filter, on a stand-in for its text box.
+            class _Box(object):
+                pass
+
+            class _FilterState(object):
+                pass
+
+            state = _FilterState()
+            state.UI_tower_filter = _Box()
+            state.UI_tower_filter.Text = filter_text
+            state._all_items = list(self.rows)
+            visible = window_module.OA_PanelBridgeWindow._visible_rows.im_func(state)
         if self.mode == 'connect_smdp':
             for row in self.rows:
                 if not getattr(row, 'IsTickable', True):
                     row.IsSelected = False
         else:
+            # Keep the tool's tick defaults. Only these scenarios tick more:
+            # capacity_probe = Select All on the cleared filter;
+            # fill_tower_move = tick the row offered as a move.
             for row in visible:
-                row.IsSelected = True
-            for row in self.rows:
-                if row not in visible:
-                    row.IsSelected = False
+                if scenario == 'capacity_probe' and row.IsTickable:
+                    row.IsSelected = True
+                if scenario == 'fill_tower_move' and 'ticking moves it' in str(row.Status):
+                    _log('[FAKE GRID] ticking moved row {0}: {1}'.format(row.PanelName, row.Status))
+                    row.IsSelected = True
             # Mirror the actual window's default Name pattern and checks.
-            window_module = sys.modules.get('plb_window')
             if window_module is not None:
                 names = window_module.build_panel_names(
                     visible, u'{Panel}-{#}', 1, 1, 2)
@@ -293,14 +316,18 @@ class _FakeGrid(object):
                          'the build dialog open for duplicate names')
                     self.result_rows = []
                     return True
-        _log('[FAKE GRID] mode={0}; target={1}; tower_filter={2}; classifications={3}'.format(
-            self.mode, self.target, self.tower_filter, ','.join([str(v) for v in self.classifications])))
+        _log('[FAKE GRID] mode={0}; target={1}; default_filter={2}; applied_filter={3}; classifications={4}'.format(
+            self.mode, self.target, default_filter, filter_text, ','.join([str(v) for v in self.classifications])))
         snapshot = _row_snapshot(self.rows)
         self.result_rows = [row for row in visible if getattr(row, 'IsSelected', False)]
-        _FakeSetup.module._test_captures.append({'mode': self.mode, 'target': self.target,
-                                                 'rows': snapshot,
-                                                 'visible_rows': _row_snapshot(visible),
-                                                 'selected_count': len(self.result_rows)})
+        _FakeSetup.module._test_captures.append({
+            'mode': self.mode, 'target': self.target,
+            'tower_filter': default_filter,
+            'rows': snapshot,
+            'visible_rows': _row_snapshot(visible),
+            'selected_count': len(self.result_rows),
+            'selected_keys': [(row.link_instance_id, row.linked_dp_id, row.existing_id,
+                               row.Status, row.Source) for row in self.result_rows]})
         return True
 
 
@@ -317,6 +344,50 @@ def _find_by(rows, kind, name):
         if kind.lower() in str(row.get('kind', '')).lower() and str(row.get('panel', '')) == name:
             return row
     return None
+
+
+def _podium_link_name(module):
+    for instance in DB.FilteredElementCollector(doc).OfClass(DB.RevitLinkInstance).ToElements():
+        name = module._instance_display_name(instance)
+        if name.upper().startswith('PODIUM'):
+            return name
+    return None
+
+
+def _standin_by_key(module, link_instance_id, linked_dp_id):
+    wanted = '{0}|{1}|{2}'.format(module.COMMENTS_TAG, link_instance_id, linked_dp_id)
+    for panel, tag in _tagged_panels(doc, module):
+        if tag == wanted:
+            return panel
+    return None
+
+
+def _standin_for(module, row_snapshot):
+    existing = row_snapshot.get('existing_id')
+    if existing is not None:
+        return doc.GetElement(module.make_id(existing))
+    return None
+
+
+def _board_name(module, panel):
+    try:
+        feeder = module.elec.feeder_circuit(panel)
+        if feeder is not None and feeder.BaseEquipment is not None:
+            return _panel_name(feeder.BaseEquipment)
+    except Exception as ex:
+        return 'unreadable: {0}'.format(ex)
+    return '<none>'
+
+
+def _check_selected_on_board(check, module, picked, board):
+    """F4a: every stand-in built or updated in this run is fed by the target."""
+    boards = []
+    for key in picked:
+        panel = _standin_by_key(module, key[0], key[1])
+        boards.append((_panel_name(panel) if panel is not None else 'missing',
+                       _board_name(module, panel) if panel is not None else 'missing'))
+    check('Every stand-in built/updated in this run is fed by {0}'.format(board),
+          bool(boards) and all([b == board for _n, b in boards]), boards)
 
 
 def _scenario_checks(scenario, captures, module, before_tagged_count):
@@ -397,14 +468,60 @@ def _scenario_checks(scenario, captures, module, before_tagged_count):
         check('Fill mode target is SMDP-P01 copy', last.get('mode') == 'fill_dp' and last.get('target') == 'SMDP-P01', last.get('target'))
         nested = [r for r in rows if 'DP' in str(r.get('kind', '')).upper() and 'PODIUM' in str(r.get('source', '')).upper()]
         check('Nested APT DP source through PODIUM appears when level matches', bool(nested), 'matched={0}'.format(len(nested)))
+        podium = _podium_link_name(module)
+        check('Default filter is the PODIUM link name (F3)', podium is not None and last.get('tower_filter') == podium,
+              'filter={0!r}; podium={1!r}'.format(last.get('tower_filter'), podium))
+        picked = last.get('selected_keys', [])
+        check('Only DPs whose Source contains the PODIUM link are ticked (F3)',
+              bool(picked) and all([podium and podium.lower() in str(key[4]).lower() for key in picked]),
+              'ticked sources={0}'.format([key[4] for key in picked]))
+        hidden = [r for r in last.get('rows', []) if podium and podium.lower() not in str(r.get('source', '')).lower()]
+        check('A DP from another link exists and is left out by default', bool(hidden),
+              'left out={0}'.format([r.get('source') for r in hidden]))
+        _check_selected_on_board(check, module, picked, 'SMDP-P01')
         comparison = any(['SMDP copy comparison' in str(line) for line in out])
         check('Tool prints SMDP copy comparison line', comparison)
-    elif scenario == 'fill_tower':
+        over = any(['copy now holds more than its source' in str(line) for line in out])
+        check('Copy-exceeds-source WARN printed (copy total > source SMDP total)', over)
+        check('No capacity warning when the default selection fits',
+              not any(['[WARN] Capacity' in str(line) for line in out]))
+    elif scenario == 'capacity_probe':
+        check('Probe targets SMDP-P01 copy with the filter cleared', last.get('target') == 'SMDP-P01')
+        warn = [str(line) for line in out if '[WARN] Capacity' in str(line) and 'SMDP-P01 copy' in str(line)]
+        check('Capacity warning names the SMDP-P01 copy (F2c)', bool(warn), warn[0] if warn else 'missing')
+        prompt = any(['may not have room' in str(line) for line in out if '[TaskDialog]' in str(line)])
+        check('Capacity prompt shown before building', prompt)
+        stopped = any(['Stopped before building' in str(line) for line in out])
+        check('Answering No stops the run', stopped)
+        check('Nothing new was built', len(_tagged_panels(doc, module)) == before_tagged_count,
+              'before={0}; after={1}'.format(before_tagged_count, len(_tagged_panels(doc, module))))
+    elif scenario in ('fill_tower', 'fill_tower_move'):
         check('Fill mode target is tower SMDP L01', last.get('mode') == 'fill_dp' and last.get('target') == 'SMDP-T01-L01', last.get('target'))
-        source_names = [str(r.get('source', '')) for r in rows]
-        check('Tower filter default is T01', 'T01' in str(last.get('target', '')) and all(['T01' in source for source in source_names]), 'sources={0}'.format(source_names))
+        check('Tower filter default is T01', last.get('tower_filter') == 'T01', last.get('tower_filter'))
         only_tower = all(['T01' in str(r.get('source', '')) for r in rows])
-        check('Rows retained by default filter come only from T01 sources', only_tower)
+        check('Rows retained by default filter come only from T01 sources', only_tower,
+              [r.get('source') for r in rows])
+        moved_rows = [r for r in rows if 'ticking moves it to SMDP-T01-L01' in str(r.get('status', ''))]
+        picked = last.get('selected_keys', [])
+        if scenario == 'fill_tower':
+            check('Stand-in on another board is offered as a move (F1)',
+                  bool(moved_rows) and all(['exists on SMDP-P01' in str(r.get('status')) for r in moved_rows]),
+                  [r.get('status') for r in moved_rows])
+            check('Move row starts unticked (F1)',
+                  bool(moved_rows) and not any(['ticking moves it' in str(key[3]) for key in picked]))
+            for row in moved_rows:
+                panel = _standin_for(module, row)
+                check('Unticked move row stays on SMDP-P01',
+                      panel is not None and _board_name(module, panel) == 'SMDP-P01',
+                      _board_name(module, panel) if panel is not None else 'missing')
+        else:
+            moved_picked = [key for key in picked if 'ticking moves it' in str(key[3])]
+            check('fill_tower_move ticked the move row', bool(moved_picked), len(moved_picked))
+            said = any(['moved from SMDP-P01' in str(line) for line in out])
+            check('Log says moved from SMDP-P01 (F1)', said)
+            summary = any(['of which moved from another board | 1' in str(line) for line in out])
+            check('Summary counts one move', summary)
+        _check_selected_on_board(check, module, picked, 'SMDP-T01-L01')
         built_names = [_panel_name(panel) for panel, tag in _tagged_panels(doc, module)]
         check('Tagged panel names are logged', True, ', '.join(built_names))
     else:
@@ -420,6 +537,7 @@ def run():
         import Autodesk.Revit.DB as DB
         from Autodesk.Revit.UI import TaskDialogResult
         _Dialogs.Yes = TaskDialogResult.Yes
+        _Dialogs.No = TaskDialogResult.No
         scenario = (inputs.get('scenario') or '').strip()
         bundle = os.path.abspath(inputs.get('bundle', ''))
         library = os.path.abspath(inputs.get('lib', ''))
@@ -473,8 +591,28 @@ def run():
             except Exception as ex:
                 feeder_name = 'unreadable: {0}'.format(ex)
             carriers = _carrier_report(panel)
-            _log('[HOST PANEL] tag={0}; name={1}; feeder={2}; total_internal={3}; carriers={4}; carrier_values={5}'.format(
-                tag, _panel_name(panel), feeder_name, _panel_total(panel), len(carriers), carriers))
+            per_class = {}
+            for family, _value in carriers:
+                key = family.replace('PLB_Load_', '')
+                per_class[key] = per_class.get(key, 0) + 1
+            source_phases = None
+            try:
+                parts = tag.split('|')
+                inst_id, dp_id = (parts[2], parts[3]) if parts[1] == 'SMDP' else (parts[1], parts[2])
+                link_doc = doc.GetElement(module.make_id(int(inst_id))).GetLinkDocument()
+                source_phases = module.elec.phase_loads(link_doc.GetElement(module.make_id(int(dp_id))))
+            except Exception as ex:
+                source_phases = 'unreadable: {0}'.format(ex)
+
+            def _va(phases):
+                if not isinstance(phases, dict):
+                    return phases
+                return dict((k, round(module.elec.to_va(v), 1)) for k, v in phases.items())
+
+            _log('[HOST PANEL] tag={0}; name={1}; feeder={2}; total_internal={3}; carriers={4}; per_class={5}; '
+                 'phase_VA={6}; source_phase_VA={7}'.format(
+                     tag, _panel_name(panel), feeder_name, _panel_total(panel), len(carriers), per_class,
+                     _va(module.elec.phase_loads(panel)), _va(source_phases)))
         _log('[READBACK] Linked source panels:')
         _linked_source_report(module)
     except Exception as ex:
@@ -491,6 +629,17 @@ def _execute_scenario(scenario, current_module, before_count):
         captures.extend(second)
         before_count = first_count
     _scenario_checks(scenario, captures, current_module, before_count)
+    if scenario == 'fill_copy':
+        # F2c: with the filter cleared, the third DP has 3 free poles on the
+        # 12-pole copy but no three side by side; answer No to the prompt.
+        probe_before = len(_tagged_panels(doc, current_module))
+        _log('[INFO] capacity_probe: rerun fill on SMDP-P01 with the filter cleared, answering No')
+        _Dialogs.capacity_answer = _Dialogs.No
+        try:
+            probe = _do_run('capacity_probe', current_module)
+        finally:
+            _Dialogs.capacity_answer = None
+        _scenario_checks('capacity_probe', probe, current_module, probe_before)
 
 
 run()

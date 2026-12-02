@@ -74,8 +74,20 @@ Run these scenarios as separate ExternalEvents in this order:
 3. `fill_copy` — selects the SMDP-P01 copy as the Fill target and runs the real
    DP scan/build path. It checks for a nested APT DP whose Source includes
    PODIUM and for the tool's `SMDP copy comparison` output line.
+   It then runs a `capacity_probe` in the same call: the same target with the
+   filter cleared and every row ticked, answering No to the capacity prompt
+   (the third DP finds 3 free poles but none side by side), and checks that
+   the warning names the SMDP-P01 copy and nothing is built.
 4. `fill_tower` — selects SMDP-T01-L01 and records the default T01 filter and
-   resulting row names/sources.
+   resulting row names/sources. The stand-in already on SMDP-P01 must be
+   offered UNTICKED as a move and stay on SMDP-P01.
+5. `fill_tower_move` — same target, ticks the move row; checks it is now fed
+   by SMDP-T01-L01 and the log says "moved from SMDP-P01".
+
+The fake grid keeps the tool's tick defaults and applies the real window's
+`_visible_rows` filter; it only ticks more where a scenario above says so.
+Every Fill scenario checks that each stand-in built or updated in the run is
+fed by the target board.
 
 For each call, the exact inputs dict is the common dict above with only
 `'scenario'` changed to the literal scenario name. If a requested target is
