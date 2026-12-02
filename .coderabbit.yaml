@@ -33,8 +33,6 @@ reviews:
     - "!**/*.xlsx"
     - "!docs-site/assets/**"
     - "!archive/**"
-    - "!Bainona-EG.extension/lib/Samples/**"
-    - "!Bainona-EG.extension/lib/pychilizer/**"
 
   path_instructions:
     - path: "Bainona-EG.extension/**/*.py"
