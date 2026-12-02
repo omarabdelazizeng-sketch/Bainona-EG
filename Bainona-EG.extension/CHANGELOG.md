@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.53.3]
+### Changed
+- **Docs site videos now come from the private media repo.** The tutorial clips moved from this repo's
+  `docs-media` release to the `docs-media` release of the private `Bainona-EG-media` repo (the team video
+  studio, which also holds the video template), so they stay private when this repo is public.
+  `dev-scripts/fetch_docs_media.py` reads from there; it needs a `gh` account with access to that repo.
+  Docs and dev script only; no tool changed.
+
 ## [1.53.2]
 Repository cleanup before the repository goes public. No tool behaviour changes.
 ### Removed
