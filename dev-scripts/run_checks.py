@@ -11,6 +11,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 CHECKS = (
+    ('test_panel_bridge_direct_loads.py', os.path.join('dev-scripts', 'test_panel_bridge_direct_loads.py')),
     ('test_panel_roles.py', os.path.join('dev-scripts', 'test_panel_roles.py')),
     ('test_grid_ticks.py', os.path.join('dev-scripts', 'test_grid_ticks.py')),
     ('test_view_manager_tabs.py', os.path.join('dev-scripts', 'test_view_manager_tabs.py')),

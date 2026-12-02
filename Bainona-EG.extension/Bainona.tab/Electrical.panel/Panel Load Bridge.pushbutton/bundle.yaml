@@ -32,12 +32,13 @@ tooltip: >
     workset or Comments.
 
   How-To:
-    1. Click the button, pick the SMDP you want to fill (its family or type
-       name must contain SMDP; SMDB is also accepted) and the workset.
-    2. The tool offers only DP panels from the links on the SMDP's level.
-       Use the Tower filter to keep the DPs for that tower, then set the
-       naming pattern ({Panel} / {Link} / {Level} / {#}).
-    3. Review the Status and Source columns, then Build the visible ticked rows.
+    1. Run Connect SMDPs to the MDP. Pick the host MDP. The tool connects
+       host SMDPs and copies linked SMDPs with their direct loads. Review
+       rows marked as moves carefully: they move a feeder from another panel.
+    2. Run Fill an SMDP with DPs for each SMDP. Pick the target SMDP and
+       workset. The tool offers linked DPs on that level. Use the Tower
+       filter and naming pattern ({Panel} / {Link} / {Level} / {#}), then
+       review Status and Source and build the ticked rows.
 
   Re-run safety:
     Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>".
@@ -76,6 +77,7 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+  - [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; shared electrical.py changed, full Revit restart required.
   - [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature

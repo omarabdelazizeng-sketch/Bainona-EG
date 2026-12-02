@@ -98,13 +98,14 @@ class SmdbChoice(object):
     """A host panel offered as the board to fill."""
 
     def __init__(self, elem_id, name, level_id, level_name, slot_count,
-                 dist_system):
+                 dist_system, role='SMDP'):
         self.Id = elem_id
         self.Name = name
         self.LevelId = level_id
         self.LevelName = level_name
         self.SlotCount = slot_count
         self.DistSystem = dist_system or ''
+        self.Role = role
 
     def ToString(self):
         label = self.Name
@@ -147,14 +148,16 @@ class BridgeRow(object):
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
                  existing_id=None, phase_totals=None, diversity=None,
-                 source=''):
+                 source='', kind='Linked DP', tickable=True, status=''):
         self.IsSelected = True
+        self.IsTickable = tickable
         self.LinkName = link_name
         self.Source = source or link_name or u''
         self.DpName = dp_name
         self.LevelName = level_name
         self.PanelName = dp_name
-        self.Status = u''
+        self.Status = status or u''
+        self.Kind = kind
         self.Severity = STATUS_OK
 
         # payload -- not shown in the grid
@@ -191,7 +194,7 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
     """Phase 1: choose which board to fill, and where to put the new panels."""
 
     def __init__(self, smdb_choices, workset_choices, is_workshared,
-                 link_summary):
+                 link_summary, mdp_choices=None):
         wpf.LoadComponent(self, PATH_SETUP_XAML)
         super(OA_PanelBridgeSetupWindow, self).__init__()
 
@@ -199,8 +202,12 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
         self.result_action = None
         self.result_smdb_id = None
         self.result_workset = None
+        self.result_mode = 'fill_dp'
 
         self._smdbs = list(smdb_choices)
+        self._mdps = list(mdp_choices or [])
+        self.UI_mode_fill.Checked += self.UIe_mode_changed
+        self.UI_mode_connect.Checked += self.UIe_mode_changed
 
         self.UI_smdb_combo.ItemsSource = self._smdbs
         if self._smdbs:
@@ -217,13 +224,18 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
 
         self.UI_link_summary.Text = link_summary
         self._refresh_board_info()
+        self._set_mode()
 
     # ---- handlers --------------------------------------------------------
 
     def UIe_smdb_changed(self, sender, e):
         self._refresh_board_info()
 
+    def UIe_mode_changed(self, sender, e):
+        self._set_mode()
+
     def UIe_btn_scan(self, sender, e):
+        self._set_mode()
         choice = self.UI_smdb_combo.SelectedItem
         if choice is None:
             self._alert('Pick a board first.')
@@ -236,6 +248,8 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
                 return
 
         self.result_action = 'scan'
+        self.result_mode = ('connect_smdp' if self.UI_mode_connect.IsChecked
+                            else 'fill_dp')
         self.result_smdb_id = choice.Id
         self.result_workset = self.UI_workset_combo.SelectedItem
         self.Close()
@@ -266,9 +280,32 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
             choice.SlotCount if choice.SlotCount is not None
             else u'(not reported by the family)'))
         lines.append(u'')
-        lines.append(u'The tool will look for DP panels on this level inside')
-        lines.append(u'your links, copy each one, and add carrier families for the load.')
+        if self.UI_mode_connect.IsChecked:
+            lines.append(u'The tool will connect host SMDPs and copy linked SMDPs')
+            lines.append(u'with their direct loads to this MDP.')
+        else:
+            lines.append(u'The tool will look for DP panels on this level inside')
+            lines.append(u'your links, copy each one, and add carrier families for the load.')
         self.UI_board_info.Text = u'\n'.join(lines)
+
+    def _set_mode(self):
+        connect = bool(self.UI_mode_connect.IsChecked)
+        choices = self._mdps if connect else self._smdbs
+        self.UI_smdb_combo.ItemsSource = choices
+        if self.UI_smdb_combo.SelectedItem not in choices:
+            self.UI_smdb_combo.SelectedIndex = 0 if choices else -1
+        self.UI_board_label.Text = 'MDP to connect to' if connect else 'SMDP to fill'
+        self.UI_btn_scan.Content = 'Find SMDPs' if connect else 'Find DPs'
+        self.UI_intro.Text = (
+            'Pick the host MDP. The run connects host SMDPs and copies linked '
+            'SMDPs with their direct loads.' if connect else
+            'Pick the SMDP you want to fill. The tool copies linked DPs, '
+            'adds carrier families for their loads, and wires them up.')
+        self.UI_empty_mdp.Visibility = (Visibility.Visible
+                                        if connect and not choices
+                                        else Visibility.Collapsed)
+        self.UI_btn_scan.IsEnabled = bool(choices)
+        self._refresh_board_info()
 
 
 # =============================================================================
@@ -285,7 +322,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
     """
 
     def __init__(self, rows, classifications, smdb_choice, workset_label,
-                 tower_filter=u''):
+                 tower_filter=u'', mode='fill_dp'):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_PanelBridgeWindow, self).__init__()
 
@@ -296,8 +333,22 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._all_rows = self._all_items
         self._classifications = list(classifications)
         self._smdb = smdb_choice
+        self._mode = mode
         self._ui_ready = False
         self.UI_tower_filter.Text = tower_filter or u''
+        if mode == 'connect_smdp':
+            for control in (self.UI_pattern_label, self.UI_pattern,
+                            self.UI_start_label, self.UI_start,
+                            self.UI_step_label, self.UI_step,
+                            self.UI_pad_label, self.UI_pad,
+                            self.UI_pattern_tokens, self.UI_tower_label,
+                            self.UI_tower_filter):
+                control.Visibility = Visibility.Collapsed
+            self.UI_btn_build.Content = 'Connect SMDPs'
+            self.UI_grid.Columns[0].Header = 'Run'
+            self.UI_grid.Columns[2].Header = 'Link / Host'
+            self.UI_grid.Columns[4].Header = 'SMDP Name'
+            self.UI_grid.Columns[5].Visibility = Visibility.Collapsed
 
         self._collection = ObservableCollection[BridgeRow]()
         self._add_classification_columns()
@@ -312,7 +363,8 @@ class OA_PanelBridgeWindow(OABaseWindow):
 
         self.UI_banner_row.Visibility = Visibility.Collapsed
         self._ui_ready = True
-        self._apply_names()
+        if mode != 'connect_smdp':
+            self._apply_names()
         self._refresh_status_label()
 
     # ---- dynamic columns -------------------------------------------------
@@ -340,7 +392,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
 
         Build · Link · DP Name · Panel Name
         """
-        return 5
+        return 6
 
     # ---- handlers --------------------------------------------------------
 
@@ -366,6 +418,12 @@ class OA_PanelBridgeWindow(OABaseWindow):
         selected = [r for r in visible if r.IsSelected]
         if not selected:
             self._alert('Tick at least one panel to build.')
+            return
+
+        if self._mode == 'connect_smdp':
+            self.result_action = 'build'
+            self.result_rows = selected
+            self.Close()
             return
 
         # Slot budget is advisory: the count is what the board family
@@ -420,7 +478,8 @@ class OA_PanelBridgeWindow(OABaseWindow):
 
     def _set_panel_ticks(self, items, value):
         for item in items:
-            item.IsSelected = value
+            if item.IsTickable:
+                item.IsSelected = value
         self._rebuild_collection()
         self._refresh_status_label()
 
