@@ -5,11 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.53.1]
+## [1.53.2]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.53.1]
+### Added
+- **Repository: pull-request checks and contributor guide.** Every PR to `main` now runs the no-Revit gate
+  (`dev-scripts/run_checks.py`, including the WPF render checks) on GitHub Actions as the `checks` status;
+  `CODEOWNERS` makes the maintainer's review required; `.coderabbit.yaml` configures CodeRabbit AI review with the
+  project's hard rules; new `CONTRIBUTING.md`, `SECURITY.md` and issue templates. No tool changed.
 
 ## [1.53.0]
 **Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
