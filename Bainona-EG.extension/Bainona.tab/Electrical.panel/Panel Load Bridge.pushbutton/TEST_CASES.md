@@ -86,6 +86,7 @@ Run after PLB-02 (Light) and again in Dark.
 | PLB-T3 | Switch the Theme button (Dev panel) to Dark, reopen the tool, repeat PLB-T1 and PLB-T2. | No white boxes, dropdowns or scrollbars; text readable on the dark background. |
 | PLB-T4 | In Dark, open the Level and workset dropdowns in setup and select a value. | Dropdown opens and the selected value is applied. |
 | PLB-T5 | In Dark, Select None, then Cancel the review grid. | Buttons work; nothing is created (same as PLB-08). |
+| PLB-N1 | Build T1 into a board, then filter T2 into the SAME board with the same counter Start. | Build is refused and names the clashing panels; changing Start lets it build. Re-running a batch (update) keeps its own names. |
 
 ## T9 -- Connect SMDPs to the MDP (pending test)
 

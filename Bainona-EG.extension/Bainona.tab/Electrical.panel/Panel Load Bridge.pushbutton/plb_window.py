@@ -39,6 +39,8 @@ from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
 
+_TOWER_CODE_RE = re.compile(u'^t[0-9]{1,3}$')
+
 
 PATH_SETUP_XAML = os.path.join(os.path.dirname(__file__),
                                'PanelBridgeSetupUI.xaml')
@@ -322,12 +324,13 @@ class OA_PanelBridgeWindow(OABaseWindow):
     """
 
     def __init__(self, rows, classifications, smdb_choice, workset_label,
-                 tower_filter=u'', mode='fill_dp'):
+                 tower_filter=u'', board_names=None, mode='fill_dp'):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_PanelBridgeWindow, self).__init__()
 
         self.result_action = None
         self.result_rows = []
+        self._board_names = dict(board_names or {})
 
         self._all_items = list(rows)
         self._all_rows = self._all_items
@@ -407,6 +410,10 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._rebuild_collection()
         self._apply_names()
 
+    def UIe_row_tick(self, sender, e):
+        """A mouse tick changes IsSelected through the binding only; refresh the count."""
+        self._refresh_status_label()
+
     def UIe_btn_select_all(self, sender, e):
         self._set_all(True)
 
@@ -458,6 +465,16 @@ class OA_PanelBridgeWindow(OABaseWindow):
                 'unreadable.'.format(', '.join(sorted(dupes)[:6])))
             return
 
+        clashes = self._board_name_clashes(selected)
+        if clashes:
+            self._alert(
+                'These names are already used by other panels on this '
+                'board:\n\n{0}\n\n'
+                'Change the counter Start (or the pattern) so this batch '
+                'continues after the panels already there.'.format(
+                    ', '.join(sorted(clashes)[:6])))
+            return
+
         self.result_action = 'build'
         self.result_rows = selected
         self.Close()
@@ -496,6 +513,12 @@ class OA_PanelBridgeWindow(OABaseWindow):
         text = (self.UI_tower_filter.Text or u'').strip().lower()
         if not text:
             return list(self._all_items)
+        if _TOWER_CODE_RE.match(text):
+            # A tower code must match whole: T1 must not keep T10 or T11.
+            bounded = re.compile(u'(?<![a-z0-9])' + re.escape(text) +
+                                 u'(?![a-z0-9])')
+            return [r for r in self._all_items
+                    if bounded.search((r.Source or u'').lower())]
         return [r for r in self._all_items
                 if text in (r.Source or u'').lower()]
 
@@ -531,6 +554,22 @@ class OA_PanelBridgeWindow(OABaseWindow):
             row.PanelName = name
         self._refresh_in_place()
         self._refresh_status_label()
+
+    def _board_name_clashes(self, rows):
+        """Names another panel on the target board already uses.
+
+        A row updating its own existing stand-in may keep that panel's name.
+        """
+        clashes = set()
+        for r in rows:
+            name = (r.PanelName or u'').strip()
+            owner = self._board_names.get(name)
+            if owner is None:
+                continue
+            if r.existing_id is not None and int(r.existing_id) == owner:
+                continue
+            clashes.add(name)
+        return clashes
 
     def _duplicate_names(self, rows):
         seen = set()

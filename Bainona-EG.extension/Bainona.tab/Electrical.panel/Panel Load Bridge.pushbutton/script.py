@@ -427,6 +427,29 @@ def _instance_display_name(inst):
         return _elem_name(inst)
 
 
+def board_panel_names(board_id_int):
+    """{panel name: element id int} of host panels already fed by this board.
+
+    Read-only. Lets the grid refuse a new stand-in name that another panel
+    on the same board already uses (e.g. a second Tower batch restarting
+    the {#} counter).
+    """
+    names = {}
+    for equip in elec.collect_electrical_equipment(doc):
+        try:
+            feeder = elec.feeder_circuit(equip)
+            if feeder is None or feeder.BaseEquipment is None:
+                continue
+            if id_int(feeder.BaseEquipment.Id) != board_id_int:
+                continue
+        except Exception:
+            continue
+        name = (elec.get_panel_name(equip) or u'').strip()
+        if name:
+            names[name] = id_int(equip.Id)
+    return names
+
+
 def collect_smdb_choices(levels):
     """Only host SMDP panels offered as a board to fill.
 
@@ -2439,7 +2462,8 @@ def main():
 
     window = OA_PanelBridgeWindow(
         rows, classifications, smdb_choice, workset_label,
-        tower_code(smdb_choice.Name) or u'')
+        tower_code(smdb_choice.Name) or u'',
+        board_panel_names(smdb_choice.Id))
     window.ShowDialog()
     if window.result_action != 'build':
         output.print_md('**[SKIP] Cancelled at the grid.**')
