@@ -16,6 +16,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
   New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
 
+## [1.53.2]
+Repository cleanup before the repository goes public. No tool behaviour changes.
+### Removed
+- **Unused third-party code**: `lib/Samples/` (course sample files), `lib/pychilizer/` (GPL-3.0, which does not fit
+  this MIT repository) and the `command-before-exec[ID_FILE_IMPORT]` hook, whose whole body was commented out.
+  Nothing imported any of them.
+- **`.claude/settings.local.json`** is no longer tracked (now in `.gitignore`).
+### Changed
+- **Office server path** is no longer stored in the repository: `sync-to-server.bat`, `install-extension-local.bat`
+  and `update-plugin.bat` read it from the `BAINONA_SERVER_ROOT` environment variable (the first two ask for it when
+  it is not set). Set it once with `setx BAINONA_SERVER_ROOT "\\server\share\Extensions"`; the installer saves the
+  path it registers. `sync-to-server.bat` now refuses a target folder that is not a Bainona copy and asks for `Y`
+  before mirroring.
+- **Client and project names** in test cases and notes replaced with neutral placeholders (`PROJ-A`, `TWR-A`, ...).
+
 ## [1.53.1]
 ### Added
 - **Repository: pull-request checks and contributor guide.** Every PR to `main` now runs the no-Revit gate
@@ -43,7 +58,7 @@ Shared `lib/bainona` modules changed: a full Revit restart is needed.
 ## [1.52.3]
 ### Fixed
 - **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
-  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+  path (`USERNA~1`). Test only; the tool itself is unchanged.
 
 ## [1.52.2]
 ### Changed
@@ -1159,7 +1174,7 @@ run live in Revit 2025 on a test copy (2026-11-22), which found and fixed the cr
   Two lines, before anything else: the tool version, the extension version, and the
   absolute path of the `script.py` that is executing. Nothing else reported this. pyRevit
   can be pointed at more than one extension folder — a local clone, the office server copy
-  on `\\10.10.10.100` — and the ribbon tooltip is a cached string that survives both a
+  on the office server — and the ribbon tooltip is a cached string that survives both a
   Reload and a full Revit restart, so it cannot tell you which code is loaded.
 
   That is not a cosmetic gap. It cost weeks once: a run believed to be patched was still

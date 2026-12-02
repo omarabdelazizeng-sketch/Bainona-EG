@@ -31,7 +31,7 @@ def rel(path):
 
 
 # Non-production directories — exempt from all production checks.
-THIRD_PARTY_DIRS = {'pychilizer', 'Samples'}
+THIRD_PARTY_DIRS = set()  # none bundled since lib/pychilizer and lib/Samples were removed
 
 def is_third_party(path):
     parts = path.replace('\\', '/').split('/')
