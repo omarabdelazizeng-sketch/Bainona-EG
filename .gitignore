@@ -15,8 +15,10 @@ __pycache__/
 # AI tool files  (personal config stays local, CLAUDE.md is shared project context)
 # =============================================================================
 
-# .claude/commands/ and .claude/settings* are tracked — slash commands shared across machines
+# .claude/commands/ and .claude/skills/ are tracked — slash commands shared across machines
+# settings.local.json is personal (local permissions) — never commit it
 # worktrees/ are ephemeral scratch copies created by Claude Code agents — never commit them
+.claude/settings.local.json
 .claude/worktrees/
 GEMINI.md
 .geminiignore
