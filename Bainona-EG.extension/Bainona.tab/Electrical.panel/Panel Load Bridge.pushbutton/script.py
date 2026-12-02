@@ -59,7 +59,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; shared electrical.py changed, full Revit restart required.
+- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; shared electrical.py changed, full Revit restart required.
 - [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -158,7 +158,10 @@ from bainona.links import (
     collect_nested_placements,
     get_loaded_link_instances_by_type,
 )
-from bainona.panel_bridge_logic import distribute_classification_load
+from bainona.panel_bridge_logic import (
+    distribute_classification_load,
+    round_robin_order,
+)
 from bainona.panel_roles import role_from_names, tower_code
 from bainona.params import set_param
 from bainona.worksets import get_user_worksets
@@ -1143,6 +1146,7 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
     skipped = []
     base_offset = sum(len(g) for g in carriers.values())
     offset = base_offset
+    carrier_groups = []
     for classification in sorted(row.loads_internal.keys()):
         if row.loads_internal[classification] <= 0:
             continue
@@ -1152,21 +1156,27 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
         if symbol is None:
             skipped.append('{0} ({1})'.format(classification, why))
             continue
-        for _copy in range(per_classification):
-            offset += 1
-            point = row.host_point.Add(
-                XYZ(CARRIER_SPACING_FT * offset, 0, 0))
-            carrier = doc.Create.NewFamilyInstance(
-                point, symbol, level, StructuralType.NonStructural)
-            _set_workset(carrier, workset_id)
-            if voltage is not None:
-                ok, reason = _raw_set(carrier, VOLTAGE_PARAM, voltage)
-                if not ok and voltage_problem is None:
-                    voltage_problem = (
-                        'carrier voltage not set ({0}); circuits keep the '
-                        "family's default voltage".format(reason))
-            carriers.setdefault(classification, []).append(carrier)
-            new_ordered.append(carrier)
+        carrier_groups.append((classification, [symbol] * per_classification))
+
+    # Revit assigns the next free circuit slot as each carrier is circuited.
+    # Interleaving classifications makes each one span phases even when slots
+    # are allocated in phase pairs (A A B B C C). Existing carriers are never
+    # included here, so update runs leave them where they already landed.
+    for classification, _index, symbol in round_robin_order(carrier_groups):
+        offset += 1
+        point = row.host_point.Add(
+            XYZ(CARRIER_SPACING_FT * offset, 0, 0))
+        carrier = doc.Create.NewFamilyInstance(
+            point, symbol, level, StructuralType.NonStructural)
+        _set_workset(carrier, workset_id)
+        if voltage is not None:
+            ok, reason = _raw_set(carrier, VOLTAGE_PARAM, voltage)
+            if not ok and voltage_problem is None:
+                voltage_problem = (
+                    'carrier voltage not set ({0}); circuits keep the '
+                    "family's default voltage".format(reason))
+        carriers.setdefault(classification, []).append(carrier)
+        new_ordered.append(carrier)
 
     if new_ordered:
         doc.Regenerate()

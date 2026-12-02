@@ -9,6 +9,25 @@ def feeds_panel_decision(part_type_name, panel_by_circuits=False):
     return bool(panel_by_circuits or part_type_name in PANEL_PART_TYPES)
 
 
+def round_robin_order(groups):
+    """Interleave grouped items by index, preserving group and item order.
+
+    ``groups`` is an iterable of ``(classification, items)`` pairs. The result
+    contains ``(classification, index, item)`` triples, taking item zero from
+    every group before item one from any group.
+    """
+    groups = list(groups or [])
+    ordered = []
+    max_length = max([len(items or []) for _classification, items in groups]
+                     or [0])
+    for index in range(max_length):
+        for classification, items in groups:
+            items = items or []
+            if index < len(items):
+                ordered.append((classification, index, items[index]))
+    return ordered
+
+
 def distribute_classification_load(total, source_phase_totals, carrier_phases):
     """Return one load per carrier, preserving total over available phases.
 
