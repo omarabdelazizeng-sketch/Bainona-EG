@@ -54,6 +54,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.

@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.53.1]
+### Fixed (`pending test`)
+- **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
+  the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
+  Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
 ## [1.53.0]
 **Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
 Shared `lib/bainona` modules changed: a full Revit restart is needed.
