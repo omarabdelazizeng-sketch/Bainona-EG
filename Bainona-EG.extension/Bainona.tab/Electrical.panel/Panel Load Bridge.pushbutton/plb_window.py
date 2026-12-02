@@ -39,6 +39,8 @@ from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
 
+_TOWER_CODE_RE = re.compile(u'^t[0-9]{1,3}$')
+
 
 PATH_SETUP_XAML = os.path.join(os.path.dirname(__file__),
                                'PanelBridgeSetupUI.xaml')
@@ -355,6 +357,10 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._rebuild_collection()
         self._apply_names()
 
+    def UIe_row_tick(self, sender, e):
+        """A mouse tick changes IsSelected through the binding only; refresh the count."""
+        self._refresh_status_label()
+
     def UIe_btn_select_all(self, sender, e):
         self._set_all(True)
 
@@ -437,6 +443,12 @@ class OA_PanelBridgeWindow(OABaseWindow):
         text = (self.UI_tower_filter.Text or u'').strip().lower()
         if not text:
             return list(self._all_items)
+        if _TOWER_CODE_RE.match(text):
+            # A tower code must match whole: T1 must not keep T10 or T11.
+            bounded = re.compile(u'(?<![a-z0-9])' + re.escape(text) +
+                                 u'(?![a-z0-9])')
+            return [r for r in self._all_items
+                    if bounded.search((r.Source or u'').lower())]
         return [r for r in self._all_items
                 if text in (r.Source or u'').lower()]
 
