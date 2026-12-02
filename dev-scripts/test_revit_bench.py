@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Offline tests for dev-scripts/revit_bench.py using throwaway git repos."""
+
+from __future__ import print_function
+
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import revit_bench as rb  # noqa: E402
+
+rb.pyrevit_loads = lambda bench: None  # never call the real pyRevit CLI in tests
+
+
+def run(args, cwd):
+    subprocess.run(args, cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def head(path):
+    return rb.git(['rev-parse', 'HEAD'], path)
+
+
+def make_repos(root):
+    origin = os.path.join(root, 'origin.git')
+    bench = os.path.join(root, 'bench')
+    run(['git', 'init', '--quiet', '--bare', '-b', 'main', origin], root)
+    run(['git', 'clone', '--quiet', origin, bench], root)
+    for key, value in (('user.name', 'Test'), ('user.email', 'test@example.invalid'),
+                       ('commit.gpgsign', 'false')):
+        run(['git', 'config', key, value], bench)
+    os.makedirs(os.path.join(bench, 'Bainona-EG.extension', 'lib'))
+    with open(os.path.join(bench, 'tool.py'), 'w') as handle:
+        handle.write('v = 1\n')
+    run(['git', 'add', '-A'], bench)
+    run(['git', 'commit', '--quiet', '-m', 'base'], bench)
+    run(['git', 'push', '--quiet', '-u', 'origin', 'main'], bench)
+    worktree = os.path.join(root, 'wt')
+    run(['git', 'worktree', 'add', '--quiet', '-b', 'feature/x', worktree], bench)
+    with open(os.path.join(worktree, 'tool.py'), 'w') as handle:
+        handle.write('v = 2\n')
+    run(['git', 'commit', '--quiet', '-am', 'feature'], worktree)
+    return bench, worktree
+
+
+def quiet(func, *args):
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        func(*args)
+    return out.getvalue()
+
+
+def main():
+    root = tempfile.mkdtemp(prefix='revit-bench-')
+    try:
+        bench, worktree = make_repos(root)
+        assert os.path.normcase(rb.bench_path(worktree)) == os.path.normcase(os.path.normpath(bench))
+
+        # An unpushed worktree commit goes on the bench, detached, and Reload is enough.
+        out = quiet(rb.cmd_branch, worktree, 'feature/x')
+        assert head(bench) == head(worktree), 'bench should run the worktree commit'
+        assert rb.git(['branch', '--show-current'], bench) == '', 'bench should be detached'
+        assert 'Reload' in out and 'CLOSE REVIT' not in out, out
+
+        # Uncommitted worktree edits are reported, not silently ignored.
+        with open(os.path.join(worktree, 'tool.py'), 'w') as handle:
+            handle.write('v = 3\n')
+        out = quiet(rb.cmd_branch, worktree, 'feature/x')
+        assert 'NOT on the bench' in out, out
+        run(['git', 'checkout', '--', 'tool.py'], worktree)
+
+        # A lib/ change asks for a full Revit restart.
+        lib_dir = os.path.join(worktree, 'Bainona-EG.extension', 'lib')
+        if not os.path.isdir(lib_dir):
+            os.makedirs(lib_dir)
+        with open(os.path.join(lib_dir, 'shared.py'), 'w') as handle:
+            handle.write('x = 1\n')
+        run(['git', 'add', '-A'], worktree)
+        run(['git', 'commit', '--quiet', '-m', 'lib'], worktree)
+        out = quiet(rb.cmd_branch, worktree, 'feature/x')
+        assert 'CLOSE REVIT' in out, out
+
+        # Tracked edits on the bench block any switch.
+        with open(os.path.join(bench, 'tool.py'), 'w') as handle:
+            handle.write('local edit\n')
+        for call in ((rb.cmd_branch, worktree, 'feature/x'), (rb.cmd_main, worktree)):
+            try:
+                quiet(*call)
+            except rb.BenchError:
+                pass
+            else:
+                raise AssertionError('a dirty bench must refuse {0}'.format(call[0].__name__))
+        run(['git', 'checkout', '--', 'tool.py'], bench)
+
+        # Unknown branch is an error, and main puts the bench back.
+        try:
+            quiet(rb.cmd_branch, worktree, 'no/such-branch')
+        except rb.BenchError:
+            pass
+        else:
+            raise AssertionError('unknown branch must fail')
+        quiet(rb.cmd_main, worktree)
+        assert rb.git(['branch', '--show-current'], bench) == 'main'
+        assert head(bench) == rb.git(['rev-parse', 'origin/main'], bench)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    print('test_revit_bench: all checks passed')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

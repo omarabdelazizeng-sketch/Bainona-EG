@@ -43,8 +43,9 @@ Then open a PR on GitHub (it fills in the template). After that:
 1. Wait for **checks** to go green. If red, open the failed run, read the `FAIL` line, fix, push again.
 2. Read **CodeRabbit's** comments. Fix real problems and push; for a wrong comment, reply and say why
    (it learns from replies). `@coderabbitai review` re-runs it; `@coderabbitai resolve` closes its threads.
-3. Resolve every conversation, then ask Omar for review. He approves and merges (squash merge).
-4. Delete nothing by hand: the branch is deleted on merge.
+3. **Test it in Revit from the open PR** (see "Testing in Revit" below) and write what you saw.
+4. Resolve every conversation, then ask Omar for review. He approves and merges (squash merge).
+5. Delete nothing by hand: the branch is deleted on merge.
 
 Keep PRs **small and about one thing**. One button or one fix per PR reviews fast; a PR touching
 ten tools sits for days.
@@ -84,7 +85,19 @@ New tool? Follow [`docs/new-tool-checklist.md`](docs/new-tool-checklist.md) (or 
 - **Extension version** (`Bainona-EG.extension/VERSION.md` + `CHANGELOG.md`) is bumped by the PR
   that ships the change: patch for fixes and text, minor for a new tool or feature.
 
-## Testing in Revit
+## Testing in Revit — before the merge, never after
+
+A change is tested in Revit **while its PR is still open**; it merges only once it works.
+Revit runs whatever branch the folder pyRevit loads has checked out (your "bench"):
+
+- **pyRevit installed with `install-extension.bat`** (a pyRevit-managed clone):
+  `test-branch.bat <your-branch>` → pyRevit Reload → test → `test-branch.bat main` when done.
+- **pyRevit pointed at your own clone** (the maintainer's setup, worktrees in use):
+  `py -3 dev-scripts/revit_bench.py <your-branch>` → Reload → test →
+  `py -3 dev-scripts/revit_bench.py main`.
+
+Only committed work reaches the bench. If `Bainona-EG.extension/lib/` changed, close Revit
+completely instead of Reloading. Put the bench back on `main` before real project work.
 
 Test on a **copy** of a model, never a live project. In the PR's Testing section write what you ran
 and what you saw (Revit version, model type, happy path, one failure case). A screenshot or short clip
