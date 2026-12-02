@@ -55,7 +55,8 @@
 
 > Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED in
 > Revit. Test model: the federated model where the tower file is linked twice (parents on
-> the TWR-A and TWR-B sites). v2.8 listed `PROJ-A-4BR-XXX-MOD-ID-000002.rvt` with
+> the TWR-A and TWR-B sites). `PROJ-A`, `TWR-A` and `TWR-B` are placeholders for a client
+> model that is not in this repository; ask Omar for the real file and site names. v2.8 listed `PROJ-A-4BR-XXX-MOD-ID-000002.rvt` with
 > 6 placements: 3 through the TWR-A tower, 3 through the TWR-B tower, all with the same
 > Shared Site names.
 

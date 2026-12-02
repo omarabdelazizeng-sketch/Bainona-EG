@@ -15,7 +15,9 @@ Repository cleanup before the repository goes public. No tool behaviour changes.
 ### Changed
 - **Office server path** is no longer stored in the repository: `sync-to-server.bat`, `install-extension-local.bat`
   and `update-plugin.bat` read it from the `BAINONA_SERVER_ROOT` environment variable (the first two ask for it when
-  it is not set). Set it once with `setx BAINONA_SERVER_ROOT "\\server\share\Extensions"`.
+  it is not set). Set it once with `setx BAINONA_SERVER_ROOT "\\server\share\Extensions"`; the installer saves the
+  path it registers. `sync-to-server.bat` now refuses a target folder that is not a Bainona copy and asks for `Y`
+  before mirroring.
 - **Client and project names** in test cases and notes replaced with neutral placeholders (`PROJ-A`, `TWR-A`, ...).
 
 ## [1.53.0]

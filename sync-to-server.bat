@@ -39,11 +39,20 @@ rem server to match an empty folder.
 if not exist "%SOURCE%\" goto :no_source
 if not exist "%SOURCE%\Bainona.tab\" goto :bad_source
 if not exist "%SERVER_ROOT%\" goto :no_server
+rem The target must be a new folder or an existing Bainona copy, so a wrong
+rem server path cannot mirror over some other folder.
+if exist "%TARGET%\" if not exist "%TARGET%\Bainona.tab\" goto :bad_target
 
 echo.
-echo  Syncing...
+echo  About to MIRROR (files on the server that are not here get deleted):
 echo    FROM  %SOURCE%
 echo    TO    %TARGET%
+echo.
+set "CONFIRM="
+set /p "CONFIRM=Type Y and press Enter to continue: "
+if /i not "%CONFIRM%"=="Y" goto :cancelled
+echo.
+echo  Syncing...
 echo.
 
 rem /MIR mirror, short retries so a locked file fails fast with a clear
@@ -95,6 +104,22 @@ echo  [ERROR] Cannot reach the server share:
 echo    %SERVER_ROOT%
 echo  Check your network / VPN, and that you can open that
 echo  path in File Explorer, then try again.
+echo.
+pause
+goto :end
+
+:bad_target
+echo.
+echo  [ERROR] The target exists but is not a Bainona copy - no Bainona.tab:
+echo    %TARGET%
+echo  Check BAINONA_SERVER_ROOT. Aborting so /MIR cannot overwrite it.
+echo.
+pause
+goto :end
+
+:cancelled
+echo.
+echo  Cancelled. Nothing was copied.
 echo.
 pause
 goto :end

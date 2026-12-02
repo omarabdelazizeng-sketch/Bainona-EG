@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 title Bainona-EG Extension Installer (Local Network)
 
 echo.
@@ -117,6 +117,9 @@ if %ERRORLEVEL% NEQ 0 (
     pause
     exit /b 1
 )
+
+:: Remember the server folder for update-plugin.bat and the next run.
+setx BAINONA_SERVER_ROOT "%EXTENSION_DIR%" >nul
 
 echo.
 echo  ================================================
