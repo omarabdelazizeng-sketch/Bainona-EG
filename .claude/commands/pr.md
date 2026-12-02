@@ -98,5 +98,5 @@ Print this reminder after the PR description:
 
 > After merging to main:
 > 1. Pull main in GitHub Desktop
-> 2. Run `dev-scripts/sync-to-server.bat` to push to `W:\0000-BIM\06-Extension\`
+> 2. Run `dev-scripts/sync-to-server.bat` to push to the office server share
 > 3. Tell colleagues to reload PyRevit

@@ -1,4 +1,4 @@
-<!-- Antigravity read-only memo, 2026-11-15. C# numbers are estimates; IronPython numbers measured in Revit 2025 on the AMSO test model. -->
+<!-- Antigravity read-only memo, 2026-11-15. C# numbers are estimates; IronPython numbers measured in Revit 2025 on the office test model. -->
 # Decision Memo: Python (pyRevit) vs. C# for Sheet Studio
 
 **To:** Omar Abdelaziz, Lead Architect / BIM Lead  
