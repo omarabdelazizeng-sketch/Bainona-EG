@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.54.0]
 ### Changed (`pending test`)
 - **Panel Load Bridge: DP / SMDP by family type.** A panel is a DP, SMDP or MDP when its family name or type name
-  contains that word (SMDB and MDB count too). The first window offers only SMDP boards; the grid offers only DP
+  contains that word (DB counts as DP, SMDB as SMDP, MDB, MSMDB and EMDB as MDP). The first window offers only SMDP boards; the grid offers only DP
   panels from the links, and each link that held other panels gets one line saying how many were skipped.
 ### Added (`pending test`)
 - **Panel Load Bridge: Source column and Tower filter.** Source shows the link placement and, for a link attached inside
