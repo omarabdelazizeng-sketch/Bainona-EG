@@ -127,16 +127,9 @@
         <Style x:Key="SSN_NameCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellLabel}">
             <Style.Triggers><DataTrigger Binding="{Binding HasHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger></Style.Triggers>
         </Style>
-        <Style x:Key="SSN_CellEditor" TargetType="TextBox">
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Margin" Value="-6,-2"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="SSN_CellPicker" TargetType="ComboBox">
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Margin" Value="-6,-2"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
+        <!-- Cell editors carry no keyed Style on purpose: a keyed style without BasedOn replaces the
+             theme's implicit TextBox/ComboBox style (white popup in dark mode), and BasedOn cannot see
+             OAStyles at parse time because OABaseWindow merges it after LoadComponent. -->
         <Style x:Key="SSN_FooterCount" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -290,7 +283,7 @@
                                         <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NumberState}" ToolTip="{Binding NumberTip}"><TextBlock Text="{Binding Number}" Style="{StaticResource SSN_NumberCell}"/></Border>
                                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                     <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
-                                        <TextBox Text="{Binding Number, Mode=OneWay}" Style="{StaticResource SSN_CellEditor}" FontFamily="{DynamicResource FontMono}" FontSize="11"/>
+                                        <TextBox Text="{Binding Number, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontMono}" FontSize="11"/>
                                     </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Name" Width="280" MinWidth="140" SortMemberPath="Name" CanUserReorder="False">
@@ -298,7 +291,7 @@
                                         <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NameState}" ToolTip="{Binding NameTip}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSN_NameCell}"/></Border>
                                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                     <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
-                                        <TextBox Text="{Binding Name, Mode=OneWay}" Style="{StaticResource SSN_CellEditor}"/>
+                                        <TextBox Text="{Binding Name, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>
                                     </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Title block" Width="240" SortMemberPath="TitleBlock">
@@ -311,7 +304,7 @@
                                         </Border>
                                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                     <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
-                                        <ComboBox Style="{StaticResource SSN_CellPicker}" IsEditable="False"/>
+                                        <ComboBox Height="28" Margin="-6,-2" VerticalContentAlignment="Center" IsEditable="False"/>
                                     </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                                 </DataGridTemplateColumn>
                                 <!-- Opens a tick list of project revisions (UIe_begin_edit); never edited in place. -->

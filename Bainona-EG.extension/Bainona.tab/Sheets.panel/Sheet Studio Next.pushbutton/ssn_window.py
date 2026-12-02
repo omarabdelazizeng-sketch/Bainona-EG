@@ -73,7 +73,7 @@ TEXT_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SSN
              u'<TextBlock Text="{{Binding Cells[{0}].Text}}" Style="{{DynamicResource SSN_CellLabel}}"/>'
              u'</Border></DataTemplate>')
 TEXT_EDIT = (u'<DataTemplate ' + XMLNS + u'><TextBox Text="{{Binding Cells[{0}].Text, Mode=OneWay}}" '
-             u'Style="{{DynamicResource SSN_CellEditor}}"/></DataTemplate>')
+             u'Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/></DataTemplate>')
 YESNO_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SSN_Cell}}" '
               u'Tag="{{Binding Cells[{0}].State}}" ToolTip="{{Binding Cells[{0}].Tip}}">'
               u'<CheckBox Tag="{0}" IsChecked="{{Binding Cells[{0}].Flag, Mode=OneWay}}" '
