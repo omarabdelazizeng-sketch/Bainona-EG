@@ -5,11 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.53.4]
+## [1.53.5]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.53.4]
+### Removed
+- **Outdated notes**: `TODO_FROM_REFACTOR.md` (every item resolved), `migration_audit.md` (the move to
+  `bundle.yaml` is finished) and `audit/duplication.md` (May 2026 audit). `.coderabbit.yaml` no longer lists the
+  deleted `lib/Samples` and `lib/pychilizer` folders. `diroots-vs-bainona.html` is now git-ignored. No tool changed.
 
 ## [1.53.3]
 ### Changed
