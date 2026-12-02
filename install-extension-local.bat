@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 title Bainona-EG Extension Installer (Local Network)
 
 echo.
