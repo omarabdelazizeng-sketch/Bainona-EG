@@ -1,0 +1,106 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit AI review settings for Bainona-EG.
+# CodeRabbit is ADVISORY: it comments on every PR, but it is not a required check.
+# The rules below repeat the hard rules from CLAUDE.md so the reviewer enforces them.
+
+language: en-US
+tone_instructions: >-
+  Be direct and brief. Many contributors are engineers new to code review, so
+  explain WHY something is a problem in one plain sentence. Skip praise and style nits.
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+
+  path_filters:
+    - "!**/*.rfa"
+    - "!**/*.rte"
+    - "!**/*.rvt"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.ico"
+    - "!**/*.ttf"
+    - "!**/*.otf"
+    - "!**/*.xlsx"
+    - "!docs-site/assets/**"
+    - "!archive/**"
+    - "!Bainona-EG.extension/lib/Samples/**"
+    - "!Bainona-EG.extension/lib/pychilizer/**"
+
+  path_instructions:
+    - path: "Bainona-EG.extension/**/*.py"
+      instructions: |
+        This code runs in IronPython 2.7 inside Autodesk Revit (pyRevit). Flag:
+        - Any Python-3-only syntax: f-strings, print() used for output (use output.print_md),
+          type hints, nonlocal, `yield from`, keyword-only arguments, async/await.
+        - Bare `except:` that swallows errors; errors must be logged (traceback.format_exc()).
+        - `from X import *`, `clr.AddReference` anywhere but the top of the file, `revit.doc` / rpw.
+        - Revit writes (Transaction, TransactionGroup, doc.Delete, parameter Set) inside a WPF
+          event handler or anywhere while ShowDialog() is open. Handlers only store choices in
+          self.result_*; script.py does the Revit work after the window closes.
+        - A bare .Commit()/.Assimilate(): use bainona.transactions.commit()/assimilate() and
+          safe_rollback() on failure.
+        - A Transaction around RevitLinkType.Reload()/Unload()/LoadFrom() (they throw if one is open).
+        - Document.PublishCoordinates() on a position the code computed. It overwrites shared
+          sites inside the linked file for every project that links it. Treat as critical.
+        - Finding a linked document by title substring; use links.link_doc_for_type().
+        - Failure preprocessors that DeleteWarning/ResolveFailure in bulk; use LoggingFailuresPreprocessor.
+        - Rebuilding a site transform from ProjectPosition.Angle; use links.project_location_transform().
+        - New helpers that duplicate lib/oa_utils.py or lib/bainona/*.
+    - path: "Bainona-EG.extension/lib/**"
+      instructions: |
+        Shared library code. pyRevit Reload does NOT refresh it (IronPython caches modules), so the
+        PR must say a full Revit restart is needed to test. Check every tool that imports a changed
+        function still works with the new signature.
+    - path: "**/*.xaml"
+      instructions: |
+        WPF XAML themed light/dark. Every colour must be {DynamicResource Key}: flag hex literals,
+        named colours (White, Black) and StaticResource for brushes. Action buttons must use the shared
+        Brand*Button styles, never a local Button ControlTemplate. Named controls use the UI_ prefix.
+    - path: "Bainona-EG.extension/**/bundle.yaml"
+      instructions: |
+        pyRevit bundle. A `\n` in `title:` is only valid inside double quotes. A tool version is four
+        parts x.c.v.b and must be the same string in bundle.yaml and in script.py's __doc__. Code that
+        is not yet confirmed in Revit keeps the old version and adds a "pending test" line instead of
+        bumping it. A new .panel must also be listed in Bainona.tab/bundle.yaml `layout:` or it will not
+        appear. A .stack holds at most 3 items.
+    - path: "Bainona-EG.extension/**/script.py"
+      instructions: |
+        If bundle.yaml has a version, the __doc__ version must match it exactly. When the workflow of
+        the tool changes, the tooltip How-To in bundle.yaml must be rewritten too.
+    - path: "dev-scripts/**"
+      instructions: |
+        Offline checks run with CPython 3 (Python 3 syntax is fine here) and must not need Revit.
+        A new test file should be added to CHECKS in dev-scripts/run_checks.py or it never runs in CI.
+
+  tools:
+    ruff:
+      enabled: false
+    pylint:
+      enabled: false
+    flake8:
+      enabled: false
+    markdownlint:
+      enabled: false
+    gitleaks:
+      enabled: true
+    yamllint:
+      enabled: true
+    shellcheck:
+      enabled: false
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: local
