@@ -589,6 +589,10 @@ git-ignored `docs-site/assets/videos/<tool>/`. That repo is also the team **vide
 MADE there, from its house template and its `bainona-video` Claude skill (Field Atlas Blue intro,
 section cards, English captions, real Revit footage on a test copy, one clip per section + full
 video). Make or edit tutorial videos in a clone of it, not here.
+**Before this repo is made public**, the old `docs-media` release of THIS repo (same 8 Sheet Studio
+clips, kept only until PR #208 merged) must be deleted by Omar or with his OK:
+`gh release delete docs-media --repo omarabdelazizeng-sketch/Bainona-EG --yes`. Making the repo public
+with that release still there publishes the videos.
 Posters (`.jpg`) are committed. Embed with raw `<video src="@site/assets/videos/...">` — the hook
 `docs-hooks/site_paths.py` makes `@site/` relative per page (the Arabic copy is one folder deeper).
 To add a button's videos: upload them to the media repo's `docs-media` release with that naming
