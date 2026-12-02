@@ -120,8 +120,7 @@ call :show_version "%REPO%\Bainona-EG.extension"                              "T
 call :show_version "%APPDATA%\pyRevit\Extensions\Bainona-EG.extension"        "pyRevit Extensions folder"
 call :show_version "%APPDATA%\pyRevit-Master\Extensions\Bainona-EG.extension" "pyRevit-Master Extensions folder"
 call :show_version "%LOCALAPPDATA%\pyRevit\Extensions\Bainona-EG.extension"   "pyRevit local Extensions folder"
-call :show_version "W:\0000-BIM\06-Extension\Bainona-EG.extension"            "OFFICE SERVER via W: drive"
-call :show_version "\\10.10.10.100\Work\0000-BIM\06-Extension\Bainona-EG.extension" "OFFICE SERVER via network path"
+if defined BAINONA_SERVER_ROOT call :show_server_version
 
 echo.
 echo  ------------------------------------------------
@@ -199,6 +198,29 @@ goto :eof
 echo    [absent] !LABEL!
 echo             !EXTDIR!
 echo.
+goto :eof
+
+rem ---------------------------------------------------------------------------
+:show_server_version
+rem Same report for the office server copy. The path comes from the user's
+rem BAINONA_SERVER_ROOT and may contain "!", so read it with delayed
+rem expansion off instead of passing it through :show_version.
+setlocal DisableDelayedExpansion
+set "SRVDIR=%BAINONA_SERVER_ROOT%\Bainona-EG.extension"
+if not exist "%SRVDIR%\" goto :ssv_missing
+set "SRVVER=no VERSION.md"
+if exist "%SRVDIR%\VERSION.md" set /p SRVVER=<"%SRVDIR%\VERSION.md"
+echo    [FOUND]  version %SRVVER%
+echo             OFFICE SERVER (BAINONA_SERVER_ROOT)
+echo             "%SRVDIR%"
+echo.
+endlocal
+goto :eof
+:ssv_missing
+echo    [absent] OFFICE SERVER (BAINONA_SERVER_ROOT)
+echo             "%SRVDIR%"
+echo.
+endlocal
 goto :eof
 
 rem ---------------------------------------------------------------------------

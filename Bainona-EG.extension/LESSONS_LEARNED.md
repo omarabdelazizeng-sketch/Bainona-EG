@@ -232,7 +232,7 @@ returns the **full display string**, not just the site name:
 '<file.rvt> : <ElementId> : location <SiteName>'
 
 # Example:
-'2109-BEC-SD.rvt : 2BT7-7th-292 : location Podium - 1st Floor - a'
+'PROJ-B-SD.rvt : APT-7th-292 : location Podium - 1st Floor - a'
 ```
 
 To extract just the site name for `ProjectLocation` matching:
@@ -312,7 +312,7 @@ handedness equal.
 **Revit version:** 2024/2025
 **Status:** verified in Revit (1.3.1.0, was v2.9).
 
-The tower file was linked twice in the federated model (T01 and T08). Revit then holds
+The tower file was linked twice in the federated model (TWR-A and TWR-B). Revit then holds
 **one nested instance of every apartment per tower copy**, so each apartment listed
 twice. The tell in the grid: two parents, **identical** Shared Site names and
 identical Elev on the duplicated rows.
