@@ -287,12 +287,13 @@ class OA_PanelBridgeWindow(OABaseWindow):
     """
 
     def __init__(self, rows, classifications, smdb_choice, workset_label,
-                 tower_filter=u''):
+                 tower_filter=u'', board_names=None):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_PanelBridgeWindow, self).__init__()
 
         self.result_action = None
         self.result_rows = []
+        self._board_names = dict(board_names or {})
 
         self._all_items = list(rows)
         self._all_rows = self._all_items
@@ -406,6 +407,16 @@ class OA_PanelBridgeWindow(OABaseWindow):
                 'unreadable.'.format(', '.join(sorted(dupes)[:6])))
             return
 
+        clashes = self._board_name_clashes(selected)
+        if clashes:
+            self._alert(
+                'These names are already used by other panels on this '
+                'board:\n\n{0}\n\n'
+                'Change the counter Start (or the pattern) so this batch '
+                'continues after the panels already there.'.format(
+                    ', '.join(sorted(clashes)[:6])))
+            return
+
         self.result_action = 'build'
         self.result_rows = selected
         self.Close()
@@ -484,6 +495,22 @@ class OA_PanelBridgeWindow(OABaseWindow):
             row.PanelName = name
         self._refresh_in_place()
         self._refresh_status_label()
+
+    def _board_name_clashes(self, rows):
+        """Names another panel on the target board already uses.
+
+        A row updating its own existing stand-in may keep that panel's name.
+        """
+        clashes = set()
+        for r in rows:
+            name = (r.PanelName or u'').strip()
+            owner = self._board_names.get(name)
+            if owner is None:
+                continue
+            if r.existing_id is not None and int(r.existing_id) == owner:
+                continue
+            clashes.add(name)
+        return clashes
 
     def _duplicate_names(self, rows):
         seen = set()
