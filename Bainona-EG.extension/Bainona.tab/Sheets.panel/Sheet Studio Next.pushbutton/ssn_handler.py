@@ -18,6 +18,7 @@ from bainona.sheet_data import collect_snapshot
 from bainona import sheet_sets
 from bainona.sheet_studio_logic import counted
 from bainona.transactions import CommitFailed, TransactionStatus
+import ssn_apply
 
 try:
     unicode
@@ -122,8 +123,16 @@ class SheetStudioHandler(IExternalEventHandler):
                 result = self._load(doc, request[1])
             elif action in ('set_create', 'set_add', 'set_remove', 'set_delete'):
                 result = self._set_action(doc, request)
+            elif action == 'apply':
+                result = self._apply(doc, request)
             else:
-                raise ValueError('Unknown Sheet Studio request')
+                # New sheet / Duplicate / Rename / Delete live in ssn_writes (imported
+                # here, lazily, so the window loads even before that file exists).
+                import ssn_writes
+                if action not in ssn_writes.ACTIONS:
+                    raise ValueError('Unknown Sheet Studio request')
+                message = ssn_writes.run(doc, request[:-1])
+                result = self._load(doc, request[-1], message)
             self._deliver('load', result)
         except Exception as ex:
             self._log()
@@ -173,7 +182,7 @@ class SheetStudioHandler(IExternalEventHandler):
                 message = u"Deleted set '{0}'".format(target['name'])
             else:
                 sheet_ids = request[2]
-                current = target['member_ids']
+                current = self._strict_members(doc, set_id, target['name'])
                 if action == 'set_add':
                     members = sheet_sets.add_members(current, sheet_ids)
                     changed = len(members) - len(set(current))
@@ -190,6 +199,29 @@ class SheetStudioHandler(IExternalEventHandler):
                 message = (verb.format(counted(changed, 'sheet')) + u" set '{0}'".format(target['name'])
                            if changed else u"No change: set '{0}' already matches".format(target['name']))
         return self._load(doc, columns, message)
+
+    def _apply(self, doc, request):
+        """Staged cell edits: ('apply', ((sheet_id, field, value), ...), columns)."""
+        report = ssn_apply.apply_edits(doc, request[1])
+        if report['details']:
+            self.output.print_md(u'**Sheet Studio -- edits not applied**\n\n' +
+                                 u'\n'.join(u'- ' + line for line in report['details']))
+        result = self._load(doc, request[-1], report['summary'])
+        result['apply_report'] = {'applied': list(report['applied']), 'failed': list(report['failed'])}
+        return result
+
+    @staticmethod
+    def _strict_members(doc, set_id, name):
+        """Members read for a write. Unlike sheet_sets.list_sets, a failed read raises:
+        an unreadable set must never be saved back as if it were empty."""
+        from bainona.ids import make_id
+        element = doc.GetElement(make_id(int(set_id)))
+        if not isinstance(element, DB.ViewSheetSet):
+            raise ValueError(u"That View/Sheet Set no longer exists. Refresh and try again.")
+        try:
+            return [id_int(view.Id) for view in element.Views]
+        except Exception as ex:
+            raise ValueError(u"Could not read the sheets in set '{0}' ({1}); nothing was changed.".format(name, ex))
 
     # ------------------------------------------------------------- lifecycle
     def subscribe(self, uiapp):

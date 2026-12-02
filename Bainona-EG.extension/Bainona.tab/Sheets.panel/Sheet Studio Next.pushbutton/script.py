@@ -6,21 +6,29 @@ __doc__ = """Version = 1.4.1.0
 Date    = 02.12.2026
 
 Sheets page in a window that stays open while you work in Revit.
-Search and filter sheets, choose columns, and manage View/Sheet Sets.
+Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
 
 How-To:
 1. Type in Search sheets, or open a filter section on the left (Sets, Sheet Collection, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
-2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide parameter columns. The choice is remembered.
+2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. The choice is remembered.
 3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
-4. Sets: create a set from the ticked sheets, add or remove them from a set, or delete a set.
-5. When the model changes outside this window, a banner asks you to Refresh.
+4. Toolbar: New sheet, Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). They are disabled while edits are waiting: apply or discard them first.
+5. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
+6. Several rows: select them, then edit one cell - the value goes to every selected row. Ctrl+D copies the first selected row's value down. Esc cancels the cell edit.
+7. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
+8. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
+9. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
 The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
 
 Last Updates:
 - [02.12.2026] pending test -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
+- [02.12.2026] pending test -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
 """
 
 import os
+
+import clr
+clr.AddReference('PresentationFramework')
 
 
 def main():
@@ -28,8 +36,6 @@ def main():
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
         'Sheet Studio | Version = 1.4.1.0 | `{0}`'.format(os.path.abspath(__file__)))
-    import clr
-    clr.AddReference('PresentationFramework')
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent

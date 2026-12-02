@@ -1,0 +1,32 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Rename selected sheets" Width="850" Height="650" MinWidth="740" MinHeight="560"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize" Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner" FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5"><Grid>
+        <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+        <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag"><StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"><Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/><TextBlock Text="Rename selected sheets" Style="{DynamicResource OAWindowTitle}"/></StackPanel></Grid>
+        <Grid Grid.Row="1" Margin="20,16,20,10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,10,10"><TextBlock Text="Field" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/><ComboBox x:Name="UI_field" Height="31" SelectionChanged="UIe_field_changed"><ComboBoxItem Content="Sheet number"/><ComboBoxItem Content="Sheet name"/></ComboBox></StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,10,10"><TextBlock Text="Mode" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/><ComboBox x:Name="UI_mode" Height="31" SelectionChanged="UIe_field_changed"><ComboBoxItem Content="Prefix"/><ComboBoxItem Content="Suffix"/><ComboBoxItem Content="Find &amp; replace"/><ComboBoxItem Content="Set to"/></ComboBox></StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,0,10"><TextBlock Text="Text" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/><TextBox x:Name="UI_text" Height="31" VerticalContentAlignment="Center" TextChanged="UIe_input_changed"/></StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Find and replace" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center"/>
+                <TextBox x:Name="UI_find" Grid.Column="1" Height="30" Margin="0,0,8,0" IsEnabled="False" ToolTip="Find" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/>
+                <TextBox x:Name="UI_replace" Grid.Column="2" Height="30" IsEnabled="False" ToolTip="Replace with" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/>
+            </Grid>
+            <DataGrid x:Name="UI_preview" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Extended" SelectionUnit="FullRow" GridLinesVisibility="Horizontal" HeadersVisibility="Column" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}" CellEditEnding="UIe_tick_changed">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Use" Width="56"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsTicked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="UIe_tick_changed" Unchecked="UIe_tick_changed" HorizontalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Old value" Binding="{Binding Old}" IsReadOnly="True" Width="*"/>
+                    <DataGridTextColumn Header="New value" Binding="{Binding New}" IsReadOnly="True" Width="*"/>
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="ok"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/></DataTrigger><DataTrigger Binding="{Binding Status}" Value="duplicate"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger><DataTrigger Binding="{Binding Status}" Value="invalid"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger><DataTrigger Binding="{Binding Status}" Value="empty"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger><DataTrigger Binding="{Binding Status}" Value="hidden"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+        <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/><Button x:Name="UI_btn_apply" Content="Rename 0 sheets" MinWidth="145" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_apply" IsDefault="True"/></StackPanel></Border>
+    </Grid></Border>
+</Window>

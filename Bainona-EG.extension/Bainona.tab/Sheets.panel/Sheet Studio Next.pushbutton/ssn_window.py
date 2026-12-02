@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Sheet Studio -- Sheets page (step 1: shell).
+"""Sheet Studio -- Sheets page (step 1 shell + step 2 editing and toolbar).
 
 Modeless window. It holds detached rows only and never touches the Revit API:
 every read and write is a request queued to ssn_handler (one ExternalEvent).
 Results arrive through receive() on the Dispatcher.
+
+Editing only STAGES values here (self._staged); nothing reaches the model until
+Preview changes -> Apply sends one ('apply', ...) request.
 """
 import os
 from functools import wraps
@@ -20,16 +23,20 @@ for _asm in ('System.ComponentModel.TypeConverter', 'System'):
         clr.AddReference(_asm)
     except Exception:  # noqa: BLE001 -- absent on the other runtime, by design
         pass
-from System import AppDomain, Object, String, TimeSpan
+from System import Action, AppDomain, Object, String, TimeSpan
 from System.Collections.Generic import Dictionary
 from System.Collections.ObjectModel import ObservableCollection
 from System.ComponentModel import ListSortDirection
-from System.Windows import (Visibility, Thickness, RoutedEventHandler, TextTrimming,
+from System.Windows import (Visibility, Thickness, RoutedEventHandler, TextTrimming, MessageBox,
+                            MessageBoxButton, MessageBoxImage, MessageBoxResult,
                             HorizontalAlignment, FrameworkContentElement, LogicalTreeHelper)
-from System.Windows.Controls import (CheckBox, TextBlock, DockPanel, Dock, ContextMenu,
-                                    MenuItem, Separator, DataGridTextColumn, DataGridLength)
+from System.Windows.Controls import (CheckBox, ComboBox, TextBlock, TextBox, DockPanel, Dock,
+                                    ContextMenu, MenuItem, Separator, DataGridTemplateColumn,
+                                    DataGridLength, DataGridEditAction, DataGridEditingUnit,
+                                    ToolTipService)
 from System.Windows.Controls.Primitives import ToggleButton, DataGridColumnHeader, PlacementMode
-from System.Windows.Data import Binding, BindingMode
+from System.Windows.Input import Key, Keyboard, ModifierKeys, TextCompositionEventArgs
+from System.Windows.Markup import XamlReader
 from System.Windows.Media import Visual, VisualTreeHelper
 from System.Windows.Threading import DispatcherTimer
 
@@ -39,7 +46,7 @@ from bainona.errors import report_error
 from bainona.sheet_sets import validate_set_name
 from bainona.sheet_studio_logic import (search_matches, filter_matches, hidden_characters,
                                         hidden_character_tip, visible_text, natural_sort_key,
-                                        load_json, save_json, counted)
+                                        load_json, save_json, counted, validate_sheet_edits)
 import ssn_session
 
 HERE = os.path.dirname(__file__)
@@ -51,8 +58,28 @@ SECTIONS = (('sets', 'sets'), ('collection', 'group'), ('revision', 'revision'),
             ('title_block', 'title_block'), ('checks', 'checks'))
 GROUP_KEY = 'collection'
 # Fixed columns that can be hidden (Number and Name never can).
-FIXED_HIDEABLE = (('TitleBlock', 'Title block'), ('CurrentRevision', 'Current revision'))
-FIXED_KEYS = ('Number', 'Name', 'TitleBlock', 'CurrentRevision')
+FIXED_HIDEABLE = (('TitleBlock', 'Title block'), ('Revisions', 'Revisions on sheet'),
+                  ('CurrentRevision', 'Current revision'))
+FIXED_KEYS = ('Number', 'Name', 'TitleBlock', 'Revisions', 'CurrentRevision')
+# Grid column (SortMemberPath) -> staged field. Parameter columns use their key.
+COLUMN_FIELDS = {'Number': 'number', 'Name': 'name', 'TitleBlock': 'title_block', 'Revisions': 'revisions'}
+FIELD_LABELS = {'number': u'Sheet number', 'name': u'Sheet name', 'title_block': u'Title block',
+                'revisions': u'Revisions on sheet'}
+WAIT_FOR_EDITS = u'Apply or discard edits first'
+XMLNS = u'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
+# Parameter cell templates; {0} is the column slot (p0, p1, ...), never the raw key.
+TEXT_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SSN_Cell}}" '
+             u'Tag="{{Binding Cells[{0}].State}}" ToolTip="{{Binding Cells[{0}].Tip}}">'
+             u'<TextBlock Text="{{Binding Cells[{0}].Text}}" Style="{{DynamicResource SSN_CellLabel}}"/>'
+             u'</Border></DataTemplate>')
+TEXT_EDIT = (u'<DataTemplate ' + XMLNS + u'><TextBox Text="{{Binding Cells[{0}].Text, Mode=OneWay}}" '
+             u'Style="{{DynamicResource SSN_CellEditor}}"/></DataTemplate>')
+YESNO_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SSN_Cell}}" '
+              u'Tag="{{Binding Cells[{0}].State}}" ToolTip="{{Binding Cells[{0}].Tip}}">'
+              u'<CheckBox Tag="{0}" IsChecked="{{Binding Cells[{0}].Flag, Mode=OneWay}}" '
+              u'IsEnabled="{{Binding Cells[{0}].Enabled}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+              u'</Border></DataTemplate>')
+YES_WORDS = (u'yes', u'1', u'true')
 
 try:
     text_type = unicode
@@ -78,7 +105,9 @@ def read_column_prefs():
     params = data.get('parameters')
     hidden = data.get('hidden')
     params = [text_type(k) for k in params if isinstance(k, (str, text_type))] if isinstance(params, list) else []
-    hidden = [text_type(k) for k in hidden if k in dict(FIXED_HIDEABLE)] if isinstance(hidden, list) else []
+    fixed = dict(FIXED_HIDEABLE)
+    hidden = ([text_type(k) for k in hidden if isinstance(k, (str, text_type)) and k in fixed]
+              if isinstance(hidden, list) else [])
     return params, hidden
 
 
@@ -99,31 +128,40 @@ def _ui_guard(label):
     return wrap
 
 
+class CellView(object):
+    """One parameter cell as shown: text, state ('' | staged | blocked | readonly), tooltip."""
+
+    def __init__(self, text, state, tip, flag=False):
+        self.Text = text
+        self.State = state
+        self.Tip = tip or None
+        self.Flag = flag
+        self.Enabled = state != 'readonly'
+
+
 class SheetRow(object):
-    """Detached row. Plain Python object; bindings are refreshed via Items.Refresh()."""
+    """Detached row. Plain Python object; bindings are refreshed via Items.Refresh().
+
+    Display attributes (Number, NumberState, ...) are filled by the window's
+    _paint_row from the Revit values plus any staged edit."""
 
     def __init__(self, data, ticked=False):
         self.data = data
         self.Id = data['id']
         self.IsSelected = ticked
-        number, name = data.get('number', u''), data.get('name', u'')
-        self.Number = visible_text(number)
-        self.Name = visible_text(name)
-        self.NumberTip = hidden_character_tip(number)
-        self.NameTip = hidden_character_tip(name)
-        self.HasHidden = bool(hidden_characters(number + name))
-        self.TitleBlock = data.get('title_block', u'')
+        self.Number = self.Name = self.TitleBlock = self.Revisions = u''
+        self.NumberState = self.NameState = self.TitleBlockState = self.RevisionsState = u''
+        self.NumberTip = self.NameTip = self.TitleBlockTip = self.RevisionsTip = None
+        self.HasHidden = False
         self.CurrentRevision = data.get('current_revision', u'')
-        self.Params = Dictionary[String, Object]()
-        for key, value in data.get('params', {}).items():
-            self.Params[key] = value
+        self.Cells = Dictionary[String, Object]()
 
     def sort_value(self, key):
         if key == 'Number':
             return self.data.get('number', u'')
         if key == 'Name':
             return self.data.get('name', u'')
-        if key in ('TitleBlock', 'CurrentRevision'):
+        if key in ('TitleBlock', 'CurrentRevision', 'Revisions'):
             return getattr(self, key)
         return self.data.get('params', {}).get(key, u'')
 
@@ -148,9 +186,24 @@ class SheetStudioWindow(OABaseWindow):
         self._saved_params, self._hidden_fixed = read_column_prefs()
         self._shown_params = list(self._saved_params)
         self._param_columns = []
+        self._param_slots = {}  # parameter key -> binding slot (p0, p1, ...)
+        # Step 2 editing state (all detached values).
+        self._all_data = []  # every row dict, placeholders included (number checks)
+        self._row_by_id = {}
+        self._edit_keys = {}
+        self._tb_types, self._revisions, self._rev_by_id = [], [], {}
+        self._staged = {}  # (sheet id, field) -> staged value
+        self._problems = {}  # (sheet id, field) -> validation reason (blocks Apply)
+        self._failed = {}  # (sheet id, field) -> reason from the last Apply (stays staged)
+        self._sent = set()  # keys of an Apply request still in flight
+        self._editing = None
+        self._refresh_due = False
         wpf.LoadComponent(self, os.path.join(HERE, 'SheetStudioNextUI.xaml'))
         OABaseWindow.__init__(self)
         self.UI_subtitle.Text = u'Sheets · {0}'.format(handler.title)
+        self._write_buttons = (self.UI_btn_new, self.UI_btn_duplicate, self.UI_btn_rename,
+                               self.UI_btn_delete, self.UI_btn_sets)
+        self._button_tips = [b.ToolTip for b in self._write_buttons]
 
         grid = self.UI_sheets_grid
         self._fixed_columns = dict((col.SortMemberPath, col) for col in grid.Columns if col.SortMemberPath)
@@ -208,14 +261,18 @@ class SheetStudioWindow(OABaseWindow):
                 self.UI_changed_banner.Visibility = Visibility.Visible
         elif kind == 'error':
             self.UI_loading.Visibility = Visibility.Collapsed
+            self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
             self._set_message(data['message'])
         self._update_controls()
 
     # ================================================================ snapshot
     def _apply_snapshot(self, data):
+        self._commit_active()
         ticked = set(row.Id for row in self._rows if row.IsSelected)
+        self._all_data = list(data['rows'])
         # Placeholders belong to the Placeholders page, not this grid.
-        self._rows = [SheetRow(r, r['id'] in ticked) for r in data['rows'] if not r.get('is_placeholder')]
+        self._rows = [SheetRow(r, r['id'] in ticked) for r in self._all_data if not r.get('is_placeholder')]
+        self._row_by_id = dict((row.Id, row) for row in self._rows)
         self._parameters = list(data.get('parameters', []))
         self._by_key = dict((p['key'], p) for p in self._parameters)
         self._loaded_params = set(data.get('loaded_parameters', []))
@@ -223,12 +280,36 @@ class SheetStudioWindow(OABaseWindow):
         self._sets_list = list(data.get('sets_list', []))
         self._set_members = dict((name, set(ids)) for name, ids in data.get('sets', {}).items())
         self._has_collections = bool(data.get('has_collections'))
+        self._edit_keys = dict(data.get('edit_keys') or {})
+        self._tb_types = list(data.get('title_block_types', []))
+        self._revisions = list(data.get('revisions', []))
+        self._rev_by_id = dict((r['id'], r) for r in self._revisions)
+        self._merge_apply_report(data.get('apply_report'))
         self._loaded_once = True
         self.UI_loading.Visibility = Visibility.Collapsed
         self.UI_changed_banner.Visibility = Visibility.Collapsed
         self._build_param_columns()
         self._build_filters()
+        self._revalidate()
         self._refresh_rows()
+
+    def _merge_apply_report(self, report):
+        """Applied edits leave the stage; failed ones stay staged and turn red."""
+        if report is not None:
+            for sid, field in report.get('applied', ()):
+                self._staged.pop((sid, field), None)
+                self._failed.pop((sid, field), None)
+            for sid, field, reason in report.get('failed', ()):
+                if (sid, field) in self._staged:
+                    self._failed[(sid, field)] = reason
+            self._sent = set()
+        # Sheets that vanished take their edits with them; values now equal to
+        # the model (e.g. someone else made the same change) are no longer edits.
+        for key in list(self._staged):
+            row = self._row_by_id.get(key[0])
+            if row is None or self._same(row, key[1], self._staged[key]):
+                self._staged.pop(key, None)
+                self._failed.pop(key, None)
 
     def _build_param_columns(self):
         grid = self.UI_sheets_grid
@@ -244,19 +325,423 @@ class SheetStudioWindow(OABaseWindow):
         for key in self._shown_params:
             if key not in self._loaded_params:
                 continue  # Arrives with the next load; never show a column of blanks.
-            col = DataGridTextColumn()
-            col.Header = self._by_key[key]['label']
-            binding = Binding(u'Params[{0}]'.format(key))
-            binding.Mode = BindingMode.OneWay
-            col.Binding = binding
+            slot = self._param_slots.setdefault(key, u'p{0}'.format(len(self._param_slots)))
+            spec = self._by_key[key]
+            col = DataGridTemplateColumn()
+            col.Header = spec['label']
             col.SortMemberPath = key
             col.Width = DataGridLength(150)
-            col.IsReadOnly = True
-            col.ElementStyle = self.Resources['SSN_CellText']
+            if spec.get('is_yesno'):
+                # Ticked in place (UIe_row_tick); there is no edit mode.
+                col.CellTemplate = XamlReader.Parse(YESNO_CELL.format(slot))
+                col.IsReadOnly = True
+            else:
+                col.CellTemplate = XamlReader.Parse(TEXT_CELL.format(slot))
+                col.CellEditingTemplate = XamlReader.Parse(TEXT_EDIT.format(slot))
             grid.Columns.Add(col)
             self._param_columns.append(col)
             if key == self._sort_key:
                 col.SortDirection = ListSortDirection.Descending if self._descending else ListSortDirection.Ascending
+        self._paint_all()
+
+    # ================================================================ painting
+    def _cell_state(self, sid, field, editable):
+        key = (sid, field)
+        if key in self._problems or key in self._failed:
+            return u'blocked'
+        if key in self._staged:
+            return u'staged'
+        return u'' if editable else u'readonly'
+
+    def _cell_tip(self, sid, field, now_text, default=None):
+        key = (sid, field)
+        reason = self._problems.get(key) or self._failed.get(key)
+        if reason:
+            return reason
+        if key in self._staged:
+            return u'Staged. Now in Revit: {0}'.format(now_text or u'(empty)')
+        return default or None
+
+    def _paint_all(self):
+        for row in self._rows:
+            self._paint_row(row)
+
+    def _paint_row(self, row):
+        data, sid = row.data, row.Id
+        number = self._value(row, 'number')
+        name = self._value(row, 'name')
+        row.Number, row.Name = visible_text(number), visible_text(name)
+        row.HasHidden = bool(hidden_characters(number + name))
+        row.NumberState = self._cell_state(sid, 'number', self._editable(row, 'number'))
+        row.NameState = self._cell_state(sid, 'name', self._editable(row, 'name'))
+        row.NumberTip = self._cell_tip(sid, 'number', data.get('number'), hidden_character_tip(number))
+        row.NameTip = self._cell_tip(sid, 'name', data.get('name'), hidden_character_tip(name))
+
+        blocks = data.get('title_blocks') or []
+        row.TitleBlock = self._display(row, 'title_block')
+        row.TitleBlockState = self._cell_state(sid, 'title_block', self._editable(row, 'title_block'))
+        default = (u'This sheet has no title block' if not blocks else
+                   u'{0} title blocks: {1}'.format(len(blocks), u'; '.join(b['label'] for b in blocks))
+                   if len(blocks) > 1 else
+                   u'Click again (or F2) to pick a title block type' if self._tb_types else
+                   u'No title block types loaded in this model')
+        row.TitleBlockTip = self._cell_tip(sid, 'title_block', self._original_display(row, 'title_block'), default)
+
+        row.Revisions = self._display(row, 'revisions')
+        row.RevisionsState = self._cell_state(sid, 'revisions', self._editable(row, 'revisions'))
+        row.RevisionsTip = self._cell_tip(sid, 'revisions', self._original_display(row, 'revisions'),
+                                          self._revisions_tip(row) if self._revisions else u'No revisions in this model')
+
+        cells = row.Cells
+        cells.Clear()
+        for key in self._shown_params:
+            slot = self._param_slots.get(key)
+            if key not in self._loaded_params or slot is None:
+                continue  # Its column is built with the next load.
+            spec = self._by_key[key]
+            text = self._value(row, key)
+            editable = self._editable(row, key)
+            state = self._cell_state(sid, key, editable)
+            tip = self._cell_tip(sid, key, data.get('params', {}).get(key, u''),
+                                 None if editable else u'Read-only on this sheet')
+            flag = text.strip().lower() in YES_WORDS if spec.get('is_yesno') else False
+            cells[slot] = CellView(text, state, tip, flag)
+
+    def _revisions_tip(self, row):
+        cloud = set(row.data.get('cloud_revisions', []))
+        lines = []
+        for rid in self._revision_ids(row):
+            label = self._revision_label(rid, full=True)
+            lines.append(label + (u'  (on a cloud)' if rid in cloud else u''))
+        return u'\n'.join(lines) if lines else u'No revisions on this sheet. Click again (or F2) to add one.'
+
+    # ================================================================ values
+    def _original(self, row, field):
+        """The value in the model as last read (comparable with a staged value)."""
+        data = row.data
+        if field in ('number', 'name'):
+            return data.get(field, u'')
+        if field == 'title_block':
+            types = set(b['type_id'] for b in data.get('title_blocks') or [])
+            return types.pop() if len(types) == 1 else None
+        if field == 'revisions':
+            return tuple(sorted(data.get('additional_revisions', [])))
+        return data.get('params', {}).get(field, u'')
+
+    def _value(self, row, field):
+        key = (row.Id, field)
+        return self._staged[key] if key in self._staged else self._original(row, field)
+
+    def _same(self, row, field, value):
+        original = self._original(row, field)
+        if field == 'title_block':
+            blocks = row.data.get('title_blocks') or []
+            return original is not None and value == original and len(blocks) > 0
+        if field == 'revisions':
+            return tuple(sorted(value)) == original
+        spec = self._by_key.get(field)
+        if spec is not None and spec.get('is_yesno'):
+            return ((value or u'').strip().lower() in YES_WORDS) == ((original or u'').strip().lower() in YES_WORDS)
+        return (value or u'') == (original or u'')
+
+    def _tb_label(self, type_id):
+        return next((t['label'] for t in self._tb_types if t['id'] == type_id), u'(type {0})'.format(type_id))
+
+    def _revision_ids(self, row, staged=True):
+        additional = self._value(row, 'revisions') if staged else self._original(row, 'revisions')
+        ids = set(additional) | set(row.data.get('cloud_revisions', []))
+        return sorted(ids, key=lambda rid: (self._rev_by_id.get(rid, {}).get('sequence', 0), rid))
+
+    def _revision_label(self, rid, full=False):
+        rev = self._rev_by_id.get(rid)
+        if rev is None:
+            return u'(revision {0})'.format(rid)
+        number = u'{0}'.format(rev.get('number') or u'Seq {0}'.format(rev.get('sequence')))
+        if not full:
+            return number
+        parts = [number, rev.get('date') or u'', rev.get('description') or u'']
+        return u'  ·  '.join(p for p in parts if p)
+
+    def _display(self, row, field, staged=True):
+        """Text for a title block / revisions cell."""
+        if field == 'title_block':
+            blocks = row.data.get('title_blocks') or []
+            key = (row.Id, field)
+            if staged and key in self._staged:
+                return self._tb_label(self._staged[key]) + (u'  (all {0})'.format(len(blocks)) if len(blocks) > 1 else u'')
+            if not blocks:
+                return u'(no title block)'
+            if len(blocks) > 1:
+                return u'{0} title blocks'.format(len(blocks))
+            return row.data.get('title_block', u'')
+        ids = self._revision_ids(row, staged)
+        return u', '.join(self._revision_label(rid) for rid in ids) if ids else u'—'
+
+    def _original_display(self, row, field):
+        return self._display(row, field, staged=False)
+
+    def _editable(self, row, field):
+        data = row.data
+        readonly = data.get('readonly_parameters', [])
+        if field in ('number', 'name'):
+            return self._edit_keys.get(field) not in readonly
+        if field == 'title_block':
+            return bool(data.get('title_blocks')) and bool(self._tb_types)
+        if field == 'revisions':
+            return bool(self._revisions)
+        return field in self._by_key and field not in readonly
+
+    def _preview_text(self, row, field, value):
+        if field == 'title_block':
+            return self._tb_label(value) if value is not None else u'(mixed)'
+        if field == 'revisions':
+            ids = sorted(set(value) | set(row.data.get('cloud_revisions', [])),
+                         key=lambda rid: (self._rev_by_id.get(rid, {}).get('sequence', 0), rid))
+            return u', '.join(self._revision_label(rid) for rid in ids) or u'—'
+        return visible_text(value) if value else u'(empty)'
+
+    # ================================================================ staging
+    def _stage(self, rows, field, value):
+        """Stage one value on every row that can take it. Returns (staged, skipped)."""
+        if field == 'number':
+            value = (value or u'').strip()
+        staged = skipped = 0
+        for row in rows:
+            if not self._editable(row, field):
+                skipped += 1
+                continue
+            key = (row.Id, field)
+            self._failed.pop(key, None)
+            if self._same(row, field, value):
+                self._staged.pop(key, None)
+            else:
+                self._staged[key] = tuple(sorted(value)) if field == 'revisions' else value
+                staged += 1
+        self._revalidate()
+        self._refresh_view()
+        message = u'Staged {0}'.format(counted(staged, 'change')) if staged else u'No change staged'
+        if skipped:
+            message += u' · {0} read-only skipped'.format(counted(skipped, 'cell'))
+        self._set_message(message)
+        return staged, skipped
+
+    def _revalidate(self):
+        """Duplicate numbers, empty numbers, forbidden and hidden characters block Apply."""
+        edits = [{'id': sid, 'key': field, 'value': value}
+                 for (sid, field), value in self._staged.items() if field in ('number', 'name')]
+        problems = validate_sheet_edits(self._all_data, edits, self._has_collections)
+        for edit in edits:
+            key = (edit['id'], edit['key'])
+            if key not in problems and hidden_characters(edit['value']):
+                problems[key] = u'{0} contains a hidden character: {1}'.format(
+                    FIELD_LABELS[edit['key']], u', '.join(u'U+{0:04X}'.format(ord(c))
+                                                         for c in hidden_characters(edit['value'])))
+        self._problems = dict((key, reason) for key, reason in problems.items() if key in self._staged)
+        self._paint_all()
+        self._update_buttons()
+
+    def _refresh_view(self):
+        """Rebind rows after a stage. Never while a cell editor is open."""
+        if self._editing is not None:
+            self._refresh_due = True
+            return
+        self._refresh_due = False
+        grid = self.UI_sheets_grid
+        grid.CommitEdit(DataGridEditingUnit.Row, True)
+        grid.Items.Refresh()
+
+    def _commit_active(self):
+        if self._editing is not None:
+            grid = self.UI_sheets_grid
+            grid.CommitEdit(DataGridEditingUnit.Cell, True)
+            grid.CommitEdit(DataGridEditingUnit.Row, True)
+
+    def _targets(self, row):
+        """Rows a single edit goes to: every selected row when the edited row is one of them."""
+        selected = [item for item in self.UI_sheets_grid.SelectedItems if isinstance(item, SheetRow)]
+        if len(selected) > 1 and any(item is row for item in selected):
+            return selected
+        return [row]
+
+    def _field_of(self, column):
+        if column is None:
+            return None
+        key = column.SortMemberPath
+        return COLUMN_FIELDS.get(key) or (key if key in self._by_key else None)
+
+    # ================================================================ cell editing
+    @_ui_guard('Edit')
+    def UIe_begin_edit(self, sender, args):
+        row = args.Row.Item
+        field = self._field_of(args.Column)
+        spec = self._by_key.get(field) or {}
+        if (field is None or not isinstance(row, SheetRow) or self._sent or spec.get('is_yesno')
+                or not self._editable(row, field)):
+            args.Cancel = True
+            if isinstance(row, SheetRow) and field and not self._editable(row, field):
+                self._set_message(u'{0} is read-only on this sheet'.format(FIELD_LABELS.get(field) or spec.get('label', field)))
+            return
+        targets = self._targets(row)
+        if field == 'revisions':
+            args.Cancel = True  # A tick list, not an in-place editor.
+            self.Dispatcher.BeginInvoke(Action(lambda: self._open_revisions(row, targets)))
+            return
+        self._editing = {'row': row, 'field': field, 'targets': targets, 'editor': None}
+
+    def _find_editor(self, root):
+        if isinstance(root, (TextBox, ComboBox)):
+            return root
+        for index in range(VisualTreeHelper.GetChildrenCount(root)):
+            found = self._find_editor(VisualTreeHelper.GetChild(root, index))
+            if found is not None:
+                return found
+        return None
+
+    @_ui_guard('Edit')
+    def UIe_prepare_edit(self, sender, args):
+        editing = self._editing
+        editor = self._find_editor(args.EditingElement)
+        if editing is None or editor is None:
+            return
+        editing['editor'] = editor
+        row, field = editing['row'], editing['field']
+        if isinstance(editor, ComboBox):
+            editor.ItemsSource = [t['label'] for t in self._tb_types]
+            current = self._value(row, 'title_block')
+            editor.SelectedIndex = next((i for i, t in enumerate(self._tb_types) if t['id'] == current), -1)
+            editor.DropDownClosed += self.UIe_picker_closed
+            editor.Focus()
+            self.Dispatcher.BeginInvoke(Action(lambda: setattr(editor, 'IsDropDownOpen', True)))
+            return
+        typed = args.EditingEventArgs
+        # Raw value (hidden characters included), never the visible_text display.
+        editor.Text = (typed.Text if isinstance(typed, TextCompositionEventArgs)
+                       else u'{0}'.format(self._value(row, field) or u''))
+        editor.Focus()
+        if isinstance(typed, TextCompositionEventArgs):
+            editor.CaretIndex = len(editor.Text)
+        else:
+            editor.SelectAll()
+
+    @_ui_guard('Edit')
+    def UIe_picker_closed(self, sender, args):
+        sender.DropDownClosed -= self.UIe_picker_closed
+        if self._editing is not None and self._editing.get('editor') is sender:
+            self.UI_sheets_grid.CommitEdit(DataGridEditingUnit.Cell, True)
+
+    @_ui_guard('Edit')
+    def UIe_end_edit(self, sender, args):
+        editing, self._editing = self._editing, None
+        if editing is None or editing.get('editor') is None:
+            return
+        if args.EditAction != DataGridEditAction.Commit:
+            self.Dispatcher.BeginInvoke(Action(self._after_cancel))
+            return
+        editor, field = editing['editor'], editing['field']
+        if isinstance(editor, ComboBox):
+            index = editor.SelectedIndex
+            if not 0 <= index < len(self._tb_types):
+                return
+            value = self._tb_types[index]['id']
+        else:
+            value = editor.Text
+        # Stage after the DataGrid finishes its own commit; Items.Refresh is illegal mid-edit.
+        self.Dispatcher.BeginInvoke(Action(lambda: self._after_edit(field, value, editing['targets'])))
+
+    @_ui_guard('Edit')
+    def _after_edit(self, field, value, targets):
+        self._stage(targets, field, value)
+
+    @_ui_guard('Edit')
+    def _after_cancel(self):
+        if self._refresh_due:
+            self._refresh_view()
+
+    @_ui_guard('Edit')
+    def UIe_grid_text(self, sender, args):
+        # Template columns do not start editing on typing without this hook.
+        if self._editing is None and args.Text and args.Text != u' ':
+            self.UI_sheets_grid.BeginEdit(args)
+
+    @_ui_guard('Keys')
+    def UIe_grid_key(self, sender, args):
+        grid = self.UI_sheets_grid
+        if args.Key == Key.Escape and self._editing is not None:
+            args.Handled = True
+            grid.CancelEdit(DataGridEditingUnit.Cell)
+            grid.CancelEdit(DataGridEditingUnit.Row)
+            self._editing = None
+            return
+        if args.Key == Key.D and (Keyboard.Modifiers & ModifierKeys.Control) and self._editing is None:
+            args.Handled = True
+            self._fill_down()
+
+    def _fill_down(self):
+        """Ctrl+D: the first selected row's value (current column) goes to the other selected rows."""
+        grid = self.UI_sheets_grid
+        field = self._field_of(grid.CurrentCell.Column)
+        selected = [item for item in grid.SelectedItems if isinstance(item, SheetRow)]
+        order = dict((row.Id, index) for index, row in enumerate(self._visible))
+        selected.sort(key=lambda row: order.get(row.Id, 0))
+        if field is None or len(selected) < 2:
+            self._set_message(u'Ctrl+D: select two or more rows, with the cursor in an editable column')
+            return
+        if self._sent:
+            return
+        value = self._value(selected[0], field)
+        if field == 'title_block' and value is None:
+            self._set_message(u'Ctrl+D: the first row has no single title block type to copy')
+            return
+        self._stage(selected[1:], field, value)
+
+    # ================================================================ yes / no + revisions
+    def _yesno_clicked(self, box):
+        slot = box.Tag
+        field = next((k for k, s in self._param_slots.items() if s == slot), None)
+        row = box.DataContext
+        if field is None or not isinstance(row, SheetRow):
+            return
+        if self._sent or not self._editable(row, field):
+            self._refresh_view()  # Undo the visual toggle.
+            return
+        self._stage(self._targets(row), field, u'Yes' if box.IsChecked else u'No')
+
+    def _open_revisions(self, row, targets):
+        if self._sent:
+            return
+        menu = self._new_menu()
+        cloud = set(row.data.get('cloud_revisions', []))
+        current = set(self._value(row, 'revisions'))
+        title = u'Revisions on {0}'.format(visible_text(row.data.get('number', u'')))
+        if len(targets) > 1:
+            title += u' and {0}'.format(counted(len(targets) - 1, 'more selected sheet'))
+        menu.Items.Add(self._menu_item(title, None, enabled=False))
+        menu.Items.Add(self._menu_item(u'Current revision (read from Revit): {0}'.format(row.CurrentRevision or u'—'),
+                                       None, enabled=False))
+        menu.Items.Add(Separator())
+        items = []
+        for rev in self._revisions:
+            rid = rev['id']
+            on_cloud, issued = rid in cloud, bool(rev.get('issued'))
+            item = self._menu_item(self._revision_label(rid, full=True), None, tag=rid, checkable=True,
+                                   checked=rid in current or on_cloud, enabled=not (on_cloud or issued))
+            if on_cloud:
+                item.ToolTip = u'on a cloud'
+            elif issued:
+                item.ToolTip = u'Issued: Revit does not add or remove an issued revision'
+            ToolTipService.SetShowOnDisabled(item, True)
+            menu.Items.Add(item)
+            items.append(item)
+
+        def closed(sender, args):
+            try:
+                chosen = tuple(sorted(item.Tag for item in items if item.IsChecked and item.Tag not in cloud))
+                if chosen != tuple(sorted(current)):
+                    self._stage(targets, 'revisions', chosen)
+            except Exception as ex:
+                report_error('Revisions', ex, self.handler.output, TOOL)
+        menu.Closed += closed
+        self._open_menu(menu, self.UI_sheets_grid, PlacementMode.MousePoint)
 
     # ================================================================ filters
     def _option_values(self):
@@ -370,6 +855,7 @@ class SheetStudioWindow(OABaseWindow):
 
     # ================================================================ rows
     def _refresh_rows(self):
+        self._commit_active()  # Clearing the collection mid-edit throws.
         query = self.UI_search.Text
         shown = [k for k in self._shown_params if k in self._loaded_params]
         visible = [row for row in self._rows
@@ -394,6 +880,9 @@ class SheetStudioWindow(OABaseWindow):
     def UIe_row_tick(self, sender, args):
         source = args.OriginalSource
         if not isinstance(source, CheckBox) or Object.ReferenceEquals(source, self._header_tick):
+            return
+        if isinstance(source.Tag, (str, text_type)) and source.Tag in self._param_slots.values():
+            self._yesno_clicked(source)  # A Yes/No parameter cell, not the row tick.
             return
         # The TwoWay binding already wrote IsSelected; only counts need updating.
         self._update_status()
@@ -442,19 +931,40 @@ class SheetStudioWindow(OABaseWindow):
         visible_ticked = sum(1 for row in self._visible if row.IsSelected)
         self._header_tick.IsChecked = (False if not visible_ticked else
                                        True if visible_ticked == shown else None)
+        self._update_buttons()
 
     def _set_message(self, text):
         self.UI_message.Text = text or u''
         self.UI_message.ToolTip = text or None
 
     def _update_controls(self):
-        idle = not (self._busy or self._pending or self._unresolved)
-        self.UI_btn_sets.IsEnabled = idle and self._loaded_once
         # Stays usable while a refused request waits, so the user can retry it.
         self.UI_btn_refresh.IsEnabled = not (self._busy or self._unresolved)
         self.UI_btn_columns.IsEnabled = self._loaded_once
+        self._update_buttons()
         if self._unresolved:
             self._set_message(u'Unresolved transaction. Close Sheet Studio and resolve Revit failures.')
+
+    def _update_buttons(self):
+        """Toolbar counts + enabled state, and the staged-edits footer."""
+        idle = self._idle() and self._loaded_once and not self._sent
+        staged = len(self._staged)
+        blocked = len(set(self._problems) & set(self._staged))
+        ticked = len(self._ticked())
+        labels = (None, u'Duplicate', u'Rename selected…', u'Delete', None)  # Same order as _write_buttons.
+        for button, tip, label in zip(self._write_buttons, self._button_tips, labels):
+            if label is not None:  # Acts on the ticked sheets: show the count, need at least one.
+                button.Content = u'{0} ({1})'.format(label, ticked) if ticked else label
+            button.IsEnabled = idle and not staged and (ticked > 0 or label is None)
+            button.ToolTip = WAIT_FOR_EDITS if staged else tip
+        self.UI_staged_count.Text = (u'{0} waiting'.format(counted(staged, 'change')) if staged
+                                     else u'No changes waiting')
+        self.UI_blocked_count.Text = u'{0} blocked'.format(blocked)
+        self.UI_blocked_count.Visibility = Visibility.Visible if blocked else Visibility.Collapsed
+        self.UI_btn_discard.IsEnabled = bool(staged) and not self._sent
+        self.UI_btn_preview.IsEnabled = bool(staged)
+        self.UI_btn_apply.Content = u'Apply {0}'.format(counted(staged, 'change'))
+        self.UI_btn_apply.IsEnabled = bool(staged - blocked) and idle
 
     @_ui_guard('Refresh')
     def UIe_refresh(self, sender, args):
@@ -486,7 +996,8 @@ class SheetStudioWindow(OABaseWindow):
             item.IsCheckable = True
             item.IsChecked = checked
             item.StaysOpenOnClick = True
-        item.Click += handler
+        if handler is not None:
+            item.Click += handler
         return item
 
     def _column_menu(self):
@@ -587,9 +1098,130 @@ class SheetStudioWindow(OABaseWindow):
         if error:
             self._set_message(u'Column choice not saved: {0}'.format(error))
 
+    # ================================================================ toolbar
+    # The dialogs live in ssn_actions (window side); each returns a request tuple
+    # or None. Imported lazily so this window loads even before that file exists.
+    def _can_write(self):
+        if self._staged:
+            self._set_message(WAIT_FOR_EDITS)
+            return False
+        return self._idle() and self._loaded_once and not self._sent
+
+    def _all_numbers(self):
+        return [r.get('number', u'') for r in self._all_data]
+
+    @_ui_guard('New sheet')
+    def UIe_new_sheets(self, sender, args):
+        if self._can_write():
+            import ssn_actions
+            request = ssn_actions.new_sheets_request(self, list(self._tb_types), self._all_numbers())
+            if request:
+                self._submit_write(request)
+
+    @_ui_guard('Duplicate')
+    def UIe_duplicate(self, sender, args):
+        ticked = self._ticked()
+        if ticked and self._can_write():
+            import ssn_actions
+            request = ssn_actions.duplicate_request(self, [row.data for row in ticked], self._all_numbers())
+            if request:
+                self._submit_write(request)
+
+    @_ui_guard('Rename selected')
+    def UIe_rename(self, sender, args):
+        ticked = self._ticked()
+        if ticked and self._can_write():
+            import ssn_actions
+            ids = set(row.Id for row in ticked)
+            others = [r.get('number', u'') for r in self._all_data if r['id'] not in ids]
+            request = ssn_actions.rename_request(self, [row.data for row in ticked], others)
+            if request:
+                self._submit_write(request)
+
+    @_ui_guard('Delete')
+    def UIe_delete(self, sender, args):
+        ticked = self._ticked()
+        if ticked and self._can_write():
+            import ssn_actions
+            request = ssn_actions.delete_request(self, [row.data for row in ticked])
+            if request:
+                self._submit_write(request)
+
+    # ================================================================ footer: discard / preview / apply
+    def _confirm(self, text):
+        return MessageBox.Show(self, text, TOOL, MessageBoxButton.YesNo,
+                               MessageBoxImage.Question) == MessageBoxResult.Yes
+
+    @_ui_guard('Discard edits')
+    def UIe_discard(self, sender, args):
+        self._commit_active()
+        if self._staged and not self._sent and self._confirm(
+                u'Discard {0}? The model is not touched.'.format(counted(len(self._staged), 'staged change'))):
+            self._staged, self._problems, self._failed = {}, {}, {}
+            self._revalidate()
+            self._refresh_view()
+            self._set_message(u'Edits discarded')
+
+    @_ui_guard('Preview changes')
+    def UIe_preview(self, sender, args):
+        self._open_preview()
+
+    @_ui_guard('Apply')
+    def UIe_apply(self, sender, args):
+        self._open_preview()  # Apply always goes through the preview first.
+
+    def _preview_items(self):
+        items = []
+        order = dict((row.Id, index) for index, row in enumerate(self._visible))
+        keys = sorted(self._staged, key=lambda k: (order.get(k[0], len(order)),
+                                                   natural_sort_key(self._row_by_id[k[0]].data.get('number', u'')),
+                                                   FIELD_LABELS.get(k[1], k[1])))
+        for key in keys:
+            sid, field = key
+            row = self._row_by_id[sid]
+            value = self._staged[key]
+            spec = self._by_key.get(field) or {}
+            blocks = row.data.get('title_blocks') or []
+            if key in self._problems:
+                kind, status = 'blocked', self._problems[key]
+            elif field == 'title_block' and len(blocks) > 1:
+                kind = 'confirm'
+                status = u'Changes all {0} title blocks on this sheet — tick to confirm'.format(len(blocks))
+            elif key in self._failed:
+                kind, status = 'change', u'Retry — last Apply failed: {0}'.format(self._failed[key])
+            else:
+                kind, status = 'change', u'Ready'
+            current = (self._original_display(row, field) if field in ('title_block', 'revisions')
+                       else self._preview_text(row, field, self._original(row, field)))
+            items.append({'key': key, 'number': visible_text(row.data.get('number', u'')),
+                          'name': visible_text(row.data.get('name', u'')),
+                          'field': FIELD_LABELS.get(field) or spec.get('label', field),
+                          'current': current, 'new': self._preview_text(row, field, value),
+                          'status': status, 'kind': kind})
+        return items
+
+    def _open_preview(self):
+        self._commit_active()
+        if not self._staged:
+            return
+        from ssn_preview import PreviewChangesDialog
+        dialog = PreviewChangesDialog(self._preview_items(), self)
+        dialog.ShowDialog()
+        keys = [key for key in (dialog.result_keys or ()) if key in self._staged and key not in self._problems]
+        if not keys:
+            return
+        if not (self._idle() and not self._sent):
+            self._set_message(u'Revit is busy — try Apply again in a moment')
+            return
+        self._sent = set(keys)
+        self._submit_write(('apply', tuple((sid, field, self._staged[(sid, field)]) for sid, field in keys)))
+        self._update_buttons()
+
     # ================================================================ sets
     @_ui_guard('Sets')
     def UIe_sets_menu(self, sender, args):
+        if not self._can_write():
+            return
         ticked = len(self._ticked())
         has_sets = bool(self._sets_list)
         menu = self._new_menu()
@@ -657,9 +1289,17 @@ class SheetStudioWindow(OABaseWindow):
     def UIe_closing(self, sender, args):
         if self._allow_close:
             return
-        if self._busy or self._pending:
+        if self._busy:  # only accepted work blocks closing; dispose() drops a refused request
             args.Cancel = True
             self._set_message(u'Wait for the Revit operation to finish before closing.')
+            return
+        try:
+            self._commit_active()
+            if self._staged and not self._confirm(u'Close Sheet Studio and discard {0}?'.format(
+                    counted(len(self._staged), 'staged change'))):
+                args.Cancel = True
+        except Exception as ex:
+            report_error('Close', ex, self.handler.output, TOOL)  # Never trap the user in the window.
 
     def UIe_closed(self, sender, args):
         if self.closed:

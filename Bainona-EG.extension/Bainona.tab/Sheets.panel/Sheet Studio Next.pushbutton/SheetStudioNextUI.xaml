@@ -27,15 +27,15 @@
             <Setter Property="Padding" Value="8,7,14,7"/>
             <Setter Property="MinWidth" Value="220"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
-                <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                <Border x:Name="UI_menu_bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
                     <DockPanel>
-                        <TextBlock x:Name="Check" DockPanel.Dock="Left" Width="20" Text="&#x2713;" Visibility="Hidden" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold"/>
+                        <TextBlock x:Name="UI_menu_check" DockPanel.Dock="Left" Width="20" Text="&#x2713;" Visibility="Hidden" Foreground="{DynamicResource BrandNavyLight}" FontWeight="Bold"/>
                         <ContentPresenter ContentSource="Header" TextBlock.Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"/>
                     </DockPanel>
                 </Border>
                 <ControlTemplate.Triggers>
-                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
-                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="UI_menu_check" Property="Visibility" Value="Visible"/></Trigger>
+                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="UI_menu_bd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
@@ -49,22 +49,22 @@
                 <StackPanel>
                     <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Cursor="Hand" Focusable="True">
                         <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-                            <Border x:Name="HeaderBd" Background="Transparent" Padding="2,8" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1">
+                            <Border x:Name="UI_section_header_bd" Background="Transparent" Padding="2,8" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock x:Name="Arrow" DockPanel.Dock="Left" Text="&#x25B8;" Width="16" FontSize="14" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="UI_section_arrow" DockPanel.Dock="Left" Text="&#x25B8;" Width="16" FontSize="14" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                     <ContentPresenter VerticalAlignment="Center"/>
                                 </DockPanel>
                             </Border>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#x25BE;"/></Trigger>
-                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderBd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="UI_section_arrow" Property="Text" Value="&#x25BE;"/></Trigger>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="UI_section_header_bd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate></ToggleButton.Template>
                         <ContentPresenter Content="{TemplateBinding Header}"/>
                     </ToggleButton>
-                    <ContentPresenter x:Name="Body" Visibility="Collapsed" Margin="16,8,0,6"/>
+                    <ContentPresenter x:Name="UI_section_body" Visibility="Collapsed" Margin="16,8,0,6"/>
                 </StackPanel>
-                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="UI_section_body" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
         </Style>
         <Style x:Key="SSN_Badge" TargetType="Border">
@@ -94,15 +94,54 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
         </Style>
-        <Style x:Key="SSN_NumberCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellText}">
+        <!-- Cell state lives in the Border's Tag: '' | staged | blocked | readonly. -->
+        <Style x:Key="SSN_Cell" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="-6,-2"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="staged"><Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/></Trigger>
+                <Trigger Property="Tag" Value="blocked">
+                    <Setter Property="Background" Value="{DynamicResource BrandAccentSoft}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrandDanger}"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </Trigger>
+                <Trigger Property="Tag" Value="readonly">
+                    <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SSN_CellLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="SSN_NumberCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellLabel}">
             <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
             <Setter Property="FontSize" Value="11"/>
-            <Setter Property="ToolTip" Value="{Binding NumberTip}"/>
             <Style.Triggers><DataTrigger Binding="{Binding HasHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger></Style.Triggers>
         </Style>
-        <Style x:Key="SSN_NameCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellText}">
-            <Setter Property="ToolTip" Value="{Binding NameTip}"/>
+        <Style x:Key="SSN_NameCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellLabel}">
             <Style.Triggers><DataTrigger Binding="{Binding HasHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="SSN_CellEditor" TargetType="TextBox">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="-6,-2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="SSN_CellPicker" TargetType="ComboBox">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="-6,-2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="SSN_FooterCount" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
         </Style>
     </Window.Resources>
     <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
@@ -196,11 +235,16 @@
                 <Grid Grid.Column="1" Margin="16,12,16,10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-                    <!-- Toolbar. Later steps add New sheet / Duplicate / Rename / Delete / Excel in UI_toolbar_actions. -->
+                    <!-- Toolbar. Write buttons are disabled while edits are staged (tooltip says why). Excel comes in a later step. -->
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="UI_btn_refresh" DockPanel.Dock="Right" Content="Refresh" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_refresh" ToolTip="Read the sheets again from the model"/>
                         <StackPanel x:Name="UI_toolbar_actions" Orientation="Horizontal">
-                            <Button x:Name="UI_btn_sets" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
+                            <Button x:Name="UI_btn_new" ToolTipService.ShowOnDisabled="True" Content="New sheet" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_new_sheets" ToolTip="Create new sheets"/>
+                            <Button x:Name="UI_btn_duplicate" ToolTipService.ShowOnDisabled="True" Content="Duplicate" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_duplicate" ToolTip="Duplicate the ticked sheets"/>
+                            <Button x:Name="UI_btn_rename" ToolTipService.ShowOnDisabled="True" Content="Rename selected&#x2026;" MinWidth="140" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rename" ToolTip="Rename or renumber the ticked sheets (prefix, suffix, find and replace)"/>
+                            <Button x:Name="UI_btn_delete" ToolTipService.ShowOnDisabled="True" Content="Delete" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_delete" ToolTip="Delete the ticked sheets"/>
+                            <Border Width="1" Height="24" Margin="4,0,12,0" Background="{DynamicResource BorderMedium}" VerticalAlignment="Center"/>
+                            <Button x:Name="UI_btn_sets" ToolTipService.ShowOnDisabled="True" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
                         </StackPanel>
                     </DockPanel>
 
@@ -224,24 +268,68 @@
                     </DockPanel>
 
                     <Grid Grid.Row="3">
+                        <!-- Editable: cells stage edits (ssn_window UIe_begin_edit / UIe_end_edit); nothing is written until Apply. -->
                         <DataGrid x:Name="UI_sheets_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                                  CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" IsReadOnly="True"
+                                  CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" IsReadOnly="False"
                                   SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                   RowHeight="30" FrozenColumnCount="3" EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                                  VirtualizingPanel.VirtualizationMode="Recycling" Sorting="UIe_sorting">
+                                  VirtualizingPanel.VirtualizationMode="Recycling" Sorting="UIe_sorting"
+                                  BeginningEdit="UIe_begin_edit" PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit"
+                                  PreviewTextInput="UIe_grid_text" PreviewKeyDown="UIe_grid_key">
                             <DataGrid.Columns>
                                 <!-- Header tick-all checkbox is created in ssn_window (UIe_tick_all). -->
-                                <DataGridTemplateColumn Width="38" CanUserSort="False" CanUserResize="False" CanUserReorder="False">
+                                <DataGridTemplateColumn Width="38" CanUserSort="False" CanUserResize="False" CanUserReorder="False" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Number" Binding="{Binding Number, Mode=OneWay}" Width="120" SortMemberPath="Number" CanUserReorder="False" ElementStyle="{StaticResource SSN_NumberCell}"/>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="280" MinWidth="140" SortMemberPath="Name" CanUserReorder="False" ElementStyle="{StaticResource SSN_NameCell}"/>
-                                <DataGridTextColumn Header="Title block" Binding="{Binding TitleBlock, Mode=OneWay}" Width="240" SortMemberPath="TitleBlock" ElementStyle="{StaticResource SSN_CellText}"/>
-                                <DataGridTextColumn Header="Current revision" Binding="{Binding CurrentRevision, Mode=OneWay}" Width="130" SortMemberPath="CurrentRevision" ElementStyle="{StaticResource SSN_CellText}"/>
+                                <DataGridTemplateColumn Header="Number" Width="120" SortMemberPath="Number" CanUserReorder="False">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NumberState}" ToolTip="{Binding NumberTip}"><TextBlock Text="{Binding Number}" Style="{StaticResource SSN_NumberCell}"/></Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
+                                        <TextBox Text="{Binding Number, Mode=OneWay}" Style="{StaticResource SSN_CellEditor}" FontFamily="{DynamicResource FontMono}" FontSize="11"/>
+                                    </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Name" Width="280" MinWidth="140" SortMemberPath="Name" CanUserReorder="False">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NameState}" ToolTip="{Binding NameTip}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSN_NameCell}"/></Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
+                                        <TextBox Text="{Binding Name, Mode=OneWay}" Style="{StaticResource SSN_CellEditor}"/>
+                                    </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Title block" Width="240" SortMemberPath="TitleBlock">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding TitleBlockState}" ToolTip="{Binding TitleBlockTip}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="&#x25BE;" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding TitleBlock}" Style="{StaticResource SSN_CellLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource SSN_CellPicker}" IsEditable="False"/>
+                                    </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
+                                </DataGridTemplateColumn>
+                                <!-- Opens a tick list of project revisions (UIe_begin_edit); never edited in place. -->
+                                <DataGridTemplateColumn Header="Revisions on sheet" Width="170" SortMemberPath="Revisions">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding RevisionsState}" ToolTip="{Binding RevisionsTip}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="&#x25BE;" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding Revisions}" Style="{StaticResource SSN_CellLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Current revision" Width="130" SortMemberPath="CurrentRevision" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="readonly" ToolTip="Read from Revit: the latest revision on this sheet"><TextBlock Text="{Binding CurrentRevision}" Style="{StaticResource SSN_CellLabel}"/></Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                         <!-- Empty states -->
@@ -260,8 +348,15 @@
             <!-- Footer -->
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,8">
                 <DockPanel>
-                    <TextBlock x:Name="UI_message" DockPanel.Dock="Right" MaxWidth="700" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="UI_status" Text="0 sheets · 0 ticked" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="UI_staged_count" Text="No changes waiting" Style="{StaticResource SSN_FooterCount}"/>
+                        <TextBlock x:Name="UI_blocked_count" Visibility="Collapsed" Foreground="{DynamicResource BrandDanger}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button x:Name="UI_btn_discard" Content="Discard edits" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_discard" ToolTip="Forget every staged edit; the model is not touched"/>
+                        <Button x:Name="UI_btn_preview" Content="Preview changes" MinWidth="124" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_preview" ToolTip="List every staged change, before and after"/>
+                        <Button x:Name="UI_btn_apply" Content="Apply changes" MinWidth="132" Height="32" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_apply" ToolTip="Review the changes, then write them to the model in one undo step"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_status" DockPanel.Dock="Left" Text="0 sheets · 0 ticked" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="UI_message" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                 </DockPanel>
             </Border>
         </Grid>
