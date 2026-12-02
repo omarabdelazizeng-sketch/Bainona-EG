@@ -59,7 +59,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; shared electrical.py changed, full Revit restart required.
+- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; shared electrical.py changed, full Revit restart required.
 - [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -158,6 +158,7 @@ from bainona.links import (
     collect_nested_placements,
     get_loaded_link_instances_by_type,
 )
+from bainona.panel_bridge_logic import distribute_classification_load
 from bainona.panel_roles import role_from_names, tower_code
 from bainona.params import set_param
 from bainona.worksets import get_user_worksets
@@ -568,6 +569,7 @@ def scan_smdps_for_mdp(mdp_choice, existing):
             host_key = _panel_name(host_panel).lower()
             host_name_counts[host_key] = host_name_counts.get(host_key, 0) + 1
     planned_names = set()
+    host_levels = get_all_levels(doc)
     for type_id, instances in grouped.items():
         if any(_is_overlay_link(inst) for inst in instances):
             notes.append('overlay link skipped: {0}'.format(
@@ -629,6 +631,11 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                         status += '; same file also placed at {0}'.format(
                             ', '.join(others))
                 name = elec.get_panel_name(panel) or _elem_name(panel)
+                linked_point = _location_point(panel)
+                host_point = (transform.OfPoint(linked_point)
+                              if linked_point is not None else None)
+                level = (_host_level(host_point.Z, host_levels)
+                         if host_point is not None else None)
                 name_key = name.lower()
                 host_count = host_name_counts.get(name_key, 0)
                 if ((old_copy is None and host_count > 0) or
@@ -641,7 +648,9 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                 row = BridgeRow(
                     link_name=link_name, link_instance_id=id_int(inst.Id),
                     linked_dp_id=id_int(panel.Id), dp_name=name,
-                    level_id=INVALID_INT, level_name='',
+                    level_id=(id_int(level.Id) if level is not None
+                              else INVALID_INT),
+                    level_name=_elem_name(level) if level is not None else '',
                     loads_internal=loads, load_display=display,
                     notes=load_notes, existing_id=(id_int(old_copy.Id)
                                                    if old_copy is not None else None),
@@ -649,6 +658,7 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                     diversity=elec.panel_diversity(panel), source=source,
                     kind='Linked SMDP', status=status)
                 row.PanelName = name
+                row.host_point = host_point
                 row.IsSelected = selected
                 rows.append(row)
                 classifications.update(loads.keys())
@@ -728,6 +738,14 @@ def _verify_linked_smdp_copy(row, panel, target_mdp):
         problems.append('direct carriers: expected {0}, got {1}'.format(
             elec.format_apparent(doc, wanted_direct),
             elec.format_apparent(doc, got_direct)))
+    for classification, wanted in row.loads_internal.items():
+        if wanted <= 0:
+            continue
+        got = _carrier_total({classification: own_carriers.get(classification, [])})
+        if abs(got - wanted) > max(0.05, wanted * VERIFY_TOLERANCE):
+            problems.append('{0} carriers: expected {1}, got {2}'.format(
+                classification, elec.format_apparent(doc, wanted),
+                elec.format_apparent(doc, got)))
     link_inst = doc.GetElement(make_id(row.link_instance_id))
     link_doc = link_inst.GetLinkDocument() if link_inst is not None else None
     source = link_doc.GetElement(make_id(row.linked_dp_id)) if link_doc else None
@@ -757,7 +775,12 @@ def _verify_linked_smdp_copy(row, panel, target_mdp):
             for phase, wanted in wanted_phases.items():
                 got = phases.get(phase, 0.0)
                 if abs(got - wanted) > max(0.05, wanted * VERIFY_TOLERANCE):
-                    problems.append('phase {0} differs from linked SMDP'.format(phase))
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;WARN {0}: phase {1} differs from '
+                        'linked SMDP: expected {2}, panel reports {3}'.format(
+                            row.PanelName, phase,
+                            elec.format_apparent(doc, wanted),
+                            elec.format_apparent(doc, got)))
     return problems
 
 
@@ -1100,7 +1123,18 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
                           if row.phase_totals else 1)
     level = doc.GetElement(make_id(row.level_id))
     if level is None:
-        level = doc.GetElement(dp_elem.LevelId)
+        try:
+            level_id = dp_elem.LevelId
+            if id_int(level_id) != INVALID_INT:
+                level = doc.GetElement(level_id)
+        except Exception:
+            level = None
+    if level is None:
+        point = _location_point(dp_elem)
+        if point is None:
+            point = getattr(row, 'host_point', None)
+        if point is not None:
+            level = _host_level(point.Z, get_all_levels(doc))
     if level is None:
         raise Exception('the level this DP sits on could not be resolved')
     voltage = _dp_ground_voltage_internal(dp_elem)
@@ -1731,24 +1765,12 @@ def _phase_targets(dp_elem, row, carriers, resolved):
     for classification, value in row.loads_internal.items():
         if classification not in resolved or value <= 0:
             continue
-        share = elec.split_across_phases(value, row.phase_totals)
-
-        # Count carriers per phase for this classification (PLB-2)
-        phase_counts = {}
-        for slot, (cls, _index, _carrier) in enumerate(ordered):
-            if cls == classification:
-                p = phase_of.get(slot)
-                if p:
-                    phase_counts[p] = phase_counts.get(p, 0) + 1
-
-        row_values = []
-        for slot, (cls, _index, _carrier) in enumerate(ordered):
-            if cls == classification:
-                p = phase_of.get(slot)
-                count = phase_counts.get(p, 0)
-                phase_share = share.get(p, 0.0)
-                val = (phase_share / count) if count > 0 else 0.0
-                row_values.append(val)
+        carrier_phases = [
+            phase_of.get(slot)
+            for slot, (cls, _index, _carrier) in enumerate(ordered)
+            if cls == classification]
+        row_values = distribute_classification_load(
+            value, row.phase_totals, carrier_phases)
 
         if row_values:
             targets[classification] = row_values
@@ -2116,7 +2138,7 @@ def _tag(new_dp, row):
     if p.IsReadOnly:
         return 'Comments parameter is read-only'
     try:
-        if getattr(row, 'kind', '') == 'Linked SMDP':
+        if getattr(row, 'Kind', '') == 'Linked SMDP':
             tag_val = '{0}|SMDP|{1}|{2}'.format(
                 COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
         else:
@@ -2166,13 +2188,13 @@ def verify_panel(new_dp, row):
                     for c in carried
                     if c in row.loads_internal and row.loads_internal[c] > 0
                 )
-                if wanted_phase <= 0:
-                    continue
                 got = got_phases.get(phase, 0.0)
-                if abs(got - wanted_phase) > wanted_phase * VERIFY_TOLERANCE:
-                    problems.append(
-                        'phase {0}: expected {1}, panel reports {2}'.format(
-                            phase,
+                if abs(got - wanted_phase) > max(
+                        0.05, wanted_phase * VERIFY_TOLERANCE):
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;WARN {0}: phase {1} differs from '
+                        'source split: expected {2}, panel reports {3}'.format(
+                            row.PanelName, phase,
                             elec.format_apparent(doc, wanted_phase),
                             elec.format_apparent(doc, got)))
 
