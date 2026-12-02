@@ -28,6 +28,14 @@ class PanelRolesTests(unittest.TestCase):
             ('ADP', '', None),
             ('', 'DPX', None),
             ('', 'SMDPANEL', None),
+            ('BEC_EL_EQ_DISTRIBUTION BOARD SURFACE', 'DB', 'DP'),
+            ('IBA_DB', 'DB-EP', 'DP'),
+            ('IBA_SMDB', 'SMDB-EP', 'SMDP'),
+            ('IBA_MDB', 'LV Panel', 'MDP'),
+            ('IBA_MSMDB_3200x1000', 'LV Panel', 'MDP'),
+            ('IBA_EMDB_2000x800', 'EMDB_2000x800', 'MDP'),
+            ('', 'DBX', None),
+            ('', 'ADB', None),
         )
         for case in cases:
             if len(case) == 2:
