@@ -47,6 +47,9 @@ passing live test by Claude counts as confirmation, per the owner).
 
 ## 4. Outcome
 
+- **Before counting it as confirmed:** the tested commit (the sha the script printed) must
+  be the PR head — `gh pr view <n> --json headRefOid`. If the PR moved on, re-bench and
+  re-test the new head.
 - **Works:** in the same PR, bump the tool version (`c` for a feature, `v` for a fix, lower
   parts zeroed, identical string in `bundle.yaml` and `script.py`), turn the `pending test`
   line into that version's line, add the `LESSONS_LEARNED.md` entry if something non-obvious
