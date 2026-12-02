@@ -45,8 +45,8 @@ if exist "%TARGET%\" if not exist "%TARGET%\Bainona.tab\" goto :bad_target
 
 echo.
 echo  About to MIRROR (files on the server that are not here get deleted):
-echo    FROM  %SOURCE%
-echo    TO    %TARGET%
+echo    FROM  "%SOURCE%"
+echo    TO    "%TARGET%"
 echo.
 set "CONFIRM="
 set /p "CONFIRM=Type Y and press Enter to continue: "
@@ -83,7 +83,7 @@ goto :end
 :no_source
 echo.
 echo  [ERROR] Source folder not found next to this script:
-echo    %SOURCE%
+echo    "%SOURCE%"
 echo  Run this .bat from inside your Bainona-EG repo.
 echo.
 pause
@@ -92,7 +92,7 @@ goto :end
 :bad_source
 echo.
 echo  [ERROR] Source looks empty or invalid - no Bainona.tab:
-echo    %SOURCE%
+echo    "%SOURCE%"
 echo  Aborting so /MIR cannot wipe the server.
 echo.
 pause
@@ -101,7 +101,7 @@ goto :end
 :no_server
 echo.
 echo  [ERROR] Cannot reach the server share:
-echo    %SERVER_ROOT%
+echo    "%SERVER_ROOT%"
 echo  Check your network / VPN, and that you can open that
 echo  path in File Explorer, then try again.
 echo.
@@ -111,7 +111,7 @@ goto :end
 :bad_target
 echo.
 echo  [ERROR] The target exists but is not a Bainona copy - no Bainona.tab:
-echo    %TARGET%
+echo    "%TARGET%"
 echo  Check BAINONA_SERVER_ROOT. Aborting so /MIR cannot overwrite it.
 echo.
 pause
