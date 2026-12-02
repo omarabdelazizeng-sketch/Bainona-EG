@@ -129,3 +129,14 @@ The fixture setup intentionally fails loudly when the installed panel family,
 carrier connectors, electrical settings, or project template do not support the
 requested network. Save the full `out` list for diagnosis; do not report
 headless assertions as passed if the matching `SCENARIO` line reports failures.
+
+## 4. Run the real tool windows on another model
+
+`ee_launch.py` runs this checkout's real `script.py` (real WPF windows) inside an
+ExternalEvent, without touching the installed pyRevit extension. Call it through
+the pyRevit MCP `run_query` with script
+`from System.IO import File
+exec(compile(File.ReadAllText(inputs['harness']), inputs['harness'], 'exec'))`
+and inputs `harness` (this file), `script` (the bundle's `script.py`), `bundle`,
+`lib`, and `log`. The log gets `finished ok` or a traceback when the tool exits.
+Use it only on a detached copy of a real model, and never save that model.
