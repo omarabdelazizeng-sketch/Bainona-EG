@@ -16,6 +16,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
   New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
 
+## [1.53.4]
+### Removed
+- **Outdated notes**: `TODO_FROM_REFACTOR.md` (every item resolved), `migration_audit.md` (the move to
+  `bundle.yaml` is finished) and `audit/duplication.md` (May 2026 audit). `.coderabbit.yaml` no longer lists the
+  deleted `lib/Samples` and `lib/pychilizer` folders. `diroots-vs-bainona.html` is now git-ignored. No tool changed.
+
 ## [1.53.3]
 ### Changed
 - **Docs site videos now come from the private media repo.** The tutorial clips moved from this repo's
