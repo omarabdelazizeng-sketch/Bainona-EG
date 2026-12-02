@@ -60,7 +60,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 _____________________________________________________________________
 Last Updates:
 - [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; Fill moves an existing stand-in fed by another board only when its row (unticked by default, status names the board) is ticked; board capacity (poles used and side-by-side slots) checked before building with a continue/stop prompt; Fill into an SMDP copy filters to the link it came from and warns when the copy exceeds its source; shared electrical.py changed, full Revit restart required.
-- [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
+- [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type (DB counts as DP, SMDB as SMDP, MDB/MSMDB/EMDB as MDP), offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.

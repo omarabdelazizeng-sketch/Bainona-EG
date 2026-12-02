@@ -6,8 +6,8 @@ import re
 
 _ROLE_TOKENS = (
     ('SMDP', ('SMDP', 'SMDB')),
-    ('MDP', ('MDP', 'MDB')),
-    ('DP', ('DP',)),
+    ('MDP', ('MDP', 'MDB', 'MSMDB', 'EMDB')),
+    ('DP', ('DP', 'DB')),
 )
 _TOWER_RE = re.compile(r'T[0-9]{1,3}', re.IGNORECASE)
 
