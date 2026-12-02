@@ -54,6 +54,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -148,8 +149,10 @@ from pyrevit import script as pyscript
 from bainona import electrical as elec
 from bainona.links import (
     LoggingFailuresPreprocessor,
+    collect_nested_placements,
     get_loaded_link_instances_by_type,
 )
+from bainona.panel_roles import role_from_names, tower_code
 from bainona.params import set_param
 from bainona.worksets import get_user_worksets
 from oa_utils import get_all_levels, iter_with_progress, nearest_level
@@ -353,15 +356,94 @@ def _level_of(elem, levels):
 # BOARD + WORKSET COLLECTION
 # =============================================================================
 
+HOST_EQUIPMENT_DIAGNOSTICS = []
+
+
+def _panel_role(elem):
+    """Read family and type names defensively, then classify the panel."""
+    family_name = ''
+    type_name = ''
+    symbol = None
+    try:
+        symbol = elem.Symbol
+    except Exception:
+        pass
+    try:
+        family_name = symbol.Family.Name or ''
+    except Exception:
+        pass
+    if symbol is not None:
+        try:
+            type_name = Element.Name.GetValue(symbol) or ''
+        except Exception:
+            type_name = ''
+        if not type_name:
+            for bip_name in ('SYMBOL_NAME_PARAM', 'ALL_MODEL_TYPE_NAME'):
+                try:
+                    param = symbol.get_Parameter(getattr(BuiltInParameter, bip_name))
+                    if param is not None:
+                        type_name = param.AsString() or param.AsValueString() or ''
+                    if type_name:
+                        break
+                except Exception:
+                    pass
+    return role_from_names(family_name, type_name)
+
+
+def _type_name(elem):
+    """Best-effort type label used only in the no-SMDP diagnostic."""
+    try:
+        symbol = elem.Symbol
+        try:
+            value = Element.Name.GetValue(symbol) or ''
+            if value:
+                return value
+        except Exception:
+            pass
+        for bip_name in ('SYMBOL_NAME_PARAM', 'ALL_MODEL_TYPE_NAME'):
+            try:
+                param = symbol.get_Parameter(getattr(BuiltInParameter, bip_name))
+                if param is not None:
+                    value = param.AsString() or param.AsValueString() or ''
+                    if value:
+                        return value
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return ''
+
+
+def _instance_display_name(inst):
+    try:
+        return Element.Name.GetValue(inst) or _elem_name(inst)
+    except Exception:
+        return _elem_name(inst)
+
+
 def collect_smdb_choices(levels):
-    """Every host panel offered as a board to fill.
+    """Only host SMDP panels offered as a board to fill.
 
     Panels this tool built are excluded -- a stand-in must never become a
     target.
     """
+    del HOST_EQUIPMENT_DIAGNOSTICS[:]
     choices = []
     for equip in elec.collect_electrical_equipment(doc):
         if _comments(equip).startswith(COMMENTS_TAG):
+            continue
+        family_name = ''
+        try:
+            family_name = equip.Symbol.Family.Name or ''
+        except Exception:
+            pass
+        type_name = _type_name(equip)
+        role = _panel_role(equip)
+        HOST_EQUIPMENT_DIAGNOSTICS.append(
+            u'{0} : {1} -> {2}'.format(
+                family_name or u'(unknown family)',
+                type_name or u'(unknown type)', role or u'none'))
+        if role != 'SMDP':
             continue
         level_id, level_name = _level_of(equip, levels)
 
@@ -490,6 +572,14 @@ def scan_links(smdb_choice, levels, existing):
     classifications = set()
     notes = []
     target_level = smdb_choice.LevelId
+    nested_by_id = {}
+    try:
+        placements, placement_notes = collect_nested_placements(doc)
+        for placement in placements:
+            nested_by_id[int(placement.leaf_id)] = placement
+    except Exception as ex:
+        notes.append(u'Nested link ancestry unavailable; Source shows only '
+                     u'the link instance name ({0}).'.format(ex))
 
     for type_id, instances in grouped.items():
         link_doc = None
@@ -513,10 +603,16 @@ def scan_links(smdb_choice, levels, existing):
         # Read the panels ONCE for this link file.
         panels = []
         panel_count = 0
+        skipped_roles = {'SMDP': 0, 'MDP': 0, 'other': 0}
         for equip in elec.collect_electrical_equipment(link_doc):
             if not elec.is_panel(equip):
                 continue
             panel_count += 1
+            role = _panel_role(equip)
+            if role != 'DP':
+                key = role if role in ('SMDP', 'MDP') else 'other'
+                skipped_roles[key] += 1
+                continue
             loads, panel_notes = elec.loads_by_classification(
                 equip, has_carrier=has_carrier_family)
             if not loads:
@@ -528,6 +624,14 @@ def scan_links(smdb_choice, levels, existing):
             diversity = elec.panel_diversity(equip)
             panels.append((equip, loads, panel_notes, phase_totals,
                            diversity))
+
+        skipped_total = sum(skipped_roles.values())
+        if skipped_total:
+            excluded.add(
+                u'{0}: skipped {1} panel(s) that are not DPs '
+                u'(SMDP {2}, MDP {3}, other {4})'.format(
+                    link_name, skipped_total, skipped_roles['SMDP'],
+                    skipped_roles['MDP'], skipped_roles['other']))
 
         if not panels:
             if not panel_count:
@@ -542,10 +646,21 @@ def scan_links(smdb_choice, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
+            source = _instance_display_name(inst)
+            try:
+                placement = nested_by_id.get(id_int(inst.Id))
+                if placement is not None and placement.hops:
+                    parent_labels = [hop.label for hop in placement.hops[:-1]]
+                    parent_labels.reverse()
+                    if parent_labels:
+                        source = u'{0}  <  {1}'.format(
+                            source, u'  <  '.join(parent_labels))
+            except Exception:
+                pass
             for equip, loads, panel_notes, phases, diversity in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
                                 link_name, levels, existing, phases,
-                                diversity)
+                                diversity, source)
                 if row is None:
                     excluded.add('{0}: "{1}" has no location to place a '
                                  'stand-in at'.format(
@@ -576,7 +691,7 @@ def scan_links(smdb_choice, levels, existing):
 
 
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, phase_totals, diversity):
+              levels, existing, phase_totals, diversity, source=''):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -608,6 +723,7 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
                      if existing_elem is not None else None),
         phase_totals=phase_totals,
         diversity=diversity,
+        source=source,
     )
     row.host_point = host_pt
     return row
@@ -1767,10 +1883,14 @@ def main():
     output.print_md('**[1] Reading host panels...**')
     smdb_choices = collect_smdb_choices(levels)
     if not smdb_choices:
+        output.print_md('**Host electrical equipment inspected (up to 30):**')
+        for item in HOST_EQUIPMENT_DIAGNOSTICS[:30]:
+            output.print_md('&nbsp;&nbsp;&nbsp;{0}'.format(item))
         TaskDialog.Show(
             __title__,
-            'No electrical equipment found in this model.\n\n'
-            'Place the board you want to fill first, then run the tool.')
+            'No SMDP panel was found. The family or type name must contain '
+            'SMDP (or SMDB).\n\n'
+            'Place or rename the tower SMDP board, then run the tool again.')
         return
 
     workset_choices = collect_workset_choices()
@@ -1827,7 +1947,8 @@ def main():
                      if setup.result_workset is not None else 'active')
 
     window = OA_PanelBridgeWindow(
-        rows, classifications, smdb_choice, workset_label)
+        rows, classifications, smdb_choice, workset_label,
+        tower_code(smdb_choice.Name) or u'')
     window.ShowDialog()
     if window.result_action != 'build':
         output.print_md('**[SKIP] Cancelled at the grid.**')
@@ -1838,7 +1959,7 @@ def main():
         output.print_md('**[ERROR] Target board no longer exists.**')
         return
 
-    selected = [r for r in rows if r.IsSelected]
+    selected = list(window.result_rows)
     output.print_md('**[3] Building {0} panel(s) into {1}...**'.format(
         len(selected), smdb_choice.Name))
 

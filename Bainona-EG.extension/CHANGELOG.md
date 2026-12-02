@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.54.0]
+### Changed (`pending test`)
+- **Panel Load Bridge: DP / SMDP by family type.** A panel is a DP, SMDP or MDP when its family name or type name
+  contains that word (SMDB and MDB count too). The first window offers only SMDP boards; the grid offers only DP
+  panels from the links, and each link that held other panels gets one line saying how many were skipped.
+### Added (`pending test`)
+- **Panel Load Bridge: Source column and Tower filter.** Source shows the link placement and, for a link attached inside
+  another link (podium apartments), its parent links. The Tower box starts with the T-code from the SMDP's name
+  (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
+  New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
+
 ## [1.53.0]
 **Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
 Shared `lib/bainona` modules changed: a full Revit restart is needed.

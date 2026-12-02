@@ -32,12 +32,12 @@ tooltip: >
     workset or Comments.
 
   How-To:
-    1. Click the button, pick the SMDB you want to fill and the workset
-       the new panels land on.
-    2. The tool finds every linked DP on that board's level and shows the
-       mapping grid. Set the naming pattern ({Panel} / {Link} / {Level} /
-       {#}) -- the grid previews the result live.
-    3. Review the Status column, then Build.
+    1. Click the button, pick the SMDP you want to fill (its family or type
+       name must contain SMDP; SMDB is also accepted) and the workset.
+    2. The tool offers only DP panels from the links on the SMDP's level.
+       Use the Tower filter to keep the DPs for that tower, then set the
+       naming pattern ({Panel} / {Link} / {Level} / {#}).
+    3. Review the Status and Source columns, then Build the visible ticked rows.
 
   Re-run safety:
     Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>".
@@ -76,6 +76,7 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+  - [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type, offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.

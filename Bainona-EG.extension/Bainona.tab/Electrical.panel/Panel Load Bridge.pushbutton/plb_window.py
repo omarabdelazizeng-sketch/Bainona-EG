@@ -146,9 +146,11 @@ class BridgeRow(object):
 
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
-                 existing_id=None, phase_totals=None, diversity=None):
+                 existing_id=None, phase_totals=None, diversity=None,
+                 source=''):
         self.IsSelected = True
         self.LinkName = link_name
+        self.Source = source or link_name or u''
         self.DpName = dp_name
         self.LevelName = level_name
         self.PanelName = dp_name
@@ -282,16 +284,20 @@ class OA_PanelBridgeWindow(OABaseWindow):
         by TwoWay binding.
     """
 
-    def __init__(self, rows, classifications, smdb_choice, workset_label):
+    def __init__(self, rows, classifications, smdb_choice, workset_label,
+                 tower_filter=u''):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_PanelBridgeWindow, self).__init__()
 
         self.result_action = None
+        self.result_rows = []
 
-        self._all_rows = list(rows)
+        self._all_items = list(rows)
+        self._all_rows = self._all_items
         self._classifications = list(classifications)
         self._smdb = smdb_choice
         self._ui_ready = False
+        self.UI_tower_filter.Text = tower_filter or u''
 
         self._collection = ObservableCollection[BridgeRow]()
         self._add_classification_columns()
@@ -334,13 +340,19 @@ class OA_PanelBridgeWindow(OABaseWindow):
 
         Build · Link · DP Name · Panel Name
         """
-        return 4
+        return 5
 
     # ---- handlers --------------------------------------------------------
 
     def UIe_pattern_changed(self, sender, e):
         if not self._ui_ready:
             return
+        self._apply_names()
+
+    def UIe_tower_filter_changed(self, sender, e):
+        if not self._ui_ready:
+            return
+        self._rebuild_collection()
         self._apply_names()
 
     def UIe_btn_select_all(self, sender, e):
@@ -350,7 +362,8 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._set_all(False)
 
     def UIe_btn_build(self, sender, e):
-        selected = [r for r in self._all_rows if r.IsSelected]
+        visible = self._visible_rows()
+        selected = [r for r in visible if r.IsSelected]
         if not selected:
             self._alert('Tick at least one panel to build.')
             return
@@ -388,6 +401,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
             return
 
         self.result_action = 'build'
+        self.result_rows = selected
         self.Close()
 
     def UIe_btn_cancel(self, sender, e):
@@ -402,7 +416,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
     # ---- private ---------------------------------------------------------
 
     def _set_all(self, value):
-        self._set_panel_ticks(self._all_rows, value)
+        self._set_panel_ticks(self._visible_rows(), value)
 
     def _set_panel_ticks(self, items, value):
         for item in items:
@@ -416,8 +430,15 @@ class OA_PanelBridgeWindow(OABaseWindow):
         NOT needed for user checkbox clicks -- TwoWay binding handles those.
         """
         self._collection.Clear()
-        for r in self._all_rows:
+        for r in self._visible_rows():
             self._collection.Add(r)
+
+    def _visible_rows(self):
+        text = (self.UI_tower_filter.Text or u'').strip().lower()
+        if not text:
+            return list(self._all_items)
+        return [r for r in self._all_items
+                if text in (r.Source or u'').lower()]
 
     def _read_pattern_inputs(self):
         pattern = self.UI_pattern.Text or u''
@@ -445,8 +466,9 @@ class OA_PanelBridgeWindow(OABaseWindow):
             self._refresh_status_label(
                 u'Pattern and counter start / step / pad must be filled in.')
             return
-        names = build_panel_names(self._all_rows, pattern, start, step, pad)
-        for row, name in zip(self._all_rows, names):
+        visible = self._visible_rows()
+        names = build_panel_names(visible, pattern, start, step, pad)
+        for row, name in zip(visible, names):
             row.PanelName = name
         self._refresh_in_place()
         self._refresh_status_label()
@@ -476,14 +498,15 @@ class OA_PanelBridgeWindow(OABaseWindow):
         if override:
             self.UI_status.Text = override
             return
-        total = len(self._all_rows)
-        picked = len([r for r in self._all_rows if r.IsSelected])
-        errors = len([r for r in self._all_rows
+        visible = self._visible_rows()
+        total = len(self._all_items)
+        shown = len(visible)
+        picked = len([r for r in visible if r.IsSelected])
+        errors = len([r for r in visible
                       if r.IsSelected and r.Severity == STATUS_ERROR])
-        warns = len([r for r in self._all_rows
+        warns = len([r for r in visible
                      if r.IsSelected and r.Severity == STATUS_WARN])
-        text = u'{0} linked DP(s) on this level - {1} ticked'.format(
-            total, picked)
+        text = u'{0} of {1} shown, {2} ticked'.format(shown, total, picked)
         if self._smdb.SlotCount is not None:
             text += u' - board has {0} slots'.format(self._smdb.SlotCount)
         if errors:

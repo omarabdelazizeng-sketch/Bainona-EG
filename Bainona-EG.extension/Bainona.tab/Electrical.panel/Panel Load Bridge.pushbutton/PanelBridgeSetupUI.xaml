@@ -41,7 +41,7 @@
                 <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"
                            Text="Pick the board you want to fill. The tool copies each DP out of your links, adds small empty carrier families to hold the load, wires them up, and writes the numbers. Nothing to build by hand."/>
 
-                <TextBlock Text="SMDB to fill" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                <TextBlock Text="SMDP to fill" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                 <ComboBox x:Name="UI_smdb_combo" Height="28" VerticalContentAlignment="Center"
                           Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}"
                           BorderBrush="{DynamicResource BorderLight}"
