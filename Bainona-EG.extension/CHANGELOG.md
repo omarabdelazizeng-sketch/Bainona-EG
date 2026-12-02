@@ -24,13 +24,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.54.0]
 ### Changed (`pending test`)
 - **Panel Load Bridge: DP / SMDP by family type.** A panel is a DP, SMDP or MDP when its family name or type name
-  contains that word (SMDB and MDB count too). The first window offers only SMDP boards; the grid offers only DP
+  contains that word (DB counts as DP, SMDB as SMDP, MDB, MSMDB and EMDB as MDP). The first window offers only SMDP boards; the grid offers only DP
   panels from the links, and each link that held other panels gets one line saying how many were skipped.
 ### Added (`pending test`)
 - **Panel Load Bridge: Source column and Tower filter.** Source shows the link placement and, for a link attached inside
   another link (podium apartments), its parent links. The Tower box starts with the T-code from the SMDP's name
   (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
   New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
+
+## [1.53.4]
+### Removed
+- **Outdated notes**: `TODO_FROM_REFACTOR.md` (every item resolved), `migration_audit.md` (the move to
+  `bundle.yaml` is finished) and `audit/duplication.md` (May 2026 audit). `.coderabbit.yaml` no longer lists the
+  deleted `lib/Samples` and `lib/pychilizer` folders. `diroots-vs-bainona.html` is now git-ignored. No tool changed.
 
 ## [1.53.3]
 ### Changed

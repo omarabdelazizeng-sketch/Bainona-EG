@@ -96,3 +96,6 @@ docs-site/assets/videos/**/*.mp4
 
 # Local sample media (pyRevit clones the whole repo onto every office PC)
 /Video Sample/
+
+# Personal comparison page, kept local
+/diroots-vs-bainona.html
