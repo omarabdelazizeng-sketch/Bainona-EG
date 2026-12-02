@@ -26,6 +26,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   then number; new / changed / missing / blocked rows; never deletes) and the Rename selected preview.
   Tests: `test_sheet_studio_sync.py`, `test_sheet_studio_next.py`.
 ### Changed
+- **Sheet Studio 1.5.0.0**: steps 1-3 confirmed in Revit by the owner. Fixed before confirmation: the grid's
+  title block dropdown and text editors were white with pale text in dark mode.
 - The current tool stays as **Sheet Studio (old)** (title only, version 1.4.1.0) until every page is rebuilt.
 
 ## [1.53.4]

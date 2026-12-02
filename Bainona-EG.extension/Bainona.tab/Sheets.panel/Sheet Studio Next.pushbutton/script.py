@@ -2,7 +2,7 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.4.1.0
+__doc__ = """Version = 1.5.0.0
 Date    = 02.12.2026
 
 Sheets page in a window that stays open while you work in Revit.
@@ -21,8 +21,8 @@ How-To:
 The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
 
 Last Updates:
-- [02.12.2026] pending test -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
-- [02.12.2026] pending test -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
+- [02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
+- [02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
 """
 
 import os
@@ -35,7 +35,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.4.1.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.5.0.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent

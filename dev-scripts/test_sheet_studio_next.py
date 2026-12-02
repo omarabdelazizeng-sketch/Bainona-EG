@@ -22,9 +22,9 @@ BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
 OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
-VERSION = '1.4.1.0'
-PENDING = '[02.12.2026] pending test -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
-PENDING_EDITING = ('[02.12.2026] pending test -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
+VERSION = '1.5.0.0'
+PENDING = '[02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
+PENDING_EDITING = ('[02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
                    'multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; '
                    'toolbar New sheet / Duplicate / Rename selected / Delete')
 

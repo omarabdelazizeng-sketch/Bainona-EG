@@ -1,6 +1,6 @@
 title: Sheet Studio
 tooltip: |
-  Version = 1.4.1.0
+  Version = 1.5.0.0
   Date    = 02.12.2026
 
   Sheets page in a window that stays open while you work in Revit.
@@ -19,8 +19,8 @@ tooltip: |
   The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
 
   Last Updates:
-  - [02.12.2026] pending test -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
-  - [02.12.2026] pending test -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
+  - [02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
+  - [02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
 author: Omar Abdelaziz
 context: doc-project
 engine:
