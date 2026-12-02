@@ -1,0 +1,29 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Duplicate sheets" Width="700" Height="590" MinWidth="620" MinHeight="520"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize" Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner" FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5"><Grid>
+        <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+        <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag"><StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"><Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/><TextBlock Text="Duplicate sheets" Style="{DynamicResource OAWindowTitle}"/></StackPanel></Grid>
+        <Grid Grid.Row="1" Margin="22,16,22,10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="Copies per sheet" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/><TextBox x:Name="UI_copies" Height="30" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,10,8"><TextBlock Text="Number suffix" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/><TextBox x:Name="UI_suffix" Height="30" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
+                <TextBlock Grid.Column="2" Text="A unique suffix is added to each copied sheet number." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="6,0,0,8"/>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="Copy contents" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+            <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                <RadioButton x:Name="UI_mode_empty" Content="Empty sheet — keep the title block and revisions only." Foreground="{DynamicResource TextPrimary}" Margin="0,2"/>
+                <RadioButton x:Name="UI_mode_views" Content="Views — duplicate placed views without detailing." Foreground="{DynamicResource TextPrimary}" Margin="0,2"/>
+                <RadioButton x:Name="UI_mode_detailing" Content="Views + detailing — duplicate placed views with detailing." Foreground="{DynamicResource TextPrimary}" Margin="0,2"/>
+            </StackPanel>
+            <DataGrid x:Name="UI_sources" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}">
+                <DataGrid.Columns><DataGridTextColumn Header="Source number" Binding="{Binding Number}" Width="130"/><DataGridTextColumn Header="Sheet name" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="New number preview" Binding="{Binding NewNumber}" Width="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding IsTaken}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/><Setter Property="FontWeight" Value="Bold"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn></DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="UI_error" Grid.Row="4" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </Grid>
+        <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/><Button x:Name="UI_btn_duplicate" Content="Duplicate sheets" MinWidth="140" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_duplicate" IsDefault="True"/></StackPanel></Border>
+    </Grid></Border>
+</Window>
