@@ -60,15 +60,38 @@ def tracked_changes(path):
     return git(['status', '--porcelain', '--untracked-files=no'], path)
 
 
+def _is_ancestor(bench, older, newer):
+    return subprocess.run(['git', 'merge-base', '--is-ancestor', older, newer], cwd=bench,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode == 0
+
+
 def resolve(bench, branch):
-    """Commit to test: the local branch (worktrees share it, unpushed commits included), else origin/<branch>."""
+    """(commit, label, warning) to test.
+
+    The local branch wins (worktrees share it, so unpushed commits are testable); the warning
+    says when the pushed branch holds commits the local one lacks. Without a local branch the
+    fetch must succeed, so a stale cached origin/<branch> is never tested by mistake.
+    """
     local = git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch], bench, check=False)
-    if local:
-        return local, branch
-    git(['fetch', '--quiet', 'origin', branch], bench, check=False)
+    fetched = subprocess.run(['git', 'fetch', '--quiet', 'origin', branch], cwd=bench,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     remote = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + branch], bench, check=False)
+    if local:
+        warning = ''
+        if fetched.returncode != 0:
+            warning = 'could not fetch origin/{0}, so the local branch was not compared with GitHub'.format(branch)
+        elif remote and remote != local and not _is_ancestor(bench, remote, local):
+            warning = ('origin/{0} has commits the local branch does not (local {1}, origin {2}); '
+                       'pull them into the worktree if they belong in this test'.format(branch, local[:7], remote[:7]))
+        return local, branch, warning
+    if fetched.returncode != 0:
+        if remote:
+            raise BenchError('Could not fetch origin/{0} ({1}); refusing to test the possibly stale cached '
+                             'copy.'.format(branch, fetched.stderr.strip()))
+        raise BenchError('No local branch {0!r}, and fetching it from origin failed: {1}'.format(
+            branch, fetched.stderr.strip()))
     if remote:
-        return remote, 'origin/' + branch
+        return remote, 'origin/' + branch, ''
     raise BenchError('No branch named {0!r}, locally or on origin.'.format(branch))
 
 
@@ -87,16 +110,27 @@ def pyrevit_loads(bench):
 
 
 def describe(bench):
-    branch = git(['branch', '--show-current'], bench) or '(detached)'
+    branch = git(['branch', '--show-current'], bench)
+    if not branch:
+        names = git(['for-each-ref', '--points-at', 'HEAD', '--format=%(refname:short)', 'refs/heads'],
+                    bench, check=False)
+        branch = '(detached{0})'.format(', = ' + ', '.join(names.split()) if names else '')
     head = git(['log', '-1', '--format=%h %s'], bench)
     return '{0}  {1}'.format(branch, head)
 
 
-def lib_changed(bench, commit):
-    base = git(['merge-base', 'origin/' + DEFAULT_BRANCH, commit], bench, check=False)
-    if not base:
+def lib_differs(bench, older, newer):
+    if not older:
         return False
-    return bool(git(['diff', '--name-only', base, commit, '--', LIB_PATH], bench))
+    return bool(git(['diff', '--name-only', older, newer, '--', LIB_PATH], bench, check=False))
+
+
+def lib_changed(bench, commit, previous=None):
+    """Restart needed: lib/ differs from what Revit last loaded (previous bench HEAD) or from main's base."""
+    if lib_differs(bench, previous, commit):
+        return True
+    base = git(['merge-base', 'origin/' + DEFAULT_BRANCH, commit], bench, check=False)
+    return lib_differs(bench, base, commit)
 
 
 def uncommitted_in_worktree(repo, branch):
@@ -121,27 +155,38 @@ def cmd_main(repo):
     bench = bench_path(repo)
     if tracked_changes(bench):
         raise BenchError('The bench has uncommitted edits; sort them out first:\n' + tracked_changes(bench))
+    previous = git(['rev-parse', 'HEAD'], bench)
     git(['fetch', '--quiet', 'origin', DEFAULT_BRANCH], bench)
     git(['switch', '--quiet', DEFAULT_BRANCH], bench)
-    git(['merge', '--ff-only', '--quiet', 'origin/' + DEFAULT_BRANCH], bench)
+    try:
+        git(['merge', '--ff-only', '--quiet', 'origin/' + DEFAULT_BRANCH], bench)
+    except BenchError as ex:
+        raise BenchError('The bench is on local {0} but could NOT be updated to origin/{0} (local {0} has '
+                         'commits GitHub does not): {1}'.format(DEFAULT_BRANCH, ex))
     print('Revit bench is back on {0}: {1}'.format(DEFAULT_BRANCH, describe(bench)))
-    print('Next: pyRevit -> Reload (full Revit restart if lib/ changed since your test).')
+    if lib_differs(bench, previous, 'HEAD'):
+        print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ differs from what was loaded).')
+    else:
+        print('Next: pyRevit -> Reload.')
 
 
 def cmd_branch(repo, branch):
     bench = bench_path(repo)
     if tracked_changes(bench):
         raise BenchError('The bench has uncommitted edits; sort them out first:\n' + tracked_changes(bench))
-    commit, source = resolve(bench, branch)
+    commit, source, warning = resolve(bench, branch)
     wt_path, dirty = uncommitted_in_worktree(repo, branch)
+    previous = git(['rev-parse', 'HEAD'], bench)
     git(['switch', '--quiet', '--detach', commit], bench)
     print('Revit bench now runs {0} at {1}'.format(source, describe(bench)))
     print('  bench folder: {0}'.format(bench))
+    if warning:
+        print('  WARNING: ' + warning)
     if dirty:
         print('  WARNING: {0} has uncommitted changes that are NOT on the bench:\n{1}'.format(wt_path, dirty))
     if pyrevit_loads(bench) is False:
         print('  WARNING: pyRevit does not list this folder as an extension path, so Revit may be loading another copy.')
-    if lib_changed(bench, commit):
+    if lib_changed(bench, commit, previous):
         print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ changed; a Reload keeps the old code).')
     else:
         print('Next: pyRevit -> Reload.')

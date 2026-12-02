@@ -84,6 +84,27 @@ def main():
         out = quiet(rb.cmd_branch, worktree, 'feature/x')
         assert 'CLOSE REVIT' in out, out
 
+        # Reverting that lib/ change still asks for a restart: Revit holds the lib it loaded last.
+        run(['git', 'rm', '--quiet', os.path.join('Bainona-EG.extension', 'lib', 'shared.py')], worktree)
+        run(['git', 'commit', '--quiet', '-m', 'revert lib'], worktree)
+        out = quiet(rb.cmd_branch, worktree, 'feature/x')
+        assert 'CLOSE REVIT' in out, out
+        out = quiet(rb.cmd_branch, worktree, 'feature/x')  # same commit again: nothing new loaded
+        assert 'CLOSE REVIT' not in out, out
+
+        # A remote-only branch whose fetch fails is refused, never tested from the stale cache.
+        run(['git', 'push', '--quiet', 'origin', 'feature/x:remote/only'], worktree)
+        run(['git', 'fetch', '--quiet', 'origin'], bench)
+        good_url = rb.git(['remote', 'get-url', 'origin'], bench)
+        run(['git', 'remote', 'set-url', 'origin', os.path.join(root, 'missing.git')], bench)
+        try:
+            quiet(rb.cmd_branch, worktree, 'remote/only')
+        except rb.BenchError as ex:
+            assert 'stale' in str(ex), ex
+        else:
+            raise AssertionError('a failed fetch must not fall back to the cached origin ref')
+        run(['git', 'remote', 'set-url', 'origin', good_url], bench)
+
         # Tracked edits on the bench block any switch.
         with open(os.path.join(bench, 'tool.py'), 'w') as handle:
             handle.write('local edit\n')
