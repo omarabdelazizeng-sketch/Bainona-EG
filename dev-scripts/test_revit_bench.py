@@ -54,10 +54,11 @@ def quiet(func, *args):
 
 
 def main():
-    root = tempfile.mkdtemp(prefix='revit-bench-')
+    root = os.path.realpath(tempfile.mkdtemp(prefix='revit-bench-'))
     try:
         bench, worktree = make_repos(root)
-        assert os.path.normcase(rb.bench_path(worktree)) == os.path.normcase(os.path.normpath(bench))
+        # samefile: Windows temp paths can come back as 8.3 short names (RUNNER~1) from one side only.
+        assert os.path.samefile(rb.bench_path(worktree), bench)
 
         # An unpushed worktree commit goes on the bench, detached, and Reload is enough.
         out = quiet(rb.cmd_branch, worktree, 'feature/x')
