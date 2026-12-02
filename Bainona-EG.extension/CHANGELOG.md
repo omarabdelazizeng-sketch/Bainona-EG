@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.53.1]
+### Added
+- **Repository: pull-request checks and contributor guide.** Every PR to `main` now runs the no-Revit gate
+  (`dev-scripts/run_checks.py`, including the WPF render checks) on GitHub Actions as the `checks` status;
+  `CODEOWNERS` makes the maintainer's review required; `.coderabbit.yaml` configures CodeRabbit AI review with the
+  project's hard rules; new `CONTRIBUTING.md`, `SECURITY.md` and issue templates. No tool changed.
+
 ## [1.53.0]
 **Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
 Shared `lib/bainona` modules changed: a full Revit restart is needed.

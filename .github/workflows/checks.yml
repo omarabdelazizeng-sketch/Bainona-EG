@@ -1,0 +1,35 @@
+name: Checks
+
+# The no-Revit gate every pull request must pass before it can merge into main.
+# `checks` (the job id below) is the status check the main-branch ruleset requires,
+# so do not rename the job without updating the ruleset.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    # Windows, so the WPF render checks run too (they are skipped on Linux).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the no-Revit gate (validator + offline tests + WPF renders)
+        run: python dev-scripts/run_checks.py
