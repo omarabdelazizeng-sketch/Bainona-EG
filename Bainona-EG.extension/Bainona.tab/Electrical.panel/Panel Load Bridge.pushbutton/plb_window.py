@@ -504,10 +504,11 @@ class OA_PanelBridgeWindow(OABaseWindow):
         clashes = set()
         for r in rows:
             name = (r.PanelName or u'').strip()
-            owner = self._board_names.get(name)
-            if owner is None:
+            owners = self._board_names.get(name)
+            if not owners:
                 continue
-            if r.existing_id is not None and int(r.existing_id) == owner:
+            # Allowed only when this row's own stand-in is the name's sole owner.
+            if r.existing_id is not None and owners == set([int(r.existing_id)]):
                 continue
             clashes.add(name)
         return clashes

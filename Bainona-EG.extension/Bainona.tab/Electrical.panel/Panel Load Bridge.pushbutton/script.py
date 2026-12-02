@@ -422,7 +422,7 @@ def _instance_display_name(inst):
 
 
 def board_panel_names(board_id_int):
-    """{panel name: element id int} of host panels already fed by this board.
+    """{panel name: set of element id ints} of host panels fed by this board.
 
     Read-only. Lets the grid refuse a new stand-in name that another panel
     on the same board already uses (e.g. a second Tower batch restarting
@@ -440,7 +440,7 @@ def board_panel_names(board_id_int):
             continue
         name = (elec.get_panel_name(equip) or u'').strip()
         if name:
-            names[name] = id_int(equip.Id)
+            names.setdefault(name, set()).add(id_int(equip.Id))
     return names
 
 
