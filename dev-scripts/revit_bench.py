@@ -161,8 +161,10 @@ def cmd_main(repo):
     try:
         git(['merge', '--ff-only', '--quiet', 'origin/' + DEFAULT_BRANCH], bench)
     except BenchError as ex:
+        restart = (' Revit is now on a different lib/ than it loaded: CLOSE REVIT COMPLETELY and reopen.'
+                   if lib_differs(bench, previous, 'HEAD') else '')
         raise BenchError('The bench is on local {0} but could NOT be updated to origin/{0} (local {0} has '
-                         'commits GitHub does not): {1}'.format(DEFAULT_BRANCH, ex))
+                         'commits GitHub does not): {1}{2}'.format(DEFAULT_BRANCH, ex, restart))
     print('Revit bench is back on {0}: {1}'.format(DEFAULT_BRANCH, describe(bench)))
     if lib_differs(bench, previous, 'HEAD'):
         print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ differs from what was loaded).')
