@@ -166,7 +166,15 @@ def main():
     failed = len(CHECKS) - passed
     skipped = 0
     powershell = find_wpf_powershell()
-    for name in WPF_CHECKS:
+    # CI sets BAINONA_REQUIRE_WPF=1: there a missing WPF must fail, not skip,
+    # or the required `checks` status could pass without the render checks.
+    if powershell is None and os.environ.get('BAINONA_REQUIRE_WPF') == '1':
+        print('FAIL WPF checks (BAINONA_REQUIRE_WPF=1 but no PowerShell/WPF found)')
+        failed += len(WPF_CHECKS)
+        wpf_to_run = ()
+    else:
+        wpf_to_run = WPF_CHECKS
+    for name in wpf_to_run:
         if powershell is None:
             print('SKIP {0} (no PowerShell/WPF)'.format(name))
             skipped += 1
