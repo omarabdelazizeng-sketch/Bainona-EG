@@ -1,0 +1,22 @@
+title: Sheet Studio
+tooltip: |
+  Version = 1.4.1.0
+  Date    = 02.12.2026
+
+  Sheets page in a window that stays open while you work in Revit.
+  Search and filter sheets, choose columns, and manage View/Sheet Sets.
+
+  How-To:
+  1. Type in Search sheets, or open a filter section on the left (Sets, Sheet Collection, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
+  2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide parameter columns. The choice is remembered.
+  3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
+  4. Sets: create a set from the ticked sheets, add or remove them from a set, or delete a set.
+  5. When the model changes outside this window, a banner asks you to Refresh.
+  The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
+
+  Last Updates:
+  - [02.12.2026] pending test -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
+author: Omar Abdelaziz
+context: doc-project
+engine:
+  persistent: true

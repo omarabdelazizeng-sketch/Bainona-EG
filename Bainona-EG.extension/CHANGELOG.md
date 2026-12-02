@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.54.0]
+### Added
+- **Sheet Studio rebuild, step 1 (`pending test`).** New button `Sheets.panel/Sheet Studio Next.pushbutton`
+  (ribbon title **Sheet Studio**): the Sheets page as a window that stays open while you work, built on one
+  ExternalEvent (Data Link pattern, persistent engine). Search, five filter sections that collapse to their
+  header (count badge when active), right-click header / corner-icon column menu remembered in
+  `%APPDATA%\Bainona\sheet_studio_columns.json`, View/Sheet Sets (create, add, remove, delete, filter),
+  Shift-click + Space ticking, and a "Model changed - Refresh" banner. Cells are read-only in this step;
+  editing, Preview and Apply come in step 2. Plan: Sheets page decisions of 02.12.2026.
+- `lib/bainona/sheet_studio_sync.py`: Revit-free logic for the coming Excel link (match by hidden sheet ID,
+  then number; new / changed / missing / blocked rows; never deletes) and the Rename selected preview.
+  Tests: `test_sheet_studio_sync.py`, `test_sheet_studio_next.py`.
+### Changed
+- The current tool stays as **Sheet Studio (old)** (title only, version 1.4.1.0) until every page is rebuilt.
+
 ## [1.53.3]
 ### Changed
 - **Docs site videos now come from the private media repo.** The tutorial clips moved from this repo's
