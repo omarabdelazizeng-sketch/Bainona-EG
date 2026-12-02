@@ -20,13 +20,17 @@ rem SOURCE self-locates from this script's own folder, so it works on
 rem any machine / username. %~dp0 ends with a backslash.
 set "SOURCE=%~dp0Bainona-EG.extension"
 
-rem TARGET uses the UNC path, not the mapped W: drive. A mapped drive
-rem often shows as disconnected to a freshly launched cmd window, which
-rem made the old check fail with "cannot reach the server" even when the
-rem share was fine. SERVER_ROOT must already exist; robocopy creates the
-rem Bainona-EG.extension leaf itself. Edit SERVER_ROOT only if the office
-rem server path changes.
-set "SERVER_ROOT=\\10.10.10.100\Work\0000-BIM\06-Extension"
+rem SERVER_ROOT comes from the BAINONA_SERVER_ROOT environment variable, so
+rem the office server path is not stored in the repository. Set it once with
+rem     setx BAINONA_SERVER_ROOT "\\server\share\Extensions"
+rem Use the UNC path, not a mapped drive letter: a mapped drive often shows
+rem as disconnected to a freshly launched cmd window, which made the old
+rem check fail with "cannot reach the server" even when the share was fine.
+rem SERVER_ROOT must already exist; robocopy creates the
+rem Bainona-EG.extension leaf itself.
+set "SERVER_ROOT=%BAINONA_SERVER_ROOT%"
+if not defined SERVER_ROOT set /p "SERVER_ROOT=Office server folder (UNC path): "
+if not defined SERVER_ROOT goto :no_server
 set "TARGET=%SERVER_ROOT%\Bainona-EG.extension"
 
 rem SAFETY GUARDS (goto-based, so no parentheses-in-echo parsing traps):

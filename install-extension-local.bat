@@ -19,7 +19,11 @@ pause
 :: --------------------------------------------------------
 :: Verify the server folder is reachable
 :: --------------------------------------------------------
-set "EXTENSION_DIR=W:\0000-BIM\06-Extension"
+:: The office server folder comes from BAINONA_SERVER_ROOT, or is typed in
+:: when asked, so the server path is not stored in the repository.
+set "EXTENSION_DIR=%BAINONA_SERVER_ROOT%"
+if not defined EXTENSION_DIR set /p "EXTENSION_DIR=Office server folder (ask Omar for the path): "
+if not defined EXTENSION_DIR set "EXTENSION_DIR=(not set)"
 set "EXTENSION_FOLDER=%EXTENSION_DIR%\Bainona-EG.extension"
 
 if not exist "%EXTENSION_DIR%" (
@@ -30,7 +34,7 @@ if not exist "%EXTENSION_DIR%" (
     echo.
     echo  Make sure:
     echo    - You are connected to the office network or VPN
-    echo    - The W: drive is mapped on your computer
+    echo    - The server folder path is right
     echo.
     echo  If you are working remotely without VPN, use
     echo  the other installer:  install-extension.bat

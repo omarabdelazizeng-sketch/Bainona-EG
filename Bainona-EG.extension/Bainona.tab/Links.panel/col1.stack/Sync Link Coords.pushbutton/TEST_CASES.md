@@ -55,16 +55,16 @@
 
 > Window code only (`slc_window.py`) — a pyRevit **Reload** is enough. UNVERIFIED in
 > Revit. Test model: the federated model where the tower file is linked twice (parents on
-> the T01 and T08 sites). v2.8 listed `IMD0201-BEC-4BR-XXX-MOD-ID-000002.rvt` with
-> 6 placements: 3 through the T01 tower, 3 through the T08 tower, all with the same
+> the TWR-A and TWR-B sites). v2.8 listed `PROJ-A-4BR-XXX-MOD-ID-000002.rvt` with
+> 6 placements: 3 through the TWR-A tower, 3 through the TWR-B tower, all with the same
 > Shared Site names.
 
 - [ ] Tick **Show nested links**: the `4BR-ID-000002` entry reads
       `(nested, 3 placements, 3 duplicates)`, not `6 placements`
 - [ ] Select it: 3 rows (25th / 26th / 27th Floor), all ticked; the status line says
       `3 duplicate(s) hidden`
-- [ ] The 3 rows kept are the ones that sit on the apartment file's saved sites (the T01
-      tower's), not the T08 copy's; hover the status line to read the explanation
+- [ ] The 3 rows kept are the ones that sit on the apartment file's saved sites (the TWR-A
+      tower's), not the TWR-B copy's; hover the status line to read the explanation
 - [ ] Right-click the grid > **Show duplicate placements** (ticked): 6 rows; the 3 extra
       read `<site>  [duplicate]` and are **unticked**; status says `3 duplicate(s) shown, unticked`
 - [ ] With duplicates shown, untick one kept row, then untick the menu item: that row is
@@ -134,18 +134,18 @@
 
 > `lib/bainona/links.py` changed (`NestedPlacement.hops`) — **full Revit restart**
 > required. UNVERIFIED in Revit. Test model: the federated model whose nested
-> `IMD0201-BEC-4BR-XXX-MOD-ID-000002.rvt` showed 24 of 33 rows as `<Not Shared>` in v2.5.
+> `PROJ-A-4BR-XXX-MOD-ID-000002.rvt` showed 24 of 33 rows as `<Not Shared>` in v2.5.
 
 - [ ] Grid columns read: Sync · Via · Parent Site · Shared Site · Instance Identifier ·
       X · Y · Z · Angle · E/W · N/S · Elev · Element ID; Via and Parent Site only for a
       nested source
-- [ ] Nested ID-000002: every row now shows a Shared Site (`T01 - TF2.5 - 25th/26th/27th
+- [ ] Nested ID-000002: every row now shows a Shared Site (`TWR-A - Floor 25/26/27
       Floor- A`), none left `<Not Shared>`; the status line count matches
-- [ ] Parent Site shows the site the parent link sits on (`T01`, `T08`, ...); rows under
+- [ ] Parent Site shows the site the parent link sits on (`TWR-A`, `TWR-B`, ...); rows under
       the same tower group together when the column is sorted
-- [ ] E/W · N/S · Elev of a row on the T01 tower equal that site's saved coordinates in
+- [ ] E/W · N/S · Elev of a row on the TWR-A tower equal that site's saved coordinates in
       the status hover (780655.419 · 8900544.799 · 348.425 / 360.236 / 372.047)
-- [ ] Rows on the T08 tower differ from those by (+209.25, −221.19, 0)
+- [ ] Rows on the TWR-B tower differ from those by (+209.25, −221.19, 0)
 - [ ] Hover lists each saved site with its shared E/W, N/S, Elev and its X / Y / Z / Angle
 - [ ] Top-level source: E/W · N/S · Elev appear too; Via and Parent Site stay hidden;
       Shared Site behaves as in v2.5

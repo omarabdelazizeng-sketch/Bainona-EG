@@ -120,8 +120,7 @@ call :show_version "%REPO%\Bainona-EG.extension"                              "T
 call :show_version "%APPDATA%\pyRevit\Extensions\Bainona-EG.extension"        "pyRevit Extensions folder"
 call :show_version "%APPDATA%\pyRevit-Master\Extensions\Bainona-EG.extension" "pyRevit-Master Extensions folder"
 call :show_version "%LOCALAPPDATA%\pyRevit\Extensions\Bainona-EG.extension"   "pyRevit local Extensions folder"
-call :show_version "W:\0000-BIM\06-Extension\Bainona-EG.extension"            "OFFICE SERVER via W: drive"
-call :show_version "\\10.10.10.100\Work\0000-BIM\06-Extension\Bainona-EG.extension" "OFFICE SERVER via network path"
+if defined BAINONA_SERVER_ROOT call :show_version "%BAINONA_SERVER_ROOT%\Bainona-EG.extension" "OFFICE SERVER (BAINONA_SERVER_ROOT)"
 
 echo.
 echo  ------------------------------------------------
