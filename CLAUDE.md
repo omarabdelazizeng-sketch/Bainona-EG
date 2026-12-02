@@ -784,6 +784,11 @@ Versioning stays opt-in — 15 of 40 pushbuttons carry no version at all and are
 skipped — but a tool versioned in only one of the two files raises a warning,
 because nothing can be cross-checked against it.
 
+**CI runs the same gate on every PR to `main`** (`.github/workflows/checks.yml`, job `checks`,
+on `windows-latest` so the WPF render checks run too). A new test file must be added to `CHECKS`
+in `run_checks.py` or CI never runs it. Contributor workflow, CodeRabbit review and code-owner
+approval are described in `CONTRIBUTING.md`; CodeRabbit's rules live in `.coderabbit.yaml`.
+
 Neither script starts Revit. Passing the gate says nothing about Revit API,
 WPF, transaction or model-writing behaviour; see `docs/repository-health.md`
 for what a model-writing change still owes.
