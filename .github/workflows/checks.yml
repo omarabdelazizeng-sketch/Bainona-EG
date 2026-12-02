@@ -31,5 +31,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # Hosted Windows runners start at 1024x768, and Windows will not size a window wider
+      # than the screen, so the WPF layout checks (1250/1500 px windows) would read clipped.
+      - name: Set a 1920x1080 display for the WPF checks
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
       - name: Run the no-Revit gate (validator + offline tests + WPF renders)
         run: python dev-scripts/run_checks.py
