@@ -306,6 +306,9 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
         self.UI_empty_mdp.Visibility = (Visibility.Visible
                                         if connect and not choices
                                         else Visibility.Collapsed)
+        self.UI_empty_smdp.Visibility = (Visibility.Visible
+                                         if not connect and not choices
+                                         else Visibility.Collapsed)
         self.UI_btn_scan.IsEnabled = bool(choices)
         self._refresh_board_info()
 
@@ -393,7 +396,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
     def _fixed_left_column_count(self):
         """Columns declared in XAML before the classification block.
 
-        Build · Link · DP Name · Panel Name
+        Build · Kind · Link · Source · DP Name · Panel Name
         """
         return 6
 

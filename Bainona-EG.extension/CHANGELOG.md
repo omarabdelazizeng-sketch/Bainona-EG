@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.55.0]
+### Added (`pending test`)
+- **Panel Load Bridge: Connect SMDPs to the MDP.** A second run, picked at the top of the first window, with
+  "Fill an SMDP with DPs" (the existing run) as the default. Pick the host MDP; the grid lists every SMDP in the host
+  and in every loaded link, including links attached inside other links, with no level filter. Host SMDPs are only
+  circuited to the MDP. An SMDP fed by another panel starts unticked; ticking it MOVES its feeder, and the confirm
+  dialog counts those moves. SMDPs inside links are copied into the host (tag `OA_PANEL_BRIDGE|SMDP|<link>|<panel>`)
+  with their own panel name, distribution system and the chosen workset. Their DIRECT loads go on carrier families,
+  and circuits that feed a DP or transformer are skipped and listed. A re-run updates an existing copy instead of
+  copying it again. Each row is its own transaction, and the first linked copy is verified before the rest.
+- **Panel Load Bridge: an SMDP copy is a fill target.** "Fill an SMDP with DPs" now offers SMDP copies made by the
+  Connect run. When the target is a copy, it finishes by printing the copy's total, the source SMDP's total in its
+  link, and how many DP stand-ins it holds.
+- Shared `lib/bainona/electrical.py` gained `loads_by_classification_direct` (direct loads without panel-feeding
+  circuits). New pure module `lib/bainona/panel_bridge_logic.py`. **A full Revit restart is needed.**
+
 ## [1.54.0]
 ### Changed (`pending test`)
 - **Panel Load Bridge: DP / SMDP by family type.** A panel is a DP, SMDP or MDP when its family name or type name

@@ -662,6 +662,13 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                 for note in load_notes:
                     output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;{0}'.format(note))
 
+    # A tagged copy of a linked SMDP is listed by its Linked SMDP row; drop
+    # its Host SMDP row. An orphan copy (no link row) stays as a host row.
+    linked_copy_ids = set(r.existing_id for r in rows
+                          if r.Kind == 'Linked SMDP' and r.existing_id is not None)
+    rows = [r for r in rows
+            if not (r.Kind == 'Host SMDP' and r.existing_id in linked_copy_ids)]
+
     for inst in unloaded:
         notes.append('skipped unloaded link: {0}'.format(
             getattr(inst, 'Name', 'unloaded link')))
@@ -695,8 +702,7 @@ def _carrier_total(carriers):
     for group in carriers.values():
         for carrier in group:
             try:
-                total += sum(elec._connector_apparent_load(carrier) or 0.0
-                             for _conn in [None])
+                total += elec._connector_apparent_load(carrier) or 0.0
             except Exception:
                 pass
     return total
@@ -743,8 +749,9 @@ def _verify_linked_smdp_copy(row, panel, target_mdp):
     phases = elec.phase_loads(panel)
     if phases is None:
         problems.append('panel phase loads could not be read')
-    elif source is not None and not any(
-            'feeds ' in note for note in row.notes):
+    elif source is not None and not row.notes:
+        # Any note (feeding circuit, Space circuit, unread part) means the
+        # copy deliberately carries less than the source; skip the check.
         wanted_phases = elec.phase_loads(source)
         if wanted_phases:
             for phase, wanted in wanted_phases.items():
@@ -1250,6 +1257,12 @@ def build_linked_smdp(row, target_mdp, workset_id):
         raise Exception('could not preserve linked SMDP panel name: {0}'.format(
             name_problem))
 
+    # Carriers are placed beside the host copy (new or updated), as build_one
+    # places them beside the stand-in DP.
+    row.host_point = _location_point(panel)
+    if row.host_point is None:
+        raise Exception('the host SMDP copy has no location point to place '
+                        'carriers at')
     carriers, ordered, skipped, voltage_problem = _ensure_carriers_placed(
         panel, row, workset_id, existing_carriers=_carriers_of(panel))
     problems = _write_loads(panel, row, carriers) if carriers else []
@@ -2247,6 +2260,9 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
         output.print_md('**[ERROR] Target MDP no longer exists.**')
         return
     selected = [row for row in rows if row.IsSelected and row.IsTickable]
+    if not selected:
+        TaskDialog.Show(__title__, 'No SMDP rows are selected.')
+        return
     connect_count = sum(1 for row in selected
                         if row.Kind == 'Host SMDP' and
                         row.Status == 'will connect')
@@ -2266,10 +2282,6 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
                              TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No)
     if answer != TaskDialogResult.Yes:
         output.print_md('**[SKIP] Cancelled before connecting.**')
-        return
-
-    if not selected:
-        TaskDialog.Show(__title__, 'No SMDP rows are selected.')
         return
 
     workset_id = ensure_workset(workset_choice)
@@ -2368,15 +2380,25 @@ def _find_linked_smdp_total_for_host_copy(panel):
 def main():
     output.print_md('# Panel Load Bridge')
 
+    # The MDP cascade is not level-scoped; a model with no levels only stops
+    # the Fill run, after the setup window.
     levels = get_all_levels(doc)
-    if not levels:
-        TaskDialog.Show(__title__, 'This model has no levels, so linked '
-                                   'panels cannot be matched to a board.')
-        # The MDP cascade is not level-scoped; allow that mode to continue.
 
     output.print_md('**[1] Reading host panels...**')
     smdb_choices = collect_smdb_choices(levels)
     mdp_choices = collect_mdp_choices()
+    if not smdb_choices:
+        output.print_md('**Host electrical equipment inspected (up to 30):**')
+        for item in HOST_EQUIPMENT_DIAGNOSTICS[:30]:
+            output.print_md('&nbsp;&nbsp;&nbsp;{0}'.format(item))
+        if not mdp_choices:
+            TaskDialog.Show(
+                __title__,
+                'No SMDP or MDP panel was found. The family or type name must '
+                'contain SMDP (or SMDB) or MDP (or MDB).\n\n'
+                'Place or rename the tower SMDP or MDP board, then run the '
+                'tool again.')
+            return
 
     workset_choices = collect_workset_choices()
 
@@ -2429,6 +2451,11 @@ def main():
                          setup.result_workset)
         return
 
+    if not levels:
+        TaskDialog.Show(__title__, 'This model has no levels, so linked '
+                                   'panels cannot be matched to a board.')
+        return
+
     output.print_md('**[2] Scanning links on level "{0}"...**'.format(
         smdb_choice.LevelName or '?'))
     existing = collect_existing_standins()
@@ -2456,9 +2483,6 @@ def main():
     workset_id = ensure_workset(setup.result_workset)
     workset_label = (setup.result_workset.Name
                      if setup.result_workset is not None else 'active')
-
-    if not levels:
-        return
 
     window = OA_PanelBridgeWindow(
         rows, classifications, smdb_choice, workset_label,

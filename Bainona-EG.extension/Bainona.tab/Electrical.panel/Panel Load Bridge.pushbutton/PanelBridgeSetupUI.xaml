@@ -73,6 +73,8 @@
                 </Border>
                 <TextBlock x:Name="UI_empty_mdp" Visibility="Collapsed" Foreground="{DynamicResource BrandCaution}" Margin="0,10,0,0"
                            Text="No host MDP was found. Add an MDP panel before connecting SMDPs."/>
+                <TextBlock x:Name="UI_empty_smdp" Visibility="Collapsed" Foreground="{DynamicResource BrandCaution}" Margin="0,10,0,0"
+                           Text="No host SMDP was found. Add or rename an SMDP panel first."/>
 
             </StackPanel>
 
@@ -80,7 +82,7 @@
             <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
                     <Button Content="Cancel" Width="90" Height="30" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                    <Button Content="Find DPs" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_scan"/>
+                    <Button x:Name="UI_btn_scan" Content="Find DPs" Width="130" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_scan"/>
                 </StackPanel>
             </Border>
         </Grid>
