@@ -147,7 +147,7 @@ elapsed times and screenshots. All results below remain **not run**.
 |---|---|
 | F1 | Capture before/after timings on the same 46-sheet document, then repeat on 300 sheets. Snapshot reads fixed fields, selected extras and current Group by only; chooser definitions never format values. Placeholders columns and revision dictionaries/matrix build once on first visit. Export preview instantiates only on its tab. Scroll restoration runs at Dispatcher Background after Loaded. Adding an unloaded column or grouping field rereads through the modal reopen flow. |
 | F2 | At 125% scaling with a 1536×816 DIP work area, open with defaults and with saved Top=-32 / oversized dimensions / disconnected-monitor coordinates. Entire window fits with margin and Top>=0. Repeat on Revit's secondary monitor at mixed DPI and after maximise/restore. |
-| F3 | Use title block AMSO_TITLE, group/set 02_ID and shared/project parameters with underscores. Filter labels, chooser and buttons show every underscore; long text trims with a full tooltip. Inspect both runtime XAMLs: access-key controls contain TextBlocks. |
+| F3 | Use title block PROJ_TITLE, group/set 02_ID and shared/project parameters with underscores. Filter labels, chooser and buttons show every underscore; long text trims with a full tooltip. Inspect both runtime XAMLs: access-key controls contain TextBlocks. |
 | F4 | Open Columns on first click; project/shared parameters and only approved sheet built-ins appear under Project parameters / Revit parameters. Fixed number/name/drawn/check/current revision/date/membership and unrelated view/family internals are absent. Search and selected-first ordering within each group work; read-only tags show. Same labels retain distinct identity keys. |
 | F5 | Add multiple extra columns with a persisted reordered layout. New columns appear immediately after Name, which defaults to 260 DIPs and resizes down to 140; a horizontal scrollbar exposes all columns. Added column scrolls into view; width/order survive refresh. Repeat after first visiting Placeholders. |
 | F6 | Filter 46 sheets to 3 and tick 3: footer reads Showing 3 of 46 sheets · 3 ticked. Tick another sheet, hide it and tick a placeholder: every tab and selection count reports the same global ID set, including hidden ticks. |
@@ -162,7 +162,7 @@ elapsed times and screenshots. All results below remain **not run**.
 ### Pending runtime boundaries
 
 The first implementation was unable to query busy Revit sessions. For Round 2,
-get_context confirmed Revit 2025.4.50.35, pid 10900, document AMSO_SheetStudio_TEST,
+get_context confirmed Revit 2025.4.50.35, pid 10900, document PROJ-C_SheetStudio_TEST,
 unmodified. The read-only baseline run_query was rejected with:
 `MCP tool call requires approval, but approval policy is never`.
 No script executed. No after timings or interactive live acceptance are claimed.

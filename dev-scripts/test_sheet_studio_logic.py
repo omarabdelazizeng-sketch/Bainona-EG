@@ -253,7 +253,7 @@ class WindowBehaviorTests(unittest.TestCase):
         return win
 
     def test_lazy_membership_uses_detached_row_and_retains_raw_identity(self):
-        data = dict(row(1), unique_id='uid-1', is_placeholder=False, title_block='AMSO_TITLE',
+        data = dict(row(1), unique_id='uid-1', is_placeholder=False, title_block='PROJ_TITLE',
                     revision_date='', drawn_by='', checked_by='', views=1,
                     in_sheet_list=True, all_revisions=[3, 4], cloud_revisions=[4])
         data['number'] += '\u001f'
@@ -378,7 +378,7 @@ class WindowBehaviorTests(unittest.TestCase):
         win = self.make_window()
         win._built_grids = {'UI_sheets_grid'}
         win._selected_columns = ['guid:one', 'builtin:-50']
-        win._by_key = {k: {'label': 'AMSO_TITLE'} for k in win._selected_columns}
+        win._by_key = {k: {'label': 'PROJ_TITLE'} for k in win._selected_columns}
         win._extra_columns = {}
         win.Resources = {'CellText': 'style'}
         # Test placement/identity independently of the WPF template factory.
