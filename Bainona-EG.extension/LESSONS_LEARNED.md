@@ -1065,6 +1065,21 @@ a cell.
 
 ---
 
+### A keyed style without `BasedOn` drops the theme (white dropdown in dark mode)
+**Buttons:** Sheet Studio (rebuild) 1.5.0.0
+**Revit version:** 2024/2025
+
+A cell editor written as `<ComboBox Style="{StaticResource SSN_CellPicker}"/>`, where the keyed style only
+set Height/Margin, replaces the implicit Field Atlas `ComboBox` style from `OAStyles.xaml` with the plain
+Windows template. Its popup is white, but the text still inherits the window's `TextPrimary`, which is
+near-white in dark mode, so the list is unreadable. Light mode looks fine, so it hides until someone
+switches theme. `BasedOn="{StaticResource {x:Type ComboBox}}"` does not help either: `OABaseWindow`
+merges `OAStyles.xaml` AFTER `wpf.LoadComponent`, so at parse time that lookup finds only the system style.
+
+**Fix:** give in-grid editors (`CellEditingTemplate` TextBox / ComboBox) no keyed style; set Height,
+Margin and alignment inline. The implicit theme style then applies when the template is built, after
+the merge. Check a new dropdown in DARK mode with its list open; `render_xaml.ps1` cannot open a popup.
+
 ## Deployment — Server Sync & Shell Scripts
 
 ### Windows `.bat` files must be saved with CRLF line endings
