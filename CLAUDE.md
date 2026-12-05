@@ -627,12 +627,17 @@ pyRevit loads Bainona from this repo's **main checkout** (`D:\Dev\repos\Bainona-
 Omar's PC — the first entry of `git worktree list`). That folder is the **Revit bench**:
 whatever commit it has checked out is what Revit runs. Work happens in worktrees.
 
+**Run `revit_bench.py` from your worktree, never from the bench folder.** The bench may be
+on an older branch that does not have the script yet, so `py -3 dev-scripts/revit_bench.py`
+typed inside `D:\Dev\repos\Bainona-EG` can fail with "file not found". The script finds the
+bench by itself from any worktree of the repo.
+
 1. Build in a worktree, **commit**, push, open the PR. CI `checks` + CodeRabbit run.
-2. Put it on the bench: `py -3 dev-scripts/revit_bench.py <branch>` (detached checkout of
+2. Put it on the bench, from your worktree: `py -3 dev-scripts/revit_bench.py <branch>` (detached checkout of
    the branch's commit; refuses if the bench has tracked edits; says Reload vs full restart).
 3. Omar (or Claude, live — see `bainona-live-test`) tests in Revit on a copy of a model.
 4. **Works →** in the SAME PR bump the tool version (`pending test` → confirmed `c`/`v`,
-   both files), then merge, then `py -3 dev-scripts/revit_bench.py main`.
+   both files), then merge, then (still from the worktree) `py -3 dev-scripts/revit_bench.py main`.
    **Fails →** fix in the worktree, commit, push, run step 2 again (the next attempt's
    commit bumps `b`). Nothing broken reaches `main`.
 

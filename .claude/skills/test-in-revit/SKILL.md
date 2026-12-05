@@ -21,6 +21,10 @@ account. Background and rules: the "Test BEFORE merge" section of `CLAUDE.md`.
 
 ## 2. Put it on the bench
 
+Run every `revit_bench.py` command (here, in step 4 and in the Don'ts) **from your
+worktree**, never from the bench folder: the bench may be on an older branch without the
+script. The script finds the bench itself.
+
 ```bash
 py -3 dev-scripts/revit_bench.py <branch>     # or: python dev-scripts/revit_bench.py <branch>
 ```

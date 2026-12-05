@@ -94,7 +94,8 @@ Revit runs whatever branch the folder pyRevit loads has checked out (your "bench
   `test-branch.bat <your-branch>` → pyRevit Reload → test → `test-branch.bat main` when done.
 - **pyRevit pointed at your own clone** (the maintainer's setup, worktrees in use):
   `py -3 dev-scripts/revit_bench.py <your-branch>` → Reload → test →
-  `py -3 dev-scripts/revit_bench.py main`.
+  `py -3 dev-scripts/revit_bench.py main`. Run both from your worktree, not from the bench
+  folder: the bench may be on an older branch that does not have the script.
 
 Only committed work reaches the bench. If `Bainona-EG.extension/lib/` changed, close Revit
 completely instead of Reloading. Put the bench back on `main` before real project work.

@@ -192,7 +192,7 @@ def cmd_branch(repo, branch):
         print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ changed; a Reload keeps the old code).')
     else:
         print('Next: pyRevit -> Reload.')
-    print('When done:  py -3 dev-scripts/revit_bench.py main')
+    print('When done, from your worktree (not the bench):  py -3 dev-scripts/revit_bench.py main')
 
 
 def main(argv):
