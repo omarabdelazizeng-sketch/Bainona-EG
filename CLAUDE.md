@@ -618,6 +618,38 @@ goes online, deploy with `actions/deploy-pages` (no gh-pages branch) and fetch t
 
 ---
 
+## Test BEFORE merge — the Revit bench (owner's rule, 2026-12-02)
+
+**Every change is tried in Revit before it is merged, from any account and any chat.**
+Never merge tool code so that it can be tested; merge it because it was tested.
+
+pyRevit loads Bainona from this repo's **main checkout** (`D:\Dev\repos\Bainona-EG` on
+Omar's PC — the first entry of `git worktree list`). That folder is the **Revit bench**:
+whatever commit it has checked out is what Revit runs. Work happens in worktrees.
+
+**Run `revit_bench.py` from your worktree, never from the bench folder.** The bench may be
+on an older branch that does not have the script yet, so `py -3 dev-scripts/revit_bench.py`
+typed inside `D:\Dev\repos\Bainona-EG` can fail with "file not found". The script finds the
+bench by itself from any worktree of the repo.
+
+1. Build in a worktree, **commit**, push, open the PR. CI `checks` + CodeRabbit run.
+2. Put it on the bench, from your worktree: `py -3 dev-scripts/revit_bench.py <branch>` (detached checkout of
+   the branch's commit; refuses if the bench has tracked edits; says Reload vs full restart).
+3. Omar (or Claude, live — see `bainona-live-test`) tests in Revit on a copy of a model.
+4. **Works →** in the SAME PR bump the tool version (`pending test` → confirmed `c`/`v`,
+   both files), then merge, then (still from the worktree) `py -3 dev-scripts/revit_bench.py main`.
+   **Fails →** fix in the worktree, commit, push, run step 2 again (the next attempt's
+   commit bumps `b`). Nothing broken reaches `main`.
+
+- Changes with nothing to test in Revit (docs, CI, dev-scripts) merge on green checks.
+- Put the bench back on `main` when testing is done: Revit runs the bench branch for
+  every model opened, real projects included.
+- Colleagues whose pyRevit uses a pyRevit-installed clone use `test-branch.bat <branch>` /
+  `test-branch.bat main` instead (same idea, that clone is their bench).
+- The step-by-step for agents is the repo skill `.claude/skills/test-in-revit/SKILL.md`.
+
+---
+
 ## Agent Commands (Claude Code Slash Commands)
 
 Slash commands live in `.claude/commands/`. Invoke them by typing `/command-name`
@@ -667,10 +699,11 @@ How it runs in practice:
 - **A code PR leaves the number as it is** and adds a Last Updates line headed
   `pending test` instead of a version, in BOTH `bundle.yaml` and `script.py`'s
   `__doc__`, so the tooltip still identifies the code that is loaded.
-- **The outcome PR bumps it.** Once the owner confirms in Revit, the next PR (the
-  same one that adds the `LESSONS_LEARNED.md` entry) raises `c` for a new feature
-  or `v` for a fix, zeroes the lower parts, and turns the `pending test` line
-  into the new version's line.
+- **The outcome bumps it, in the same PR.** Code is tested on the Revit bench
+  before merge (see "Test BEFORE merge"), so once the owner confirms, that same
+  PR (with the `LESSONS_LEARNED.md` entry) raises `c` for a new feature or `v`
+  for a fix, zeroes the lower parts, and turns the `pending test` line into the
+  new version's line — then it merges. (Before 2026-12-02 this was a follow-up PR.)
 - **A failure bumps `b`**, in the PR of the next attempt, together with its new
   code (that PR's line is `pending test` again). `b` counts failures since the
   last confirmed version. The confirmed fix after two failures: `1.3.1.2` is

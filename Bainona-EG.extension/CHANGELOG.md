@@ -16,6 +16,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
   New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
 
+## [1.54.1]
+### Changed
+- **Test in Revit before merge.** Every change is now tried in Revit while its PR is still open and merges only once it
+  works; the tool version bump goes into that same PR. New `dev-scripts/revit_bench.py <branch>` puts a worktree
+  branch on the folder pyRevit loads (detached; refuses if that folder has edits; says Reload vs full restart) and
+  `revit_bench.py main` puts it back; repo skill `.claude/skills/test-in-revit`, CLAUDE.md "Test BEFORE merge",
+  CONTRIBUTING and the PR template describe the flow. Offline test `test_revit_bench.py` added to the gate. No tool changed.
+
 ## [1.54.0]
 ### Added
 - **Sheet Studio rebuild, step 1 (`pending test`).** New button `Sheets.panel/Sheet Studio Next.pushbutton`
