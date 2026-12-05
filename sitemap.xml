@@ -1,0 +1,619 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>None./</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="None"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/"/>
+    </url>
+    <url>
+        <loc>Nonechangelog/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonechangelog/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/changelog/"/>
+    </url>
+    <url>
+        <loc>Nonegetting-started/installation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/installation/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/installation/"/>
+    </url>
+    <url>
+        <loc>Nonegetting-started/ribbon/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/ribbon/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/ribbon/"/>
+    </url>
+    <url>
+        <loc>Nonegetting-started/updating/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/updating/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/updating/"/>
+    </url>
+    <url>
+        <loc>Nonetools/coordination/builder-work-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/coordination/builder-work-manager/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/coordination/builder-work-manager/"/>
+    </url>
+    <url>
+        <loc>Nonetools/dev/about-bainona/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/dev/about-bainona/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/dev/about-bainona/"/>
+    </url>
+    <url>
+        <loc>Nonetools/dev/view-logs/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/dev/view-logs/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/dev/view-logs/"/>
+    </url>
+    <url>
+        <loc>Nonetools/families/family-reloader/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/families/family-reloader/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/families/family-reloader/"/>
+    </url>
+    <url>
+        <loc>Nonetools/help/report-bug/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/help/report-bug/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/help/report-bug/"/>
+    </url>
+    <url>
+        <loc>Nonetools/links/link-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/link-manager/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/link-manager/"/>
+    </url>
+    <url>
+        <loc>Nonetools/links/link-to-all-sites/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/link-to-all-sites/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/link-to-all-sites/"/>
+    </url>
+    <url>
+        <loc>Nonetools/links/shared-coords-recovery/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/shared-coords-recovery/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/shared-coords-recovery/"/>
+    </url>
+    <url>
+        <loc>Nonetools/links/site-audit/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/site-audit/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/site-audit/"/>
+    </url>
+    <url>
+        <loc>Nonetools/links/sync-link-coords/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/sync-link-coords/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/sync-link-coords/"/>
+    </url>
+    <url>
+        <loc>Nonetools/model/ramp-builder/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/model/ramp-builder/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/model/ramp-builder/"/>
+    </url>
+    <url>
+        <loc>Nonetools/model/tread-numbers/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/model/tread-numbers/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/model/tread-numbers/"/>
+    </url>
+    <url>
+        <loc>Nonetools/parameters/batch-sp-import/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/parameters/batch-sp-import/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/parameters/batch-sp-import/"/>
+    </url>
+    <url>
+        <loc>Nonetools/sheets/sheet-studio/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-studio/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-studio/"/>
+    </url>
+    <url>
+        <loc>Nonetools/sheets/sheet-layout/align-grids/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/align-grids/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/align-grids/"/>
+    </url>
+    <url>
+        <loc>Nonetools/sheets/sheet-layout/match-title/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/match-title/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/match-title/"/>
+    </url>
+    <url>
+        <loc>Nonetools/sheets/sheet-layout/position-crop/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/position-crop/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/position-crop/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/legends/annotation-legend/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/annotation-legend/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/annotation-legend/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/legends/model-type-legend/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/model-type-legend/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/model-type-legend/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/legends/symbol-detail-catalog/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/symbol-detail-catalog/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/symbol-detail-catalog/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/annotation-styles/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/annotation-styles/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/annotation-styles/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/families/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/families/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/families/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/family-types/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/family-types/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/family-types/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/fill-patterns/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/fill-patterns/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/fill-patterns/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/level-elevation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/level-elevation/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/level-elevation/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/line-patterns/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/line-patterns/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/line-patterns/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/materials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/materials/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/materials/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/object-styles/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/object-styles/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/object-styles/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/project-params/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/project-params/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/project-params/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/room-names/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/room-names/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/room-names/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/shared-params/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/shared-params/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/shared-params/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/sheets/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/sheets/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/sheets/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/view-filters/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/view-filters/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/view-filters/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/view-templates/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/view-templates/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/view-templates/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/views/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/views/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/views/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/renamer/worksets/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/worksets/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/worksets/"/>
+    </url>
+    <url>
+        <loc>Nonetools/template/standards-manager/update-line-weights/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/standards-manager/update-line-weights/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/standards-manager/update-line-weights/"/>
+    </url>
+    <url>
+        <loc>Nonetools/views/view-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/views/view-manager/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/views/view-manager/"/>
+    </url>
+    <url>
+        <loc>Nonetools/views/views-from-levels/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/views/views-from-levels/"/>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/views/views-from-levels/"/>
+    </url>
+    <url>
+        <loc>Nonear/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="None"/>
+    </url>
+    <url>
+        <loc>Nonear/changelog/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/changelog/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonechangelog/"/>
+    </url>
+    <url>
+        <loc>Nonear/getting-started/installation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/installation/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/installation/"/>
+    </url>
+    <url>
+        <loc>Nonear/getting-started/ribbon/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/ribbon/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/ribbon/"/>
+    </url>
+    <url>
+        <loc>Nonear/getting-started/updating/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/getting-started/updating/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonegetting-started/updating/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/coordination/builder-work-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/coordination/builder-work-manager/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/coordination/builder-work-manager/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/dev/about-bainona/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/dev/about-bainona/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/dev/about-bainona/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/dev/view-logs/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/dev/view-logs/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/dev/view-logs/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/families/family-reloader/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/families/family-reloader/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/families/family-reloader/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/help/report-bug/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/help/report-bug/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/help/report-bug/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/links/link-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/link-manager/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/link-manager/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/links/link-to-all-sites/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/link-to-all-sites/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/link-to-all-sites/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/links/shared-coords-recovery/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/shared-coords-recovery/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/shared-coords-recovery/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/links/site-audit/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/site-audit/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/site-audit/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/links/sync-link-coords/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/links/sync-link-coords/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/links/sync-link-coords/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/model/ramp-builder/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/model/ramp-builder/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/model/ramp-builder/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/model/tread-numbers/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/model/tread-numbers/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/model/tread-numbers/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/parameters/batch-sp-import/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/parameters/batch-sp-import/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/parameters/batch-sp-import/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/sheets/sheet-studio/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-studio/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-studio/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/sheets/sheet-layout/align-grids/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/align-grids/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/align-grids/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/sheets/sheet-layout/match-title/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/match-title/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/match-title/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/sheets/sheet-layout/position-crop/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/sheets/sheet-layout/position-crop/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/sheets/sheet-layout/position-crop/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/legends/annotation-legend/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/annotation-legend/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/annotation-legend/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/legends/model-type-legend/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/model-type-legend/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/model-type-legend/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/legends/symbol-detail-catalog/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/legends/symbol-detail-catalog/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/legends/symbol-detail-catalog/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/annotation-styles/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/annotation-styles/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/annotation-styles/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/families/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/families/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/families/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/family-types/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/family-types/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/family-types/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/fill-patterns/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/fill-patterns/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/fill-patterns/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/level-elevation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/level-elevation/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/level-elevation/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/line-patterns/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/line-patterns/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/line-patterns/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/materials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/materials/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/materials/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/object-styles/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/object-styles/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/object-styles/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/project-params/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/project-params/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/project-params/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/room-names/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/room-names/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/room-names/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/shared-params/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/shared-params/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/shared-params/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/sheets/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/sheets/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/sheets/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/view-filters/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/view-filters/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/view-filters/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/view-templates/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/view-templates/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/view-templates/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/views/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/views/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/views/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/renamer/worksets/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/renamer/worksets/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/renamer/worksets/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/template/standards-manager/update-line-weights/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/template/standards-manager/update-line-weights/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/template/standards-manager/update-line-weights/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/views/view-manager/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/views/view-manager/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/views/view-manager/"/>
+    </url>
+    <url>
+        <loc>Nonear/tools/views/views-from-levels/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ar" href="Nonear/tools/views/views-from-levels/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="Nonetools/views/views-from-levels/"/>
+    </url>
+</urlset>
