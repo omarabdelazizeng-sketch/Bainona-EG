@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.54.2]
+### Changed
+- **CLAUDE.md trimmed from ~82,000 to ~15,000 characters** so every Claude session (and every colleague) loads
+  only rules. Per-tool status and release history moved verbatim to `docs/tool-status.md`; shared-coordinates detail
+  and Link Manager state to `Links.panel/CLAUDE.md`; ribbon panel visibility to `Dev.panel/CLAUDE.md`; docs-site and
+  video notes to `docs/docs-site-notes.md`. The layout tree now lists every current button.
+- **Last clean-up before going public**: remaining client codes in Sheet Studio test notes, a test and the docs skill
+  replaced with placeholders; a private product-planning note and an obsolete internal SheetGen comparison page removed;
+  `/pr` reminder follows the test-before-merge flow. No tool changed.
+
 ## [1.54.1]
 ### Changed
 - **Test in Revit before merge.** Every change is now tried in Revit while its PR is still open and merges only once it

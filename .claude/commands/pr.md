@@ -96,7 +96,9 @@ or follow-up items deferred to a future PR}
 
 Print this reminder after the PR description:
 
+> Before merging: test it in Revit from the open PR (`py -3 dev-scripts/revit_bench.py <branch>`,
+> run from your worktree; see `.claude/skills/test-in-revit`).
 > After merging to main:
-> 1. Pull main in GitHub Desktop
-> 2. Run `dev-scripts/sync-to-server.bat` to push to the office server share
-> 3. Tell colleagues to reload PyRevit
+> 1. Put the bench back: `py -3 dev-scripts/revit_bench.py main` (from your worktree)
+> 2. The owner runs `sync-to-server.bat` (repo root) to push to the office server share
+> 3. Tell colleagues to reload pyRevit
