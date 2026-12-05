@@ -101,5 +101,6 @@ Print this reminder after the PR description:
 > After merging to main:
 > 1. Put the bench back: `py -3 dev-scripts/revit_bench.py main` (from your worktree)
 > 2. The owner runs `sync-to-server.bat` from the **main checkout** (the bench folder, now on `main`),
->    never from a worktree, after checking `git log -1` there shows the merged commit
+>    never from a worktree, after `git pull --ff-only` there and checking this PR's merge commit is in it:
+>    `git merge-base --is-ancestor <merge-commit> HEAD` (exit code 0 = included)
 > 3. Tell colleagues to reload pyRevit
