@@ -113,7 +113,7 @@ implementation of this template; copy its shape for new pages.
   PIL — navy header + "Replace this file" hint). Swapping in a real PNG at the same
   path just works. Figures get a rounded border via `extra.css`.
 - **Keep screenshots generic — no client data.** Real project file names (e.g.
-  `PROJ-B-1BT1-SD-R24.rvt`) must not appear. For plain text-result dialogs, render a
+  `PROJ-B-BLD1-SD-R24.rvt`) must not appear. For plain text-result dialogs, render a
   generic block in the page instead of a screenshot (use `{FLAT-TYPE}-{DISCIPLINE}`
   placeholders). For UI screenshots that carry identifying text, shoot on a sample file
   or redact. The user drops new screenshots in `Desktop/Bainona docs/<Tool>/`; copy them
