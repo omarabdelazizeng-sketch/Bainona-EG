@@ -56,8 +56,8 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Select']['count'], 2)
         self.assertEqual(by_name['Coordination']['buttons'], ['Builder Work Manager', 'Relinquish All Mine', 'Workset Rules'])
         self.assertEqual(by_name['Coordination']['count'], 3)
-        self.assertEqual(by_name['Sheets']['count'], 6)  # Sheet Studio + Sheet Layout (4) + Excel Table; Creator/Manager retired
-        self.assertEqual(by_name['Sheets']['buttons'][0], 'Sheet Studio')
+        self.assertEqual(by_name['Sheets']['count'], 7)  # Sheet Studio (new) + Sheet Studio (old) + Sheet Layout (4) + Excel Table
+        self.assertEqual(by_name['Sheets']['buttons'][:2], ['Sheet Studio', 'Sheet Studio (old)'])
         self.assertEqual(by_name['Template']['count'], 22)
         self.assertEqual(by_name['Sheets']['buttons'].count('Sheet Layout'), 1)
         self.assertNotIn('Align Grids', by_name['Sheets']['buttons'])

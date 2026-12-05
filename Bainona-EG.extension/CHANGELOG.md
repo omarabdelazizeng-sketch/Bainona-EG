@@ -5,11 +5,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.53.5]
+## [1.54.1]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.54.0]
+### Added
+- **Sheet Studio rebuild, step 1 (`pending test`).** New button `Sheets.panel/Sheet Studio Next.pushbutton`
+  (ribbon title **Sheet Studio**): the Sheets page as a window that stays open while you work, built on one
+  ExternalEvent (Data Link pattern, persistent engine). Search, five filter sections that collapse to their
+  header (count badge when active), right-click header / corner-icon column menu remembered in
+  `%APPDATA%\Bainona\sheet_studio_columns.json`, View/Sheet Sets (create, add, remove, delete, filter),
+  Shift-click + Space ticking, and a "Model changed - Refresh" banner. Plan: Sheets page decisions of 02.12.2026.
+- **Sheet Studio rebuild, steps 2 + 3 (`pending test`, same PR).** Editing in the grid: Number, Name and
+  writable parameters, Yes/No ticks, a Title block dropdown per row (0 / 2+ title blocks handled), a
+  Revisions on sheet tick list (cloud and issued revisions locked); one value typed with several rows
+  selected goes to all of them, Ctrl+D fills down. Staged cells are highlighted, blocked ones red;
+  Preview changes lists every change before **Apply N changes** writes them in one undo step (sheets
+  re-read, borrowed elements refused, values read back, failed edits stay staged). Toolbar: New sheet,
+  Duplicate (empty / views / views + detailing), Rename selected (prefix / suffix / find and replace /
+  set to, live preview) and Delete, each with its own dialog. Files `ssn_apply.py`, `ssn_preview.py`,
+  `ssn_actions.py`, `ssn_writes.py`; tests `test_ssn_actions.py`.
+- `lib/bainona/sheet_studio_sync.py`: Revit-free logic for the coming Excel link (match by hidden sheet ID,
+  then number; new / changed / missing / blocked rows; never deletes) and the Rename selected preview.
+  Tests: `test_sheet_studio_sync.py`, `test_sheet_studio_next.py`.
+### Changed
+- **Sheet Studio 1.5.0.0**: steps 1-3 confirmed in Revit by the owner. Fixed before confirmation: the grid's
+  title block dropdown and text editors were white with pale text in dark mode.
+- The current tool stays as **Sheet Studio (old)** (title only, version 1.4.1.0) until every page is rebuilt.
 
 ## [1.53.4]
 ### Removed
