@@ -100,5 +100,6 @@ Print this reminder after the PR description:
 > run from your worktree; see `.claude/skills/test-in-revit`).
 > After merging to main:
 > 1. Put the bench back: `py -3 dev-scripts/revit_bench.py main` (from your worktree)
-> 2. The owner runs `sync-to-server.bat` (repo root) to push to the office server share
+> 2. The owner runs `sync-to-server.bat` from the **main checkout** (the bench folder, now on `main`),
+>    never from a worktree, after checking `git log -1` there shows the merged commit
 > 3. Tell colleagues to reload pyRevit
