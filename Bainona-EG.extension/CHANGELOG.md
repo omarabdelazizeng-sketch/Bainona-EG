@@ -5,11 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.54.3]
+## [1.54.4]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.54.3]
+### Fixed
+- **Batch SP Import 1.0.1.0 (confirmed live)**, four bugs found in a live test by Claude in Revit 2023 on dummy models
+  (report: `docs/test-runs/batch-sp-import-2026-12-08.md`):
+  - picking a file that is not a shared-parameter file showed "Unexpected error ... tool was stopped" and left a dead
+    wizard on screen; it now says "Could not open" and the wizard keeps working;
+  - your Revit shared-parameter file setting is put back on every exit, also when the wizard fails;
+  - an unreadable parameter binding in a target document is skipped with a warning instead of stopping the run;
+  - a mapping group keeps its categories when none of its rows is ticked while you visit the Categories step,
+    and Save Config writes them.
 
 ## [1.54.2]
 ### Changed
