@@ -1189,6 +1189,18 @@ class OA_BatchSPImportWindow(OABaseWindow):
         if new_mapping_groups:
             self._mapping_groups = new_mapping_groups
             self._rebuild_groups_collection()
+        # The active group must be one the list shows, else a later category
+        # tick (config loaded while on Step 3) saves into a dropped group.
+        if self._active_group not in self._mapping_groups:
+            self._active_group = (self._mapping_groups[0]
+                                  if self._mapping_groups else None)
+        if self._active_group is not None:
+            self.UI_groups_list.SelectedItem = self._active_group
+            self._apply_active_group_to_cats()
+        else:
+            for c in self._all_cats:
+                c.IsSelected = False
+        self._rebuild_cats_collection()
 
         # [5] SP file (checked in step 0) -> parameter rows. If Revit still
         # refuses it here, untick every row so Run cannot send the old rows

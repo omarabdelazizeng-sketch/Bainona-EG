@@ -182,4 +182,5 @@ Tool version under test: 1.0.0.0
 - [x] **A config drops old groups.** Have group Arch with categories, load a config whose roster has no Arch, then make a new group named Arch and assign rows to it.
       Expected: the new Arch starts with 0 categories (the dropped group's categories are not revived). (PR #215 review)
       Live: run1.json (Arch = Doors, Walls) then a Rooms-only config, + New "Arch", Apply to Checked -> Step 3 `Arch: 0`, 0/146.
+      Also loaded while ON Step 3 with Arch selected: the list switches to Rooms and the grid shows its 1 category; a tick goes into Rooms (`Rooms: 2`); a new Arch still starts at 0.
 

@@ -198,6 +198,9 @@ and the SP setting was `''` after Cancel.
 **Second review follow-up:** loading a config now forgets groups its roster drops, so a later
 group with the same name starts empty. Live (12:41): run1.json, then a Rooms-only config, then + New "Arch"
 with all rows assigned -> Step 3 `Arch: 0`; SP setting `''` after Cancel.
+Third follow-up: after a config load the selected group is always one the list shows. Live (13:00): the same
+configs loaded while on Step 3 with Arch selected -> list showed Rooms selected with its 1 category, a tick went
+into Rooms (`Rooms: 2`), and a new Arch still started at 0.
 
 Not re-checked: the SP File Editor exit after the change,
 Save Config / Rename / Remove with an unticked group. `BSI_Active.rvt` was reopened afterwards
