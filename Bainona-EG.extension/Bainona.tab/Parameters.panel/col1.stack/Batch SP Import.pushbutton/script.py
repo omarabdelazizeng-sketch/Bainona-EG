@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.0.0.0
+"""Version = 1.0.1.0
 Date    = 26.10.2026
 _____________________________________________________________________
 Description:
@@ -22,7 +22,7 @@ How-To: To edit a shared parameter file without Revit model writes, click 'Edit 
 
 _____________________________________________________________________
 Last Updates:
-- [08.12.2026] pending test -- FIX. An invalid shared-parameter file shows "Could not open" instead of stopping the tool; your SP-file setting is restored on every exit; an unreadable parameter binding is skipped with a warning; a mapping group keeps its categories when none of its rows is ticked.
+- [08.12.2026] 1.0.1.0 -- FIX (confirmed live, Revit 2023). An invalid shared-parameter file shows "Could not open" instead of stopping the tool; your SP-file setting is restored on every exit; an unreadable parameter binding is skipped with a warning; a mapping group keeps its categories when none of its rows is ticked.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.

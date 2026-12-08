@@ -175,3 +175,20 @@ Every model result below was read back from the files with the API after the run
 - The error box and name prompt appeared "behind" the wizard only because the test
   scripts set the wizard topmost.
 - The ribbon PostCommand at 10:18 launched an instance while Revit was minimised.
+
+## Re-test of the fix branch (`fix/batch-sp-import-wizard-errors`, 11:55-12:03)
+
+Worktree code run in a real ExternalEvent (bainona-live-test `ee_launch.py`), active document
+`BSI_Active.rvt` holding one deliberately broken binding (`BSI_Text_Inst`).
+
+| Bug | Result | Evidence |
+|---|---|---|
+| 1 invalid SP file | ✅ fixed | alert "Could not open the selected Shared Parameter file: …BSI_Invalid_SP.txt / Error in readParamDatabase"; wizard stayed on Step 2 and then loaded `run1.json` normally |
+| 2 SP setting restored | ✅ fixed (run exit) | `SharedParametersFilename` = `''` after the run; one `finally` now covers wizard, editor loop and run |
+| 4 broken binding | ✅ fixed | `[WARN] Skipped 1 unreadable parameter binding(s)…`; other 8 `[SKIP] already exists`; `BSI_Text_Inst` `[ERROR] Failed to add`; not saved |
+| 5 group categories | ✅ fixed | Rooms row unticked → Step 3 → back → re-ticked → Step 3: `Arch: 2 · Rooms: 1`, Review lists Rooms → Rooms |
+| 3 vary by group | open | needs a decision (not in this branch) |
+
+Not re-checked: config pointing at an invalid SP file, Cancel/editor exits after the change,
+Save Config / Rename / Remove with an unticked group. `BSI_Active.rvt` was reopened afterwards
+(no save) to drop the broken binding.
