@@ -162,3 +162,16 @@ Tool version under test: 1.0.0.0
 - [ ] Open Revit's native **Manage > Shared Parameters** dialog pointing to the saved file:
       Expected: Revit reads the edited file cleanly without errors or corruption prompts, displaying all groups and parameters.
 
+## Fixes (pending test, 08.12.2026)
+
+- [ ] **Invalid SP file.** Load a valid SP file, then Browse (or pick from Recent) a `.txt` that is not a shared-parameter file.
+      Expected: a "Could not open the selected Shared Parameter file:" alert naming the path and Revit's reason; the wizard stays usable; the grid and path box still show the previously loaded file; the bad file is not added to Recents.
+- [ ] **Invalid SP file from a config.** Load a config whose `sp_file` points at a non-SP `.txt`.
+      Expected: one "Could not open" alert only; the config stops applying there (no parameter matching, no second alert).
+- [ ] **SP-file setting restored on every exit.** Note Revit's shared-parameter file (Manage > Shared Parameters), open the tool, load another SP file, then close the wizard (Cancel / X), and separately run an import, and separately open "Edit SP file…" then cancel.
+      Expected: after each exit, Revit's shared-parameter file is the one noted before (empty stays empty).
+- [ ] **Unreadable parameter binding.** Run on a document that holds a binding left invalid by a rolled-back change.
+      Expected: `[WARN] Skipped N unreadable parameter binding(s) in this document. If this repeats, close and reopen the file.` in the report; the import continues for that document.
+- [ ] **Mapping-group categories survive.** Give a group categories on Step 3 (or load a config that does), go back to Step 2, untick every row of that group, visit Step 3, return to Step 2 and re-tick or reassign rows to the group, visit Step 3 again.
+      Expected: the group's categories are still ticked. Save Config while its rows are unticked writes the group with its categories. Rename keeps them under the new name; Remove drops them.
+

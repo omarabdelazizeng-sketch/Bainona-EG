@@ -183,6 +183,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self._all_params      = []                              # list[ParameterItem]
         self._all_cats        = [CategoryItem(c) for c in all_categories]
         self._mapping_groups  = []                              # list[MappingGroupItem], built on entering Step 3
+        self._group_items     = {}                              # name -> MappingGroupItem for every group ever used (keeps categories)
         self._active_group    = None                            # MappingGroupItem currently driving the cats grid
         self._current_step    = 1
         self._sp_path         = None
@@ -393,7 +394,12 @@ class OA_BatchSPImportWindow(OABaseWindow):
             if n not in ordered:
                 ordered.append(n)
 
-        self._mapping_groups = [existing.get(n) or MappingGroupItem(n) for n in ordered]
+        # self._group_items outlives this list, so a group whose rows are all
+        # unticked right now keeps its categories for when it is used again.
+        self._mapping_groups = [self._group_items.get(n) or existing.get(n)
+                                or MappingGroupItem(n) for n in ordered]
+        for g in self._mapping_groups:
+            self._group_items[g.Name] = g
 
         # Keep _active_group pointing at something live, else default to first.
         if self._active_group not in self._mapping_groups:
@@ -428,6 +434,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
         """Snapshot current _all_cats.IsSelected into _active_group's set."""
         if self._active_group is None:
             return
+        self._group_items[self._active_group.Name] = self._active_group
         self._active_group.SelectedCategoryIds = set(
             id_int(c.Category.Id) for c in self._all_cats if c.IsSelected)
 
@@ -675,13 +682,31 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.Close()
 
     def _load_sp_file(self, sp_path):
-        """Set the application SP file and populate parameter rows."""
+        """Set the application SP file and populate parameter rows.
+
+        Returns True when the file loaded, False (after an alert) when Revit
+        could not open it -- the previous SP-file setting and grid are kept.
+        """
+        previous_path = self._app.SharedParametersFilename
         self._app.SharedParametersFilename = sp_path
-        sp_file = self._app.OpenSharedParameterFile()
+        sp_file = None
+        reason  = 'Revit returned no file.'
+        try:
+            sp_file = self._app.OpenSharedParameterFile()
+        except Exception as ex:
+            # Revit throws (e.g. "Error in readParamDatabase") for a .txt
+            # that is not a shared-parameter file.
+            sp_file = None
+            reason  = '{0}'.format(ex)
         if not sp_file:
-            MessageBox.Show('Could not open the selected Shared Parameter file.',
+            try:
+                self._app.SharedParametersFilename = previous_path
+            except Exception:
+                pass
+            MessageBox.Show('Could not open the selected Shared Parameter file:\n{0}\n\n{1}'.format(
+                                sp_path, reason),
                             'Batch SP Import', MessageBoxButton.OK)
-            return
+            return False
 
         # Seed defaults from Step 3 controls
         default_group   = self._current_default_group_label()
@@ -706,6 +731,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
         self._rebuild_params_collection()
         self._save_settings()
+        return True
 
     def UIe_btn_params_all(self, sender, e):
         self._set_param_ticks(list(self._param_collection), True, field='IsSelected')
@@ -804,6 +830,8 @@ class OA_BatchSPImportWindow(OABaseWindow):
         old_name = g.Name
         # Mutate in place so SelectedCategoryIds survives the rename.
         g.Name = new_name
+        self._group_items.pop(old_name, None)
+        self._group_items[new_name] = g
         for i, n in enumerate(self._group_names):
             if n == old_name:
                 self._group_names[i] = new_name
@@ -836,6 +864,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 p.MappingGroup = fallback
         if g in self._mapping_groups:
             self._mapping_groups.remove(g)
+        self._group_items.pop(g.Name, None)
         self._refresh_group_roster_ui()
 
     def UIe_default_binding_changed(self, sender, e):
@@ -917,7 +946,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
 
         mapping_groups = []
         for name in self._group_names:
-            g   = by_name.get(name)
+            g   = self._group_items.get(name) or by_name.get(name)
             ids = g.SelectedCategoryIds if g is not None else set()
             mapping_groups.append({
                 'name': name,
@@ -1087,6 +1116,7 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 else:
                     unresolved_cat_count += 1
             item.SelectedCategoryIds = ids
+            self._group_items[name] = item
             new_mapping_groups.append(item)
         if new_mapping_groups:
             self._mapping_groups = new_mapping_groups
@@ -1099,7 +1129,8 @@ class OA_BatchSPImportWindow(OABaseWindow):
         # DefinitionFile API (bsi_config.write_embedded_sp_file).
         sp_file = data.get('sp_file') or ''
         if sp_file and os.path.isfile(sp_file):
-            self._load_sp_file(sp_file)
+            if not self._load_sp_file(sp_file):
+                return
         else:
             has_embedded = any((p.get('datatype') or '')
                                for p in (data.get('parameters') or []))
@@ -1119,7 +1150,8 @@ class OA_BatchSPImportWindow(OABaseWindow):
                         + '\n'.join('{0}: {1}'.format(n, r)
                                     for n, r in embedded_skipped[:15]))
                     return
-                self._load_sp_file(temp_path)
+                if not self._load_sp_file(temp_path):
+                    return
             else:
                 self._alert(
                     'SP file not found: {0}\n\nBrowse for the file, then load '

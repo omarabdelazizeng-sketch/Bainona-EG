@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.54.3]
+### Fixed
+- **Batch SP Import (`pending test`)**, four bugs found in a live test by Claude in Revit 2023 on dummy models
+  (report: `docs/test-runs/batch-sp-import-2026-12-08.md`):
+  - picking a file that is not a shared-parameter file showed "Unexpected error ... tool was stopped" and left a dead
+    wizard on screen; it now says "Could not open" and the wizard keeps working;
+  - your Revit shared-parameter file setting is put back on every exit, also when the wizard fails;
+  - an unreadable parameter binding in a target document is skipped with a warning instead of stopping the run;
+  - a mapping group keeps its categories when none of its rows is ticked while you visit the Categories step,
+    and Save Config writes them.
+
 ## [1.54.2]
 ### Changed
 - **CLAUDE.md trimmed from ~82,000 to ~15,000 characters** so every Claude session (and every colleague) loads

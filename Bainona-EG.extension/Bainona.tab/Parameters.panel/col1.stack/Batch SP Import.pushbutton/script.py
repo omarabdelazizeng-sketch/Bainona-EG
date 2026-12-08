@@ -22,6 +22,7 @@ How-To: To edit a shared parameter file without Revit model writes, click 'Edit 
 
 _____________________________________________________________________
 Last Updates:
+- [08.12.2026] pending test -- FIX. An invalid shared-parameter file shows "Could not open" instead of stopping the tool; your SP-file setting is restored on every exit; an unreadable parameter binding is skipped with a warning; a mapping group keeps its categories when none of its rows is ticked.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -112,7 +113,7 @@ def _open_target(file_path):
     return target_doc, None
 
 
-def _scan_existing_bindings(target_doc):
+def _scan_existing_bindings(target_doc, output=None):
     """Scan the target doc's ParameterBindings once (O(n) instead of O(n*m)).
 
     Returns {param_name: {'definition': Definition, 'binding': ElementBinding,
@@ -122,11 +123,19 @@ def _scan_existing_bindings(target_doc):
     always reports them as a [CONFLICT] rather than silently rebinding a
     different definition.
     """
-    existing = {}
+    existing   = {}
+    unreadable = 0
     iterator = target_doc.ParameterBindings.ForwardIterator()
     while iterator.MoveNext():
-        d       = iterator.Key
-        binding = iterator.Current
+        # A binding left by a rolled-back change can throw "The referenced
+        # object is not valid" on d.Name -- skip that entry, keep scanning.
+        try:
+            d       = iterator.Key
+            binding = iterator.Current
+            name    = d.Name
+        except Exception:
+            unreadable += 1
+            continue
         guid = None
         try:
             elem = target_doc.GetElement(d.Id)
@@ -134,7 +143,10 @@ def _scan_existing_bindings(target_doc):
                 guid = str(elem.GuidValue).lower()
         except Exception:
             guid = None
-        existing[d.Name] = {'definition': d, 'binding': binding, 'guid': guid}
+        existing[name] = {'definition': d, 'binding': binding, 'guid': guid}
+    if unreadable and output is not None:
+        output.print_md('[WARN] Skipped {0} unreadable parameter binding(s) in this document. '
+                        'If this repeats, close and reopen the file.'.format(unreadable))
     return existing
 
 
@@ -154,7 +166,7 @@ def _import_into_doc(target_doc, param_specs, output, pb, state, total_steps,
     updated_count = 0
     skipped_count = 0
 
-    existing_bindings = _scan_existing_bindings(target_doc)
+    existing_bindings = _scan_existing_bindings(target_doc, output)
 
     # Per-mapping-group CategorySet cache, populated lazily as we see
     # each spec. Categories are resolved against the *target* doc, since
@@ -409,82 +421,83 @@ def main():
     # it afterwards would "restore" the wizard's value instead of the user's.
     user_sp_file = app.SharedParametersFilename
 
-    # ----- show wizard ----------------------------------------------------
-    while True:
-        window = OA_BatchSPImportWindow(app, all_categories, group_options)
-        window.ShowDialog()
-
-        if window.result_action == 'edit_sp_file':
-            target_sp = getattr(window, '_sp_path', None) or user_sp_file
-            from spf_window import OA_SPFileEditorWindow
-            editor = OA_SPFileEditorWindow(app, initial_file=target_sp)
-            editor.ShowDialog()
-            continue
-
-        if window.result_action != 'run':
-            _restore_sp_file(user_sp_file)
-            return
-
-        break
-
-    rvt_files       = window.result_rvt_files
-    sp_file_path    = window.result_sp_file
-    param_specs     = window.result_param_specs    # list[dict]
-    include_active  = window.result_include_active
-    update_existing = window.result_update_existing
-
-    # ----- report header --------------------------------------------------
-    output = script.get_output()
-    output.print_md('# Batch Shared Parameter Import Report')
-    output.print_md('**SP File:** `{0}`'.format(sp_file_path))
-    output.print_md('**Parameters:** {0}'.format(len(param_specs)))
-
-    # The active document can never be batch-opened -- Revit already holds
-    # it locked, and OpenDocumentFile() on its own path would either fail or
-    # hand back a second, desynced Document object. Always drop it from the
-    # file list; _process_active_doc() handles it in place when opted in.
-    doc_path      = doc.PathName
-    doc_path_norm = os.path.normcase(os.path.normpath(doc_path)) if doc_path else None
-    filtered_files = []
-    for fp in rvt_files:
-        if doc_path_norm and os.path.normcase(os.path.normpath(fp)) == doc_path_norm:
-            if include_active:
-                output.print_md('[SKIP] {0} is the active document; handled in place.'.format(
-                    os.path.basename(fp)))
-            else:
-                output.print_md('[SKIP] {0} is currently open in Revit.'.format(
-                    os.path.basename(fp)))
-            continue
-        filtered_files.append(fp)
-    rvt_files = filtered_files
-
-    # Per-mapping-group category breakdown (one line per group in use).
-    seen_groups = []
-    group_cats  = {}
-    group_count = {}
-    for spec in param_specs:
-        gname = spec.get('mapping_group', '?')
-        if gname not in group_cats:
-            seen_groups.append(gname)
-            group_cats[gname]  = [c.Name for c in (spec.get('categories') or [])]
-            group_count[gname] = 0
-        group_count[gname] += 1
-    for gname in seen_groups:
-        cats_str = ', '.join(group_cats[gname]) if group_cats[gname] else '(none)'
-        output.print_md('**{0}** ({1} param(s)): {2}'.format(
-            gname, group_count[gname], cats_str))
-    output.print_md('---')
-
-    # ----- progress bar ---------------------------------------------------
-    # One flat bar across files x parameters; the title shows the current file
-    # and parameter, the bar advances 1..(files * params).
-    n_params    = max(1, len(param_specs))
-    total_steps = (len(rvt_files) + (1 if include_active else 0)) * n_params
-    cancelled   = False
-
-    # Point Revit at the chosen SP file for the run; the finally below puts the
-    # user's own setting (read before the wizard) back.
+    # One finally restores the setting on every exit: cancel, a wizard
+    # crash, the SP File Editor loop and the run itself.
     try:
+        # ----- show wizard ----------------------------------------------------
+        while True:
+            window = OA_BatchSPImportWindow(app, all_categories, group_options)
+            window.ShowDialog()
+
+            if window.result_action == 'edit_sp_file':
+                target_sp = getattr(window, '_sp_path', None) or user_sp_file
+                from spf_window import OA_SPFileEditorWindow
+                editor = OA_SPFileEditorWindow(app, initial_file=target_sp)
+                editor.ShowDialog()
+                continue
+
+            if window.result_action != 'run':
+                return
+
+            break
+
+        rvt_files       = window.result_rvt_files
+        sp_file_path    = window.result_sp_file
+        param_specs     = window.result_param_specs    # list[dict]
+        include_active  = window.result_include_active
+        update_existing = window.result_update_existing
+
+        # ----- report header --------------------------------------------------
+        output = script.get_output()
+        output.print_md('# Batch Shared Parameter Import Report')
+        output.print_md('**SP File:** `{0}`'.format(sp_file_path))
+        output.print_md('**Parameters:** {0}'.format(len(param_specs)))
+
+        # The active document can never be batch-opened -- Revit already holds
+        # it locked, and OpenDocumentFile() on its own path would either fail or
+        # hand back a second, desynced Document object. Always drop it from the
+        # file list; _process_active_doc() handles it in place when opted in.
+        doc_path      = doc.PathName
+        doc_path_norm = os.path.normcase(os.path.normpath(doc_path)) if doc_path else None
+        filtered_files = []
+        for fp in rvt_files:
+            if doc_path_norm and os.path.normcase(os.path.normpath(fp)) == doc_path_norm:
+                if include_active:
+                    output.print_md('[SKIP] {0} is the active document; handled in place.'.format(
+                        os.path.basename(fp)))
+                else:
+                    output.print_md('[SKIP] {0} is currently open in Revit.'.format(
+                        os.path.basename(fp)))
+                continue
+            filtered_files.append(fp)
+        rvt_files = filtered_files
+
+        # Per-mapping-group category breakdown (one line per group in use).
+        seen_groups = []
+        group_cats  = {}
+        group_count = {}
+        for spec in param_specs:
+            gname = spec.get('mapping_group', '?')
+            if gname not in group_cats:
+                seen_groups.append(gname)
+                group_cats[gname]  = [c.Name for c in (spec.get('categories') or [])]
+                group_count[gname] = 0
+            group_count[gname] += 1
+        for gname in seen_groups:
+            cats_str = ', '.join(group_cats[gname]) if group_cats[gname] else '(none)'
+            output.print_md('**{0}** ({1} param(s)): {2}'.format(
+                gname, group_count[gname], cats_str))
+        output.print_md('---')
+
+        # ----- progress bar ---------------------------------------------------
+        # One flat bar across files x parameters; the title shows the current file
+        # and parameter, the bar advances 1..(files * params).
+        n_params    = max(1, len(param_specs))
+        total_steps = (len(rvt_files) + (1 if include_active else 0)) * n_params
+        cancelled   = False
+
+        # Point Revit at the chosen SP file for the run; the outer finally
+        # puts the user's own setting (read before the wizard) back.
         app.SharedParametersFilename = sp_file_path
 
         with progress_bar('Importing shared parameters') as pb:
