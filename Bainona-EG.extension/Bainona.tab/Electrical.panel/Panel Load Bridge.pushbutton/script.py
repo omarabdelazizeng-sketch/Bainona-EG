@@ -2,7 +2,8 @@
 """Version = 1.4.0.0
 Date    = 14.10.2026
 
-Panel Load Bridge -- build host stand-in DPs from linked DP panels.
+Panel Load Bridge -- connect linked SMDPs to the MDP, then fill each SMDP
+with linked DP stand-ins.
 
 Electrical circuits cannot cross a link boundary: ElectricalSystem.Create()
 needs every element in one document, and Revit's electrical engine does not
@@ -12,16 +13,20 @@ DP pasted into a federated model with nothing wired into it reports zero.
 That is why a federated panel schedule comes out empty, and why a host-side
 stand-in is the only route to a native one.
 
+Workflow:
+
+    1. Connect SMDPs to the MDP. Host SMDPs are connected directly; linked
+       SMDPs are copied into the host with direct loads carried by geometry-
+       free families.
+    2. Fill each SMDP with DPs. The existing run copies linked DPs, writes
+       their connected load to carrier families, and connects them to that
+       SMDP.
+
 Since 1.3.0.0 the tool copies only the DP out of the link and carries the
 load on tiny geometry-free families that ship with the tool:
 
-    1. pick the SMDB to fill
-    2. for each linked DP on that board's level, copy the DP itself out of
-       the link
-    3. place one carrier family per load classification (PLB_Load_<NAME>.rfa,
-       in the families/ folder) fresh in the host, wire them into the copied
-       DP, and wire the DP into the board
-    4. write each classification's connected load onto its carrier
+    1. Connect SMDPs to the MDP.
+    2. Fill each SMDP with DPs.
 
 No real device is copied. Before 1.3.0.0 the tool borrowed one per
 classification per DP, which made the federated model heavy and failed on
@@ -54,6 +59,8 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; Fill moves an existing stand-in fed by another board only when its row (unticked by default, status names the board) is ticked; board capacity (poles used and side-by-side slots) checked before building with a continue/stop prompt; Fill into an SMDP copy filters to the link it came from and warns when the copy exceeds its source; shared electrical.py changed, full Revit restart required.
+- [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type (DB counts as DP, SMDB as SMDP, MDB/MSMDB/EMDB as MDP), offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -142,15 +149,23 @@ from Autodesk.Revit.DB import (
 )
 from Autodesk.Revit.DB.Electrical import ElectricalSystem
 from Autodesk.Revit.DB.Structure import StructuralType
-from Autodesk.Revit.UI import TaskDialog
+from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
 
 from pyrevit import script as pyscript
 
 from bainona import electrical as elec
 from bainona.links import (
     LoggingFailuresPreprocessor,
+    collect_nested_placements,
     get_loaded_link_instances_by_type,
 )
+from bainona.panel_bridge_logic import (
+    distribute_classification_load,
+    parse_slots,
+    round_robin_order,
+    slot_fit,
+)
+from bainona.panel_roles import role_from_names, tower_code
 from bainona.params import set_param
 from bainona.worksets import get_user_worksets
 from oa_utils import get_all_levels, iter_with_progress, nearest_level
@@ -170,7 +185,7 @@ from plb_window import (
 doc = __revit__.ActiveUIDocument.Document          # noqa: F821
 output = pyscript.get_output()
 
-# Stand-ins are tagged in Comments as OA_PANEL_BRIDGE|<link_inst_id>|<dp_id>.
+# Stand-ins are tagged in Comments as DP or SMDP source identities.
 # Encoding the source identity in the tag itself means re-runs can match an
 # existing stand-in to its linked DP with no shared parameter and no separate
 # bookkeeping file.
@@ -354,15 +369,119 @@ def _level_of(elem, levels):
 # BOARD + WORKSET COLLECTION
 # =============================================================================
 
+HOST_EQUIPMENT_DIAGNOSTICS = []
+
+
+def _panel_role(elem):
+    """Read family and type names defensively, then classify the panel."""
+    family_name = ''
+    type_name = ''
+    symbol = None
+    try:
+        symbol = elem.Symbol
+    except Exception:
+        pass
+    try:
+        family_name = symbol.Family.Name or ''
+    except Exception:
+        pass
+    if symbol is not None:
+        try:
+            type_name = Element.Name.GetValue(symbol) or ''
+        except Exception:
+            type_name = ''
+        if not type_name:
+            for bip_name in ('SYMBOL_NAME_PARAM', 'ALL_MODEL_TYPE_NAME'):
+                try:
+                    param = symbol.get_Parameter(getattr(BuiltInParameter, bip_name))
+                    if param is not None:
+                        type_name = param.AsString() or param.AsValueString() or ''
+                    if type_name:
+                        break
+                except Exception:
+                    pass
+    return role_from_names(family_name, type_name)
+
+
+def _type_name(elem):
+    """Best-effort type label used only in the no-SMDP diagnostic."""
+    try:
+        symbol = elem.Symbol
+        try:
+            value = Element.Name.GetValue(symbol) or ''
+            if value:
+                return value
+        except Exception:
+            pass
+        for bip_name in ('SYMBOL_NAME_PARAM', 'ALL_MODEL_TYPE_NAME'):
+            try:
+                param = symbol.get_Parameter(getattr(BuiltInParameter, bip_name))
+                if param is not None:
+                    value = param.AsString() or param.AsValueString() or ''
+                    if value:
+                        return value
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return ''
+
+
+def _instance_display_name(inst):
+    try:
+        return Element.Name.GetValue(inst) or _elem_name(inst)
+    except Exception:
+        return _elem_name(inst)
+
+
+def board_panel_names(board_id_int):
+    """{panel name: set of element id ints} of host panels fed by this board.
+
+    Read-only. Lets the grid refuse a new stand-in name that another panel
+    on the same board already uses (e.g. a second Tower batch restarting
+    the {#} counter).
+    """
+    names = {}
+    for equip in elec.collect_electrical_equipment(doc):
+        try:
+            feeder = elec.feeder_circuit(equip)
+            if feeder is None or feeder.BaseEquipment is None:
+                continue
+            if id_int(feeder.BaseEquipment.Id) != board_id_int:
+                continue
+        except Exception:
+            continue
+        name = (elec.get_panel_name(equip) or u'').strip()
+        if name:
+            names.setdefault(name, set()).add(id_int(equip.Id))
+    return names
+
+
 def collect_smdb_choices(levels):
-    """Every host panel offered as a board to fill.
+    """Only host SMDP panels offered as a board to fill.
 
     Panels this tool built are excluded -- a stand-in must never become a
     target.
     """
+    del HOST_EQUIPMENT_DIAGNOSTICS[:]
     choices = []
     for equip in elec.collect_electrical_equipment(doc):
-        if _comments(equip).startswith(COMMENTS_TAG):
+        tag = _comments(equip)
+        tag_parts = tag.split('|')
+        if tag.startswith(COMMENTS_TAG + '|') and len(tag_parts) == 3:
+            continue
+        family_name = ''
+        try:
+            family_name = equip.Symbol.Family.Name or ''
+        except Exception:
+            pass
+        type_name = _type_name(equip)
+        role = _panel_role(equip)
+        HOST_EQUIPMENT_DIAGNOSTICS.append(
+            u'{0} : {1} -> {2}'.format(
+                family_name or u'(unknown family)',
+                type_name or u'(unknown type)', role or u'none'))
+        if role != 'SMDP':
             continue
         level_id, level_name = _level_of(equip, levels)
 
@@ -385,6 +504,429 @@ def collect_smdb_choices(levels):
         ))
     choices.sort(key=lambda s: (s.LevelName, s.Name))
     return choices
+
+
+def collect_mdp_choices():
+    """Host panels named as MDP, regardless of whether they have circuits."""
+    choices = []
+    for equip in elec.collect_electrical_equipment(doc):
+        if _panel_role(equip) != 'MDP':
+            continue
+        ds_name, located = elec.distribution_system_info(equip)
+        if not located:
+            ds_name = '(not reported by this family)'
+        choices.append(SmdbChoice(
+            id_int(equip.Id), elec.get_panel_name(equip) or _elem_name(equip),
+            INVALID_INT, '', elec.get_max_slots(equip), ds_name, role='MDP'))
+    choices.sort(key=lambda choice: choice.Name)
+    return choices
+
+
+def scan_smdps_for_mdp(mdp_choice, existing):
+    """Scan all host and linked SMDPs, retaining every real placement."""
+    rows = []
+    notes = []
+    classifications = set()
+    target = doc.GetElement(make_id(mdp_choice.Id))
+    grouped, unloaded = get_loaded_link_instances_by_type(doc)
+    placements_by_id = {}
+    try:
+        placements, placement_notes = collect_nested_placements(doc)
+        for placement in placements:
+            placements_by_id[id_int(placement.leaf_id)] = placement
+        notes.extend(placement_notes or [])
+    except Exception as ex:
+        notes.append('Nested link ancestry unavailable: {0}'.format(ex))
+
+    # Host SMDPs are target-side panels and are never level filtered.
+    for equip in elec.collect_electrical_equipment(doc):
+        if _panel_role(equip) != 'SMDP':
+            continue
+        feeder = elec.feeder_circuit(equip)
+        base = None
+        try:
+            base = feeder.BaseEquipment if feeder is not None else None
+        except Exception:
+            pass
+        if feeder is None or base is None:
+            status, selected, tickable = 'will connect', True, True
+        elif id_int(base.Id) == mdp_choice.Id:
+            status, selected, tickable = 'already connected', False, False
+        else:
+            old = elec.get_panel_name(base) or _elem_name(base)
+            status = 'fed by {0}; selecting this row moves it to {1}'.format(
+                old, mdp_choice.Name)
+            selected, tickable = False, True
+        row = BridgeRow(
+            link_name='Federated host', link_instance_id=0,
+            linked_dp_id=id_int(equip.Id),
+            dp_name=elec.get_panel_name(equip) or _elem_name(equip),
+            level_id=INVALID_INT, level_name='', loads_internal={},
+            load_display={}, notes=[], kind='Host SMDP',
+            tickable=tickable, status=status)
+        row.IsSelected = selected
+        row.existing_id = id_int(equip.Id)
+        rows.append(row)
+
+    # Linked SMDPs are read once per type, then projected to every placement.
+    host_name_counts = {}
+    for host_panel in elec.collect_electrical_equipment(doc):
+        if _panel_role(host_panel) == 'SMDP':
+            host_key = _panel_name(host_panel).lower()
+            host_name_counts[host_key] = host_name_counts.get(host_key, 0) + 1
+    planned_names = set()
+    host_levels = get_all_levels(doc)
+    for type_id, instances in grouped.items():
+        if any(_is_overlay_link(inst) for inst in instances):
+            notes.append('overlay link skipped: {0}'.format(
+                _instance_display_name(instances[0])))
+            continue
+        link_doc = None
+        for inst in instances:
+            try:
+                link_doc = inst.GetLinkDocument()
+            except Exception:
+                pass
+            if link_doc is not None:
+                break
+        if link_doc is None:
+            continue
+        link_name = getattr(link_doc, 'Title', 'link {0}'.format(type_id))
+        panels = [e for e in elec.collect_electrical_equipment(link_doc)
+                  if _panel_role(e) == 'SMDP']
+        if not panels:
+            continue
+        instance_sources = [_instance_display_name(i) for i in instances]
+        for inst in instances:
+            try:
+                transform = inst.GetTotalTransform()
+            except Exception as ex:
+                notes.append('skipped placement {0}: transform unavailable ({1})'.format(
+                    _instance_display_name(inst), ex))
+                continue
+            source = _instance_display_name(inst)
+            placement = placements_by_id.get(id_int(inst.Id))
+            if placement is not None and placement.hops:
+                parents = [hop.label for hop in placement.hops[:-1]]
+                parents.reverse()
+                if parents:
+                    source = u'{0}  <  {1}'.format(source, u'  <  '.join(parents))
+            for panel in panels:
+                loads, load_notes = elec.loads_by_classification_direct(panel)
+                key = ('SMDP', id_int(inst.Id), id_int(panel.Id))
+                old_copy = existing.get(key)
+                status = ('copy exists -> update' if old_copy is not None
+                          else 'will copy')
+                selected = True
+                if old_copy is not None:
+                    feeder = elec.feeder_circuit(old_copy)
+                    try:
+                        old_parent = feeder.BaseEquipment if feeder is not None else None
+                    except Exception:
+                        old_parent = None
+                    if old_parent is not None and id_int(old_parent.Id) != mdp_choice.Id:
+                        old_name = _panel_name(old_parent)
+                        status += '; fed by {0}; selecting this row moves it to {1}'.format(
+                            old_name, mdp_choice.Name)
+                        selected = False
+                    elif old_parent is not None:
+                        status += '; already connected'
+                if len(instances) > 1:
+                    others = [v for v in instance_sources if v != _instance_display_name(inst)]
+                    if others:
+                        status += '; same file also placed at {0}'.format(
+                            ', '.join(others))
+                name = elec.get_panel_name(panel) or _elem_name(panel)
+                linked_point = _location_point(panel)
+                host_point = (transform.OfPoint(linked_point)
+                              if linked_point is not None else None)
+                level = (_host_level(host_point.Z, host_levels)
+                         if host_point is not None else None)
+                name_key = name.lower()
+                host_count = host_name_counts.get(name_key, 0)
+                if ((old_copy is None and host_count > 0) or
+                        (old_copy is not None and host_count > 1) or
+                        name_key in planned_names):
+                    status += '; duplicate host panel name'
+                planned_names.add(name_key)
+                display = dict((name, elec.format_apparent(doc, value))
+                               for name, value in loads.items())
+                row = BridgeRow(
+                    link_name=link_name, link_instance_id=id_int(inst.Id),
+                    linked_dp_id=id_int(panel.Id), dp_name=name,
+                    level_id=(id_int(level.Id) if level is not None
+                              else INVALID_INT),
+                    level_name=_elem_name(level) if level is not None else '',
+                    loads_internal=loads, load_display=display,
+                    notes=load_notes, existing_id=(id_int(old_copy.Id)
+                                                   if old_copy is not None else None),
+                    phase_totals=elec.phase_loads(panel),
+                    diversity=elec.panel_diversity(panel), source=source,
+                    kind='Linked SMDP', status=status)
+                row.PanelName = name
+                row.host_point = host_point
+                row.IsSelected = selected
+                rows.append(row)
+                classifications.update(loads.keys())
+                direct_total = sum(loads.values())
+                output.print_md(
+                    '&nbsp;&nbsp;&nbsp;{0} / {1}: direct load {2}; '
+                    'feeding panel circuits skipped: {3}. Bridge those DPs '
+                    'with **Fill an SMDP with DPs**.'.format(
+                        source, name, elec.format_apparent(doc, direct_total),
+                        sum(1 for n in load_notes if 'feeds ' in n)))
+                for note in load_notes:
+                    output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;{0}'.format(note))
+
+    # A tagged copy of a linked SMDP is listed by its Linked SMDP row; drop
+    # its Host SMDP row. An orphan copy (no link row) stays as a host row.
+    linked_copy_ids = set(r.existing_id for r in rows
+                          if r.Kind == 'Linked SMDP' and r.existing_id is not None)
+    rows = [r for r in rows
+            if not (r.Kind == 'Host SMDP' and r.existing_id in linked_copy_ids)]
+
+    for inst in unloaded:
+        notes.append('skipped unloaded link: {0}'.format(
+            getattr(inst, 'Name', 'unloaded link')))
+    return (rows, sorted(classifications), notes)
+
+
+def _panel_name(element):
+    return elec.get_panel_name(element) or _elem_name(element)
+
+
+def _feeder_board(panel):
+    """The board whose circuit feeds this panel, or None."""
+    if panel is None:
+        return None
+    feeder = elec.feeder_circuit(panel)
+    try:
+        return feeder.BaseEquipment if feeder is not None else None
+    except Exception:
+        return None
+
+
+# =============================================================================
+# BOARD CAPACITY  (estimated before anything is built)
+# =============================================================================
+
+def _occupied_slots(panel):
+    """One slot list per circuit the board feeds (ElectricalSystem.SlotIndex)."""
+    out = []
+    for circuit in elec.get_branch_circuits(panel):
+        slots = []
+        try:
+            slots = parse_slots(circuit.SlotIndex)
+        except Exception:
+            pass
+        if not slots:
+            try:
+                start = int(circuit.StartSlot)
+                slots = [start + 2 * k for k in range(int(circuit.PolesNumber))]
+            except Exception:
+                slots = []
+        out.append(slots)
+    return out
+
+
+def _panel_feeder_poles(panel, owner_doc=None):
+    """Poles of the circuit that feeds (or would feed) this panel.
+
+    An existing feeder answers directly. Otherwise the panel's distribution
+    system decides: three-phase = 3 poles, single-phase = wires - 1. Falls
+    back to 3, the usual DP feeder.
+    """
+    feeder = elec.feeder_circuit(panel) if owner_doc is None else None
+    if feeder is not None:
+        try:
+            return int(feeder.PolesNumber)
+        except Exception:
+            pass
+    try:
+        ds = (owner_doc or doc).GetElement(elec.get_distribution_system_id(panel))
+        if 'three' in str(ds.ElectricalPhase).lower():
+            return 3
+        return max(1, int(ds.NumWires) - 1)
+    except Exception:
+        return 3
+
+
+def _new_carrier_count(row, existing_panel):
+    """How many single-pole carriers the build will add to this stand-in."""
+    have = _carriers_of(existing_panel) if existing_panel is not None else {}
+    per = CARRIERS_PER_CLASSIFICATION if row.phase_totals else 1
+    count = 0
+    for classification, value in row.loads_internal.items():
+        if value > 0 and has_carrier_family(classification) \
+                and not have.get(classification):
+            count += per
+    return count
+
+
+def _source_panel(row):
+    try:
+        link_inst = doc.GetElement(make_id(row.link_instance_id))
+        link_doc = link_inst.GetLinkDocument() if link_inst else None
+        if link_doc is None:
+            return (None, None)
+        return (link_doc.GetElement(make_id(row.linked_dp_id)), link_doc)
+    except Exception:
+        return (None, None)
+
+
+def _board_label(panel):
+    name = _panel_name(panel)
+    parts = _comments(panel).split('|')
+    if len(parts) == 4 and parts[1] == 'SMDP':
+        return u'{0} copy'.format(name)
+    return name
+
+
+def estimate_capacity(rows, target):
+    """Warning lines for every board the selected rows will not fit on.
+
+    Boards: the target (one feeder per new or moved child panel) and each
+    child panel itself (one pole per new carrier). Pole counts are compared
+    with the board's declared max poles minus the poles its circuits already
+    use, and multi-pole feeders must also find free slots side by side.
+    """
+    boards = []
+    target_demands = []
+    for row in rows:
+        child = (doc.GetElement(make_id(row.existing_id))
+                 if row.existing_id is not None else None)
+        source, link_doc = _source_panel(row)
+        if child is None:
+            if source is not None:
+                target_demands.append(_panel_feeder_poles(source, link_doc))
+            else:
+                target_demands.append(3)
+            child_slots = (elec.get_max_slots(source)
+                           if source is not None else None)
+            child_occupied = []
+        else:
+            board = _feeder_board(child)
+            if board is None or id_int(board.Id) != id_int(target.Id):
+                target_demands.append(_panel_feeder_poles(child))
+            child_slots = elec.get_max_slots(child)
+            child_occupied = _occupied_slots(child)
+        carriers = _new_carrier_count(row, child)
+        if carriers:
+            boards.append((u'{0} stand-in'.format(row.PanelName), child_slots,
+                           child_occupied, [1] * carriers))
+    boards.insert(0, (_board_label(target), elec.get_max_slots(target),
+                      _occupied_slots(target), target_demands))
+
+    warnings = []
+    for label, max_slots, occupied, demands in boards:
+        if not demands or not max_slots:
+            continue
+        fit = slot_fit(max_slots, occupied, demands)
+        if fit['fits']:
+            continue
+        line = u'{0}: needs {1} more poles, {2} free'.format(
+            label, fit['needed'], fit['free'])
+        if fit['needed'] <= fit['free']:
+            line += (u'; no free slots side by side for {0} x {1}-pole '
+                     u'circuit(s)'.format(len(fit['unplaced']),
+                                          max(fit['unplaced'])))
+        warnings.append(line)
+    return warnings
+
+
+def _is_overlay_link(instance):
+    try:
+        link_type = doc.GetElement(instance.GetTypeId())
+        value = getattr(link_type, 'AttachmentType', None)
+        return value is not None and 'overlay' in str(value).lower()
+    except Exception:
+        return False
+
+
+def _read_double(element, bip_name):
+    try:
+        bip = getattr(BuiltInParameter, bip_name)
+        param = element.get_Parameter(bip)
+        return float(param.AsDouble()) if param is not None else None
+    except Exception:
+        return None
+
+
+def _carrier_total(carriers):
+    total = 0.0
+    for group in carriers.values():
+        for carrier in group:
+            try:
+                total += elec._connector_apparent_load(carrier) or 0.0
+            except Exception:
+                pass
+    return total
+
+
+def _verify_linked_smdp_copy(row, panel, target_mdp):
+    problems = []
+    if panel is None:
+        return ['copy is missing after build']
+    if not elec.has_distribution_system(panel):
+        problems.append('distribution system is not set')
+    feeder = elec.feeder_circuit(panel)
+    try:
+        base = feeder.BaseEquipment if feeder is not None else None
+    except Exception:
+        base = None
+    if base is None or id_int(base.Id) != id_int(target_mdp.Id):
+        problems.append('feeder BaseEquipment is not the selected MDP')
+    own_carriers = _carriers_of(panel)
+    got_direct = _carrier_total(own_carriers)
+    wanted_direct = sum(row.loads_internal.values())
+    if abs(got_direct - wanted_direct) > max(0.05, wanted_direct * VERIFY_TOLERANCE):
+        problems.append('direct carriers: expected {0}, got {1}'.format(
+            elec.format_apparent(doc, wanted_direct),
+            elec.format_apparent(doc, got_direct)))
+    for classification, wanted in row.loads_internal.items():
+        if wanted <= 0:
+            continue
+        got = _carrier_total({classification: own_carriers.get(classification, [])})
+        if abs(got - wanted) > max(0.05, wanted * VERIFY_TOLERANCE):
+            problems.append('{0} carriers: expected {1}, got {2}'.format(
+                classification, elec.format_apparent(doc, wanted),
+                elec.format_apparent(doc, got)))
+    link_inst = doc.GetElement(make_id(row.link_instance_id))
+    link_doc = link_inst.GetLinkDocument() if link_inst is not None else None
+    source = link_doc.GetElement(make_id(row.linked_dp_id)) if link_doc else None
+    total = _read_double(panel, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM')
+    if total is None:
+        problems.append('panel Total Load could not be read')
+    else:
+        # The link may have panel-feeding circuits whose DPs have not yet
+        # been bridged. Compare the copy's total to its direct carrier load;
+        # once DPs are bridged, Revit's own connected total includes them.
+        child_total = sum(
+            elec.circuit_apparent_load(circuit)
+            for circuit in elec.get_branch_circuits(panel)
+            if any(elec._element_feeds_panel(e)
+                   for e in elec._safe_circuit_elements(circuit)))
+        expected_total = wanted_direct + child_total
+        if abs(total - expected_total) > max(0.05, expected_total * VERIFY_TOLERANCE):
+            problems.append('total connected load differs from direct carriers')
+    phases = elec.phase_loads(panel)
+    if phases is None:
+        problems.append('panel phase loads could not be read')
+    elif source is not None and not row.notes:
+        # Any note (feeding circuit, Space circuit, unread part) means the
+        # copy deliberately carries less than the source; skip the check.
+        wanted_phases = elec.phase_loads(source)
+        if wanted_phases:
+            for phase, wanted in wanted_phases.items():
+                got = phases.get(phase, 0.0)
+                if abs(got - wanted) > max(0.05, wanted * VERIFY_TOLERANCE):
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;WARN {0}: phase {1} differs from '
+                        'linked SMDP: expected {2}, panel reports {3}'.format(
+                            row.PanelName, phase,
+                            elec.format_apparent(doc, wanted),
+                            elec.format_apparent(doc, got)))
+    return problems
 
 
 def collect_workset_choices():
@@ -451,17 +993,20 @@ def _set_workset(elem, workset_id):
 
 
 def collect_existing_standins():
-    """{(link_instance_id, linked_dp_id): host element} already built by us."""
+    """Index legacy DP and new SMDP stand-ins by source identity."""
     found = {}
     for equip in elec.collect_electrical_equipment(doc):
         tag = _comments(equip)
         if not tag.startswith(COMMENTS_TAG):
             continue
         parts = tag.split('|')
-        if len(parts) != 3:
-            continue
         try:
-            key = (int(parts[1]), int(parts[2]))
+            if len(parts) == 3:  # T7 DP tag
+                key = (int(parts[1]), int(parts[2]))
+            elif len(parts) == 4 and parts[1] == 'SMDP':
+                key = ('SMDP', int(parts[2]), int(parts[3]))
+            else:
+                continue
         except ValueError:
             continue
         found[key] = equip
@@ -491,6 +1036,14 @@ def scan_links(smdb_choice, levels, existing):
     classifications = set()
     notes = []
     target_level = smdb_choice.LevelId
+    nested_by_id = {}
+    try:
+        placements, placement_notes = collect_nested_placements(doc)
+        for placement in placements:
+            nested_by_id[int(placement.leaf_id)] = placement
+    except Exception as ex:
+        notes.append(u'Nested link ancestry unavailable; Source shows only '
+                     u'the link instance name ({0}).'.format(ex))
 
     for type_id, instances in grouped.items():
         link_doc = None
@@ -514,10 +1067,16 @@ def scan_links(smdb_choice, levels, existing):
         # Read the panels ONCE for this link file.
         panels = []
         panel_count = 0
+        skipped_roles = {'SMDP': 0, 'MDP': 0, 'other': 0}
         for equip in elec.collect_electrical_equipment(link_doc):
             if not elec.is_panel(equip):
                 continue
             panel_count += 1
+            role = _panel_role(equip)
+            if role != 'DP':
+                key = role if role in ('SMDP', 'MDP') else 'other'
+                skipped_roles[key] += 1
+                continue
             loads, panel_notes = elec.loads_by_classification(
                 equip, has_carrier=has_carrier_family)
             if not loads:
@@ -529,6 +1088,14 @@ def scan_links(smdb_choice, levels, existing):
             diversity = elec.panel_diversity(equip)
             panels.append((equip, loads, panel_notes, phase_totals,
                            diversity))
+
+        skipped_total = sum(skipped_roles.values())
+        if skipped_total:
+            excluded.add(
+                u'{0}: skipped {1} panel(s) that are not DPs '
+                u'(SMDP {2}, MDP {3}, other {4})'.format(
+                    link_name, skipped_total, skipped_roles['SMDP'],
+                    skipped_roles['MDP'], skipped_roles['other']))
 
         if not panels:
             if not panel_count:
@@ -543,10 +1110,11 @@ def scan_links(smdb_choice, levels, existing):
                 transform = inst.GetTotalTransform()
             except Exception:
                 continue
+            source = _source_text(inst, nested_by_id)
             for equip, loads, panel_notes, phases, diversity in panels:
                 row = _make_row(inst, transform, equip, loads, panel_notes,
                                 link_name, levels, existing, phases,
-                                diversity)
+                                diversity, source)
                 if row is None:
                     excluded.add('{0}: "{1}" has no location to place a '
                                  'stand-in at'.format(
@@ -576,8 +1144,47 @@ def scan_links(smdb_choice, levels, existing):
     return (rows, sorted(classifications), notes)
 
 
+def _nested_by_id():
+    """{leaf link instance id int: NestedPlacement}; empty on failure."""
+    out = {}
+    try:
+        placements, _notes = collect_nested_placements(doc)
+        for placement in placements:
+            out[int(placement.leaf_id)] = placement
+    except Exception:
+        pass
+    return out
+
+
+def _source_text(inst, nested_by_id):
+    """The Source column text: the instance name, then its parent links."""
+    source = _instance_display_name(inst)
+    try:
+        placement = nested_by_id.get(id_int(inst.Id))
+        if placement is not None and placement.hops:
+            parent_labels = [hop.label for hop in placement.hops[:-1]]
+            parent_labels.reverse()
+            if parent_labels:
+                source = u'{0}  <  {1}'.format(
+                    source, u'  <  '.join(parent_labels))
+    except Exception:
+        pass
+    return source
+
+
+def _smdp_copy_link(panel):
+    """The link instance an SMDP copy came from (tag OA_PANEL_BRIDGE|SMDP|<inst>|<panel>), or None."""
+    parts = _comments(panel).split('|')
+    if len(parts) != 4 or parts[1] != 'SMDP':
+        return None
+    try:
+        return doc.GetElement(make_id(int(parts[2])))
+    except Exception:
+        return None
+
+
 def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
-              levels, existing, phase_totals, diversity):
+              levels, existing, phase_totals, diversity, source=''):
     pt = _location_point(linked_dp)
     if pt is None:
         return None
@@ -609,6 +1216,7 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
                      if existing_elem is not None else None),
         phase_totals=phase_totals,
         diversity=diversity,
+        source=source,
     )
     row.host_point = host_pt
     return row
@@ -630,8 +1238,12 @@ def has_carrier_family(classification):
     return os.path.isfile(family_path(classification))
 
 
-def validate_rows(rows):
+def validate_rows(rows, target_choice=None):
     """Annotate every row with a Status / Severity before anything is built.
+
+    A stand-in that already exists but is fed by ANOTHER board starts
+    unticked: ticking it moves its feeder to the target (as Connect mode does
+    for host SMDPs), so the move is always a deliberate choice.
 
     A classification with load but no carrier family file is a warning, not
     an error: the rest of the panel can still be built, and the dropped load
@@ -664,8 +1276,18 @@ def validate_rows(rows):
             if severity != STATUS_ERROR:
                 severity = STATUS_WARN
 
+        r.move_from = None
         if r.existing_id is not None:
-            problems.append('exists -- will be updated in place')
+            board = _feeder_board(doc.GetElement(make_id(r.existing_id)))
+            if (board is not None and target_choice is not None
+                    and id_int(board.Id) != target_choice.Id):
+                r.move_from = _panel_name(board)
+                problems.append(
+                    u'exists on {0} -- ticking moves it to {1}'.format(
+                        r.move_from, target_choice.Name))
+                r.IsSelected = False
+            else:
+                problems.append('exists -- will be updated in place')
 
         r.Severity = severity
         r.Status = u'; '.join(problems) if problems else u'ready'
@@ -689,7 +1311,18 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
                           if row.phase_totals else 1)
     level = doc.GetElement(make_id(row.level_id))
     if level is None:
-        level = doc.GetElement(dp_elem.LevelId)
+        try:
+            level_id = dp_elem.LevelId
+            if id_int(level_id) != INVALID_INT:
+                level = doc.GetElement(level_id)
+        except Exception:
+            level = None
+    if level is None:
+        point = _location_point(dp_elem)
+        if point is None:
+            point = getattr(row, 'host_point', None)
+        if point is not None:
+            level = _host_level(point.Z, get_all_levels(doc))
     if level is None:
         raise Exception('the level this DP sits on could not be resolved')
     voltage = _dp_ground_voltage_internal(dp_elem)
@@ -698,6 +1331,7 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
     skipped = []
     base_offset = sum(len(g) for g in carriers.values())
     offset = base_offset
+    carrier_groups = []
     for classification in sorted(row.loads_internal.keys()):
         if row.loads_internal[classification] <= 0:
             continue
@@ -707,21 +1341,27 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
         if symbol is None:
             skipped.append('{0} ({1})'.format(classification, why))
             continue
-        for _copy in range(per_classification):
-            offset += 1
-            point = row.host_point.Add(
-                XYZ(CARRIER_SPACING_FT * offset, 0, 0))
-            carrier = doc.Create.NewFamilyInstance(
-                point, symbol, level, StructuralType.NonStructural)
-            _set_workset(carrier, workset_id)
-            if voltage is not None:
-                ok, reason = _raw_set(carrier, VOLTAGE_PARAM, voltage)
-                if not ok and voltage_problem is None:
-                    voltage_problem = (
-                        'carrier voltage not set ({0}); circuits keep the '
-                        "family's default voltage".format(reason))
-            carriers.setdefault(classification, []).append(carrier)
-            new_ordered.append(carrier)
+        carrier_groups.append((classification, [symbol] * per_classification))
+
+    # Revit assigns the next free circuit slot as each carrier is circuited.
+    # Interleaving classifications makes each one span phases even when slots
+    # are allocated in phase pairs (A A B B C C). Existing carriers are never
+    # included here, so update runs leave them where they already landed.
+    for classification, _index, symbol in round_robin_order(carrier_groups):
+        offset += 1
+        point = row.host_point.Add(
+            XYZ(CARRIER_SPACING_FT * offset, 0, 0))
+        carrier = doc.Create.NewFamilyInstance(
+            point, symbol, level, StructuralType.NonStructural)
+        _set_workset(carrier, workset_id)
+        if voltage is not None:
+            ok, reason = _raw_set(carrier, VOLTAGE_PARAM, voltage)
+            if not ok and voltage_problem is None:
+                voltage_problem = (
+                    'carrier voltage not set ({0}); circuits keep the '
+                    "family's default voltage".format(reason))
+        carriers.setdefault(classification, []).append(carrier)
+        new_ordered.append(carrier)
 
     if new_ordered:
         doc.Regenerate()
@@ -762,6 +1402,13 @@ def build_one(row, target_smdb, workset_id):
             for item in skipped:
                 problems.append(
                     'load dropped, no carrier family for {0}'.format(item))
+            # Only a ticked row reaches here, so a stand-in fed by another
+            # board was deliberately chosen to move (validate_rows left it
+            # unticked). After the carrier update, like Connect mode.
+            feeder_result = _circuit_to_panel(existing, target_smdb,
+                                              allow_move=True)
+            if feeder_result != 'already connected':
+                problems.append(feeder_result)
             return (False, '; '.join(problems) if problems else 'updated',
                     existing)
 
@@ -814,6 +1461,60 @@ def build_one(row, target_smdb, workset_id):
     return (True, 'created', new_dp)
 
 
+def build_linked_smdp(row, target_mdp, workset_id):
+    """Copy or update one linked SMDP and connect it to the chosen MDP."""
+    panel = (doc.GetElement(make_id(row.existing_id))
+             if row.existing_id is not None else None)
+    created = panel is None
+    if panel is None:
+        link_inst = doc.GetElement(make_id(row.link_instance_id))
+        if link_inst is None:
+            raise Exception('linked SMDP source placement no longer exists')
+        link_doc = link_inst.GetLinkDocument()
+        if link_doc is None:
+            raise Exception('linked SMDP source is no longer loaded')
+        panel = _copy_one(link_doc, row.linked_dp_id,
+                          link_inst.GetTotalTransform(), _copy_options(), True)
+        if panel is None:
+            raise Exception('could not copy the linked SMDP')
+        _set_workset(panel, workset_id)
+        tag_error = _tag(panel, row)
+        if tag_error:
+            raise Exception(tag_error)
+        ds_problem = _apply_distribution_system(
+            link_doc, row.linked_dp_id, panel)
+        if ds_problem:
+            raise Exception('could not set copied SMDP distribution system: '
+                            '{0}'.format(ds_problem))
+        _regen()
+
+    name_problem = _write_name(panel, row)
+    if name_problem:
+        raise Exception('could not preserve linked SMDP panel name: {0}'.format(
+            name_problem))
+
+    # Carriers are placed beside the host copy (new or updated), as build_one
+    # places them beside the stand-in DP.
+    row.host_point = _location_point(panel)
+    if row.host_point is None:
+        raise Exception('the host SMDP copy has no location point to place '
+                        'carriers at')
+    carriers, ordered, skipped, voltage_problem = _ensure_carriers_placed(
+        panel, row, workset_id, existing_carriers=_carriers_of(panel))
+    problems = _write_loads(panel, row, carriers) if carriers else []
+    if carriers:
+        problems.extend(_write_diversity(panel, row, carriers))
+    if voltage_problem:
+        problems.append(voltage_problem)
+    for item in skipped:
+        problems.append('direct load dropped, no carrier family for {0}'.format(item))
+    feeder_result = _circuit_to_panel(panel, target_mdp,
+                                      allow_move=bool(row.IsSelected))
+    if problems:
+        raise Exception('; '.join(problems))
+    return (created, feeder_result, panel)
+
+
 def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     """Copy a single element out of a linked document into the host.
 
@@ -825,6 +1526,7 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     try:
         copied = ElementTransformUtils.CopyElements(
             link_doc, ids, doc, transform, opts)
+        _regen()
     except Exception as ex:
         raise Exception('copy out of the link failed: {0}'.format(ex))
 
@@ -903,6 +1605,7 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
         return "the copied DP's Distribution System is read-only"
     try:
         p.Set(match.Id)
+        _regen()
     except Exception as ex:
         return 'could not set the distribution system: {0}'.format(ex)
 
@@ -926,13 +1629,8 @@ def _circuit_carriers(new_dp, carriers):
         mep = elec.get_mep_model(carrier)
         if mep is None:
             raise Exception('carrier has no MEP model and cannot be circuited')
-        try:
-            connectors = list(mep.ConnectorManager.UnusedConnectors)
-        except Exception as ex:
-            connectors = []
-            last_err = str(ex)
-        else:
-            last_err = 'no unused connectors'
+        connectors = _power_connectors(mep)
+        last_err = 'no unused electrical power connectors'
         circuited = False
         for conn in connectors:
             try:
@@ -959,16 +1657,47 @@ def _circuit_carriers(new_dp, carriers):
                 .format(last_err))
 
 
-def _circuit_feeder(new_dp, target_smdb):
-    """Circuit the stand-in DP to the chosen board."""
-    mep = elec.get_mep_model(new_dp)
-    if mep is None:
-        raise Exception('stand-in DP has no MEP model')
+def _power_connectors(mep):
+    """Unused electrical power connectors only; ignore data/control ports."""
     try:
         connectors = list(mep.ConnectorManager.UnusedConnectors)
     except Exception:
-        connectors = []
+        return []
+    out = []
     for conn in connectors:
+        try:
+            kind = conn.ElectricalSystemType
+            if 'power' in str(kind).lower():
+                out.append(conn)
+        except Exception:
+            continue
+    return out
+
+
+def _circuit_to_panel(child, parent, allow_move=True):
+    """Ensure child is fed by parent, moving its feeder only when selected."""
+    feeder = elec.feeder_circuit(child)
+    if feeder is not None:
+        try:
+            current = feeder.BaseEquipment
+        except Exception:
+            current = None
+        if current is not None and id_int(current.Id) == id_int(parent.Id):
+            return 'already connected'
+        if current is not None:
+            current_name = elec.get_panel_name(current) or _elem_name(current)
+            if not allow_move:
+                return 'fed by {0}; not moved'.format(current_name)
+            try:
+                feeder.SelectPanel(parent)
+                return 'moved from {0}'.format(current_name)
+            except Exception as ex:
+                raise Exception('could not move feeder from {0}: {1}'.format(
+                    current_name, ex))
+    mep = elec.get_mep_model(child)
+    if mep is None:
+        raise Exception('child panel has no MEP model')
+    for conn in _power_connectors(mep):
         try:
             circuit = ElectricalSystem.Create(conn, conn.ElectricalSystemType)
         except Exception:
@@ -977,12 +1706,17 @@ def _circuit_feeder(new_dp, target_smdb):
             continue
         _guard_voltage(circuit)
         try:
-            circuit.SelectPanel(target_smdb)
-            return
+            circuit.SelectPanel(parent)
+            return 'connected'
         except Exception as ex:
-            raise Exception('could not connect DP to the board: {0} [{1}]'
-                            .format(ex, _describe(target_smdb, new_dp, circuit)))
-    raise Exception('no free connector on the stand-in DP to feed it from')
+            raise Exception('could not connect child to parent: {0} [{1}]'
+                            .format(ex, _describe(parent, child, circuit)))
+    raise Exception('no unused electrical power connector on child panel')
+
+
+def _circuit_feeder(new_dp, target_smdb):
+    """Compatibility wrapper for the existing DP build path."""
+    return _circuit_to_panel(new_dp, target_smdb, allow_move=True)
 
 
 def _guard_voltage(circuit):
@@ -1013,30 +1747,46 @@ def _describe(new_dp, carrier, circuit):
     we print the numbers on both sides and let the reader see which pair
     disagrees, instead of guessing at it from the outside.
     """
+    # new_dp is the BOARD the circuit is being connected to (a stand-in DP
+    # for carriers, an SMDP/MDP for a panel feeder); carrier is what is
+    # being connected.
     bits = []
     try:
+        bits.append('board: {0}'.format(_panel_name(new_dp)))
+    except Exception:
+        pass
+    try:
         ds, located = elec.distribution_system_info(new_dp)
-        bits.append('DP distribution system: {0}'.format(
+        bits.append('board distribution system: {0}'.format(
             ds if ds else ('(unset)' if located else '(unreadable)')))
     except Exception:
-        bits.append('DP distribution system: (error reading)')
-    for label, elem in (('DP', new_dp), ('carrier', carrier)):
-        try:
-            bits.append('{0}: {1}'.format(label, _elem_name(elem)))
-        except Exception:
-            continue
-    for label, attr in (('circuit voltage', 'Voltage'),
-                        ('circuit poles', 'PolesNumber'),
-                        ('circuit classification', 'LoadClassifications')):
-        try:
-            bits.append('{0}: {1}'.format(label, getattr(circuit, attr)))
-        except Exception:
-            bits.append('{0}: (unreadable)'.format(label))
+        bits.append('board distribution system: (error reading)')
+    try:
+        bits.append('connecting: {0}'.format(_elem_name(carrier)))
+    except Exception:
+        pass
+    try:
+        bits.append('circuit voltage: {0:.0f} V'.format(
+            UnitUtils.ConvertFromInternalUnits(circuit.Voltage,
+                                               UnitTypeId.Volts)))
+    except Exception:
+        bits.append('circuit voltage: (unreadable)')
+    try:
+        bits.append('circuit poles: {0}'.format(circuit.PolesNumber))
+    except Exception:
+        bits.append('circuit poles: (unreadable)')
+    try:
+        bits.append('circuit classification: {0}'.format(
+            circuit.LoadClassifications or '(none -- a panel feeder has none)'))
+    except Exception:
+        bits.append('circuit classification: (unreadable)')
     try:
         slots = elec.get_max_slots(new_dp)
-        used = len(elec.get_branch_circuits(new_dp))
-        bits.append('DP slots: {0} declared, {1} already used'.format(
-            slots if slots is not None else '(not reported)', used))
+        occupied = _occupied_slots(new_dp)
+        used = sum(len(s) for s in occupied)
+        bits.append('board poles: {0} declared, {1} used by {2} circuit(s)'
+                    .format(slots if slots is not None else '(not reported)',
+                            used, len(occupied)))
     except Exception:
         pass
     return ' | '.join(bits)
@@ -1233,24 +1983,12 @@ def _phase_targets(dp_elem, row, carriers, resolved):
     for classification, value in row.loads_internal.items():
         if classification not in resolved or value <= 0:
             continue
-        share = elec.split_across_phases(value, row.phase_totals)
-
-        # Count carriers per phase for this classification (PLB-2)
-        phase_counts = {}
-        for slot, (cls, _index, _carrier) in enumerate(ordered):
-            if cls == classification:
-                p = phase_of.get(slot)
-                if p:
-                    phase_counts[p] = phase_counts.get(p, 0) + 1
-
-        row_values = []
-        for slot, (cls, _index, _carrier) in enumerate(ordered):
-            if cls == classification:
-                p = phase_of.get(slot)
-                count = phase_counts.get(p, 0)
-                phase_share = share.get(p, 0.0)
-                val = (phase_share / count) if count > 0 else 0.0
-                row_values.append(val)
+        carrier_phases = [
+            phase_of.get(slot)
+            for slot, (cls, _index, _carrier) in enumerate(ordered)
+            if cls == classification]
+        row_values = distribute_classification_load(
+            value, row.phase_totals, carrier_phases)
 
         if row_values:
             targets[classification] = row_values
@@ -1618,8 +2356,12 @@ def _tag(new_dp, row):
     if p.IsReadOnly:
         return 'Comments parameter is read-only'
     try:
-        tag_val = '{0}|{1}|{2}'.format(
-            COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
+        if getattr(row, 'Kind', '') == 'Linked SMDP':
+            tag_val = '{0}|SMDP|{1}|{2}'.format(
+                COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
+        else:
+            tag_val = '{0}|{1}|{2}'.format(
+                COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
         if not p.Set(tag_val):
             return 'failed to write Comments parameter'
     except Exception as ex:
@@ -1664,13 +2406,13 @@ def verify_panel(new_dp, row):
                     for c in carried
                     if c in row.loads_internal and row.loads_internal[c] > 0
                 )
-                if wanted_phase <= 0:
-                    continue
                 got = got_phases.get(phase, 0.0)
-                if abs(got - wanted_phase) > wanted_phase * VERIFY_TOLERANCE:
-                    problems.append(
-                        'phase {0}: expected {1}, panel reports {2}'.format(
-                            phase,
+                if abs(got - wanted_phase) > max(
+                        0.05, wanted_phase * VERIFY_TOLERANCE):
+                    output.print_md(
+                        '&nbsp;&nbsp;&nbsp;WARN {0}: phase {1} differs from '
+                        'source split: expected {2}, panel reports {3}'.format(
+                            row.PanelName, phase,
                             elec.format_apparent(doc, wanted_phase),
                             elec.format_apparent(doc, got)))
 
@@ -1752,6 +2494,133 @@ def _build_in_transaction(row, target_smdb, workset_id):
         return (None, None, str(ex))
 
 
+def run_connect_mode(rows, mdp_choice, workset_choice):
+    target_mdp = doc.GetElement(make_id(mdp_choice.Id))
+    if target_mdp is None:
+        output.print_md('**[ERROR] Target MDP no longer exists.**')
+        return
+    selected = [row for row in rows if row.IsSelected and row.IsTickable]
+    if not selected:
+        TaskDialog.Show(__title__, 'No SMDP rows are selected.')
+        return
+    connect_count = sum(1 for row in selected
+                        if row.Kind == 'Host SMDP' and
+                        row.Status == 'will connect')
+    move_count = sum(1 for row in selected
+                     if 'selecting this row moves' in row.Status)
+    copy_count = sum(1 for row in selected
+                     if row.Kind == 'Linked SMDP' and row.existing_id is None)
+    update_count = sum(1 for row in selected
+                       if row.Kind == 'Linked SMDP' and row.existing_id is not None)
+    prompt = ('Connect {0} SMDP(s), move {1} from another panel, copy {2} '
+              'linked SMDP(s), and update {3} existing copy/copies to MDP '
+              '"{4}"?\n\nRows marked fed by another panel will be MOVED. '
+              'Confirm each moved feeder in the grid before continuing.'
+              .format(connect_count, move_count, copy_count, update_count,
+                      mdp_choice.Name))
+    capacity = estimate_capacity(selected, target_mdp)
+    if capacity:
+        for line in capacity:
+            output.print_md('**[WARN] Capacity:** {0}'.format(line))
+        prompt += ('\n\nThese boards may not have room; Revit refuses a '
+                   'circuit that does not fit and that row comes back as a '
+                   'failure:\n{0}\n\nYes = continue anyway, No = stop.'.format(
+                       '\n'.join(capacity)))
+    answer = TaskDialog.Show(__title__, prompt,
+                             TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No)
+    if answer != TaskDialogResult.Yes:
+        output.print_md('**[SKIP] Cancelled before connecting.**')
+        return
+
+    workset_id = ensure_workset(workset_choice)
+
+    group = TransactionGroup(doc, 'Panel Load Bridge -- Connect SMDPs')
+    group.Start()
+    log = []
+    succeeded = failed = 0
+    stopped = None
+    processed_rows = []
+    try:
+        # The first linked SMDP is committed and verified before any later row.
+        pilot = next((r for r in selected if r.Kind == 'Linked SMDP'), None)
+        order = ([pilot] if pilot is not None else []) + [
+            r for r in selected if r is not pilot]
+        for index, row in enumerate(order):
+            tx = Transaction(doc, 'Panel Load Bridge -- {0}'.format(row.PanelName))
+            _quiet(tx)
+            try:
+                tx.Start()
+                if row.Kind == 'Host SMDP':
+                    result = _circuit_to_panel(
+                        doc.GetElement(make_id(row.existing_id)), target_mdp,
+                        allow_move=bool(row.IsSelected))
+                    panel = doc.GetElement(make_id(row.existing_id))
+                else:
+                    created, result, panel = build_linked_smdp(
+                        row, target_mdp, workset_id)
+                commit(tx)
+                succeeded += 1
+                processed_rows.append((row, panel))
+                log.append('{0}: {1}'.format(row.PanelName, result))
+            except Exception as ex:
+                safe_rollback(tx)
+                failed += 1
+                log.append('FAIL {0}: {1}'.format(row.PanelName, ex))
+                if row is pilot:
+                    stopped = 'First linked SMDP failed; run stopped: {0}'.format(ex)
+                    break
+                continue
+            if row is pilot:
+                mismatches = _verify_linked_smdp_copy(row, panel, target_mdp)
+                if mismatches:
+                    stopped = 'First linked SMDP verification failed: {0}'.format(
+                        '; '.join(mismatches))
+                    log.append('{0}: {1}'.format(row.PanelName, stopped))
+                    break
+        assimilate(group)
+    except Exception as ex:
+        safe_rollback(group)
+        output.print_md('**[ERROR] MDP run aborted:** {0}'.format(ex))
+        return
+
+    output.print_md('## Connect SMDPs summary')
+    output.print_md('| Result | Count |\n|---|---:|\n| Completed | {0} |\n| Failed | {1} |'
+                    .format(succeeded, failed))
+    for row, panel in processed_rows:
+        feeder = elec.feeder_circuit(panel)
+        try:
+            base = feeder.BaseEquipment if feeder is not None else None
+            fed = base is not None and id_int(base.Id) == mdp_choice.Id
+        except Exception:
+            fed = False
+        output.print_md('&nbsp;&nbsp;&nbsp;{0}: feeder on selected MDP: {1}'.format(
+            row.PanelName, 'yes' if fed else 'no'))
+        if row.Kind == 'Linked SMDP':
+            direct = _carrier_total(_carriers_of(panel))
+            wanted = sum(row.loads_internal.values())
+            output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;direct load check: {0} / {1}'
+                            .format(elec.format_apparent(doc, direct),
+                                    elec.format_apparent(doc, wanted)))
+    for line in log:
+        output.print_md('&nbsp;&nbsp;&nbsp;{0}'.format(line))
+    if stopped:
+        output.print_md('**[STOPPED] {0}**'.format(stopped))
+        TaskDialog.Show(__title__, stopped)
+
+
+def _find_linked_smdp_total_for_host_copy(panel):
+    tag = _comments(panel).split('|')
+    if len(tag) != 4 or tag[1] != 'SMDP':
+        return None
+    try:
+        link_inst = doc.GetElement(make_id(int(tag[2])))
+        link_doc = link_inst.GetLinkDocument() if link_inst else None
+        source = link_doc.GetElement(make_id(int(tag[3]))) if link_doc else None
+        return _read_double(source, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM') if source else None
+    except Exception:
+        return None
+
+
 # =============================================================================
 # MAIN
 # =============================================================================
@@ -1759,20 +2628,25 @@ def _build_in_transaction(row, target_smdb, workset_id):
 def main():
     output.print_md('# Panel Load Bridge')
 
+    # The MDP cascade is not level-scoped; a model with no levels only stops
+    # the Fill run, after the setup window.
     levels = get_all_levels(doc)
-    if not levels:
-        TaskDialog.Show(__title__, 'This model has no levels, so linked '
-                                   'panels cannot be matched to a board.')
-        return
 
     output.print_md('**[1] Reading host panels...**')
     smdb_choices = collect_smdb_choices(levels)
+    mdp_choices = collect_mdp_choices()
     if not smdb_choices:
-        TaskDialog.Show(
-            __title__,
-            'No electrical equipment found in this model.\n\n'
-            'Place the board you want to fill first, then run the tool.')
-        return
+        output.print_md('**Host electrical equipment inspected (up to 30):**')
+        for item in HOST_EQUIPMENT_DIAGNOSTICS[:30]:
+            output.print_md('&nbsp;&nbsp;&nbsp;{0}'.format(item))
+        if not mdp_choices:
+            TaskDialog.Show(
+                __title__,
+                'No SMDP or MDP panel was found. The family or type name must '
+                'contain SMDP (or SMDB) or MDP (or MDB, MSMDB, EMDB).\n\n'
+                'Place or rename the tower SMDP or MDP board, then run the '
+                'tool again.')
+            return
 
     workset_choices = collect_workset_choices()
 
@@ -1784,19 +2658,50 @@ def main():
             len(unloaded))
 
     setup = OA_PanelBridgeSetupWindow(
-        smdb_choices, workset_choices, doc.IsWorkshared, link_summary)
+        smdb_choices, workset_choices, doc.IsWorkshared, link_summary,
+        mdp_choices=mdp_choices)
     setup.ShowDialog()
     if setup.result_action != 'scan':
         output.print_md('**[SKIP] Cancelled.**')
         return
 
+    mode = setup.result_mode
+    available_choices = mdp_choices if mode == 'connect_smdp' else smdb_choices
     smdb_choice = None
-    for choice in smdb_choices:
+    for choice in available_choices:
         if choice.Id == setup.result_smdb_id:
             smdb_choice = choice
             break
     if smdb_choice is None:
         output.print_md('**[ERROR] Board no longer available.**')
+        return
+
+    if mode == 'connect_smdp':
+        output.print_md('**[2] Scanning every host and linked SMDP...**')
+        existing = collect_existing_standins()
+        rows, classifications, notes = scan_smdps_for_mdp(
+            smdb_choice, existing)
+        for note in notes:
+            output.print_md('&nbsp;&nbsp;&nbsp;[SKIP] {0}'.format(note))
+        if not rows:
+            TaskDialog.Show(__title__, 'No SMDPs were found in the host or loaded links.')
+            return
+        workset_label = (setup.result_workset.Name
+                         if setup.result_workset is not None else 'active')
+        window = OA_PanelBridgeWindow(
+            rows, classifications, smdb_choice, workset_label,
+            mode='connect_smdp')
+        window.ShowDialog()
+        if window.result_action != 'build':
+            output.print_md('**[SKIP] Cancelled at the SMDP grid.**')
+            return
+        run_connect_mode(list(window.result_rows), smdb_choice,
+                         setup.result_workset)
+        return
+
+    if not levels:
+        TaskDialog.Show(__title__, 'This model has no levels, so linked '
+                                   'panels cannot be matched to a board.')
         return
 
     output.print_md('**[2] Scanning links on level "{0}"...**'.format(
@@ -1817,7 +2722,7 @@ def main():
             'out.'.format(smdb_choice.LevelName or '?'))
         return
 
-    validate_rows(rows)
+    validate_rows(rows, smdb_choice)
     output.print_md('&nbsp;&nbsp;&nbsp;{0} linked DP(s), '
                     '{1} classification(s): {2}'.format(
                         len(rows), len(classifications),
@@ -1827,8 +2732,19 @@ def main():
     workset_label = (setup.result_workset.Name
                      if setup.result_workset is not None else 'active')
 
+    # An SMDP copy is filled from the link it came from (e.g. the podium
+    # apartments), so the filter starts on that link's Source text; a host
+    # tower SMDP starts on its tower code. The user can clear either.
+    target_smdb = doc.GetElement(make_id(smdb_choice.Id))
+    copy_link = _smdp_copy_link(target_smdb) if target_smdb is not None else None
+    if copy_link is not None:
+        default_filter = _instance_display_name(copy_link)
+    else:
+        default_filter = tower_code(smdb_choice.Name) or u''
+
     window = OA_PanelBridgeWindow(
-        rows, classifications, smdb_choice, workset_label)
+        rows, classifications, smdb_choice, workset_label,
+        default_filter, board_panel_names(smdb_choice.Id))
     window.ShowDialog()
     if window.result_action != 'build':
         output.print_md('**[SKIP] Cancelled at the grid.**')
@@ -1839,12 +2755,29 @@ def main():
         output.print_md('**[ERROR] Target board no longer exists.**')
         return
 
-    selected = [r for r in rows if r.IsSelected]
+    selected = list(window.result_rows)
+
+    capacity = estimate_capacity(selected, target_smdb)
+    if capacity:
+        for line in capacity:
+            output.print_md('**[WARN] Capacity:** {0}'.format(line))
+        answer = TaskDialog.Show(
+            __title__,
+            'These boards may not have room for what you ticked:\n\n{0}\n\n'
+            'Revit refuses a circuit that does not fit, and that panel comes '
+            'back as a failure.\n\nYes = build anyway, No = stop and change '
+            'the selection.'.format('\n'.join(capacity)),
+            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No)
+        if answer != TaskDialogResult.Yes:
+            output.print_md('**[SKIP] Stopped before building: not enough '
+                            'room on the board(s) above.**')
+            return
     output.print_md('**[3] Building {0} panel(s) into {1}...**'.format(
         len(selected), smdb_choice.Name))
 
     created = 0
     updated = 0
+    moved = 0
     failed = 0
     log = []
     aborted = None
@@ -1892,6 +2825,8 @@ def main():
                     created += 1
                 else:
                     updated += 1
+                    if 'moved from ' in (msg or ''):
+                        moved += 1
                 if msg not in ('created', 'updated'):
                     log.append(u'{0}: {1}'.format(row.PanelName, msg))
                 if panel is not None:
@@ -1925,10 +2860,12 @@ def main():
         '|---|---|\n'
         '| [OK]    Created | {1} |\n'
         '| [OK]    Updated | {2} |\n'
+        '| [OK]    of which moved from another board | {6} |\n'
         '| [SKIP]  Not ticked | {3} |\n'
         '| [ERROR] Failed  | {4} |\n'
         '| [STOP]  Cancelled, not built | {5} |'.format(
-            smdb_choice.Name, created, updated, skipped, failed, not_built))
+            smdb_choice.Name, created, updated, skipped, failed, not_built,
+            moved))
 
     if log:
         output.print_md('### Details')
@@ -1958,6 +2895,53 @@ def main():
             'Board: {0}\nCreated: {1}\nUpdated: {2}\nFailed: {3}\n\n'
             'Open that board\'s panel schedule to check the totals.'.format(
                 smdb_choice.Name, created, updated, failed))
+
+    target_tag = _comments(target_smdb).split('|')
+    if len(target_tag) == 4 and target_tag[1] == 'SMDP':
+        copy_total = _read_double(target_smdb, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM')
+        source_total = _find_linked_smdp_total_for_host_copy(target_smdb)
+        bridged = 0
+        foreign = []
+        copy_link = _smdp_copy_link(target_smdb)
+        link_text = (_instance_display_name(copy_link).lower()
+                     if copy_link is not None else None)
+        nested = _nested_by_id()
+        for candidate in elec.collect_electrical_equipment(doc):
+            if not _comments(candidate).startswith(COMMENTS_TAG + '|'):
+                continue
+            candidate_tag = _comments(candidate).split('|')
+            if len(candidate_tag) != 3:
+                continue
+            board = _feeder_board(candidate)
+            if board is None or id_int(board.Id) != id_int(target_smdb.Id):
+                continue
+            bridged += 1
+            # Same test as the grid's default filter: the stand-in's Source
+            # text names the link the SMDP copy came from.
+            try:
+                inst = doc.GetElement(make_id(int(candidate_tag[1])))
+                source = _source_text(inst, nested) if inst is not None else u''
+            except Exception:
+                source = u''
+            if link_text and link_text not in source.lower():
+                foreign.append(u'{0} ({1})'.format(
+                    _panel_name(candidate), source or 'source link not found'))
+        output.print_md('**SMDP copy comparison:** copy total now {0}; source '
+                        'SMDP total in link {1}; DP stand-ins bridged into it {2}.'.format(
+                            elec.format_apparent(doc, copy_total) if copy_total is not None else 'unavailable',
+                            elec.format_apparent(doc, source_total) if source_total is not None else 'unavailable',
+                            bridged))
+        if (copy_total is not None and source_total is not None and
+                copy_total - source_total > max(0.05, source_total * VERIFY_TOLERANCE)):
+            output.print_md(
+                '**[WARN]** {0} copy now holds more than its source SMDP '
+                '({1} vs {2}). Stand-ins fed by it that did not come from '
+                '{3}: {4}'.format(
+                    smdb_choice.Name,
+                    elec.format_apparent(doc, copy_total),
+                    elec.format_apparent(doc, source_total),
+                    _instance_display_name(copy_link) if copy_link is not None else 'its link',
+                    ', '.join(foreign) if foreign else 'none'))
 
     output.print_md('**[4] Done.**')
 

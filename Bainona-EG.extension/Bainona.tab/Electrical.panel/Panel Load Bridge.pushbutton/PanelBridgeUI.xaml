@@ -69,30 +69,34 @@
             </Border>
 
             <!-- ================= TOOLBAR ================= -->
-            <Border Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="14,10">
+            <Border x:Name="UI_toolbar" Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="14,10">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Name pattern:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="UI_pattern_label" Text="Name pattern:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="UI_pattern" Width="260" Height="26" Text="{}{Panel}-{#}" VerticalContentAlignment="Center"
                                  Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}"
                                  BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_pattern_changed"/>
-                        <TextBlock Text="Start:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                        <TextBlock x:Name="UI_start_label" Text="Start:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                         <TextBox x:Name="UI_start" Width="52" Height="26" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                  Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
-                        <TextBlock Text="Step:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                        <TextBlock x:Name="UI_step_label" Text="Step:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
                         <TextBox x:Name="UI_step" Width="52" Height="26" Text="1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                  Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
-                        <TextBlock Text="Pad:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                        <TextBlock x:Name="UI_pad_label" Text="Pad:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
                         <TextBox x:Name="UI_pad" Width="52" Height="26" Text="2" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                  Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}"
                                  TextChanged="UIe_pattern_changed"/>
 
                         <Button Content="Select All" Width="90" Height="26" Margin="24,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
                         <Button Content="Select None" Width="96" Height="26" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                        <TextBlock x:Name="UI_tower_label" Text="Tower:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="16,0,6,0"/>
+                        <TextBox x:Name="UI_tower_filter" Width="150" Height="26" VerticalContentAlignment="Center"
+                                 Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}"
+                                 BorderBrush="{DynamicResource BorderLight}" TextChanged="UIe_tower_filter_changed"/>
                     </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                        <TextBlock x:Name="UI_pattern_tokens" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
                                Text="Tokens:  {Panel} linked DP name  ·  {Link} link file  ·  {Level} level  ·  {#} counter.  The same link placed many times gives identically-named panels, so keep a {#} in the pattern."/>
                 </StackPanel>
             </Border>
@@ -109,13 +113,17 @@
                     <DataGridTemplateColumn Header="Build" Width="52" CanUserSort="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" Click="UIe_row_tick"
+                                          IsEnabled="{Binding IsTickable}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
+                    <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CellLeft}"/>
+
                     <DataGridTextColumn Header="Link" Binding="{Binding LinkName}" Width="230" IsReadOnly="True" ElementStyle="{StaticResource CellLeft}"/>
+                    <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="280" IsReadOnly="True" ElementStyle="{StaticResource CellLeft}"/>
                     <DataGridTextColumn Header="DP Name (linked)" Binding="{Binding DpName}" Width="160" IsReadOnly="True" ElementStyle="{StaticResource CellLeft}"/>
                     <DataGridTextColumn Header="Panel Name (new)" Binding="{Binding PanelName}" Width="180" IsReadOnly="True" ElementStyle="{StaticResource CellLeft}"/>
 
@@ -138,7 +146,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="Cancel" Width="90" Height="30" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
-                        <Button Content="Build Panels" Width="140" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_build"/>
+                        <Button x:Name="UI_btn_build" Content="Build Panels" Width="140" Height="30" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_build"/>
                     </StackPanel>
                 </Grid>
             </Border>

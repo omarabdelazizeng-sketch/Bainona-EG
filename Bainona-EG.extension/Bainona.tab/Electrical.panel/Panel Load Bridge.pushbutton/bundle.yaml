@@ -32,12 +32,13 @@ tooltip: >
     workset or Comments.
 
   How-To:
-    1. Click the button, pick the SMDB you want to fill and the workset
-       the new panels land on.
-    2. The tool finds every linked DP on that board's level and shows the
-       mapping grid. Set the naming pattern ({Panel} / {Link} / {Level} /
-       {#}) -- the grid previews the result live.
-    3. Review the Status column, then Build.
+    1. Run Connect SMDPs to the MDP. Pick the host MDP. The tool connects
+       host SMDPs and copies linked SMDPs with their direct loads. Review
+       rows marked as moves carefully: they move a feeder from another panel.
+    2. Run Fill an SMDP with DPs for each SMDP. Pick the target SMDP and
+       workset. The tool offers linked DPs on that level. Use the Tower
+       filter and naming pattern ({Panel} / {Link} / {Level} / {#}), then
+       review Status and Source and build the ticked rows.
 
   Re-run safety:
     Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>".
@@ -76,6 +77,8 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
+  - [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; Fill moves an existing stand-in fed by another board only when its row (unticked by default, status names the board) is ticked; board capacity (poles used and side-by-side slots) checked before building with a continue/stop prompt; Fill into an SMDP copy filters to the link it came from and warns when the copy exceeds its source; shared electrical.py changed, full Revit restart required.
+  - [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type (DB counts as DP, SMDB as SMDP, MDB/MSMDB/EMDB as MDP), offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
   - [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
