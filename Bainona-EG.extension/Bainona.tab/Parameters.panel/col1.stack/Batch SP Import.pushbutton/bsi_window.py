@@ -1150,6 +1150,15 @@ class OA_BatchSPImportWindow(OABaseWindow):
                 seen.add(n)
                 ordered_names.append(n)
         self._group_names = ordered_names or [DEFAULT_MAPPING_GROUP]
+        # Forget groups this config drops, so a group made later with the
+        # same name starts empty instead of reviving the old categories.
+        roster = set(self._group_names)
+        self._group_items = dict((n, g) for n, g in self._group_items.items()
+                                 if n in roster)
+        self._mapping_groups = [g for g in self._mapping_groups if g.Name in roster]
+        if self._active_group is not None and self._active_group.Name not in roster:
+            self._active_group = None
+        self._rebuild_groups_collection()
         self._refresh_group_roster_ui()
 
         # [4] Mapping-group categories -- pre-seed self._mapping_groups so

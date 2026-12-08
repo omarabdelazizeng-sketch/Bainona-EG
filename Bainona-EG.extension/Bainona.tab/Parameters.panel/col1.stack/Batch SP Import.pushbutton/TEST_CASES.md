@@ -179,4 +179,7 @@ Tool version under test: 1.0.0.0
 - [x] **Mapping-group categories survive.** Give a group categories on Step 3 (or load a config that does), go back to Step 2, untick every row of that group, visit Step 3, return to Step 2 and re-tick or reassign rows to the group, visit Step 3 again.
       Expected: the group's categories are still ticked. Save Config while its rows are unticked writes the group with its categories. Rename keeps them under the new name; Remove drops them.
       Live: config gave Rooms 1 category; untick -> Step 3 -> re-tick -> Step 3 showed `Arch: 2 - Rooms: 1`. Not checked: Save Config while unticked, Rename, Remove.
+- [x] **A config drops old groups.** Have group Arch with categories, load a config whose roster has no Arch, then make a new group named Arch and assign rows to it.
+      Expected: the new Arch starts with 0 categories (the dropped group's categories are not revived). (PR #215 review)
+      Live: run1.json (Arch = Doors, Walls) then a Rooms-only config, + New "Arch", Apply to Checked -> Step 3 `Arch: 0`, 0/146.
 

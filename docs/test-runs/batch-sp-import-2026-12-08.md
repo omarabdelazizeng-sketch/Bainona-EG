@@ -195,6 +195,10 @@ Live (12:23): after `run1.json`, loading a config with the invalid SP file, upda
 showed one alert and no projects prompt. Update stayed off, Arch kept Doors+Walls, 9/10 rows stayed ticked,
 and the SP setting was `''` after Cancel.
 
+**Second review follow-up:** loading a config now forgets groups its roster drops, so a later
+group with the same name starts empty. Live (12:41): run1.json, then a Rooms-only config, then + New "Arch"
+with all rows assigned -> Step 3 `Arch: 0`; SP setting `''` after Cancel.
+
 Not re-checked: the SP File Editor exit after the change,
 Save Config / Rename / Remove with an unticked group. `BSI_Active.rvt` was reopened afterwards
 (no save) to drop the broken binding.
