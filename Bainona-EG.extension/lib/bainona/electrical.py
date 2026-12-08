@@ -36,6 +36,7 @@ Verified API behaviour this module depends on
 """
 
 from bainona.ids import id_int, cat_id_equals
+from bainona.panel_bridge_logic import feeds_panel_decision as _feeds_panel_decision
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
@@ -540,6 +541,142 @@ def loads_by_classification(family_instance, has_carrier=None):
                              to_va(total), target))
 
     return (loads, notes)
+
+
+def loads_by_classification_direct(family_instance):
+    """Loads carried directly by a panel, excluding circuits feeding panels.
+
+    Returns (loads, skipped), where skipped contains readable circuit
+    diagnostics. Mixed panel/device circuits keep their device portion only
+    when the connector split can identify it; otherwise the circuit is
+    reported as unread. This intentionally does not change the DP reader.
+    """
+    loads = {}
+    skipped = []
+    for circuit in get_branch_circuits(family_instance):
+        label = _circuit_label(circuit)
+        if _is_space_circuit(circuit):
+            skipped.append('{0}: Space circuit skipped'.format(label))
+            continue
+        names = circuit_classifications(circuit)
+        total = circuit_apparent_load(circuit)
+        elements = _safe_circuit_elements(circuit)
+        panels = [e for e in elements if _element_feeds_panel(e)]
+        devices = [e for e in elements if e not in panels]
+        if panels:
+            panel_names = [_panel_element_name(e) for e in panels]
+            if not devices:
+                skipped.append('{0}: feeds {1}'.format(
+                    label, ', '.join(panel_names)))
+                continue
+            split, ok = _split_mixed_circuit(circuit, names)
+            if ok:
+                # The split is by per-element connectors. Retain only the
+                # classifications actually belonging to non-panel elements.
+                for elem in devices:
+                    cls = _element_classification(elem, names)
+                    value = _connector_apparent_load(elem)
+                    if cls is not None and value is not None:
+                        _add(loads, cls, value)
+                skipped.append('{0}: mixed circuit feeds {1}; device part '
+                               'was split and kept'.format(
+                                   label, ', '.join(panel_names)))
+            else:
+                skipped.append('{0}: mixed circuit feeds {1}; device part '
+                               'unread and omitted'.format(
+                                   label, ', '.join(panel_names)))
+            continue
+        if not names:
+            if to_va(total) >= 0.05:
+                skipped.append('{0}: no load classification; {1:.1f} VA '
+                               'unread'.format(label, to_va(total)))
+            continue
+        if len(names) == 1:
+            _add(loads, names[0], total)
+            continue
+        split, ok = _split_mixed_circuit(circuit, names)
+        if ok:
+            for name, value in split.items():
+                _add(loads, name, value)
+        else:
+            _add(loads, names[0], total)
+            skipped.append('{0}: mixed load could not be split; all load '
+                           'attributed to {1}'.format(label, names[0]))
+    return (loads, skipped)
+
+
+def _safe_circuit_elements(circuit):
+    try:
+        return list(circuit.Elements or [])
+    except Exception:
+        return []
+
+
+def _element_feeds_panel(element):
+    return feeds_panel_decision(_family_part_type(element),
+                                is_panel(element))
+
+
+def feeds_panel_decision(part_type_name, panel_by_circuits=False):
+    """Pure decision: does an element count as a panel/transformer feeder?"""
+    return _feeds_panel_decision(part_type_name, panel_by_circuits)
+
+
+def _family_part_type(element):
+    """Return the family's PartType name if it is a panel/transformer type.
+
+    FAMILY_CONTENT_PART_TYPE is a parameter of the Family element, not of the
+    instance, so read the instance first and then its Symbol.Family. PartType
+    lives in Autodesk.Revit.DB; enum members are compared as integers.
+    """
+    try:
+        from Autodesk.Revit.DB import PartType
+    except Exception:
+        return ''
+    bip = getattr(BuiltInParameter, 'FAMILY_CONTENT_PART_TYPE', None)
+    if bip is None:
+        return ''
+    owners = [element]
+    try:
+        owners.append(element.Symbol.Family)
+    except Exception:
+        pass
+    for owner in owners:
+        try:
+            param = owner.get_Parameter(bip)
+            if param is None or not param.HasValue:
+                continue
+            value = param.AsInteger()
+        except Exception:
+            continue
+        for name in ('PanelBoard', 'SwitchBoard', 'OtherPanel',
+                     'Transformer'):
+            member = getattr(PartType, name, None)
+            try:
+                if member is not None and int(member) == value:
+                    return name
+            except Exception:
+                pass
+    return ''
+
+
+def _is_space_circuit(circuit):
+    for attr in ('CircuitType', 'SystemType'):
+        try:
+            value = getattr(circuit, attr)
+            if 'space' in str(value).lower():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _panel_element_name(element):
+    try:
+        return get_panel_name(element) or _lookup_string(
+            element, 'Panel Name') or _lookup_string(element, 'Mark') or '?'
+    except Exception:
+        return '?'
 
 
 def _split_mixed_circuit(circuit, names):
