@@ -189,6 +189,12 @@ Worktree code run in a real ExternalEvent (bainona-live-test `ee_launch.py`), ac
 | 5 group categories | ✅ fixed | Rooms row unticked → Step 3 → back → re-ticked → Step 3: `Arch: 2 · Rooms: 1`, Review lists Rooms → Rooms |
 | 3 vary by group | open | needs a decision (not in this branch) |
 
-Not re-checked: config pointing at an invalid SP file, Cancel/editor exits after the change,
+**Review follow-up (CodeRabbit, PR #215):** a config whose SP file fails now changes nothing.
+The SP file is resolved and checked before options, projects, groups and categories are applied.
+Live (12:23): after `run1.json`, loading a config with the invalid SP file, update ON and Arch=Floors
+showed one alert and no projects prompt. Update stayed off, Arch kept Doors+Walls, 9/10 rows stayed ticked,
+and the SP setting was `''` after Cancel.
+
+Not re-checked: the SP File Editor exit after the change,
 Save Config / Rename / Remove with an unticked group. `BSI_Active.rvt` was reopened afterwards
 (no save) to drop the broken binding.

@@ -167,11 +167,12 @@ Tool version under test: 1.0.0.0
 - [x] **Invalid SP file.** Load a valid SP file, then Browse (or pick from Recent) a `.txt` that is not a shared-parameter file.
       Expected: a "Could not open the selected Shared Parameter file:" alert naming the path and Revit's reason; the wizard stays usable; the grid and path box still show the previously loaded file; the bad file is not added to Recents.
       Live: alert showed `Error in readParamDatabase`, wizard stayed usable, then a config loaded fine. Not checked: keeping a previously loaded file, Recents.
-- [ ] **Invalid SP file from a config.** Load a config whose `sp_file` points at a non-SP `.txt`.
-      Expected: one "Could not open" alert only; the config stops applying there (no parameter matching, no second alert).
+- [x] **Invalid SP file from a config.** Load a config whose `sp_file` points at a non-SP `.txt`.
+      Expected: one "Could not open" alert only, BEFORE anything is applied: options, projects prompt, groups, categories and rows stay exactly as they were (PR #215 review).
+      Live: after `run1.json`, a config with the invalid SP file, update ON and Arch=Floors gave one alert and no projects prompt; update stayed off, Arch kept Doors+Walls, 9/10 rows ticked.
 - [ ] **SP-file setting restored on every exit.** Note Revit's shared-parameter file (Manage > Shared Parameters), open the tool, load another SP file, then close the wizard (Cancel / X), and separately run an import, and separately open "Edit SP file…" then cancel.
       Expected: after each exit, Revit's shared-parameter file is the one noted before (empty stays empty).
-      Live: run-import exit only -> `''` kept. Cancel / editor exits not re-checked (same single `finally`).
+      Live: run-import exit and Cancel exit -> `''` kept. Editor exit not re-checked (same single `finally`).
 - [x] **Unreadable parameter binding.** Run on a document that holds a binding left invalid by a rolled-back change.
       Expected: `[WARN] Skipped N unreadable parameter binding(s) in this document. If this repeats, close and reopen the file.` in the report; the import continues for that document.
       Live: `[WARN] Skipped 1 ...`, the other 8 `[SKIP] already exists`, the broken one `[ERROR] Failed to add`, not saved.

@@ -681,6 +681,25 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.result_action = 'edit_sp_file'
         self.Close()
 
+    def _sp_file_error(self, sp_path):
+        """Return None when Revit can open sp_path as a shared-parameter
+        file, else the reason. The app's SP-file setting is left as it was.
+        """
+        previous_path = self._app.SharedParametersFilename
+        reason = None
+        try:
+            self._app.SharedParametersFilename = sp_path
+            if not self._app.OpenSharedParameterFile():
+                reason = 'Revit returned no file.'
+        except Exception as ex:
+            reason = '{0}'.format(ex)
+        finally:
+            try:
+                self._app.SharedParametersFilename = previous_path
+            except Exception:
+                pass
+        return reason
+
     def _load_sp_file(self, sp_path):
         """Set the application SP file and populate parameter rows.
 
@@ -1057,13 +1076,53 @@ class OA_BatchSPImportWindow(OABaseWindow):
     def _apply_config_state(self, data):
         """Apply a loaded config dict onto the window, in dependency order:
         options -> projects -> group roster -> mapping-group categories ->
-        SP file -> parameters. Parameters can only be matched once the SP
-        file is loaded, so step 5 bails out early (with an alert) when it
-        can't find the original file on disk.
+        SP file -> parameters. The SP file is resolved and checked FIRST
+        (step 0): a config whose SP file is missing or unreadable changes
+        nothing, so old parameter rows never run with the new config's
+        options and categories.
         """
         unmatched_params      = []
         unresolved_cat_count  = 0
         embedded_skipped      = []
+
+        # [0] SP file -- resolve and check it before touching any state.
+        # When the original file is gone but the config carries embedded
+        # datatypes, offer to regenerate a temporary SP txt via the
+        # app-level DefinitionFile API (bsi_config.write_embedded_sp_file).
+        sp_file = data.get('sp_file') or ''
+        if sp_file and os.path.isfile(sp_file):
+            sp_path = sp_file
+        else:
+            has_embedded = any((p.get('datatype') or '')
+                               for p in (data.get('parameters') or []))
+            if has_embedded and self._confirm(
+                    'Original SP file not found. Regenerate a temporary SP '
+                    'file from the definitions embedded in the config?'):
+                temp_path = bsi_config.embedded_temp_path(data)
+                try:
+                    created, embedded_skipped = bsi_config.write_embedded_sp_file(
+                        self._app, data, temp_path)
+                except Exception as ex:
+                    self._alert('Could not regenerate the SP file:\n{0}'.format(ex))
+                    return
+                if created == 0:
+                    self._alert(
+                        'No definitions could be regenerated from the config.\n\n'
+                        + '\n'.join('{0}: {1}'.format(n, r)
+                                    for n, r in embedded_skipped[:15]))
+                    return
+                sp_path = temp_path
+            else:
+                self._alert(
+                    'SP file not found: {0}\n\nBrowse for the file, then load '
+                    'the config again.'.format(sp_file))
+                return
+        reason = self._sp_file_error(sp_path)
+        if reason:
+            MessageBox.Show('Could not open the selected Shared Parameter file:\n{0}\n\n{1}'.format(
+                                sp_path, reason),
+                            'Batch SP Import', MessageBoxButton.OK)
+            return
 
         # [1] Options
         options = data.get('options') or {}
@@ -1122,41 +1181,16 @@ class OA_BatchSPImportWindow(OABaseWindow):
             self._mapping_groups = new_mapping_groups
             self._rebuild_groups_collection()
 
-        # [5] SP file -- everything past this point needs parameter rows,
-        # which only exist once a shared-parameter file is loaded. When the
-        # original file is gone but the config carries embedded datatypes,
-        # offer to regenerate a temporary SP txt via the app-level
-        # DefinitionFile API (bsi_config.write_embedded_sp_file).
-        sp_file = data.get('sp_file') or ''
-        if sp_file and os.path.isfile(sp_file):
-            if not self._load_sp_file(sp_file):
-                return
-        else:
-            has_embedded = any((p.get('datatype') or '')
-                               for p in (data.get('parameters') or []))
-            if has_embedded and self._confirm(
-                    'Original SP file not found. Regenerate a temporary SP '
-                    'file from the definitions embedded in the config?'):
-                temp_path = bsi_config.embedded_temp_path(data)
-                try:
-                    created, embedded_skipped = bsi_config.write_embedded_sp_file(
-                        self._app, data, temp_path)
-                except Exception as ex:
-                    self._alert('Could not regenerate the SP file:\n{0}'.format(ex))
-                    return
-                if created == 0:
-                    self._alert(
-                        'No definitions could be regenerated from the config.\n\n'
-                        + '\n'.join('{0}: {1}'.format(n, r)
-                                    for n, r in embedded_skipped[:15]))
-                    return
-                if not self._load_sp_file(temp_path):
-                    return
-            else:
-                self._alert(
-                    'SP file not found: {0}\n\nBrowse for the file, then load '
-                    'the config again.'.format(sp_file))
-                return
+        # [5] SP file (checked in step 0) -> parameter rows. If Revit still
+        # refuses it here, untick every row so Run cannot send the old rows
+        # with the categories this config just applied.
+        if not self._load_sp_file(sp_path):
+            for p in self._all_params:
+                p.IsSelected = False
+            self._rebuild_params_collection()
+            self._refresh_all_labels()
+            self._update_action_bar()
+            return
 
         # [6] Parameters -- match by GUID first, name as a fallback (a file
         # re-saved elsewhere keeps its GUIDs but names can drift).
