@@ -5,11 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.56.2]
+## [1.56.3]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.56.2]
+### Confirmed
+- **Panel Load Bridge 1.5.1.0.** The feeder-detection fix from 1.56.1 confirmed from the ribbon on the live FDM
+  model after a full Revit restart: SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it
+  "already connected" (linked rows show "copy exists -> update"), and the model has one feeder from MDB-01 to it.
+  The run again completed 39 of 39 rows with all 50 copies matching their source.
 
 ## [1.56.1]
 ### Confirmed

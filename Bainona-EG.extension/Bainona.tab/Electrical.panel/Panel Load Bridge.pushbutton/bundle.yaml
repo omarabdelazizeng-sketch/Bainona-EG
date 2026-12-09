@@ -3,7 +3,7 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 1.5.0.0
+  Version = 1.5.1.0
   Date    = 14.10.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
@@ -83,8 +83,8 @@ tooltip: >
       than building broken circuits. Fixed in 2024.2.
 
   Last Updates:
-  - [09.12.2026] pending test -- A board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
   - [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
+  - [09.12.2026] 1.5.1.0 -- Confirmed from the ribbon on the live FDM model (Revit 2024.2, after a full restart): SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it "already connected", and it has one feeder from MDB-01. Fix: a board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
   - [09.12.2026] 1.5.0.0 -- FEATURE. Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model (Revit 2024.2): 39 of 39 rows done; all 50 copies (19 podium SMDBs, 9 townhouse SMDBs, the 22 DPs they feed) match their source on connected load, estimated demand and phase A/B/C, in the tool's table and in an independent read; the phase split ran on new switchboards and on new branch DPs. Fill into SMDB-F1 updated 5 stand-ins. The four lines below are what was confirmed. Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt. The MDP needs a distribution system set first.
   - [08.12.2026] 1.5.0.0 -- Connect scans top-level Overlay links (only a nested Overlay link is skipped), and copies each linked SMDP together with the DPs it feeds in its own link (found by circuit, built under the copy), then prints each copy's total against the source board's total.
   - [08.12.2026] 1.5.0.0 -- Phase split fixed on switchboards (carriers moved off phase R with Switch Phases) and on branch DPs with three classifications (carrier circuits re-made in phase order); each carrier's phase is read from its own circuit, so a DP feeder on the same board no longer corrupts it; an SMDP copy splits its direct load by the source's direct-only phases. Every Connect and Fill run ends with a "Compare with source" table (connected, estimated demand, phase A/B/C, copy / source).
