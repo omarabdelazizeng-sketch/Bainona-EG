@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.4.0.0
-Date    = 14.10.2026
+"""Version = 1.5.0.0
+Date    = 09.12.2026
 
 Panel Load Bridge -- connect linked SMDPs to the MDP, then fill each SMDP
 with linked DP stand-ins.
@@ -17,10 +17,11 @@ Workflow:
 
     1. Connect SMDPs to the MDP. Host SMDPs are connected directly; linked
        SMDPs are copied into the host with direct loads carried by geometry-
-       free families.
-    2. Fill each SMDP with DPs. The existing run copies linked DPs, writes
-       their connected load to carrier families, and connects them to that
-       SMDP.
+       free families, and every DP a linked SMDP feeds in its own link gets
+       a stand-in under the copy, so the copy totals like its source.
+    2. Fill each SMDP with DPs from other links. The existing run copies
+       linked DPs, writes their connected load to carrier families, and
+       connects them to that SMDP.
 
 Since 1.3.0.0 the tool copies only the DP out of the link and carries the
 load on tiny geometry-free families that ship with the tool:
@@ -59,9 +60,13 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [02.12.2026] pending test -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; Fill moves an existing stand-in fed by another board only when its row (unticked by default, status names the board) is ticked; board capacity (poles used and side-by-side slots) checked before building with a continue/stop prompt; Fill into an SMDP copy filters to the link it came from and warns when the copy exceeds its source; shared electrical.py changed, full Revit restart required.
-- [02.12.2026] pending test -- Recognise DP/SMDP/MDP by family or type (DB counts as DP, SMDB as SMDP, MDB/MSMDB/EMDB as MDP), offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
+- [09.12.2026] pending test -- A board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
 - [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
+- [09.12.2026] 1.5.0.0 -- FEATURE. Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model (Revit 2024.2): 39 of 39 rows done; all 50 copies (19 podium SMDBs, 9 townhouse SMDBs, the 22 DPs they feed) match their source on connected load, estimated demand and phase A/B/C, in the tool's table and in an independent read; the phase split ran on new switchboards and on new branch DPs. Fill into SMDB-F1 updated 5 stand-ins. The four lines below are what was confirmed. Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt. The MDP needs a distribution system set first.
+- [08.12.2026] 1.5.0.0 -- Connect scans top-level Overlay links (only a nested Overlay link is skipped), and copies each linked SMDP together with the DPs it feeds in its own link (found by circuit, built under the copy), then prints each copy's total against the source board's total.
+- [08.12.2026] 1.5.0.0 -- Phase split fixed on switchboards (carriers moved off phase R with Switch Phases) and on branch DPs with three classifications (carrier circuits re-made in phase order); each carrier's phase is read from its own circuit, so a DP feeder on the same board no longer corrupts it; an SMDP copy splits its direct load by the source's direct-only phases. Every Connect and Fill run ends with a "Compare with source" table (connected, estimated demand, phase A/B/C, copy / source).
+- [02.12.2026] 1.5.0.0 -- Add Connect SMDPs to the MDP: link-wide host and linked SMDP scan, direct-load carriers, tagged copies, updates, MDP feeder moves, and per-row verification; linked SMDP host-level fallback for work-plane panels; distribute each classification over its actual carrier phases and warn on achievable panel phase differences; circuit new classification carriers round-robin by carrier index so each classification spans actual phases while existing update carriers stay put; Fill moves an existing stand-in fed by another board only when its row (unticked by default, status names the board) is ticked; board capacity (poles used and side-by-side slots) checked before building with a continue/stop prompt; Fill into an SMDP copy filters to the link it came from and warns when the copy exceeds its source; shared electrical.py changed, full Revit restart required.
+- [02.12.2026] 1.5.0.0 -- Recognise DP/SMDP/MDP by family or type (DB counts as DP, SMDB as SMDP, MDB/MSMDB/EMDB as MDP), offer only SMDP host boards and DP link panels, show link ancestry, and filter buildable rows by tower.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -139,6 +144,7 @@ from Autodesk.Revit.DB import (
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     IFamilyLoadOptions,
+    SubTransaction,
     Transaction,
     Transform,
     TransactionGroup,
@@ -147,7 +153,7 @@ from Autodesk.Revit.DB import (
     Workset,
     XYZ,
 )
-from Autodesk.Revit.DB.Electrical import ElectricalSystem
+from Autodesk.Revit.DB.Electrical import ElectricalSystem, PanelScheduleView
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
 
@@ -577,8 +583,8 @@ def scan_smdps_for_mdp(mdp_choice, existing):
     planned_names = set()
     host_levels = get_all_levels(doc)
     for type_id, instances in grouped.items():
-        if any(_is_overlay_link(inst) for inst in instances):
-            notes.append('overlay link skipped: {0}'.format(
+        if any(_is_nested_overlay_link(inst) for inst in instances):
+            notes.append('nested overlay link skipped: {0}'.format(
                 _instance_display_name(instances[0])))
             continue
         link_doc = None
@@ -649,6 +655,13 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                         name_key in planned_names):
                     status += '; duplicate host panel name'
                 planned_names.add(name_key)
+                child_rows, child_notes = _child_dp_rows(
+                    inst, transform, panel, name, link_name, host_levels,
+                    existing, source)
+                if child_rows:
+                    status += '; + {0} DP(s) it feeds: {1}'.format(
+                        len(child_rows),
+                        ', '.join(c.PanelName for c in child_rows))
                 display = dict((name, elec.format_apparent(doc, value))
                                for name, value in loads.items())
                 row = BridgeRow(
@@ -660,22 +673,25 @@ def scan_smdps_for_mdp(mdp_choice, existing):
                     loads_internal=loads, load_display=display,
                     notes=load_notes, existing_id=(id_int(old_copy.Id)
                                                    if old_copy is not None else None),
-                    phase_totals=elec.phase_loads(panel),
+                    phase_totals=_direct_phase_totals(panel),
                     diversity=elec.panel_diversity(panel), source=source,
                     kind='Linked SMDP', status=status)
                 row.PanelName = name
                 row.host_point = host_point
                 row.IsSelected = selected
+                row.child_rows = child_rows
                 rows.append(row)
                 classifications.update(loads.keys())
                 direct_total = sum(loads.values())
                 output.print_md(
-                    '&nbsp;&nbsp;&nbsp;{0} / {1}: direct load {2}; '
-                    'feeding panel circuits skipped: {3}. Bridge those DPs '
-                    'with **Fill an SMDP with DPs**.'.format(
+                    '&nbsp;&nbsp;&nbsp;{0} / {1}: direct load {2}; DPs it '
+                    'feeds, copied with it: {3}.'.format(
                         source, name, elec.format_apparent(doc, direct_total),
-                        sum(1 for n in load_notes if 'feeds ' in n)))
-                for note in load_notes:
+                        ', '.join('{0} ({1})'.format(
+                            c.PanelName,
+                            elec.format_apparent(doc, c.total_internal()))
+                            for c in child_rows) or 'none'))
+                for note in load_notes + child_notes:
                     output.print_md('&nbsp;&nbsp;&nbsp;&nbsp;{0}'.format(note))
 
     # A tagged copy of a linked SMDP is listed by its Linked SMDP row; drop
@@ -689,6 +705,213 @@ def scan_smdps_for_mdp(mdp_choice, existing):
         notes.append('skipped unloaded link: {0}'.format(
             getattr(inst, 'Name', 'unloaded link')))
     return (rows, sorted(classifications), notes)
+
+
+def _child_dp_rows(link_inst, transform, smdp, smdp_name, link_name, levels,
+                   existing, source):
+    """The DPs a linked SMDP feeds inside its own link, as Fill-style rows.
+
+    A linked SMDP copy carries only the load wired straight to it; a board
+    whose load all goes through DPs (podium SMDB-B2 only feeds DB-B2) came
+    out at zero. These rows are built under the copy in the same run, so the
+    copy's schedule has one line per DP like the source and its total matches.
+    The DPs are found by circuit, not by level, so a DP of the neighbouring
+    board on the same level (EDB-B2 next to DB-B2) is never picked up.
+
+    Returns (rows, notes). A fed panel that is not a DP, carries no load or
+    has no usable carrier family is named in notes and not built.
+    """
+    rows = []
+    notes = []
+    seen = set()
+    for circuit in elec.get_branch_circuits(smdp):
+        for element in elec._safe_circuit_elements(circuit):
+            try:
+                if not elec._element_feeds_panel(element):
+                    continue
+            except Exception:
+                continue
+            key = id_int(element.Id)
+            if key in seen:
+                continue
+            seen.add(key)
+            dp_name = elec.get_panel_name(element) or _elem_name(element)
+            role = _panel_role(element)
+            if role != 'DP':
+                notes.append(u'{0} feeds {1} ({2}); only DPs are copied with '
+                             u'it'.format(smdp_name, dp_name, role or 'other'))
+                continue
+            loads, dp_notes = elec.loads_by_classification(
+                element, has_carrier=has_carrier_family)
+            if not loads:
+                notes.append(u'{0} feeds {1}, which carries no circuited load; '
+                             u'not copied'.format(smdp_name, dp_name))
+                continue
+            row = _make_row(link_inst, transform, element, loads, dp_notes,
+                            link_name, levels, existing,
+                            elec.phase_loads(element),
+                            elec.panel_diversity(element), source)
+            if row is None:
+                notes.append(u'{0} feeds {1}, which has no location to place '
+                             u'a stand-in at; not copied'.format(
+                                 smdp_name, dp_name))
+                continue
+            validate_rows([row])
+            if row.Severity == STATUS_ERROR:
+                notes.append(u'{0} feeds {1}; not copied: {2}'.format(
+                    smdp_name, dp_name, row.Status))
+                continue
+            rows.append(row)
+    return (rows, notes)
+
+
+def _direct_phase_totals(panel):
+    """A linked SMDP's phase loads WITHOUT its circuits that only feed panels.
+
+    The copy's carriers carry the direct load alone; the DPs it feeds come
+    across as stand-ins with their own phase split. Splitting the direct
+    load by the panel's full phase totals would count each DP's phases twice.
+    Returns None when the panel reports no per-phase load.
+    """
+    totals = elec.phase_loads(panel)
+    if totals is None:
+        return None
+    out = dict(totals)
+    for circuit in elec.get_branch_circuits(panel):
+        elements = elec._safe_circuit_elements(circuit)
+        if not elements or not all(elec._element_feeds_panel(e)
+                                   for e in elements):
+            continue
+        for phase in out.keys():
+            try:
+                out[phase] -= float(getattr(circuit, 'ApparentLoadPhase' + phase))
+            except Exception:
+                pass
+    for phase in out.keys():
+        if out[phase] < 0.0:
+            out[phase] = 0.0
+    return out
+
+
+def _build_child_dps(row, smdp_copy, workset_id):
+    """Build or update the DPs a linked SMDP feeds, under its host copy.
+
+    Runs inside the SMDP row's transaction; each DP gets its own
+    SubTransaction so one DP that cannot be copied does not lose the SMDP
+    copy or its other DPs. Returns (log lines, built DP panels).
+    """
+    lines = []
+    panels = []
+    for child in getattr(row, 'child_rows', None) or []:
+        sub = SubTransaction(doc)
+        try:
+            sub.Start()
+            created, msg, dp = build_one(child, smdp_copy, workset_id)
+            commit(sub)
+            if dp is not None:
+                panels.append(dp)
+            lines.append(u'{0} > DP {1}: {2}'.format(
+                row.PanelName, child.PanelName,
+                msg if msg not in ('created', 'updated')
+                else ('copied' if created else 'updated')))
+        except Exception as ex:
+            safe_rollback(sub)
+            lines.append(u'FAIL {0} > DP {1}: {2}'.format(
+                row.PanelName, child.PanelName, ex))
+    return (lines, panels)
+
+
+def _source_of_standin(panel):
+    """The linked panel a tagged stand-in or SMDP copy was made from, or None.
+
+    Tags: OA_PANEL_BRIDGE|<link inst>|<dp> and OA_PANEL_BRIDGE|SMDP|<link inst>|<panel>.
+    """
+    parts = _comments(panel).split('|')
+    if not parts or parts[0] != COMMENTS_TAG:
+        return None
+    try:
+        if len(parts) == 3:
+            inst_id, src_id = int(parts[1]), int(parts[2])
+        elif len(parts) == 4 and parts[1] == 'SMDP':
+            inst_id, src_id = int(parts[2]), int(parts[3])
+        else:
+            return None
+        inst = doc.GetElement(make_id(inst_id))
+        link_doc = inst.GetLinkDocument() if inst is not None else None
+        return link_doc.GetElement(make_id(src_id)) if link_doc else None
+    except Exception:
+        return None
+
+
+def compare_with_source(panels):
+    """Print every built panel's numbers against the linked panel it copies.
+
+    Connected load, estimated demand and the load on each phase, copy /
+    source, as Revit computes them on each side -- the same figures the two
+    panel schedules print. A cell off by more than 0.01 kVA and 0.5 % is
+    marked. Returns the number of panels with a difference.
+    """
+    seen = set()
+    rows = []
+    bad = 0
+    _regen()
+    for panel in panels:
+        if panel is None or id_int(panel.Id) in seen:
+            continue
+        seen.add(id_int(panel.Id))
+        source = _source_of_standin(panel)
+        if source is None:
+            continue
+        pairs = [
+            ('Connected', _read_double(panel, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM'),
+             _read_double(source, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM')),
+            ('Est. demand', _read_double(panel, 'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM'),
+             _read_double(source, 'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM')),
+        ]
+        got_phases = elec.phase_loads(panel) or {}
+        src_phases = elec.phase_loads(source) or {}
+        for phase in ('A', 'B', 'C'):
+            if phase in got_phases or phase in src_phases:
+                pairs.append(('Phase ' + phase, got_phases.get(phase),
+                              src_phases.get(phase)))
+        cells = []
+        off = False
+        for _label, got, want in pairs:
+            if got is None or want is None:
+                cells.append('n/a')
+                continue
+            differs = abs(got - want) > max(
+                _va_internal(10.0), abs(want) * 0.005)
+            off = off or differs
+            cells.append('{0}{1} / {2}{3}'.format(
+                '**' if differs else '',
+                elec.format_apparent(doc, got),
+                elec.format_apparent(doc, want),
+                '**' if differs else ''))
+        if off:
+            bad += 1
+        rows.append((_panel_name(panel), cells, off))
+    if not rows:
+        return 0
+    output.print_md('### Compare with source (copy / source)')
+    header = ['Panel', 'Connected', 'Est. demand', 'Phase A', 'Phase B',
+              'Phase C', 'Result']
+    lines = ['| ' + ' | '.join(header) + ' |',
+             '|' + '---|' * len(header)]
+    for name, cells, off in sorted(rows, key=lambda r: r[0]):
+        cells = (cells + ['n/a'] * 5)[:5]
+        lines.append(u'| {0} | {1} | {2} |'.format(
+            name, ' | '.join(cells), '**DIFF**' if off else 'OK'))
+    output.print_md('\n'.join(lines))
+    output.print_md('{0} of {1} panel(s) match their source{2}'.format(
+        len(rows) - bad, len(rows),
+        '; differences are in bold.' if bad else '.'))
+    return bad
+
+
+def _va_internal(va):
+    """VA -> Revit internal apparent-power units."""
+    return UnitUtils.ConvertToInternalUnits(va, UnitTypeId.VoltAmperes)
 
 
 def _panel_name(element):
@@ -834,11 +1057,21 @@ def estimate_capacity(rows, target):
     return warnings
 
 
-def _is_overlay_link(instance):
+def _is_nested_overlay_link(instance):
+    """True only for an Overlay link nested inside another link.
+
+    A top-level Overlay link is fully loaded in the host -- Overlay only
+    stops a link from travelling on when THIS file is linked elsewhere -- so
+    it must be scanned. A federated model usually attaches its links as
+    Overlay; skipping them left Connect with no linked SMDP to copy (live:
+    the podium electrical link's 19 SMDPs were never offered). Same rule as
+    bainona.links (nested and overlay).
+    """
     try:
         link_type = doc.GetElement(instance.GetTypeId())
         value = getattr(link_type, 'AttachmentType', None)
-        return value is not None and 'overlay' in str(value).lower()
+        nested = bool(getattr(link_type, 'IsNestedLink', False))
+        return nested and value is not None and 'overlay' in str(value).lower()
     except Exception:
         return False
 
@@ -1951,32 +2184,33 @@ def _phase_targets(dp_elem, row, carriers, resolved):
     if not ordered:
         return ({}, None)
 
-    for slot, (classification, index, carrier) in enumerate(ordered):
-        ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM,
-                              PHASE_PROBE_BASE * (1 << slot))
-        if not ok:
-            return ({}, 'phase split skipped: a carrier for {0} would not '
-                        'take a test value ({1})'.format(classification,
-                                                         reason))
+    phase_of, problem = _probe_phases(dp_elem, ordered)
+    if problem:
+        return ({}, problem)
 
-    _regen()
-    actual = elec.phase_loads(dp_elem)
-    if actual is None:
-        return ({}, 'phase split skipped: this panel reports no per-phase '
-                    'load')
-
-    phase_of = {}
-    for phase, total in actual.items():
-        remaining = total
-        for slot in range(len(ordered) - 1, -1, -1):
-            value = PHASE_PROBE_BASE * (1 << slot)
-            if remaining >= value - PHASE_PROBE_BASE * 0.5:
-                phase_of[slot] = phase
-                remaining -= value
-    if len(phase_of) != len(ordered):
-        return ({}, 'phase split skipped: could not tell which phase {0} of '
-                    '{1} carriers landed on'.format(
-                        len(ordered) - len(phase_of), len(ordered)))
+    # Revit picks each carrier's phase when it circuits it, and on two kinds
+    # of board that pick defeats the split: a switchboard puts EVERY
+    # single-pole circuit on phase A (R), and a one-column branch board fed
+    # three classifications round-robin puts all three carriers of each
+    # classification on the same phase. Either way the totals matched and the
+    # phase loads did not (live 2026-12-08: SMDB-RETAIL 80/0/0 against the
+    # source's 26.7/26.7/26.7). Move the carriers until every classification
+    # sits on every loaded phase, then probe again.
+    wanted = [p for p in sorted(row.phase_totals.keys())
+              if (row.phase_totals.get(p) or 0.0) > 0.0]
+    # Reported, not returned: a returned problem fails a linked SMDP row, and
+    # a phase split that could not be reached still leaves correct totals.
+    # The compare-with-source table at the end of the run shows the phases.
+    if _needs_rephase(ordered, phase_of, wanted):
+        note = _rephase_carriers(dp_elem, ordered, phase_of, wanted)
+        phase_of, problem = _probe_phases(dp_elem, ordered)
+        if problem:
+            return ({}, problem)
+        still = _needs_rephase(ordered, phase_of, wanted)
+        output.print_md('&nbsp;&nbsp;&nbsp;{0}{1}: {2}{3}'.format(
+            'WARN ' if still else '', _panel_name(dp_elem), note or 'phase split',
+            '; carriers still do not cover every loaded phase, so its phase '
+            'loads will differ from the source' if still else ''))
 
     targets = {}
     phase_mismatches = []
@@ -2001,6 +2235,224 @@ def _phase_targets(dp_elem, row, carriers, resolved):
                         elec.format_apparent(doc, value)))
     mismatch_note = '; '.join(phase_mismatches) if phase_mismatches else None
     return (targets, mismatch_note)
+
+
+def _probe_phases(dp_elem, ordered):
+    """Which phase each carrier sits on. Returns ({slot: phase}, problem).
+
+    Every carrier is given a distinct power-of-two value, then each carrier's
+    OWN circuit is read for the phase carrying it. Reading the panel's phase
+    totals instead (the earlier method) breaks as soon as the board feeds
+    anything else: an SMDP copy's DP feeder added ~3 kVA per phase and the
+    decode put two carriers of one classification on the same phase (live
+    2026-12-08, ESMDB-B1 HVAC 40/40/81 against 65/65/64). The panel decode
+    is kept only as a fallback for a circuit that cannot be read.
+    """
+    for slot, (classification, _index, carrier) in enumerate(ordered):
+        ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM,
+                              PHASE_PROBE_BASE * (1 << slot))
+        if not ok:
+            return ({}, 'phase split skipped: a carrier for {0} would not '
+                        'take a test value ({1})'.format(classification,
+                                                         reason))
+    _regen()
+    phase_of = {}
+    for slot, (_classification, _index, carrier) in enumerate(ordered):
+        circuit = _carrier_circuit(carrier, dp_elem)
+        phase = _circuit_phase(circuit) if circuit is not None else None
+        if phase is None:
+            break
+        phase_of[slot] = phase
+    if len(phase_of) == len(ordered):
+        return (phase_of, None)
+    actual = elec.phase_loads(dp_elem)
+    if actual is None:
+        return ({}, 'phase split skipped: this panel reports no per-phase '
+                    'load')
+    phase_of = {}
+    for phase, total in actual.items():
+        remaining = total
+        for slot in range(len(ordered) - 1, -1, -1):
+            value = PHASE_PROBE_BASE * (1 << slot)
+            if remaining >= value - PHASE_PROBE_BASE * 0.5:
+                phase_of[slot] = phase
+                remaining -= value
+    if len(phase_of) != len(ordered):
+        return ({}, 'phase split skipped: could not tell which phase {0} of '
+                    '{1} carriers landed on'.format(
+                        len(ordered) - len(phase_of), len(ordered)))
+    return (phase_of, None)
+
+
+def _wanted_carrier_phases(ordered, wanted):
+    """{slot: phase} each carrier should sit on: a classification's carriers
+    take the loaded phases in turn (A, B, C, A, ...)."""
+    out = {}
+    seen = {}
+    for slot, (classification, _index, _carrier) in enumerate(ordered):
+        n = seen.get(classification, 0)
+        seen[classification] = n + 1
+        out[slot] = wanted[n % len(wanted)] if wanted else None
+    return out
+
+
+def _needs_rephase(ordered, phase_of, wanted):
+    """True when some classification does not sit on as many loaded phases as
+    it has carriers for."""
+    if len(wanted) < 2:
+        return False
+    groups = {}
+    for slot, (classification, _index, _carrier) in enumerate(ordered):
+        groups.setdefault(classification, []).append(phase_of.get(slot))
+    for phases in groups.values():
+        covered = len(set(p for p in phases if p in wanted))
+        if covered < min(len(phases), len(wanted)):
+            return True
+    return False
+
+
+def _carrier_circuit(carrier, board):
+    """The circuit that connects a carrier to this board, or None."""
+    mep = elec.get_mep_model(carrier)
+    if mep is None:
+        return None
+    try:
+        systems = list(mep.GetElectricalSystems() or [])
+    except Exception:
+        return None
+    for circuit in systems:
+        try:
+            base = circuit.BaseEquipment
+            if base is not None and id_int(base.Id) == id_int(board.Id):
+                return circuit
+        except Exception:
+            continue
+    return systems[0] if systems else None
+
+
+def _circuit_phase(circuit):
+    """The phase ('A'/'B'/'C') a single-pole circuit carries load on, or None.
+    Only meaningful while its carrier holds a non-zero (probe) load."""
+    best = None
+    best_value = 0.0
+    for phase in ('A', 'B', 'C'):
+        try:
+            value = float(getattr(circuit, 'ApparentLoadPhase' + phase))
+        except Exception:
+            value = 0.0
+        if value > best_value:
+            best, best_value = phase, value
+    return best
+
+
+def _schedule_view(board):
+    """(PanelScheduleView, created) for a board; creates one if none exists."""
+    for view in FilteredElementCollector(doc).OfClass(PanelScheduleView):
+        try:
+            if (not view.IsPanelScheduleTemplate()
+                    and id_int(view.GetPanel()) == id_int(board.Id)):
+                return (view, False)
+        except Exception:
+            continue
+    view = PanelScheduleView.CreateInstanceView(doc, board.Id)
+    _regen()
+    return (view, True)
+
+
+def _rephase_carriers(dp_elem, ordered, phase_of, wanted):
+    """Put each classification's carriers on different loaded phases.
+
+    A switchboard lets a circuit's phase be switched (Switch Phases, R -> Y
+    -> B), so each carrier whose phase is wrong is switched until it is
+    right. A branch board fixes the phase by slot, so the carriers' circuits
+    are deleted and re-made in an order that gives every classification one
+    slot of each phase, read from the slots they had. Returns a note, or None.
+    """
+    target = _wanted_carrier_phases(ordered, wanted)
+    view, created = None, False
+    try:
+        view, created = _schedule_view(dp_elem)
+    except Exception as ex:
+        view = None
+        view_error = str(ex)
+    else:
+        view_error = None
+    try:
+        if view is not None:
+            switched = _switch_phases(view, dp_elem, ordered, phase_of, target)
+            if switched is not None:
+                return switched
+        return _reslot_carriers(dp_elem, ordered, phase_of, target)
+    except Exception as ex:
+        return 'phase split: could not move carriers to their phases ({0}{1})'.format(
+            ex, '; no panel schedule: {0}'.format(view_error) if view_error else '')
+    finally:
+        if created and view is not None:
+            try:
+                doc.Delete(view.Id)
+            except Exception:
+                pass
+
+
+def _switch_phases(view, dp_elem, ordered, phase_of, target):
+    """Switchboard path. Returns a note ('' when done), or None when the board
+    is not a switchboard."""
+    moved = 0
+    for slot, (classification, _index, carrier) in enumerate(ordered):
+        want = target.get(slot)
+        if want is None or phase_of.get(slot) == want:
+            continue
+        circuit = _carrier_circuit(carrier, dp_elem)
+        if circuit is None:
+            continue
+        cells = view.GetCellsBySlotNumber(circuit.StartSlot)
+        rows, cols = list(cells[0]), list(cells[1])
+        if not rows:
+            continue
+        for _attempt in range(2):
+            try:
+                view.SwitchPhases(rows[0], cols[0])
+            except Exception as ex:
+                if 'switchboard' in str(ex).lower():
+                    return None
+                raise
+            _regen()
+            if _circuit_phase(circuit) == want:
+                moved += 1
+                break
+    return 'phase split: switched {0} carrier circuit(s) to other phases'.format(
+        moved) if moved else ''
+
+
+def _reslot_carriers(dp_elem, ordered, phase_of, target):
+    """Branch-board path: re-make the carriers' circuits in a phase-aware
+    order over the slots they already used."""
+    slots = []
+    for slot, (_classification, _index, carrier) in enumerate(ordered):
+        circuit = _carrier_circuit(carrier, dp_elem)
+        if circuit is None:
+            return 'phase split: a carrier has no circuit to move'
+        slots.append((circuit.StartSlot, phase_of.get(slot), circuit))
+    buckets = {}
+    for start, phase, _circuit in sorted(slots, key=lambda s: s[0]):
+        buckets.setdefault(phase, []).append(start)
+    assigned = {}
+    for slot in range(len(ordered)):
+        want = target.get(slot)
+        if buckets.get(want):
+            assigned[slot] = buckets[want].pop(0)
+    for slot in range(len(ordered)):
+        if slot in assigned:
+            continue
+        fullest = max(buckets.keys(), key=lambda k: len(buckets[k]))
+        assigned[slot] = buckets[fullest].pop(0)
+    doc.Delete(List[ElementId]([c.Id for _s, _p, c in slots]))
+    _regen()
+    order = sorted(range(len(ordered)), key=lambda s: assigned[s])
+    _circuit_carriers(dp_elem, [ordered[s][2] for s in order])
+    _regen()
+    return 'phase split: re-made {0} carrier circuit(s) in phase order'.format(
+        len(ordered))
 
 
 def _wanted_power_factor(row):
@@ -2512,12 +2964,15 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
                      if row.Kind == 'Linked SMDP' and row.existing_id is None)
     update_count = sum(1 for row in selected
                        if row.Kind == 'Linked SMDP' and row.existing_id is not None)
+    dp_count = sum(len(getattr(row, 'child_rows', None) or [])
+                   for row in selected if row.Kind == 'Linked SMDP')
     prompt = ('Connect {0} SMDP(s), move {1} from another panel, copy {2} '
               'linked SMDP(s), and update {3} existing copy/copies to MDP '
-              '"{4}"?\n\nRows marked fed by another panel will be MOVED. '
+              '"{4}"?\n\nThe {5} DP(s) those linked SMDPs feed are copied '
+              'under them.\n\nRows marked fed by another panel will be MOVED. '
               'Confirm each moved feeder in the grid before continuing.'
               .format(connect_count, move_count, copy_count, update_count,
-                      mdp_choice.Name))
+                      mdp_choice.Name, dp_count))
     capacity = estimate_capacity(selected, target_mdp)
     if capacity:
         for line in capacity:
@@ -2540,6 +2995,7 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
     succeeded = failed = 0
     stopped = None
     processed_rows = []
+    compare_panels = []
     try:
         # The first linked SMDP is committed and verified before any later row.
         pilot = next((r for r in selected if r.Kind == 'Linked SMDP'), None)
@@ -2555,13 +3011,19 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
                         doc.GetElement(make_id(row.existing_id)), target_mdp,
                         allow_move=bool(row.IsSelected))
                     panel = doc.GetElement(make_id(row.existing_id))
+                    child_log, child_panels = [], []
                 else:
                     created, result, panel = build_linked_smdp(
                         row, target_mdp, workset_id)
+                    child_log, child_panels = _build_child_dps(
+                        row, panel, workset_id)
                 commit(tx)
                 succeeded += 1
                 processed_rows.append((row, panel))
+                compare_panels.append(panel)
+                compare_panels.extend(child_panels)
                 log.append('{0}: {1}'.format(row.PanelName, result))
+                log.extend(child_log)
             except Exception as ex:
                 safe_rollback(tx)
                 failed += 1
@@ -2603,6 +3065,7 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
                                     elec.format_apparent(doc, wanted)))
     for line in log:
         output.print_md('&nbsp;&nbsp;&nbsp;{0}'.format(line))
+    compare_with_source(compare_panels)
     if stopped:
         output.print_md('**[STOPPED] {0}**'.format(stopped))
         TaskDialog.Show(__title__, stopped)
@@ -2794,12 +3257,14 @@ def main():
     # Counted before the pilot is taken out of the list, or the summary
     # would report one extra skipped panel.
     skipped = len(rows) - len(selected)
+    built_panels = []
 
     if pilot is not None:
         aborted, pilot_panel, pilot_notes = build_pilot(
             pilot, target_smdb, workset_id)
         log.extend(pilot_notes)
         if pilot_panel is not None:
+            built_panels.append(pilot_panel)
             created += 1
         else:
             failed += 1
@@ -2830,6 +3295,7 @@ def main():
                 if msg not in ('created', 'updated'):
                     log.append(u'{0}: {1}'.format(row.PanelName, msg))
                 if panel is not None:
+                    built_panels.append(panel)
                     mismatches = verify_panel(panel, row)
                     if mismatches:
                         for mm in mismatches:
@@ -2874,6 +3340,8 @@ def main():
         if len(log) > 80:
             output.print_md('&nbsp;&nbsp;&nbsp;... and {0} more'.format(
                 len(log) - 80))
+
+    compare_with_source(built_panels)
 
     if aborted:
         output.print_md('**[STOPPED]** {0}'.format(aborted))
