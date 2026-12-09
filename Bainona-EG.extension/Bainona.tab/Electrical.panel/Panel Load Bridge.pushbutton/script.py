@@ -60,7 +60,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [09.12.2026] pending test -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. Copies made before this keep their family.
+- [09.12.2026] pending test -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. When the model's type of that name has different numbers (06 WAY SMDB is 415 V in the FDM model, 400 V in the podium link) the copy keeps the link's family and the report says why. Copies made before this keep their family.
 - [09.12.2026] 1.5.1.0 -- Confirmed from the ribbon on the live FDM model (Revit 2024.2, after a full restart): SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it "already connected", and it has one feeder from MDB-01. Fix: a board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
 - [09.12.2026] 1.5.0.0 -- FEATURE. Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model (Revit 2024.2): 39 of 39 rows done; all 50 copies (19 podium SMDBs, 9 townhouse SMDBs, the 22 DPs they feed) match their source on connected load, estimated demand and phase A/B/C, in the tool's table and in an independent read; the phase split ran on new switchboards and on new branch DPs. Fill into SMDB-F1 updated 5 stand-ins. The four lines below are what was confirmed. Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt. The MDP needs a distribution system set first.
 - [08.12.2026] 1.5.0.0 -- Connect scans top-level Overlay links (only a nested Overlay link is skipped), and copies each linked SMDP together with the DPs it feeds in its own link (found by circuit, built under the copy), then prints each copy's total against the source board's total.
@@ -145,6 +145,7 @@ from Autodesk.Revit.DB import (
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     IFamilyLoadOptions,
+    StorageType,
     SubTransaction,
     Transaction,
     Transform,
@@ -1752,9 +1753,11 @@ def build_linked_smdp(row, target_mdp, workset_id):
 def _host_symbol_like(link_doc, source_id_int):
     """The host's own type with the linked element's family and type name.
 
-    Returns (host_symbol, family_name, type_name); host_symbol is None when
-    the host has no such type. Must be read BEFORE the copy: afterwards a
-    renamed copy of the family sits beside the original.
+    Returns (host_symbol, family_name, type_name, differences);
+    host_symbol is None when the host has no such type, and differences
+    lists the type numbers that disagree (see _type_number_differences).
+    Must be read BEFORE the copy: afterwards a renamed copy of the family
+    sits beside the original.
     """
     try:
         src = link_doc.GetElement(make_id(source_id_int))
@@ -1763,19 +1766,53 @@ def _host_symbol_like(link_doc, source_id_int):
         type_name = Element.Name.GetValue(src_type) if src_type is not None else None
         cat_id = src.Category.Id if src.Category is not None else None
     except Exception:
-        return (None, None, None)
+        return (None, None, None, [])
     if not fam_name or not type_name:
-        return (None, fam_name, type_name)
+        return (None, fam_name, type_name, [])
     for sym in FilteredElementCollector(doc).OfClass(FamilySymbol):
         try:
             if (sym.FamilyName == fam_name and
                     Element.Name.GetValue(sym) == type_name and
                     (cat_id is None or (sym.Category is not None and
                                         sym.Category.Id == cat_id))):
-                return (sym, fam_name, type_name)
+                return (sym, fam_name, type_name,
+                        _type_number_differences(src_type, sym))
         except Exception:
             continue
-    return (None, fam_name, type_name)
+    return (None, fam_name, type_name, [])
+
+
+def _type_numbers(elem_type):
+    numbers = {}
+    for p in elem_type.Parameters:
+        try:
+            if id_int(p.Id) == int(BuiltInParameter.ELEM_PARTITION_PARAM):
+                continue  # the workset differs file to file and means nothing here
+            if p.StorageType == StorageType.Double:
+                numbers[p.Definition.Name] = p.AsDouble()
+            elif p.StorageType == StorageType.Integer:
+                numbers[p.Definition.Name] = p.AsInteger()
+        except Exception:
+            continue
+    return numbers
+
+
+def _type_number_differences(link_type, host_type):
+    """Names of the type numbers (voltage, breakers, poles, sizes) that differ.
+
+    Same family and type name is not enough: the FDM model's own
+    "06 WAY SMDB" is 415 V while the podium link's is 400 V, and switching
+    the copy to it made Revit refuse the 400 V MDP feeder. Only parameters
+    both types have are compared, since each file binds its own project
+    parameters; text and element-id parameters are ignored.
+    """
+    a = _type_numbers(link_type)
+    b = _type_numbers(host_type)
+    diffs = []
+    for name in sorted(a):
+        if name in b and abs(float(a[name]) - float(b[name])) > 1e-6:
+            diffs.append(name)
+    return diffs
 
 
 def _family_in_use(family):
@@ -1786,7 +1823,7 @@ def _family_in_use(family):
     return False
 
 
-def _use_host_type(elem, host_sym, fam_name, type_name):
+def _use_host_type(elem, host_sym, fam_name, type_name, differences):
     """Put a fresh copy on the host's own type when Revit renamed the family.
 
     A board family edited in the linked file differs from the host's family
@@ -1796,12 +1833,20 @@ def _use_host_type(elem, host_sym, fam_name, type_name):
     the copy is switched to the host's type here, before any circuit or
     distribution system touches it, and the renamed family is deleted once
     nothing uses it. The board's loads live on the carriers, not on its
-    family, so the switch changes no load.
+    family, so the switch changes no load. A host type whose numbers differ
+    (another voltage, breaker count or size) is a genuinely different board,
+    so the link's own family is kept and the run says so.
     """
     if host_sym is None or elem is None:
         return
     try:
         if elem.GetTypeId() == host_sym.Id:
+            return
+        if differences:
+            output.print_md(
+                u'&nbsp;&nbsp;&nbsp;kept the link\'s own "{0} : {1}": the model\'s '
+                u'type of that name differs in {2}'.format(
+                    fam_name, type_name, ', '.join(differences[:6])))
             return
         incoming = doc.GetElement(elem.GetTypeId())
         incoming_family = getattr(incoming, 'Family', None)
@@ -1836,7 +1881,8 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     The copy is put on the host's own family type when one with the same
     family and type name exists (see _use_host_type).
     """
-    host_sym, fam_name, type_name = _host_symbol_like(link_doc, source_id_int)
+    host_sym, fam_name, type_name, differences = _host_symbol_like(
+        link_doc, source_id_int)
     ids = List[ElementId]()
     ids.Add(make_id(source_id_int))
     try:
@@ -1860,7 +1906,7 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
             fallback = elem
     chosen = chosen if chosen is not None else fallback
     if want_equipment and chosen is not None:
-        _use_host_type(chosen, host_sym, fam_name, type_name)
+        _use_host_type(chosen, host_sym, fam_name, type_name, differences)
     return chosen
 
 
