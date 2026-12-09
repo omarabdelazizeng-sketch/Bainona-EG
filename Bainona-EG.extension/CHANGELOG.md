@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.57.0]
+### Added (`pending test`)
+- **Panel Load Bridge: one "feed this board" flow.** The two modes (Fill an SMDP with DPs, Connect SMDPs to
+  the MDP) are replaced by one: pick a host MDP or SMDP and "This level only" / "All levels", then one grid
+  offers everything that board can take -- host and linked SMDPs, DPs, D.S (isolators, e.g. BEC-ELE-ISO
+  fixtures) and busbar tap-off units -- with filter chips per kind and Host / Links. An SMDP may feed another
+  SMDP; a board that already feeds the target (up its feeder chain) is shown disabled as a loop. Host D.S get
+  a circuit created or moved; linked D.S are copied on the model's own type (tag `OA_PANEL_BRIDGE|DS|...`),
+  circuited, and their load checked against the source within 1 VA; linked busbars are copied like linked
+  SMDPs (tag `|BUSBAR|`). A Kind dropdown per row is remembered per family and type in
+  `%APPDATA%\Bainona\panel_load_bridge_kinds.json`; Rescan re-reads the model with it. Shared
+  `panel_roles.py` changed (BUSBAR and DS kinds): full Revit restart required.
+
 ## [1.56.3]
 ### Fixed (`pending test`)
 - **Panel Load Bridge: no more renamed duplicate board families.** A board family edited in a
