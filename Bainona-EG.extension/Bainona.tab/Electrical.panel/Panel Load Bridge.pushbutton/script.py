@@ -60,6 +60,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [09.12.2026] pending test -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. Copies made before this keep their family.
 - [09.12.2026] 1.5.1.0 -- Confirmed from the ribbon on the live FDM model (Revit 2024.2, after a full restart): SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it "already connected", and it has one feeder from MDB-01. Fix: a board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
 - [09.12.2026] 1.5.0.0 -- FEATURE. Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model (Revit 2024.2): 39 of 39 rows done; all 50 copies (19 podium SMDBs, 9 townhouse SMDBs, the 22 DPs they feed) match their source on connected load, estimated demand and phase A/B/C, in the tool's table and in an independent read; the phase split ran on new switchboards and on new branch DPs. Fill into SMDB-F1 updated 5 stand-ins. The four lines below are what was confirmed. Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt. The MDP needs a distribution system set first.
 - [08.12.2026] 1.5.0.0 -- Connect scans top-level Overlay links (only a nested Overlay link is skipped), and copies each linked SMDP together with the DPs it feeds in its own link (found by circuit, built under the copy), then prints each copy's total against the source board's total.
@@ -137,6 +138,7 @@ from Autodesk.Revit.DB import (
     FailureProcessingResult,
     FailureSeverity,
     Family,
+    FamilyInstanceFilter,
     FamilySource,
     FamilySymbol,
     FilteredElementCollector,
@@ -1747,12 +1749,94 @@ def build_linked_smdp(row, target_mdp, workset_id):
     return (created, feeder_result, panel)
 
 
+def _host_symbol_like(link_doc, source_id_int):
+    """The host's own type with the linked element's family and type name.
+
+    Returns (host_symbol, family_name, type_name); host_symbol is None when
+    the host has no such type. Must be read BEFORE the copy: afterwards a
+    renamed copy of the family sits beside the original.
+    """
+    try:
+        src = link_doc.GetElement(make_id(source_id_int))
+        src_type = link_doc.GetElement(src.GetTypeId()) if src is not None else None
+        fam_name = src_type.FamilyName if src_type is not None else None
+        type_name = Element.Name.GetValue(src_type) if src_type is not None else None
+        cat_id = src.Category.Id if src.Category is not None else None
+    except Exception:
+        return (None, None, None)
+    if not fam_name or not type_name:
+        return (None, fam_name, type_name)
+    for sym in FilteredElementCollector(doc).OfClass(FamilySymbol):
+        try:
+            if (sym.FamilyName == fam_name and
+                    Element.Name.GetValue(sym) == type_name and
+                    (cat_id is None or (sym.Category is not None and
+                                        sym.Category.Id == cat_id))):
+                return (sym, fam_name, type_name)
+        except Exception:
+            continue
+    return (None, fam_name, type_name)
+
+
+def _family_in_use(family):
+    for sid in family.GetFamilySymbolIds():
+        if FilteredElementCollector(doc).WherePasses(
+                FamilyInstanceFilter(doc, sid)).GetElementCount() > 0:
+            return True
+    return False
+
+
+def _use_host_type(elem, host_sym, fam_name, type_name):
+    """Put a fresh copy on the host's own type when Revit renamed the family.
+
+    A board family edited in the linked file differs from the host's family
+    of the same name, so CopyElements renames the incoming one ("IBA_DB" ->
+    "IBA_DB1", type "DB-EP" -> "DB-EP 2"). The UseDestinationTypes handler
+    never sees it: Revit only offers same-named TYPES of the SAME family. So
+    the copy is switched to the host's type here, before any circuit or
+    distribution system touches it, and the renamed family is deleted once
+    nothing uses it. The board's loads live on the carriers, not on its
+    family, so the switch changes no load.
+    """
+    if host_sym is None or elem is None:
+        return
+    try:
+        if elem.GetTypeId() == host_sym.Id:
+            return
+        incoming = doc.GetElement(elem.GetTypeId())
+        incoming_family = getattr(incoming, 'Family', None)
+        elem.ChangeTypeId(host_sym.Id)
+        _regen()
+    except Exception as ex:
+        output.print_md(
+            u'&nbsp;&nbsp;&nbsp;[WARN] kept the link\'s copy of "{0} : {1}" '
+            u'(could not switch to the model\'s own: {2})'.format(
+                fam_name, type_name, ex))
+        return
+    removed = ''
+    try:
+        if (incoming_family is not None and
+                incoming_family.Id != host_sym.Family.Id and
+                not _family_in_use(incoming_family)):
+            removed_name = _elem_name(incoming_family)
+            doc.Delete(incoming_family.Id)
+            removed = u'; removed the renamed copy "{0}"'.format(removed_name)
+    except Exception as ex:
+        removed = u'; the renamed copy could not be removed ({0})'.format(ex)
+    output.print_md(
+        u'&nbsp;&nbsp;&nbsp;used the model\'s own "{0} : {1}"{2}'.format(
+            fam_name, type_name, removed))
+
+
 def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     """Copy a single element out of a linked document into the host.
 
     Returns the copied element, or None. A copy can bring dependents along,
     so the result is filtered by category rather than assumed to be one id.
+    The copy is put on the host's own family type when one with the same
+    family and type name exists (see _use_host_type).
     """
+    host_sym, fam_name, type_name = _host_symbol_like(link_doc, source_id_int)
     ids = List[ElementId]()
     ids.Add(make_id(source_id_int))
     try:
@@ -1762,6 +1846,7 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
     except Exception as ex:
         raise Exception('copy out of the link failed: {0}'.format(ex))
 
+    chosen = None
     fallback = None
     for eid in copied:
         elem = doc.GetElement(eid)
@@ -1769,10 +1854,14 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment):
             continue
         is_equip = elec.is_electrical_equipment(elem)
         if is_equip == want_equipment:
-            return elem
+            chosen = elem
+            break
         if fallback is None:
             fallback = elem
-    return fallback
+    chosen = chosen if chosen is not None else fallback
+    if want_equipment and chosen is not None:
+        _use_host_type(chosen, host_sym, fam_name, type_name)
+    return chosen
 
 
 def _ensure_distribution_system(link_doc, linked_dp):

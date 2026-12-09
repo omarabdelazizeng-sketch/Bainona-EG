@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.56.3]
+### Fixed (`pending test`)
+- **Panel Load Bridge: no more renamed duplicate board families.** A board family edited in a
+  linked file was copied in as a renamed second family (IBA_DB1, "DB-EP 2", ...SURFACE1,
+  "06 WAY SMDB 2"). A copy is now switched to the model's own type of the same family and type
+  name before it is wired, and the renamed family is deleted when unused. Copies made earlier
+  keep their family.
+
 ## [1.56.2]
 ### Confirmed
 - **Panel Load Bridge 1.5.1.0.** The feeder-detection fix from 1.56.1 confirmed from the ribbon on the live FDM
