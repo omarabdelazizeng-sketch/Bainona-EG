@@ -11,7 +11,102 @@ LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from bainona.panel_roles import role_from_names, tower_code
+import shutil
+import tempfile
+
+from bainona.panel_roles import (
+    final_kind,
+    kind_key,
+    load_kind_overrides,
+    role_from_choice,
+    role_from_names,
+    role_with_override,
+    save_kind_overrides,
+    tower_code,
+)
+
+
+class BoardKindTests(unittest.TestCase):
+    def test_owner_names(self):
+        cases = (
+            # D.S: Electrical Fixture family BEC-ELE-ISO
+            ('BEC-ELE-ISO', 'D.S-3PH-FOR MOTOR-WP', 'DS'),
+            ('BEC-ELE-ISO', 'D.S-1PH-FOR AC-WP', 'DS'),
+            ('BEC-ELE-ISO', '', 'DS'),
+            ('', 'DS-01', 'DS'),
+            ('', 'Isolator 63A', 'DS'),
+            # Busbar tap-off unit (equipment) and the duct itself (fixture)
+            ('BEC_E.TRNK_BUSDUCT MOUNTED TAPOFF UNIT (3 PHASE)', '', 'BUSBAR'),
+            ('BEC_E.TRNK_VERTICAL BUSDUCT TRUNKING', 'BUSDUCT 1000A', 'BUSBAR'),
+            ('', 'BB-01', 'BUSBAR'),
+            ('', 'Bus Bar 800A', 'BUSBAR'),
+            ('', 'Busway', 'BUSBAR'),
+            ('', 'TAP-OFF 250A', 'BUSBAR'),
+            ('', 'Tap Off Unit', 'BUSBAR'),
+            # Existing kinds are unchanged
+            ('IBA_SMDB', 'SMDB-EP', 'SMDP'),
+            ('BEC_EL_EQ_DISTRIBUTION BOARD SURFACE', 'DB', 'DP'),
+            ('', 'MDB-01', 'MDP'),
+            ('MDB', 'MDB-01', 'MDP'),
+            ('IBA_MDB', 'LV Panel', 'MDP'),
+            # Bounded: letters next to the token do not match
+            ('', 'ISOLATION TRANSFORMER', None),
+            ('', 'DSX', None),
+            ('', 'BBQ', None),
+        )
+        for family, type_name, expected in cases:
+            self.assertEqual(role_from_names(family, type_name), expected,
+                             (family, type_name))
+
+    def test_precedence(self):
+        # SMDP, MDP, BUSBAR, DS, DP -- within one name
+        self.assertEqual(role_from_names('', 'SMDB BUSDUCT'), 'SMDP')
+        self.assertEqual(role_from_names('', 'MDB BUSDUCT'), 'MDP')
+        self.assertEqual(role_from_names('', 'BUSDUCT D.S'), 'BUSBAR')
+        self.assertEqual(role_from_names('', 'D.S DB'), 'DS')
+        # type name still checked before family name
+        self.assertEqual(role_from_names('BEC-ELE-ISO', 'DB-01'), 'DP')
+        self.assertEqual(role_from_names('IBA_DB', 'D.S-1PH'), 'DS')
+
+    def test_category_rule(self):
+        self.assertEqual(final_kind('BUSBAR', True, False), 'BUSBAR')
+        self.assertIsNone(final_kind('BUSBAR', False, True))  # the duct itself
+        self.assertEqual(final_kind('DS', False, True), 'DS')
+        self.assertEqual(final_kind('DS', True, False), 'DS')
+        self.assertIsNone(final_kind('DP', False, True))
+        self.assertIsNone(final_kind('SMDP', False, True))
+        self.assertIsNone(final_kind(None, True, False))
+        self.assertEqual(final_kind('IGNORE', False, True), 'IGNORE')
+
+    def test_choice_and_override(self):
+        self.assertEqual(role_from_choice('D.S'), 'DS')
+        self.assertEqual(role_from_choice('Busbar'), 'BUSBAR')
+        self.assertEqual(role_from_choice('Ignore'), 'IGNORE')
+        self.assertIsNone(role_from_choice('MDP'))
+        key = kind_key(' IBA_DB ', 'DB-EP ')
+        self.assertEqual(key, 'IBA_DB : DB-EP')
+        overrides = {key: 'SMDP'}
+        self.assertEqual(role_with_override('IBA_DB', 'DB-EP', overrides), 'SMDP')
+        self.assertEqual(role_with_override('IBA_DB', 'DB-XX', overrides), 'DP')
+        self.assertEqual(role_with_override('IBA_DB', 'DB-EP', {}), 'DP')
+
+    def test_overrides_file(self):
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, 'Bainona', 'kinds.json')
+            logged = []
+            self.assertEqual(load_kind_overrides(path, logged.append), {})
+            self.assertTrue(save_kind_overrides({'A : B': 'D.S'}, path))
+            self.assertTrue(save_kind_overrides({'C : D': 'Ignore',
+                                                 'E : F': 'nonsense'}, path))
+            self.assertEqual(load_kind_overrides(path),
+                             {'A : B': 'D.S', 'C : D': 'Ignore'})
+            with open(path, 'w') as handle:
+                handle.write('{not json')
+            self.assertEqual(load_kind_overrides(path, logged.append), {})
+            self.assertEqual(len(logged), 1)
+        finally:
+            shutil.rmtree(folder)
 
 
 class PanelRolesTests(unittest.TestCase):

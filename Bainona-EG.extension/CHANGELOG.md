@@ -5,11 +5,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.56.3]
+## [1.57.1]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.57.0]
+### Confirmed
+- **Panel Load Bridge 1.6.0.0** (the feed-this-board flow below) and **1.5.2.0** (1.56.3) tested on the live
+  FDM model (Revit 2024.2): host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW load
+  check matches), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update in
+  place. Not tried: host DP, linked busbar, reruns on new D.S/busbar copies.
+### Added
+- **Panel Load Bridge: one "feed this board" flow.** The two modes (Fill an SMDP with DPs, Connect SMDPs to
+  the MDP) are replaced by one: pick a host MDP or SMDP and "This level only" / "All levels", then one grid
+  offers everything that board can take -- host and linked SMDPs, DPs, D.S (isolators, e.g. BEC-ELE-ISO
+  fixtures) and busbar tap-off units -- with filter chips per kind and Host / Links. An SMDP may feed another
+  SMDP; a board that already feeds the target (up its feeder chain) is shown disabled as a loop. Host D.S get
+  a circuit created or moved; linked D.S are copied on the model's own type (tag `OA_PANEL_BRIDGE|DS|...`),
+  circuited, and their load checked against the source within 1 VA; linked busbars are copied like linked
+  SMDPs (tag `|BUSBAR|`). A Kind dropdown per row is remembered per family and type in
+  `%APPDATA%\Bainona\panel_load_bridge_kinds.json`; Rescan re-reads the model with it. Shared
+  `panel_roles.py` changed (BUSBAR and DS kinds): full Revit restart required.
+
+## [1.56.3]
+### Fixed (confirmed 1.5.2.0)
+- **Panel Load Bridge: no more renamed duplicate board families.** A board family edited in a
+  linked file was copied in as a renamed second family (IBA_DB1, "DB-EP 2", ...SURFACE1,
+  "06 WAY SMDB 2"). A copy is now switched to the model's own type of the same family and type
+  name before it is wired, and the renamed family is deleted when unused. Copies made earlier
+  keep their family. If switching changes the connector voltage (06 WAY SMDB is 415 V in the FDM model, 400 V in
+  the podium link, and its Voltage parameter is text) the copy goes back to the link's own type.
 
 ## [1.56.2]
 ### Confirmed

@@ -3,7 +3,7 @@
 
 title: Panel Load Bridge
 tooltip: >
-  Version = 1.5.1.0
+  Version = 1.6.0.0
   Date    = 14.10.2026
 
   Builds host-side stand-in DP panels from the DP panels inside LINKED
@@ -32,22 +32,30 @@ tooltip: >
     workset or Comments.
 
   How-To:
-    1. Run Connect SMDPs to the MDP. Pick the host MDP. The tool connects
-       host SMDPs and copies linked SMDPs with their direct loads, plus a
-       stand-in for every DP each one feeds in its own link, so the copy's
-       total matches the source board. Review rows marked as moves
-       carefully: they move a feeder from another panel.
-    2. Run Fill an SMDP with DPs for each host SMDP that still needs DPs
-       from OTHER links (e.g. tower apartments). Pick the target SMDP and
-       workset. The tool offers linked DPs on that level. Use the Tower
-       filter and naming pattern ({Panel} / {Link} / {Level} / {#}), then
-       review Status and Source and build the ticked rows.
-    3. Read the "Compare with source" table at the end of the output: every
-       copy's connected load, estimated demand and phase A/B/C next to the
-       linked panel it copies. Bold = a difference to look at.
+    1. Pick the board to feed: a host MDP or SMDP. Pick where to look:
+       "This level only" (default for an SMDP) or "All levels" (default for
+       an MDP), and the workset for new elements.
+    2. One grid lists everything that board can take. An MDP takes SMDPs,
+       DPs, D.S and busbars; an SMDP takes SMDPs, DPs and D.S. Use the chips
+       above the grid to show or hide a kind, or Host / Links rows.
+       - Host boards and D.S are connected to the board. One fed by another
+         board starts unticked; ticking it moves it.
+       - Linked SMDPs and busbars are copied in with the DPs they feed.
+       - Linked DPs get a stand-in with carrier families. Use the Tower
+         filter and naming pattern ({Panel} / {Link} / {Level} / {#}).
+       - Linked D.S are copied in and given a circuit from the board.
+       A row that already feeds the board, directly or higher up, is
+       greyed out: connecting it would make a loop.
+    3. If a kind is wrong, change it in the Kind column. The choice is
+       remembered for that family and type; press Rescan to read again.
+    4. Tick what you want and Build. Read the "Compare with source" table
+       at the end of the output: every copy's connected load, estimated
+       demand and phase A/B/C next to the linked panel it copies. Bold = a
+       difference to look at.
 
   Re-run safety:
-    Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>".
+    Stand-ins are tagged Comments = "OA_PANEL_BRIDGE|<link>|<dp>", copies
+    "OA_PANEL_BRIDGE|SMDP|...", "|BUSBAR|..." or "|DS|...".
     Re-running UPDATES existing ones in place and never duplicates them.
 
   Notes:
@@ -84,6 +92,8 @@ tooltip: >
 
   Last Updates:
   - [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
+  - [10.12.2026] 1.6.0.0 -- One "feed this board" flow replaces the two modes: pick a host MDP or SMDP and This level only / All levels, then one grid with kind and Host/Links filter chips offers host and linked SMDPs, DPs, D.S and busbars (an SMDP may feed another SMDP, a loop is refused), a Kind dropdown remembered per family and type with Rescan, D.S circuits created or moved, linked D.S copied on the model's own type and tagged OA_PANEL_BRIDGE|DS|, and busbar copies tagged |BUSBAR|. Tested in Revit on the FDM model: host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW checked), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update. Not tried yet: connecting a host DP, a linked busbar, re-running on an existing D.S copy.
+  - [09.12.2026] 1.5.2.0 -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. When the model's type of that name has different numbers or switching to it changes the connector voltage (06 WAY SMDB is 415 V in the FDM model, 400 V in the podium link; its Voltage parameter is text) the copy keeps the link's family and the report says why. Copies made before this keep their family.
   - [09.12.2026] 1.5.1.0 -- Confirmed from the ribbon on the live FDM model (Revit 2024.2, after a full restart): SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it "already connected", and it has one feeder from MDB-01. Fix: a board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
   - [09.12.2026] 1.5.0.0 -- FEATURE. Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model (Revit 2024.2): 39 of 39 rows done; all 50 copies (19 podium SMDBs, 9 townhouse SMDBs, the 22 DPs they feed) match their source on connected load, estimated demand and phase A/B/C, in the tool's table and in an independent read; the phase split ran on new switchboards and on new branch DPs. Fill into SMDB-F1 updated 5 stand-ins. The four lines below are what was confirmed. Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt. The MDP needs a distribution system set first.
   - [08.12.2026] 1.5.0.0 -- Connect scans top-level Overlay links (only a nested Overlay link is skipped), and copies each linked SMDP together with the DPs it feeds in its own link (found by circuit, built under the copy), then prints each copy's total against the source board's total.
