@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.57.2]
+### Fixed (confirmed: Panel Load Bridge 1.6.1.0)
+- **Panel Load Bridge: no more duplicate distribution systems.** Copying a DP out of a link brought a
+  renamed copy of its distribution system ("230/400V-3PH 37"), one per DP: 242 in the FDM model. Every
+  Build now ends by moving each board onto the model's own system of that name and deleting the copies,
+  which also tidies copies made before. Only exact copies are merged (same phase, wires and voltages; a
+  differently named system is never touched), and the step rolls back whole if a board would lose a circuit. Live on the FDM model: 232 boards moved,
+  242 copies deleted, 3827 fed circuits before and after, 7 distribution systems left.
+### Changed
+- **Shared `OAFilterChip` style** in `lib/OAStyles.xaml`: the Panel Load Bridge filter chips no longer
+  carry their own button template.
+
 ## [1.57.1]
 ### Confirmed
 - **Panel Load Bridge 1.6.0.0, remaining cases** on merged main: a host DP moved onto the MDP, a D.S with no

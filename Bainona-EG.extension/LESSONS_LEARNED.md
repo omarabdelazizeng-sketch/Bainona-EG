@@ -1401,3 +1401,15 @@ ElementId(BuiltInParameter.RBS_ELEC_VOLTAGE))` (internal units, 1 V =
 10.7639 internal), compare before and after `ChangeTypeId`, and switch back if it
 moved. `CopyPasteOptions` with UseDestinationTypes does not help: a family edited in
 the link comes in renamed (IBA_DB1, ...BOARD1), so it is never "the same type".
+
+### Copying a panel out of a link also copies its distribution system, renamed
+**Button:** Panel Load Bridge (fixed in 1.6.1.0)
+
+`CopyElements` of a DP brings the DistributionSysType it points at, and the
+UseDestinationTypes handler does not stop Revit from renaming it
+("230/400V-3PH 37"): every stand-in got a private copy, 242 in the FDM model,
+all with identical phase, wires and voltages. Re-point the boards at the
+original and delete the copies afterwards, matching on the name without the
+number AND the electrical values. Never match on values alone: 220/400V-3PH
+and 230/400V-3PH have the same numbers (400 V / 230 V) and are different
+design choices. Swapping a board to an equal system keeps its circuits.

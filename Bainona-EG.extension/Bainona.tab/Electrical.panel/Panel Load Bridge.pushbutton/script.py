@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.6.0.0
+"""Version = 1.6.1.0
 Date    = 09.12.2026
 
 Panel Load Bridge -- feed one board (an MDP or an SMDP) with the SMDPs, DPs,
@@ -70,6 +70,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [09.12.2026] 1.6.1.0 -- Duplicate distribution systems merged: every Build ends by pointing each board that uses a renamed copy ("230/400V-3PH 37", one was made per copied DP; 242 in the FDM model) at the model's own system of that name, then deleting the copies. Only exact copies (same phase, wires and voltages) are merged; the whole step rolls back if a board would lose a circuit. The filter chips use the shared OAFilterChip style. Confirmed live on the FDM model: 232 boards moved, 242 copies deleted, 3827 circuits before and after, 7 systems left.
 - [10.12.2026] 1.6.0.0 -- One "feed this board" flow replaces the two modes: pick a host MDP or SMDP and This level only / All levels, then one grid with kind and Host/Links filter chips offers host and linked SMDPs, DPs, D.S and busbars (an SMDP may feed another SMDP, a loop is refused), a Kind dropdown remembered per family and type with Rescan, D.S circuits created or moved, linked D.S copied on the model's own type and tagged OA_PANEL_BRIDGE|DS|, and busbar copies tagged |BUSBAR|. Tested in Revit on the FDM model: host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW checked), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update. Not tried yet: connecting a host DP, a linked busbar, re-running on an existing D.S copy.
 - [09.12.2026] 1.5.2.0 -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. When the model's type of that name has different numbers or switching to it changes the connector voltage (06 WAY SMDB is 415 V in the FDM model, 400 V in the podium link; its Voltage parameter is text) the copy keeps the link's family and the report says why. Copies made before this keep their family.
 - [09.12.2026] 1.5.1.0 -- Confirmed from the ribbon on the live FDM model (Revit 2024.2, after a full restart): SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it "already connected", and it has one feeder from MDB-01. Fix: a board that also sits on a circuit with no panel (made without picking one) is no longer reported as "feeder on selected MDP: no" after Connect, and is no longer offered as "will connect" again on a re-run (which could add a second feeder): the feeder is now the leftover circuit that HAS a panel. Shared electrical.py changed, full Revit restart required.
@@ -133,6 +134,7 @@ __author__ = 'Omar Abdelaziz'
 from bainona.ids import id_int, make_id, INVALID_INT
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed
 import os
+import re
 import traceback
 
 import clr
@@ -167,7 +169,11 @@ from Autodesk.Revit.DB import (
     Workset,
     XYZ,
 )
-from Autodesk.Revit.DB.Electrical import ElectricalSystem, PanelScheduleView
+from Autodesk.Revit.DB.Electrical import (
+    DistributionSysType,
+    ElectricalSystem,
+    PanelScheduleView,
+)
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI import TaskDialog, TaskDialogCommonButtons, TaskDialogResult
 
@@ -2428,6 +2434,121 @@ def _apply_distribution_system(link_doc, linked_dp_id, new_dp):
     return None
 
 
+_DS_SUFFIX_RE = re.compile(r'^(.*\S)\s+(\d+)$')
+
+
+def _dsys_name(ds):
+    try:
+        return Element.Name.GetValue(ds) or ''
+    except Exception:
+        return ''
+
+
+def _ds_signature(ds):
+    """What makes two distribution systems interchangeable for a panel."""
+    def volts(vt):
+        return round(vt.ActualValue, 3) if vt is not None else None
+    try:
+        config = str(ds.ElectricalPhaseConfiguration)
+    except Exception:
+        config = None
+    return (str(ds.ElectricalPhase), config, str(ds.NumWires),
+            volts(ds.VoltageLineToLine), volts(ds.VoltageLineToGround))
+
+
+def _duplicate_distribution_systems():
+    """{duplicate id int: original} for "<name> <N>" copies of "<name>".
+
+    Copying a DP out of a link brings the link's distribution system with it,
+    and Revit renames it ("230/400V-3PH 37") instead of reusing the model's
+    own, so every stand-in ended up with a private copy (242 in the FDM
+    model). A copy counts as a duplicate only when the model has a system
+    with the base name AND phase, configuration, wires and both voltages are
+    equal. Two differently named systems with the same numbers (220/400V-3PH
+    and 230/400V-3PH) are never merged: the name is the designer's choice.
+    """
+    systems = list(FilteredElementCollector(doc).OfClass(DistributionSysType))
+    by_name = {}
+    for ds in systems:
+        name = _dsys_name(ds)
+        if name:
+            by_name.setdefault(name, []).append(ds)
+    found = {}
+    for ds in systems:
+        match = _DS_SUFFIX_RE.match(_dsys_name(ds))
+        if not match or match.group(1) not in by_name:
+            continue
+        original = sorted(by_name[match.group(1)], key=lambda d: id_int(d.Id))[0]
+        if original.Id == ds.Id:
+            continue
+        if _ds_signature(original) == _ds_signature(ds):
+            found[id_int(ds.Id)] = original
+    return found
+
+
+def _feeds(elem):
+    try:
+        return len(list(elem.MEPModel.GetAssignedElectricalSystems() or []))
+    except Exception:
+        return None
+
+
+def merge_duplicate_distribution_systems():
+    """Point every board at the original system, then delete the copies.
+
+    Runs at the end of every build, so it also tidies copies made by earlier
+    versions. One transaction, rolled back whole if a board loses a circuit
+    or deleting a copy would take anything else with it.
+    """
+    duplicates = _duplicate_distribution_systems()
+    if not duplicates:
+        return
+    boards = list(FilteredElementCollector(doc)
+                  .OfCategory(BuiltInCategory.OST_ElectricalEquipment)
+                  .WhereElementIsNotElementType())
+    t = Transaction(doc, 'Panel Load Bridge -- merge duplicate distribution systems')
+    _quiet(t)
+    try:
+        t.Start()
+        moved = 0
+        for board in boards:
+            p = elec.find_distribution_system_param(board)
+            if p is None:
+                continue
+            original = duplicates.get(id_int(p.AsElementId()))
+            if original is None or p.IsReadOnly:
+                continue
+            before = _feeds(board)
+            p.Set(original.Id)
+            doc.Regenerate()
+            if _feeds(board) != before:
+                raise Exception('{0} lost a circuit when its distribution system '
+                                'was swapped'.format(_panel_name(board)))
+            moved += 1
+        still_used = set()
+        for board in boards:
+            p = elec.find_distribution_system_param(board)
+            if p is not None:
+                still_used.add(id_int(p.AsElementId()))
+        doomed = [k for k in duplicates if k not in still_used]
+        ids = List[ElementId]()
+        for k in doomed:
+            ids.Add(make_id(k))
+        deleted = set(id_int(e) for e in doc.Delete(ids)) if doomed else set()
+        extra = deleted - set(doomed)
+        if extra:
+            raise Exception('deleting the copies would also delete {0} other '
+                            'element(s)'.format(len(extra)))
+        commit(t)
+        output.print_md('Distribution systems: {0} board(s) moved to the '
+                        "model's own system, {1} duplicate(s) deleted "
+                        '("230/400V-3PH 37" and the like).'.format(moved, len(doomed)))
+    except Exception as ex:
+        safe_rollback(t)
+        output.print_md('**[WARN] Duplicate distribution systems left as they '
+                        'were: {0}**'.format(ex))
+
+
 def _circuit_carriers(new_dp, carriers):
     """Circuit each carrier to the stand-in DP, once.
 
@@ -3847,6 +3968,7 @@ def main():
         output.print_md('**[SKIP] {0} linked DP(s) not built: the run above '
                         'was cancelled or stopped.**'.format(len(fill_rows)))
     compare_with_source(built)
+    merge_duplicate_distribution_systems()
     output.print_md('**[4] Done.**')
 
 
