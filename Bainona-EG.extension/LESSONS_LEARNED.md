@@ -1378,7 +1378,7 @@ FDM model had none; MDB-01 needed 230/400V-3PH set before Connect. The setup
 window already says "NOT SET -- connecting will fail"; take it literally.
 
 ### A panel can sit on a circuit that has no panel, next to its real feeder
-**Button:** Panel Load Bridge (fix `pending test`)
+**Button:** Panel Load Bridge (fix confirmed in 1.5.1.0)
 
 `MEPModel.GetElectricalSystems()` also returns power circuits whose
 `BaseEquipment` is None (made without picking a panel; the FDM model has 123).
