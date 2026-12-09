@@ -2208,7 +2208,39 @@ def _family_in_use(family):
     return False
 
 
-def _use_host_type(elem, host_sym, fam_name, type_name, differences):
+# Revit's internal unit of electric potential: 1 V = 10.7639... internal
+# (ft-based), read off a 400 V board whose connector reports 4305.56.
+_INTERNAL_PER_VOLT = 10.763910416709722
+
+
+def _connector_voltage(elem):
+    """Voltage on the element's first electrical connector (internal units),
+    or None. The type's "Voltage" parameter can be plain text that drives
+    nothing; the connector is what a circuit is checked against."""
+    try:
+        connectors = list(elem.MEPModel.ConnectorManager.Connectors)
+    except Exception:
+        return None
+    for conn in connectors:
+        try:
+            info = conn.GetMEPConnectorInfo()
+            if info is None:
+                continue
+            value = info.GetConnectorParameterValue(
+                ElementId(BuiltInParameter.RBS_ELEC_VOLTAGE))
+            if value is not None:
+                return float(value.Value)
+        except Exception:
+            continue
+    return None
+
+
+def _volts(internal):
+    return int(round(internal / _INTERNAL_PER_VOLT))
+
+
+def _use_host_type(elem, host_sym, fam_name, type_name, differences,
+                   source_voltage=None):
     """Put a fresh copy on the host's own type when Revit renamed the family.
 
     A board family edited in the linked file differs from the host's family
@@ -2220,7 +2252,11 @@ def _use_host_type(elem, host_sym, fam_name, type_name, differences):
     nothing uses it. The board's loads live on the carriers, not on its
     family, so the switch changes no load. A host type whose numbers differ
     (another voltage, breaker count or size) is a genuinely different board,
-    so the link's own family is kept and the run says so.
+    so the link's own family is kept and the run says so. The same holds
+    when the switch changes the connector voltage: the FDM model's own
+    "06 WAY SMDB" gives 415 V where the podium link's gives 400 V (its
+    "Voltage" parameter is text, so the type comparison cannot see it), and
+    Revit then refuses the 400 V MDP feeder. The copy is switched back.
     """
     if host_sym is None or elem is None:
         return
@@ -2237,6 +2273,17 @@ def _use_host_type(elem, host_sym, fam_name, type_name, differences):
         incoming_family = getattr(incoming, 'Family', None)
         elem.ChangeTypeId(host_sym.Id)
         _regen()
+        now = _connector_voltage(elem)
+        if (source_voltage is not None and now is not None and
+                abs(now - source_voltage) > 0.5 * _INTERNAL_PER_VOLT):
+            elem.ChangeTypeId(incoming.Id)
+            _regen()
+            output.print_md(
+                u'&nbsp;&nbsp;&nbsp;kept the link\'s own "{0} : {1}": the '
+                u'model\'s type of that name is {2} V, the link\'s is {3} V'
+                .format(fam_name, type_name, _volts(now),
+                        _volts(source_voltage)))
+            return
     except Exception as ex:
         output.print_md(
             u'&nbsp;&nbsp;&nbsp;[WARN] kept the link\'s copy of "{0} : {1}" '
@@ -2273,6 +2320,11 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment,
         reuse_host_type = want_equipment
     host_sym, fam_name, type_name, differences = _host_symbol_like(
         link_doc, source_id_int)
+    try:
+        source_voltage = _connector_voltage(
+            link_doc.GetElement(make_id(source_id_int)))
+    except Exception:
+        source_voltage = None
     ids = List[ElementId]()
     ids.Add(make_id(source_id_int))
     try:
@@ -2296,7 +2348,8 @@ def _copy_one(link_doc, source_id_int, transform, opts, want_equipment,
             fallback = elem
     chosen = chosen if chosen is not None else fallback
     if reuse_host_type and chosen is not None:
-        _use_host_type(chosen, host_sym, fam_name, type_name, differences)
+        _use_host_type(chosen, host_sym, fam_name, type_name, differences,
+                       source_voltage)
     return chosen
 
 
