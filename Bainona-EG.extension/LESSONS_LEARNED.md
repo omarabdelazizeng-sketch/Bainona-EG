@@ -1355,3 +1355,35 @@ Revit assigns the phase when it circuits them, so do not try to control it:
 give every carrier a distinct power-of-two load and read the panel **once** —
 each phase total decomposes into exactly the carriers sitting on it, which
 identifies all of them in one regeneration.
+
+### A copy can only match its source's estimated demand if both files use the same demand factors
+**Button:** Panel Load Bridge (1.5.0.0, confirmed 2026-12-09)
+
+A copy's connected load and phase loads come from its carriers, so they match
+the source exactly. Its **estimated demand** is computed by the HOST, with the
+host's demand factor for each load classification. On the FDM model,
+DB-2B-T11-04 read 13.598 kW against 14.010 kW in its source: the apartment
+file `2BR-XXX-MOD-EL-000011` sets Lighting to 100 % while the host sets 75 %,
+and 1.65 kW of lighting x 25 % is exactly the 0.41 kW gap. The tool is right
+to report it as a difference. Compare the two files' demand factor
+definitions (`ElectricalLoadClassification.DemandFactorId`, then
+`GetValues()[i].Factor`) before suspecting the carriers.
+
+### Connect needs the MDP to have a distribution system
+**Button:** Panel Load Bridge (1.5.0.0, confirmed 2026-12-09)
+
+`SelectPanel` refuses a feeder ("The panel and circuit do not match") when the
+board has no distribution system, so every row fails. The four MDPs in the
+FDM model had none; MDB-01 needed 230/400V-3PH set before Connect. The setup
+window already says "NOT SET -- connecting will fail"; take it literally.
+
+### A panel can sit on a circuit that has no panel, next to its real feeder
+**Button:** Panel Load Bridge (fix `pending test`)
+
+`MEPModel.GetElectricalSystems()` also returns power circuits whose
+`BaseEquipment` is None (made without picking a panel; the FDM model has 123).
+SMDB-RF sat on one of those AND on its new feeder from MDB-01, and
+`feeder_circuit()` returned whichever came first, so the run reported "feeder
+on selected MDP: no" for a board that was connected, and a re-run would have
+offered it as unfed again. When looking for a feeder, prefer the leftover
+circuit that HAS a `BaseEquipment`; on 637 boards that changed only SMDB-RF.

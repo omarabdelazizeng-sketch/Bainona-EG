@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.56.1]
+### Confirmed
+- **Panel Load Bridge 1.5.0.0.** Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model
+  (Revit 2024.2): 39 of 39 rows, and all 50 copies (19 podium SMDBs, 9 townhouse SMDBs and the 22 DPs they feed)
+  match their source on connected load, estimated demand and phase A/B/C. Covers 1.55.0, 1.56.0 and PR #217 (top-level
+  Overlay links scanned, each linked SMDP copied with the DPs it feeds, phase split fix, "Compare with source" table).
+  Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt.
+### Fixed (`pending test`)
+- **Panel Load Bridge: feeder detection ignores circuits with no panel.** A board that also sat on a panel-less
+  circuit was reported "feeder on selected MDP: no" after Connect and would have been offered as unfed again on a
+  re-run. `lib/bainona/electrical.py` `feeder_circuit()` now prefers the leftover circuit that has a panel.
+  **A full Revit restart is needed.**
+
 ## [1.56.0]
 ### Added (`pending test`)
 - **Panel Load Bridge: Connect SMDPs to the MDP.** A second run, picked at the top of the first window, with
