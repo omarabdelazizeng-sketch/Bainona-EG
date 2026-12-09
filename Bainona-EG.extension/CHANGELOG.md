@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.57.1]
+### Confirmed
+- **Panel Load Bridge 1.6.0.0, remaining cases** on merged main: a host DP moved onto the MDP, a D.S with no
+  circuit given one (120 kW, 400 V, 3 poles), reruns over a linked SMDP and a linked D.S copy update them
+  without duplicates, an SMDP target offers no busbars, and a broken kinds file gives a [WARN] instead of a
+  crash. Not reproducible on the FDM model: an un-fed host DP, a linked busbar, a voltage-refused D.S.
+
 ## [1.57.0]
 ### Confirmed
 - **Panel Load Bridge 1.6.0.0** (the feed-this-board flow below) and **1.5.2.0** (1.56.3) tested on the live
