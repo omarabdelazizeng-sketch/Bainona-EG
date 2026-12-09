@@ -1387,3 +1387,17 @@ SMDB-RF sat on one of those AND on its new feeder from MDB-01, and
 on selected MDP: no" for a board that was connected, and a re-run would have
 offered it as unfed again. When looking for a feeder, prefer the leftover
 circuit that HAS a `BaseEquipment`; on 637 boards that changed only SMDB-RF.
+
+### A type's "Voltage" parameter may be text: read the connector's voltage
+**Button:** Panel Load Bridge (confirmed in 1.5.2.0)
+
+Swapping a copied board onto the model's own type of the same family and type name
+looked safe when the type parameters matched. In the FDM model "06 WAY SMDB" is
+415 V and the podium link's is 400 V, but the family's "Voltage" parameter is a
+String, so a numeric comparison never saw the difference and every feeder failed
+("The panel and circuit do not match"). Read the real voltage from the electrical
+connector: `conn.GetMEPConnectorInfo().GetConnectorParameterValue(
+ElementId(BuiltInParameter.RBS_ELEC_VOLTAGE))` (internal units, 1 V =
+10.7639 internal), compare before and after `ChangeTypeId`, and switch back if it
+moved. `CopyPasteOptions` with UseDestinationTypes does not help: a family edited in
+the link comes in renamed (IBA_DB1, ...BOARD1), so it is never "the same type".

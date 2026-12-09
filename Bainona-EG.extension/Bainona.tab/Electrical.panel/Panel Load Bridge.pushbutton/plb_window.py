@@ -3,11 +3,12 @@
 plb_window.py -- WPF windows and row models for Panel Load Bridge.
 
 Two windows, two phases (see CLAUDE.md "no Revit writes inside ShowDialog"):
-    OA_PanelBridgeSetupWindow -- pick the SMDB and the workset
-    OA_PanelBridgeWindow      -- review the DPs on that board's level, then build
+    OA_PanelBridgeSetupWindow -- pick the board to feed, where to look, the workset
+    OA_PanelBridgeWindow      -- one grid of SMDPs, DPs, D.S and busbars, then build
 
-script.py scans the links between the two ShowDialog() calls and does every
-Revit write after the second one returns.
+script.py scans the host and links between the two ShowDialog() calls and
+does every Revit write after the second one returns. The only thing a
+handler writes is the kind-override JSON file in %APPDATA% (no Revit).
 
 Nothing has to be hand-built. At build time the tool copies the DP out of the
 linked model and places one small geometry-free carrier family per load
@@ -38,6 +39,7 @@ from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
+from bainona.panel_roles import KIND_CHOICES, save_kind_overrides
 
 _TOWER_CODE_RE = re.compile(u'^t[0-9]{1,3}$')
 
@@ -97,7 +99,7 @@ def build_panel_names(rows, pattern, start, step, pad):
 # =============================================================================
 
 class SmdbChoice(object):
-    """A host panel offered as the board to fill."""
+    """A host MDP or SMDP offered as the board to feed."""
 
     def __init__(self, elem_id, name, level_id, level_name, slot_count,
                  dist_system, role='SMDP'):
@@ -110,12 +112,12 @@ class SmdbChoice(object):
         self.Role = role
 
     def ToString(self):
-        label = self.Name
-        if self.LevelName:
-            label = u'{0}  ({1})'.format(label, self.LevelName)
-        if not self.DistSystem:
-            label += u'   -- no distribution system set'
-        return label
+        # e.g. "MDB-01  (MDP, 230/400V-3PH)"
+        if self.DistSystem:
+            return u'{0}  ({1}, {2})'.format(self.Name, self.Role,
+                                            self.DistSystem)
+        return u'{0}  ({1})   -- no distribution system set'.format(
+            self.Name, self.Role)
 
 
 class WorksetChoice(object):
@@ -150,7 +152,8 @@ class BridgeRow(object):
     def __init__(self, link_name, link_instance_id, linked_dp_id, dp_name,
                  level_id, level_name, loads_internal, load_display, notes,
                  existing_id=None, phase_totals=None, diversity=None,
-                 source='', kind='Linked DP', tickable=True, status=''):
+                 source='', kind='DP', tickable=True, status='',
+                 route='linked_dp'):
         self.IsSelected = True
         self.IsTickable = tickable
         self.LinkName = link_name
@@ -159,8 +162,19 @@ class BridgeRow(object):
         self.LevelName = level_name
         self.PanelName = dp_name
         self.Status = status or u''
+        # Display kind: SMDP, DP, D.S or Busbar. What the build does with the
+        # row is `route`: host_panel, linked_panel, linked_dp, host_ds,
+        # linked_ds.
         self.Kind = kind
+        self.route = route
+        self.IsHost = route in ('host_panel', 'host_ds')
         self.Severity = STATUS_OK
+        # Kind dropdown: the choice shown, the choices offered, and the
+        # override-map key ("<family> : <type>") a change is saved under.
+        self.KindChoice = kind
+        self.KindOptions = list(KIND_CHOICES)
+        self.type_key = u''
+        self.LoadText = u''
 
         # payload -- not shown in the grid
         self.link_instance_id = link_instance_id
@@ -193,27 +207,36 @@ class BridgeRow(object):
 # =============================================================================
 
 class OA_PanelBridgeSetupWindow(OABaseWindow):
-    """Phase 1: choose which board to fill, and where to put the new panels."""
+    """Phase 1: choose the board to feed, where to look, and the workset.
 
-    def __init__(self, smdb_choices, workset_choices, is_workshared,
-                 link_summary, mdp_choices=None):
+    Result contract read by script.py after ShowDialog() returns:
+        result_action       'scan' or None (cancelled)
+        result_smdb_id      element id int of the chosen board
+        result_level_scope  'level' (this level only) or 'all'
+        result_workset      WorksetChoice or None
+    """
+
+    def __init__(self, board_choices, workset_choices, is_workshared,
+                 link_summary):
         wpf.LoadComponent(self, PATH_SETUP_XAML)
         super(OA_PanelBridgeSetupWindow, self).__init__()
 
-        # result_action : 'scan' or None (cancelled)
         self.result_action = None
         self.result_smdb_id = None
         self.result_workset = None
-        self.result_mode = 'fill_dp'
+        self.result_level_scope = 'level'
 
-        self._smdbs = list(smdb_choices)
-        self._mdps = list(mdp_choices or [])
-        self.UI_mode_fill.Checked += self.UIe_mode_changed
-        self.UI_mode_connect.Checked += self.UIe_mode_changed
+        self._boards = list(board_choices)
+        self._ready = False
 
-        self.UI_smdb_combo.ItemsSource = self._smdbs
-        if self._smdbs:
+        self.UI_smdb_combo.ItemsSource = self._boards
+        self.UI_empty_boards.Visibility = (Visibility.Collapsed if self._boards
+                                           else Visibility.Visible)
+        self.UI_btn_scan.IsEnabled = bool(self._boards)
+        self._ready = True
+        if self._boards:
             self.UI_smdb_combo.SelectedIndex = 0
+        self._default_scope()
 
         if is_workshared and workset_choices:
             self.UI_workset_combo.ItemsSource = list(workset_choices)
@@ -226,18 +249,21 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
 
         self.UI_link_summary.Text = link_summary
         self._refresh_board_info()
-        self._set_mode()
 
     # ---- handlers --------------------------------------------------------
 
     def UIe_smdb_changed(self, sender, e):
+        if not getattr(self, '_ready', False):
+            return
+        self._default_scope()
         self._refresh_board_info()
 
-    def UIe_mode_changed(self, sender, e):
-        self._set_mode()
+    def UIe_scope_changed(self, sender, e):
+        if not getattr(self, '_ready', False):
+            return
+        self._refresh_board_info()
 
     def UIe_btn_scan(self, sender, e):
-        self._set_mode()
         choice = self.UI_smdb_combo.SelectedItem
         if choice is None:
             self._alert('Pick a board first.')
@@ -250,8 +276,7 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
                 return
 
         self.result_action = 'scan'
-        self.result_mode = ('connect_smdp' if self.UI_mode_connect.IsChecked
-                            else 'fill_dp')
+        self.result_level_scope = self._scope()
         self.result_smdb_id = choice.Id
         self.result_workset = self.UI_workset_combo.SelectedItem
         self.Close()
@@ -282,35 +307,24 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
             choice.SlotCount if choice.SlotCount is not None
             else u'(not reported by the family)'))
         lines.append(u'')
-        if self.UI_mode_connect.IsChecked:
-            lines.append(u'The tool will connect host SMDPs and copy linked SMDPs')
-            lines.append(u'with their direct loads to this MDP.')
+        where = (u'on this level' if self._scope() == 'level'
+                 else u'on every level')
+        if choice.Role == 'MDP':
+            lines.append(u'Offers SMDPs, DPs, D.S and busbars {0},'.format(where))
         else:
-            lines.append(u'The tool will look for DP panels on this level inside')
-            lines.append(u'your links, copy each one, and add carrier families for the load.')
+            lines.append(u'Offers SMDPs, DPs and D.S {0},'.format(where))
+        lines.append(u'from this model and from your links.')
         self.UI_board_info.Text = u'\n'.join(lines)
 
-    def _set_mode(self):
-        connect = bool(self.UI_mode_connect.IsChecked)
-        choices = self._mdps if connect else self._smdbs
-        self.UI_smdb_combo.ItemsSource = choices
-        if self.UI_smdb_combo.SelectedItem not in choices:
-            self.UI_smdb_combo.SelectedIndex = 0 if choices else -1
-        self.UI_board_label.Text = 'MDP to connect to' if connect else 'SMDP to fill'
-        self.UI_btn_scan.Content = 'Find SMDPs' if connect else 'Find DPs'
-        self.UI_intro.Text = (
-            'Pick the host MDP. The run connects host SMDPs and copies linked '
-            'SMDPs with their direct loads.' if connect else
-            'Pick the SMDP you want to fill. The tool copies linked DPs, '
-            'adds carrier families for their loads, and wires them up.')
-        self.UI_empty_mdp.Visibility = (Visibility.Visible
-                                        if connect and not choices
-                                        else Visibility.Collapsed)
-        self.UI_empty_smdp.Visibility = (Visibility.Visible
-                                         if not connect and not choices
-                                         else Visibility.Collapsed)
-        self.UI_btn_scan.IsEnabled = bool(choices)
-        self._refresh_board_info()
+    def _scope(self):
+        return 'all' if self.UI_scope_all.IsChecked else 'level'
+
+    def _default_scope(self):
+        """This level only for an SMDP (the old Fill), all levels for an MDP."""
+        choice = self.UI_smdb_combo.SelectedItem
+        all_levels = choice is not None and choice.Role == 'MDP'
+        self.UI_scope_all.IsChecked = all_levels
+        self.UI_scope_level.IsChecked = not all_levels
 
 
 # =============================================================================
@@ -318,16 +332,18 @@ class OA_PanelBridgeSetupWindow(OABaseWindow):
 # =============================================================================
 
 class OA_PanelBridgeWindow(OABaseWindow):
-    """Phase 2: review the linked DPs for one board, then build.
+    """Phase 2: one grid of everything the chosen board can feed, then build.
 
     Result contract read by script.py after ShowDialog() returns:
-        result_action == 'build'  -> build the ticked rows
+        result_action == 'build'   -> build the ticked rows (result_rows)
+        result_action == 'rescan'  -> kinds were changed and saved; scan again
         the rows themselves carry IsSelected / PanelName, mutated in place
         by TwoWay binding.
     """
 
     def __init__(self, rows, classifications, smdb_choice, workset_label,
-                 tower_filter=u'', board_names=None, mode='fill_dp'):
+                 tower_filter=u'', board_names=None, allowed_kinds=None,
+                 scope_label=u''):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_PanelBridgeWindow, self).__init__()
 
@@ -339,10 +355,13 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._all_rows = self._all_items
         self._classifications = list(classifications)
         self._smdb = smdb_choice
-        self._mode = mode
         self._ui_ready = False
+        self._rescan_needed = False
+        self._kind_changes = {}
         self.UI_tower_filter.Text = tower_filter or u''
-        if mode == 'connect_smdp':
+
+        # Naming pattern and tower/link filter only matter for linked DPs.
+        if not self._dp_rows():
             for control in (self.UI_pattern_label, self.UI_pattern,
                             self.UI_start_label, self.UI_start,
                             self.UI_step_label, self.UI_step,
@@ -350,28 +369,55 @@ class OA_PanelBridgeWindow(OABaseWindow):
                             self.UI_pattern_tokens, self.UI_tower_label,
                             self.UI_tower_filter):
                 control.Visibility = Visibility.Collapsed
-            self.UI_btn_build.Content = 'Connect SMDPs'
-            self.UI_grid.Columns[0].Header = 'Run'
-            self.UI_grid.Columns[2].Header = 'Link / Host'
-            self.UI_grid.Columns[4].Header = 'SMDP Name'
-            self.UI_grid.Columns[5].Visibility = Visibility.Collapsed
+
+        self._setup_chips(allowed_kinds or ('SMDP', 'DP', 'D.S', 'Busbar'))
 
         self._collection = ObservableCollection[BridgeRow]()
         self._add_classification_columns()
         self._rebuild_collection()
         self.UI_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_grid, lambda item: item.IsSelected,
-                          self._set_panel_ticks)
+                          self._set_panel_ticks,
+                          can_tick=lambda item: item.IsTickable)
 
-        self.UI_target_label.Text = u'Building into: {0}   ·   Level: {1}' \
-                                    u'   ·   Workset: {2}'.format(
-            smdb_choice.Name, smdb_choice.LevelName or u'?', workset_label)
+        self.UI_title.Text = u'Panel Load Bridge  ·  Feed {0}'.format(
+            smdb_choice.Name)
+        self.UI_target_label.Text = (
+            u'Feeding: {0} ({1})   ·   Level: {2}   ·   Looking on: {3}'
+            u'   ·   Workset: {4}'.format(
+                smdb_choice.Name, smdb_choice.Role,
+                smdb_choice.LevelName or u'?', scope_label or u'?',
+                workset_label))
 
         self.UI_banner_row.Visibility = Visibility.Collapsed
+        self.UI_btn_rescan.IsEnabled = False
         self._ui_ready = True
-        if mode != 'connect_smdp':
+        if self._dp_rows():
             self._apply_names()
         self._refresh_status_label()
+
+    # ---- filter chips ----------------------------------------------------
+
+    def _setup_chips(self, allowed_kinds):
+        """One chip per kind the board takes, plus Host / Links, with counts."""
+        self._kind_chips = {
+            'SMDP': self.UI_chip_smdp,
+            'DP': self.UI_chip_dp,
+            'D.S': self.UI_chip_ds,
+            'Busbar': self.UI_chip_busbar,
+        }
+        for kind, chip in self._kind_chips.items():
+            count = len([r for r in self._all_items if r.Kind == kind])
+            chip.Content = u'{0} {1}'.format(kind, count)
+            chip.IsChecked = True
+            chip.Visibility = (Visibility.Visible if kind in allowed_kinds
+                               else Visibility.Collapsed)
+        hosts = len([r for r in self._all_items if r.IsHost])
+        self.UI_chip_host.Content = u'Host {0}'.format(hosts)
+        self.UI_chip_links.Content = u'Links {0}'.format(
+            len(self._all_items) - hosts)
+        self.UI_chip_host.IsChecked = True
+        self.UI_chip_links.IsChecked = True
 
     # ---- dynamic columns -------------------------------------------------
 
@@ -396,22 +442,71 @@ class OA_PanelBridgeWindow(OABaseWindow):
     def _fixed_left_column_count(self):
         """Columns declared in XAML before the classification block.
 
-        Build · Kind · Link · Source · DP Name · Panel Name
+        Build · Name · Kind · Source · Level · Load · Status
         """
-        return 6
+        return 7
 
     # ---- handlers --------------------------------------------------------
 
     def UIe_pattern_changed(self, sender, e):
-        if not self._ui_ready:
+        if not getattr(self, '_ui_ready', False):
             return
         self._apply_names()
 
     def UIe_tower_filter_changed(self, sender, e):
-        if not self._ui_ready:
+        if not getattr(self, '_ui_ready', False):
             return
         self._rebuild_collection()
         self._apply_names()
+
+    def UIe_chip_changed(self, sender, e):
+        if not getattr(self, '_ui_ready', False):
+            return
+        self._rebuild_collection()
+        self._refresh_status_label()
+
+    def UIe_kind_changed(self, sender, e):
+        """Kind dropdown: remember the choice for this family : type.
+
+        Only a user pick counts: a container being (re)bound also raises
+        SelectionChanged, without the dropdown open or focus inside it.
+        Writes the JSON override file only -- never the model.
+        """
+        if not getattr(self, '_ui_ready', False):
+            return
+        try:
+            if not (sender.IsDropDownOpen or sender.IsKeyboardFocusWithin):
+                return
+        except Exception:
+            return
+        row = sender.DataContext
+        choice = sender.SelectedItem
+        if not isinstance(row, BridgeRow) or choice is None:
+            return
+        choice = u'{0}'.format(choice)
+        if choice == row.KindChoice:
+            return
+        row.KindChoice = choice
+        if not row.type_key:
+            return
+        self._kind_changes[row.type_key] = choice
+        problems = []
+        saved = save_kind_overrides({row.type_key: choice},
+                                    log=problems.append)
+        self._rescan_needed = True
+        self.UI_btn_rescan.IsEnabled = True
+        self.UI_banner.Text = (
+            u'Rescan needed: {0} kind change(s) saved ({1} -> {2}{3}). Press '
+            u'Rescan to read the model again with them; Build is blocked until '
+            u'then.'.format(len(self._kind_changes), row.type_key, choice,
+                            u'' if saved else u'; NOT saved: ' +
+                            u'; '.join(problems)))
+        self.UI_banner_row.Visibility = Visibility.Visible
+        self._refresh_status_label()
+
+    def UIe_btn_rescan(self, sender, e):
+        self.result_action = 'rescan'
+        self.Close()
 
     def UIe_row_tick(self, sender, e):
         """A mouse tick changes IsSelected through the binding only; refresh the count."""
@@ -424,16 +519,14 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self._set_all(False)
 
     def UIe_btn_build(self, sender, e):
-        visible = self._visible_rows()
-        selected = [r for r in visible if r.IsSelected]
-        if not selected:
-            self._alert('Tick at least one panel to build.')
+        if self._rescan_needed:
+            self._alert('Kinds were changed. Press Rescan first, so the rows '
+                        'match the kinds you picked.')
             return
-
-        if self._mode == 'connect_smdp':
-            self.result_action = 'build'
-            self.result_rows = selected
-            self.Close()
+        visible = self._visible_rows()
+        selected = [r for r in visible if r.IsSelected and r.IsTickable]
+        if not selected:
+            self._alert('Tick at least one row to build.')
             return
 
         # Board capacity (poles used, side-by-side slots) is checked by
@@ -450,7 +543,10 @@ class OA_PanelBridgeWindow(OABaseWindow):
                               for r in blocked[:8])))
             return
 
-        dupes = self._duplicate_names(selected)
+        # Names are only made up for linked-DP stand-ins; every other row
+        # keeps the name its board already has.
+        named = [r for r in selected if r.route == 'linked_dp']
+        dupes = self._duplicate_names(named)
         if dupes:
             self._alert(
                 'These panel names are used more than once:\n\n{0}\n\n'
@@ -459,7 +555,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
                 'unreadable.'.format(', '.join(sorted(dupes)[:6])))
             return
 
-        clashes = self._board_name_clashes(selected)
+        clashes = self._board_name_clashes(named)
         if clashes:
             self._alert(
                 'These names are already used by other panels on this '
@@ -503,18 +599,44 @@ class OA_PanelBridgeWindow(OABaseWindow):
         for r in self._visible_rows():
             self._collection.Add(r)
 
+    def _dp_rows(self):
+        return [r for r in self._all_items if r.route == 'linked_dp']
+
+    def _chip_on(self, chip):
+        try:
+            return bool(chip.IsChecked)
+        except Exception:
+            return True
+
     def _visible_rows(self):
+        """Rows passing the kind and Host/Links chips, and -- for linked
+        DPs only -- the tower/link text filter."""
+        chips = getattr(self, '_kind_chips', None) or {}
+        show_host = self._chip_on(self.UI_chip_host)
+        show_links = self._chip_on(self.UI_chip_links)
         text = (self.UI_tower_filter.Text or u'').strip().lower()
-        if not text:
-            return list(self._all_items)
-        if _TOWER_CODE_RE.match(text):
+        bounded = None
+        if text and _TOWER_CODE_RE.match(text):
             # A tower code must match whole: T1 must not keep T10 or T11.
             bounded = re.compile(u'(?<![a-z0-9])' + re.escape(text) +
                                  u'(?![a-z0-9])')
-            return [r for r in self._all_items
-                    if bounded.search((r.Source or u'').lower())]
-        return [r for r in self._all_items
-                if text in (r.Source or u'').lower()]
+        out = []
+        for r in self._all_items:
+            chip = chips.get(r.Kind)
+            if chip is not None and not self._chip_on(chip):
+                continue
+            if (r.IsHost and not show_host) or (not r.IsHost and
+                                                not show_links):
+                continue
+            if text and r.route == 'linked_dp':
+                source = (r.Source or u'').lower()
+                if bounded is not None:
+                    if not bounded.search(source):
+                        continue
+                elif text not in source:
+                    continue
+            out.append(r)
+        return out
 
     def _read_pattern_inputs(self):
         pattern = self.UI_pattern.Text or u''
@@ -542,7 +664,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
             self._refresh_status_label(
                 u'Pattern and counter start / step / pad must be filled in.')
             return
-        visible = self._visible_rows()
+        visible = [r for r in self._visible_rows() if r.route == 'linked_dp']
         names = build_panel_names(visible, pattern, start, step, pad)
         for row, name in zip(visible, names):
             row.PanelName = name
@@ -594,7 +716,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
         visible = self._visible_rows()
         total = len(self._all_items)
         shown = len(visible)
-        picked = len([r for r in visible if r.IsSelected])
+        picked = len([r for r in visible if r.IsSelected and r.IsTickable])
         errors = len([r for r in visible
                       if r.IsSelected and r.Severity == STATUS_ERROR])
         warns = len([r for r in visible
@@ -606,4 +728,6 @@ class OA_PanelBridgeWindow(OABaseWindow):
             text += u' - {0} BLOCKED'.format(errors)
         if warns:
             text += u' - {0} warning(s)'.format(warns)
+        if getattr(self, '_rescan_needed', False):
+            text += u' - RESCAN NEEDED'
         self.UI_status.Text = text
