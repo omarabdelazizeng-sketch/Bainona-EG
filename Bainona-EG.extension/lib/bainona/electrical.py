@@ -430,6 +430,12 @@ def feeder_circuit(family_instance):
     GetElectricalSystems() returns parents and children; the children are
     what get_branch_circuits() returns, so the feeder is what is left over.
     None for a panel that has not been circuited to anything yet.
+
+    A panel can also sit on a circuit that has no panel of its own (made
+    without picking a panel; the live FDM model has 123 of them), next to its
+    real feeder. A leftover circuit WITH a BaseEquipment wins, so that empty
+    circuit is never mistaken for the feeder; it is returned only when it is
+    the only leftover, and callers treat a None BaseEquipment as unfed.
     """
     mep = get_mep_model(family_instance)
     if mep is None:
@@ -439,10 +445,19 @@ def feeder_circuit(family_instance):
     except Exception:
         return None
     fed = set(id_int(c.Id) for c in get_branch_circuits(family_instance))
+    panel_less = None
     for circuit in everything:
-        if id_int(circuit.Id) not in fed:
+        if id_int(circuit.Id) in fed:
+            continue
+        try:
+            base = circuit.BaseEquipment
+        except Exception:
+            base = None
+        if base is not None:
             return circuit
-    return None
+        if panel_less is None:
+            panel_less = circuit
+    return panel_less
 
 
 def circuit_power_factor(circuit):
