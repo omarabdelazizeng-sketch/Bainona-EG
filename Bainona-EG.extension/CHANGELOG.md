@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.58.1]
+### Changed
+- **Electrical panel:** Panel Load Bridge and Panel Filling now sit in one stack (`Electrical.panel/col1.stack`)
+  as two small buttons, so the panel takes about half the ribbon width. Tool code and versions unchanged.
+
+
 ## [1.58.0]
 ### Added (pending test: Panel Filling 1.0.0.0)
 - **Panel Filling** (Electrical panel), ported from a colleague's BEC extension button. Fills the BEC panel
