@@ -192,8 +192,9 @@ def main():
 
     # [4] Report
     output.print_md('## Panel Filling: **{0}**'.format(panel_name))
-    partial = len(set(f[0] for f in failed) |
-                  set(p.number for p in plans if p.held_slots))
+    failed_ccts = set(f[0] for f in failed)
+    held_ccts = set(p.number for p in plans if p.held_slots)
+    partial = len(failed_ccts | held_ccts)
     output.print_md('**Done.** Circuits: {0} ({1} not fully written) | '
                     'Failures: {2}'.format(written, partial, len(failed)))
     if failed:
@@ -208,7 +209,10 @@ def main():
     msg = '{0} circuits written on {1}.'.format(written, panel_name)
     if failed:
         msg += '\n{0} values on {1} circuits failed; see the output window.'.format(
-            len(failed), partial)
+            len(failed), len(failed_ccts))
+    if held_ccts:
+        msg += '\n{0} circuits have a slot left as it is (cannot be cleared).'.format(
+            len(held_ccts))
     TaskDialog.Show(__title__, msg)
 
 
