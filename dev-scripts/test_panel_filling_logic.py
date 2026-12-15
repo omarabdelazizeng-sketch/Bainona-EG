@@ -93,6 +93,18 @@ def test_group_elements_counts_and_linear():
     assert g[2] == ('L2/m', 3.0, None), g
 
 
+def test_group_elements_linear_rate_unknown_if_any_load_missing():
+    recs = [
+        {'label': 'L3', 'linear_m': 2.0, 'kw': 0.03},
+        {'label': 'L3', 'linear_m': 2.0, 'kw': None},    # load missing
+    ]
+    assert group_elements(recs) == [('L3/m', 4.0, None)]
+    for r in recs:
+        r.update(location='ROOM', load_class='Lighting')
+    p = plan_circuit('L9', '', '', recs)
+    assert 'L9: no load found for type L3/m' in p.warnings, p.warnings
+
+
 def test_plan_circuit_warnings():
     recs = [{'label': 'T%d' % i, 'linear_m': None, 'kw': 0.1,
              'location': 'ROOM', 'load_class': 'Power'} for i in range(5)]

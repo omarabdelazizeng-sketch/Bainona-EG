@@ -126,22 +126,28 @@ def group_elements(records):
     record: {label, linear_m or None, kw or None}. Linear lights group as
     "<label>/m": total metres (2 dp) and kW per metre (4 dp, from the summed
     kW). Other types: count, kW of the FIRST element of that label.
+    If any light of a linear group has no load, its rate is None (unknown),
+    so the preview warns instead of spreading the known kW over all metres.
     """
-    groups = OrderedDict()   # label -> [count or metres, kW, linear?, sum kW]
+    groups = OrderedDict()   # label -> [count or metres, kW, linear?, sum kW, load missing?]
     for r in records:
         label = _rec(r, "label")
         length = _rec(r, "linear_m")
         kw = _rec(r, "kw")
         if length is not None:
-            g = groups.setdefault(label + "/m", [0.0, None, True, 0.0])
+            g = groups.setdefault(label + "/m", [0.0, None, True, 0.0, False])
             g[0] += length
-            g[3] += kw or 0.0
+            if kw is None:
+                g[4] = True
+            else:
+                g[3] += kw
         else:
-            g = groups.setdefault(label, [0, kw, False, 0.0])
+            g = groups.setdefault(label, [0, kw, False, 0.0, False])
             g[0] += 1
     for g in groups.values():
         if g[2]:
-            g[1] = round(g[3] / g[0], 4) if g[0] and g[3] else None
+            known = g[0] and g[3] and not g[4]
+            g[1] = round(g[3] / g[0], 4) if known else None
             g[0] = round(g[0], 2)
     return [(t, g[0], g[1]) for t, g in groups.items()]
 
