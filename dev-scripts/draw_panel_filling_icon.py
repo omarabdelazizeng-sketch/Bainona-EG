@@ -7,7 +7,7 @@ import os
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FOLDER = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Electrical.panel',
+FOLDER = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Electrical.panel', 'col1.stack',
                       'Panel Filling.pushbutton')
 S = 8           # supersample factor
 W = 64

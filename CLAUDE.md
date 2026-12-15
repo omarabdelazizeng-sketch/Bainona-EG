@@ -31,7 +31,7 @@ Bainona-EG.extension/
 ├── Bainona.tab/            ← one ribbon tab; bundle.yaml `layout:` lists the panels
 │   ├── Coordination.panel/   Builder Work Manager · Relinquish All Mine · Workset Rules
 │   ├── Dev.panel/            About Bainona · Theme · Panels
-│   ├── Electrical.panel/     Panel Load Bridge (+ families/ carrier .rfa)
+│   ├── Electrical.panel/     col1.stack: Panel Load Bridge (+ families/ carrier .rfa) · Panel Filling
 │   ├── Families.panel/       Family Reloader
 │   ├── Help.panel/           Report Bug · View Logs
 │   ├── Links.panel/          Link Manager (Site Audit inside) · Sync Link Coords · Link to All Sites · DWG Layers
