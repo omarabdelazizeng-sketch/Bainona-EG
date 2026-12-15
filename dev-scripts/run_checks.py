@@ -14,6 +14,7 @@ CHECKS = (
     ('test_panel_bridge_circuit_order.py', os.path.join('dev-scripts', 'test_panel_bridge_circuit_order.py')),
     ('test_panel_bridge_direct_loads.py', os.path.join('dev-scripts', 'test_panel_bridge_direct_loads.py')),
     ('test_panel_bridge_slot_fit.py', os.path.join('dev-scripts', 'test_panel_bridge_slot_fit.py')),
+    ('test_panel_filling_logic.py', os.path.join('dev-scripts', 'test_panel_filling_logic.py')),
     ('test_plb_xaml_names.py', os.path.join('dev-scripts', 'test_plb_xaml_names.py')),
     ('test_panel_roles.py', os.path.join('dev-scripts', 'test_panel_roles.py')),
     ('test_grid_ticks.py', os.path.join('dev-scripts', 'test_grid_ticks.py')),
