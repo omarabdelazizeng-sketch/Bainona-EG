@@ -17,8 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   linked rooms keyed by link type instead of document title, same-named panels kept apart. The colleague's
   diagnostic "Find Param" button was not ported.
   A slot value Revit cannot clear (anything but a shared parameter hidden when empty) is never forced to 0:
-  the preview names it, an unused slot is left whole instead of half-blanked, and a refused clear or Load
-  Name change is reported as a failure.
+  the preview names it, that slot (used or unused) is left whole instead of half-updated, and a refused
+  clear or Load Name change is reported as a failure.
 
 
 ## [1.57.2]

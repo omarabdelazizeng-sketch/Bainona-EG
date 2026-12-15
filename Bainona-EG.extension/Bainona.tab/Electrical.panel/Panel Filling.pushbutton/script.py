@@ -20,7 +20,7 @@ Fills the BEC panel schedule data of the circuits on one panel:
 Spare and Space circuits are skipped. Values are written in the parameter's
 own unit (kVA, kW, m or number); anything else is reported, not written.
 A number Revit cannot clear (not a shared parameter hidden when empty) keeps
-its old value: an unused slot is then left whole, and the preview says so.
+its old value: that slot is then left whole, and the preview says so.
 
 How-To:
   1. Open the panel schedule, or select the panel, then click the button
@@ -192,7 +192,8 @@ def main():
 
     # [4] Report
     output.print_md('## Panel Filling: **{0}**'.format(panel_name))
-    partial = len(set(f[0] for f in failed))
+    partial = len(set(f[0] for f in failed) |
+                  set(p.number for p in plans if p.held_slots))
     output.print_md('**Done.** Circuits: {0} ({1} not fully written) | '
                     'Failures: {2}'.format(written, partial, len(failed)))
     if failed:

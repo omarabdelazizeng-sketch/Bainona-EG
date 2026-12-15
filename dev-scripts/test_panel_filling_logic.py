@@ -133,20 +133,25 @@ def test_hold_unclearable():
     hold_unclearable(p, [])
     assert p.held_slots == [] and p.warnings == base
     assert len(plan_values(p)) == 13
-    # Unused slot 3 cannot be cleared -> left whole, never half-blanked.
-    # Used slot 1's blank Power-T keeps its old value (warned, not held).
+    # A slot with a value Revit cannot clear is left whole, used or unused:
+    # never half-blanked (slot 3), never a new type beside the old power
+    # (slot 1, whose new type X has no load).
     hold_unclearable(p, ['Number 3', 'Power-T3', 'Power-T1'])
-    assert p.held_slots == [3], p.held_slots
+    assert p.held_slots == [1, 3], p.held_slots
     assert p.warnings == base + [
-        'P2: Power-T1 keeps its old value, it cannot be cleared',
+        'P2: slot 1 left as it is, Power-T1 cannot be cleared; '
+        'clear it by hand',
         'P2: slot 3 left as it is, Number 3, Power-T3 cannot be cleared; '
         'clear it by hand'], p.warnings
     names = [n for n, _ in plan_values(p)]
-    assert 'Type 3' not in names and 'Number 3' not in names
-    assert 'Power-T3' not in names
-    assert ('Power-T1', None) in plan_values(p)
+    for held in ('Number 1', 'Type 1', 'Power-T1',
+                 'Number 3', 'Type 3', 'Power-T3'):
+        assert held not in names, held
     assert ('Type 2', None) in plan_values(p)
-    assert len(names) == 10
+    assert len(names) == 7
+    assert p.group_text(0) == '(left as it is)'
+    assert p.group_text(2) == '(left as it is)'
+    assert p.group_text(1) == '-'
 
 
 def test_value_for_param():
