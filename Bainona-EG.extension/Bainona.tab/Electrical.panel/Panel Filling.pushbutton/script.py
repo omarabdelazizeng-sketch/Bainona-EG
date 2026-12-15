@@ -19,6 +19,8 @@ Fills the BEC panel schedule data of the circuits on one panel:
              Length + POWER) -> "<mark>/m", Number = metres, Power = kW/m.
 Spare and Space circuits are skipped. Values are written in the parameter's
 own unit (kVA, kW, m or number); anything else is reported, not written.
+A number Revit cannot clear (not a shared parameter hidden when empty) keeps
+its old value: an unused slot is then left whole, and the preview says so.
 
 How-To:
   1. Open the panel schedule, or select the panel, then click the button
@@ -31,7 +33,7 @@ How-To:
 
 _____________________________________________________________________
 Last Updates:
-- [15.12.2026] pending test - ported from the BEC extension (Panel Filling), Bainona theme, unit-safe writes, Revit 2026 ids
+- [15.12.2026] pending test - ported from the BEC extension (Panel Filling), Bainona theme, unit-safe writes, Revit 2026 ids; a value Revit cannot clear is kept and named in the preview
 """
 
 # =============================================================================
@@ -51,6 +53,7 @@ from Autodesk.Revit.DB.Electrical import PanelScheduleView
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
+from bainona.data_link_collect import can_clear
 from bainona.ids import id_int, make_id
 from bainona.panel_filling_logic import plan_values, value_for_param
 from bainona.panel_filling_revit import RoomLocator, list_panels
@@ -95,10 +98,16 @@ def _put(c, name, value, failed, notes):
     try:
         if value is None:                       # unused slot -> blank it
             if p.StorageType == StorageType.String:
-                if p.AsString():
-                    p.Set('')
+                if p.AsString() and not p.Set(''):
+                    failed.append([c.CircuitNumber, name,
+                                   'Revit did not clear the value'])
             elif p.HasValue:
-                p.ClearValue()
+                if not can_clear(doc, p):       # warned in the preview
+                    failed.append([c.CircuitNumber, name,
+                                   'cannot be cleared; old value kept'])
+                elif not p.ClearValue():
+                    failed.append([c.CircuitNumber, name,
+                                   'Revit did not clear the value'])
             return
         try:
             spec = p.Definition.GetDataType().TypeId
@@ -132,8 +141,10 @@ def _write(plans, panel_name):
             new = plan.new_load_name
             if new and new != (c.LoadName or ''):
                 try:
-                    c.get_Parameter(
-                        BuiltInParameter.RBS_ELEC_CIRCUIT_NAME).Set(new)
+                    if not c.get_Parameter(
+                            BuiltInParameter.RBS_ELEC_CIRCUIT_NAME).Set(new):
+                        failed.append([c.CircuitNumber, 'Load Name',
+                                       'Revit refused the value'])
                 except Exception as ex:
                     failed.append([c.CircuitNumber, 'Load Name', str(ex)])
             for name, value in plan_values(plan):
@@ -181,8 +192,9 @@ def main():
 
     # [4] Report
     output.print_md('## Panel Filling: **{0}**'.format(panel_name))
-    output.print_md('**Done.** Circuits: {0} | Failures: {1}'.format(
-        written, len(failed)))
+    partial = len(set(f[0] for f in failed))
+    output.print_md('**Done.** Circuits: {0} ({1} not fully written) | '
+                    'Failures: {2}'.format(written, partial, len(failed)))
     if failed:
         output.print_table(failed, columns=['CCT', 'Parameter', 'Reason'])
     for n in notes:
@@ -194,7 +206,8 @@ def main():
             output.print_md('- KEPT: ' + plan.kept)
     msg = '{0} circuits written on {1}.'.format(written, panel_name)
     if failed:
-        msg += '\n{0} values failed; see the output window.'.format(len(failed))
+        msg += '\n{0} values on {1} circuits failed; see the output window.'.format(
+            len(failed), partial)
     TaskDialog.Show(__title__, msg)
 
 

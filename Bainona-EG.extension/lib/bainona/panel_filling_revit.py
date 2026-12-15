@@ -27,6 +27,7 @@ from bainona.electrical import (
     get_branch_circuits,
     get_panel_name,
 )
+from bainona.data_link_collect import can_clear
 from bainona.ids import id_int
 from bainona.panel_filling_logic import (
     FT,
@@ -36,7 +37,9 @@ from bainona.panel_filling_logic import (
     SCAN_STEP_M,
     all_param_names,
     cct_key,
+    hold_unclearable,
     plan_circuit,
+    plan_values,
     type_code,
 )
 
@@ -328,5 +331,21 @@ def build_plans(doc, panel, locator, circuits=None):
         cur = (cur_p.AsString() or "") if cur_p else ""
         plan = plan_circuit(c.CircuitNumber, c.LoadName or "", cur, records)
         plan.circuit_id = id_int(c.Id)
+        hold_unclearable(plan, unclearable(doc, c, plan))
         plans.append(plan)
     return plans
+
+
+def unclearable(doc, circuit, plan):
+    """Names the plan would blank that hold a value Revit cannot clear.
+    Text is blanked with Set(''), so only non-text parameters count."""
+    out = []
+    for name, value in plan_values(plan):
+        if value is not None:
+            continue
+        p = circuit.LookupParameter(name)
+        if p is None or p.StorageType == StorageType.String or not p.HasValue:
+            continue
+        if not can_clear(doc, p):
+            out.append(name)
+    return out

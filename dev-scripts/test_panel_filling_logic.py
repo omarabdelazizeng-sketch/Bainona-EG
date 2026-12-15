@@ -14,6 +14,7 @@ from bainona.panel_filling_logic import (  # noqa: E402
     cct_key,
     fmt,
     group_elements,
+    hold_unclearable,
     merge_locations,
     plan_circuit,
     plan_values,
@@ -122,6 +123,30 @@ def test_plan_circuit_no_class_no_load_kept():
     assert [n for n, _ in vals] == all_param_names()
     assert vals[1:4] == [('Number 1', 1), ('Type 1', 'X'), ('Power-T1', None)]
     assert vals[-1] == ('Power-T4', None)
+
+
+def test_hold_unclearable():
+    recs = [{'label': 'A', 'linear_m': None, 'kw': None,
+             'location': 'ROOM', 'load_class': 'Power'}]
+    p = plan_circuit('P2', '', '', recs)
+    base = list(p.warnings)
+    hold_unclearable(p, [])
+    assert p.held_slots == [] and p.warnings == base
+    assert len(plan_values(p)) == 13
+    # Unused slot 3 cannot be cleared -> left whole, never half-blanked.
+    # Used slot 1's blank Power-T keeps its old value (warned, not held).
+    hold_unclearable(p, ['Number 3', 'Power-T3', 'Power-T1'])
+    assert p.held_slots == [3], p.held_slots
+    assert p.warnings == base + [
+        'P2: Power-T1 keeps its old value, it cannot be cleared',
+        'P2: slot 3 left as it is, Number 3, Power-T3 cannot be cleared; '
+        'clear it by hand'], p.warnings
+    names = [n for n, _ in plan_values(p)]
+    assert 'Type 3' not in names and 'Number 3' not in names
+    assert 'Power-T3' not in names
+    assert ('Power-T1', None) in plan_values(p)
+    assert ('Type 2', None) in plan_values(p)
+    assert len(names) == 10
 
 
 def test_value_for_param():

@@ -19,3 +19,5 @@ pyRevit output and a screenshot of the panel schedule for each case.
 | 11 | Undo is one step | Write, then Ctrl+Z once | Every written value reverts; undo list shows "Panel Filling - <panel>" | |
 | 12 | Revit 2026 | Run on Revit 2026 | Window opens, preview and Write work, no IntegerValue error | |
 | 13 | Theme | Switch Theme to dark, run | Window readable, no hard-coded colours | |
+| 14 | Re-run after a type is removed | On a written circuit with 2 types, delete every device of type 2, run again | Shared parameters hidden when empty: slot 2 blanked. Any other binding: Notes says "slot 2 left as it is ... clear it by hand", slot 2 unchanged (not half-blanked), output lists no exception | |
+| 15 | Wall-mounted light | Light fixture on a wall at ~0.8 m, room below has another name | Location is the fixture's own room; if it shows the room below, report it (lights are dropped 1 m before the room search) | |

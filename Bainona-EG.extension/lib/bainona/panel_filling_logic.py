@@ -160,6 +160,7 @@ class CircuitPlan(object):
         self.warnings = warnings
         self.kept = kept
         self.circuit_id = None      # set by the Revit reader
+        self.held_slots = []        # unused slots left as they are (1-based)
 
     def load_name_changes(self):
         return bool(self.new_load_name) and \
@@ -218,10 +219,13 @@ def plan_circuit(number, old_load_name, current_location, records):
 
 
 def plan_values(plan):
-    """[(parameter name, value)] for Location and the 4 slots; None blanks."""
+    """[(parameter name, value)] for Location and the 4 slots; None blanks.
+    Slots in plan.held_slots are left out (not written at all)."""
     out = [(P_LOCATION, plan.location)]
     for i in range(MAX_TYPES):
         n = i + 1
+        if n in plan.held_slots:
+            continue
         if i < len(plan.items):
             typ, cnt, kw = plan.items[i]
             out.extend([(P_NUMBER % n, cnt), (P_TYPE % n, typ),
@@ -230,6 +234,36 @@ def plan_values(plan):
             out.extend([(P_NUMBER % n, None), (P_TYPE % n, None),
                         (P_POWER % n, None)])
     return out
+
+
+def hold_unclearable(plan, stuck):
+    """Adjust a plan for values Revit cannot blank.
+
+    stuck: names plan_values() would blank (None) that already hold a value
+    and cannot be cleared (Parameter.ClearValue works only on a shared
+    parameter set to hide when it has no value). No substitute value such
+    as 0 is written. An unused slot with any stuck name is left whole, so it
+    is never half-blanked; a used slot's stuck Power-T keeps its old value.
+    Each case is a warning, shown in the preview before Write.
+    """
+    stuck = set(stuck)
+    if not stuck:
+        return
+    for i in range(MAX_TYPES):
+        n = i + 1
+        names = [P_NUMBER % n, P_TYPE % n, P_POWER % n]
+        hit = [x for x in names if x in stuck]
+        if not hit:
+            continue
+        if i >= len(plan.items):
+            plan.held_slots.append(n)
+            plan.warnings.append(
+                u"{0}: slot {1} left as it is, {2} cannot be cleared; "
+                u"clear it by hand".format(plan.number, n, u", ".join(hit)))
+        else:
+            plan.warnings.append(
+                u"{0}: {1} keeps its old value, it cannot be cleared".format(
+                    plan.number, u", ".join(hit)))
 
 
 # ----------------------------------------------------------------- units
