@@ -51,7 +51,7 @@ class PanelPrefsTests(unittest.TestCase):
         self.assertEqual(by_name['Help']['buttons'], ['Report Bug', 'View Logs'])
         self.assertEqual(by_name['Parameters']['buttons'], ['Batch SP Import', 'Data Link', 'Project Parameters', 'Parameter Link', 'Parameter Extractor'])
         self.assertEqual(by_name['Parameters']['count'], 5)
-        self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge'])
+        self.assertEqual(by_name['Electrical']['buttons'], ['Panel Load Bridge', 'Panel Filling'])
         self.assertEqual(by_name['Select']['buttons'], ['Smart Filter', '3D Ruler'])
         self.assertEqual(by_name['Select']['count'], 2)
         self.assertEqual(by_name['Coordination']['buttons'], ['Builder Work Manager', 'Relinquish All Mine', 'Workset Rules'])

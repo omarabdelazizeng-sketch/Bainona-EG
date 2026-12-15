@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.58.0]
+### Added (pending test: Panel Filling 1.0.0.0)
+- **Panel Filling** (Electrical panel), ported from a colleague's BEC extension button. Fills the BEC panel
+  schedule fields of every circuit on one panel: Load Name (load classifications), Location (host space or
+  room, else a tagged room in a linked model, on the device's own storey; "-" when unknown, a hand-typed
+  Location kept), and Number / Type / Power-T 1-4 per device type (linear lights per metre). A themed preview
+  grid with per-circuit ticks comes first; nothing is written until Write is clicked, in one undo step.
+  Changes from the original: each value is converted to the parameter's own unit type (an unknown unit type
+  is refused, never guessed), missing BEC parameters are named before the preview, Revit 2026 element ids,
+  linked rooms keyed by link type instead of document title, same-named panels kept apart. The colleague's
+  diagnostic "Find Param" button was not ported.
+  A slot value Revit cannot clear (anything but a shared parameter hidden when empty) is never forced to 0:
+  the preview names it, that slot (used or unused) is left whole instead of half-updated, and a refused
+  clear or Load Name change is reported as a failure.
+  A linear light type where any fixture has no load gets no per-metre rate (the preview warns) instead of
+  a rate understated by spreading the known kW over all its metres.
+
+
 ## [1.57.2]
 ### Fixed (confirmed: Panel Load Bridge 1.6.1.0)
 - **Panel Load Bridge: no more duplicate distribution systems.** Copying a DP out of a link brought a
