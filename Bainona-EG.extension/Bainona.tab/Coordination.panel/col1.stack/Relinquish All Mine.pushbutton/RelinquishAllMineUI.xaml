@@ -128,10 +128,16 @@
                             <Setter Property="Padding"             Value="6,0"/>
                             <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
                         </Style>
-                        <!-- Status: navy when ready, muted when the row cannot run -->
+                        <!-- Status: navy when ready, caution when only For another user
+                             can run it (open/linked here), muted when the row cannot run.
+                             The tooltip shows the whole status when the column trims it. -->
                         <Style x:Key="CellStatus" TargetType="TextBlock" BasedOn="{StaticResource CellLeft}">
                             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                            <Setter Property="ToolTip" Value="{Binding Status}"/>
                             <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsOpenHere}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsReady}" Value="True">
                                     <Setter Property="Foreground" Value="{DynamicResource BrandNavy}"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
@@ -145,7 +151,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
-                                              IsEnabled="{Binding IsReady}"
+                                              IsEnabled="{Binding CanTick}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Click="UIe_row_tick_changed"/>
                                 </DataTemplate>

@@ -60,6 +60,9 @@ Job files: `%APPDATA%\Bainona\relinquish_other_user\` (`job.json`, `job.log`).
 | 25 | any | After 22: open a new local as a third user | Collaborate > Worksets: Owner column empty for `<TEST_USER>`'s worksets; borrowed elements editable; Show History comment "Relinquished for `<TEST_USER>` by `<you>` via Bainona" |
 | 26 | any | Repeat 22, kill the second Revit in Task Manager while it syncs | Revit.ini username is yours; within seconds of moving the mouse in the first Revit the summary says the second Revit stopped (job.json `state` = `abandoned`) |
 | 27 | any | After 22 and 26: close everything, start Revit normally | Options > General shows YOUR username; no "started under … by mistake" dialog |
+| 29 | any | Open a host model that LINKS the test central, open the tool, add the central | Row status (caution colour) "Linked in an open model: For another user can run it; ..."; the Run box can be ticked; hovering the status shows the whole text; count line says "1 open here (For another user only)"; Relinquish (0) stays disabled |
+| 30 | any | After 29: tick the linked row plus one Ready row, click Relinquish (1) | Confirm text starts "1 ticked model(s) are open or linked in this Revit and will be SKIPPED"; only the Ready model runs |
+| 31 | any | After 29: tick the linked row, For another user... with `<TEST_USER>` | Second Revit releases `<TEST_USER>`'s elements in the central although the host model stays open in the first Revit |
 | 28 | any | Start a job and, before the second Revit appears, start another Revit by hand | The hand-started Revit does NOT take the job (process id differs) and shows the "started under … by mistake" dialog; the real second Revit still runs the job |
 
 Not testable by hand: `relinquish_one` never closes a document that was open

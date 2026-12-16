@@ -32,11 +32,13 @@ tooltip: |
   3. + Add Files (pick centrals) or + Add Folder (scans subfolders,
      skips backups). Remembered models come back as "Not checked yet":
      click Re-check to read them.
-  4. Check the Status column. Only "Ready" rows can be ticked:
+  4. Check the Status column. "Ready" rows can be ticked:
      - Picked a local copy           -> its CENTRAL is listed, unticked.
                                         Tick it if that is the right file.
      - Saved in another Revit version -> run it in that version.
-     - Open / loaded as a link here    -> close that model, Re-check.
+     - Open / loaded as a link here    -> tickable for For another user
+                                        only; for your own elements
+                                        close that model, Re-check.
      - Read-only                       -> you need write access.
   5. Optional: Compact central model (slow, not needed to release).
   6. Click Relinquish (N) and confirm. Results print to the output
@@ -58,6 +60,7 @@ tooltip: |
 
   _____________________________________________________________________
   Last Updates:
+  - [16.12.2026] pending test -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
   - [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new
