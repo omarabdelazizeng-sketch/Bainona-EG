@@ -14,7 +14,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 TOOL = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab',
-                    'Electrical.panel', 'Panel Load Bridge.pushbutton')
+                    'Electrical.panel', 'col1.stack', 'Panel Load Bridge.pushbutton')
 WINDOW = os.path.join(TOOL, 'plb_window.py')
 XAMLS = [os.path.join(TOOL, 'PanelBridgeSetupUI.xaml'),
          os.path.join(TOOL, 'PanelBridgeUI.xaml')]
