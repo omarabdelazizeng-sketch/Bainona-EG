@@ -5,11 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.58.2]
+## [1.59.1]
 ### Fixed (`pending test`)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.59.0]
+### Added (pending test: Relinquish All Mine 1.0.0.0)
+- **Relinquish All Mine -- For another user:** releases a colleague's borrowed elements in the ticked
+  centrals when they forgot to relinquish. Behind a shared password (only a salted PBKDF2 hash is stored,
+  set with `dev-scripts/set_relinquish_password.py`; no hash file = feature off, 3 wrong tries per Revit
+  session). The tool writes a job file, puts the colleague's name in the `Username=` line of Revit.ini,
+  starts a second Revit (which runs under that name), and puts your name back as soon as that Revit starts.
+  The second Revit opens each central with worksets closed, syncs with every relinquish option and the
+  comment "Relinquished for X by Y via Bainona", then exits by itself; the first Revit shows the summary.
+  Safety restores of the username run in both Revits and at every later Revit start.
+- `ram_core.py` (open/sync/close of one central, moved out of `script.py` unchanged) and
+  `dev-scripts/test_relinquish_other_user.py` (23 offline tests).
+
 
 ## [1.58.1]
 ### Changed

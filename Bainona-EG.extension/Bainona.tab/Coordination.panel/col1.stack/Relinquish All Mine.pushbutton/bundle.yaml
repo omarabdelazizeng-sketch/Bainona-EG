@@ -42,6 +42,15 @@ tooltip: |
   6. Click Relinquish (N) and confirm. Results print to the output
      window; a summary dialog shows Released / Skipped / Failed.
 
+  For another user (a colleague left elements borrowed):
+  1. Tick the models, click "For another user...".
+  2. Type the password (set by the BIM lead) and the colleague's Revit
+     username, tick the warning: their own unsynced local changes may
+     be lost. Three wrong passwords lock it until Revit restarts.
+  3. A second Revit opens under their username, releases, and closes
+     by itself -- do not use it. Your username is put back at once.
+     A summary dialog appears in this Revit when it finishes.
+
   _____________________________________________________________________
   TODO:
   - [FEATURE] Show which worksets you own per file before running
@@ -49,6 +58,7 @@ tooltip: |
 
   _____________________________________________________________________
   Last Updates:
+  - [16.12.2026] pending test -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new
   feature tested and working in Revit, v a fix confirmed working, b a failed

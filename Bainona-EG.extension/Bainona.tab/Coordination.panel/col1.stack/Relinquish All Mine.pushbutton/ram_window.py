@@ -23,6 +23,8 @@ from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
 from bainona.files import pick_files
 from ram_files import classify, open_paths, scan_folder, file_keys, unchecked
+from ram_other_user import load_gate, attempts_left, SETUP_MESSAGE
+from ram_other_user_window import OtherUserDialog
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'RelinquishAllMineUI.xaml')
 
@@ -59,6 +61,9 @@ class RelinquishAllMineWindow(OABaseWindow):
         self.app = app
 
         # Results read by script.py after ShowDialog(). None = cancelled.
+        # result_action: 'self' (Relinquish button) or 'other_user'.
+        self.result_action = None
+        self.result_other_user = None
         self.result_paths = None
         self.result_compact = False
         self.result_comment = DEFAULT_COMMENT
@@ -288,11 +293,41 @@ class RelinquishAllMineWindow(OABaseWindow):
                    ' and Compact' if compact else '')
         if not self._confirm(msg):
             return
+        self.result_action = 'self'
         self.result_paths = [r.Path for r in ticked]
         self.result_compact = compact
         self.result_comment = (self.UI_txt_comment.Text or '').strip() or DEFAULT_COMMENT
         self.Close()
 
+    def UIe_btn_other_user(self, sender, e):
+        ticked = self._ticked()
+        if not ticked:
+            self._alert('Tick the models first: the ones where your colleague still '
+                        'has borrowed elements.')
+            return
+        gate = load_gate()
+        if gate is None:
+            self._alert(SETUP_MESSAGE)
+            return
+        if attempts_left() <= 0:
+            self._alert('Too many wrong passwords in this Revit session. Restart Revit '
+                        'to try again.')
+            return
+        dialog = OtherUserDialog(self.app, gate, len(ticked))
+        dialog.Owner = self
+        dialog.ShowDialog()
+        if not dialog.result_name:
+            return
+        self.result_action = 'other_user'
+        self.result_other_user = dialog.result_name
+        self.result_paths = [r.Path for r in ticked]
+        self.result_compact = bool(self.UI_chk_compact.IsChecked)
+        # Only what the user typed; the "for X by Y" prefix is added later.
+        typed = (self.UI_txt_comment.Text or '').strip()
+        self.result_comment = '' if typed == DEFAULT_COMMENT else typed
+        self.Close()
+
     def UIe_btn_cancel(self, sender, e):
+        self.result_action = None
         self.result_paths = None
         self.Close()
