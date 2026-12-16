@@ -65,9 +65,33 @@ def _start():
     envvars.set_pyrevit_env_var(key, (application, handler))
 
 
+def _relinquish_other_user():
+    """Relinquish All Mine "For another user": the second Revit that tool
+    starts finds its job here. Costs one file-exists check otherwise."""
+    job = os.path.join(os.environ.get('APPDATA', ''), 'Bainona',
+                       'relinquish_other_user', 'job.json')
+    if not os.path.isfile(job):
+        return
+    import sys
+    from pyrevit import HOST_APP
+    ext_dir = os.path.dirname(os.path.abspath(__file__))
+    tool_dir = os.path.join(ext_dir, 'Bainona.tab', 'Coordination.panel', 'col1.stack',
+                            'Relinquish All Mine.pushbutton')
+    if tool_dir not in sys.path:
+        sys.path.insert(0, tool_dir)
+    import ram_other_user
+    ram_other_user.handle_startup(HOST_APP.uiapp, ext_dir, _LOGGER)
+
+
 try:
     from pyrevit import script
     _LOGGER = script.get_logger()
     _start()
 except Exception as ex:
     _log('Ribbon Panels startup registration: {0}'.format(ex))
+
+# Separate block: never allowed to break or delay the Ribbon Panels logic above.
+try:
+    _relinquish_other_user()
+except Exception as ex:
+    _log('Relinquish for another user startup: {0}'.format(ex))

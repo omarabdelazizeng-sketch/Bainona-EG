@@ -192,12 +192,15 @@
                     <TextBlock x:Name="UI_status_label" Text="Add central models to begin."
                                Foreground="{DynamicResource TextMuted}" FontSize="11"
                                VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"
-                               Margin="0,0,280,0"/>
+                               Margin="0,0,440,0"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="UI_btn_other_user" Content="For another user..." MinWidth="140" Height="32" Margin="0,0,8,0"
+                                Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_other_user"
+                                ToolTip="Release a colleague's borrowed elements in the ticked models (password needed). A second Revit starts under their username and closes by itself."/>
                         <Button Content="Cancel" Width="96" Height="32" Margin="0,0,8,0"
                                 Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel"/>
                         <Button x:Name="UI_btn_run" Content="Relinquish" MinWidth="150" Height="32"
-                                Style="{DynamicResource BrandPrimaryButton}" Foreground="White" Click="UIe_btn_run"/>
+                                Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_run"/>
                     </StackPanel>
                 </Grid>
             </Border>
