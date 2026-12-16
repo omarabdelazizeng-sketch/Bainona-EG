@@ -1413,3 +1413,24 @@ original and delete the copies afterwards, matching on the name without the
 number AND the electrical values. Never match on values alone: 220/400V-3PH
 and 230/400V-3PH have the same numbers (400 V / 230 V) and are different
 design choices. Swapping a board to an equal system keeps its circuits.
+
+### Act as another Revit user: change Revit.ini, start a NEW Revit
+**Button:** Relinquish All Mine (For another user, 1.1.0.0)
+
+`Application.Username` is read-only and a sync only releases what the current
+name owns. A Revit started after the `Username=` line of
+`%APPDATA%\Autodesk\Revit\Autodesk Revit <year>\Revit.ini` is changed runs under
+that name; running Revits keep theirs. The file is UTF-16 LE with a BOM, and
+Revit rewrites other keys on exit (not Username), so only ever swap that one
+line back, never a whole saved copy. Put it back as soon as the new Revit has
+started (it has read the name by then), or the next Revit you open is someone
+else.
+
+### Automated Revit tests that must save: use `pyrevit run`, not the MCP
+**Button:** Relinquish All Mine (test of 1.1.0.0)
+
+MCP runs block Save/SaveAs, so they cannot build a test central.
+`pyrevit run <script.py> --revit=2024` starts its own Revit, runs the script
+with no guard (create, SaveAs central, borrow, close) and exits; write results
+to a JSON file, the script has no other output. Three runs (setup, borrow as a
+test user, run the tool) took about 6 minutes in total.

@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.59.1]
+### Changed
+- **Relinquish All Mine 1.1.0.0:** "For another user" tested in Revit 2024 (automated: a test user's
+  borrowed levels and workset released through the second Revit, Revit.ini username restored, second
+  Revit closed by itself). Version raised from 1.0.0.0 `pending test`.
+
+
 ## [1.59.0]
 ### Added (pending test: Relinquish All Mine 1.0.0.0)
 - **Relinquish All Mine -- For another user:** releases a colleague's borrowed elements in the ticked

@@ -3,8 +3,8 @@
 
 title: "Relinquish\nAll Mine"
 tooltip: |
-  Version = 1.0.0.0
-  Date    = 19.11.2026
+  Version = 1.1.0.0
+  Date    = 16.12.2026
 
   _____________________________________________________________________
   Description:
@@ -58,7 +58,7 @@ tooltip: |
 
   _____________________________________________________________________
   Last Updates:
-  - [16.12.2026] pending test -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password.
+  - [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new
   feature tested and working in Revit, v a fix confirmed working, b a failed
