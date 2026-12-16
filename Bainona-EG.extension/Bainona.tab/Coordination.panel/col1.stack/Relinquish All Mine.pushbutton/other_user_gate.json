@@ -2,6 +2,6 @@
   "version": 1,
   "algorithm": "pbkdf2-sha256",
   "iterations": 200000,
-  "salt_b64": "5utiD4Mu9HJ4wG5eliQlBQ==",
-  "hash_b64": "stUHl1UoYJx6rXvRQLwxiCvbz8iUrkkoDoCVj+91FEk="
+  "salt_b64": "nZv8izQQSLfNTeNvfg059A==",
+  "hash_b64": "COLyGe7ntnA1mzpYY//KN3KcX5qSLPNZovEl0fd5hdc="
 }
