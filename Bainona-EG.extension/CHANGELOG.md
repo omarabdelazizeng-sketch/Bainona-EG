@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.59.2]
+### Fixed (pending test: Relinquish All Mine)
+- **Relinquish All Mine -- For another user:** models open or linked in the current Revit could not be
+  ticked, so a colleague's elements could not be released while a host model that links them was open.
+  Those rows are now tickable (status in the caution colour: "Linked in an open model: For another user
+  can run it; ..."), because the release runs in a second Revit with nothing open. Your own Relinquish
+  still skips them and says so in its confirmation. Read-only, other-version, not-workshared and missing
+  files stay locked for both. The Status column shows its full text as a tooltip.
+- `dev-scripts/test_relinquish_files.py`: offline tests of `ram_files.classify` (Revit stubbed), in CHECKS.
+
+
+## [1.59.1]
+### Changed
+- **Relinquish All Mine 1.1.0.0:** "For another user" tested in Revit 2024 (automated: a test user's
+  borrowed levels and workset released through the second Revit, Revit.ini username restored, second
+  Revit closed by itself). Version raised from 1.0.0.0 `pending test`.
+
+
 ## [1.59.0]
 ### Added (pending test: Relinquish All Mine 1.0.0.0)
 - **Relinquish All Mine -- For another user:** releases a colleague's borrowed elements in the ticked
