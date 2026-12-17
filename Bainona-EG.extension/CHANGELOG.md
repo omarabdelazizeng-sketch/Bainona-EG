@@ -13,7 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Data Link stop with `cannot import data_link_collect from bainona` on a colleague's PC. The script also
   warns, and asks Y/N, when the checkout is not on `main` or the extension folder has uncommitted changes,
   because the server is for confirmed work only.
-- **Error dialog** (`bainona/errors.py`, every tool, `pending test`): when a tool stops on an ImportError,
+- **Error dialog** (`bainona/errors.py`, every tool, tested in Revit 17.12.2026): when a tool stops on an ImportError,
   the dialog and `errors.log` name the `lib\bainona` folder that was loaded and say to re-sync and restart
   Revit. Needs a full Revit restart (shared lib).
 
