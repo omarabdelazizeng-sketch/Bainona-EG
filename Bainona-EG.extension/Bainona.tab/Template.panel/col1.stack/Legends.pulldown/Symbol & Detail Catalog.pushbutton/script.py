@@ -5,7 +5,7 @@
 
 __title__  = 'Symbol &\nDetail Catalog'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0.0.0
+__doc__    = """Version = 1.0.1.0
 Date    = 14.10.2026
 
 Places one instance of every chosen annotation symbol, tag and detail
@@ -26,7 +26,7 @@ On 14.10.2026 the whole history below was REPLAYED under that rule, replacing
 the old two-part numbers. "(was vN.N)" is the old label, which the commits,
 PRs, CHANGELOG and TEST_CASES.md still use for that release.
 
-- [17.12.2026] pending test -- Button title shortened to "List Symbols & Details".
+- [17.12.2026] 1.0.1.0 -- Button title shortened to "List Symbols & Details".
 - [14.11.2026] pending test -- Enclose symbol placement, regeneration and label in a per-row SubTransaction; abort the run on regeneration failure.
 - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
   instead of done (shared commit check).

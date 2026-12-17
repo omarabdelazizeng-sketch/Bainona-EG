@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [1.60.1]
-### Changed (pending test)
+### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
 - Template > Legends: the **List Symbols & Detail Catalog** button is now titled **List Symbols & Details**
   (shorter on the ribbon; folder name unchanged).
 
