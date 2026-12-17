@@ -5,11 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.60.2]
+## [1.60.3]
 ### Fixed (Panel Load Bridge 1.6.2.0, tested in Revit)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.60.2]
+### Fixed
+- **DWG Layers toolbar** (DWG Layers 1.0.1.0, tested in Revit): on a window that was not maximised the buttons were cut off
+  ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
+  their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
+  are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.
 
 ## [1.60.1]
 ### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
