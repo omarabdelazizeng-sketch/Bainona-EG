@@ -18,6 +18,7 @@ CHECKS = (
     ('test_plb_xaml_names.py', os.path.join('dev-scripts', 'test_plb_xaml_names.py')),
     ('test_panel_roles.py', os.path.join('dev-scripts', 'test_panel_roles.py')),
     ('test_grid_ticks.py', os.path.join('dev-scripts', 'test_grid_ticks.py')),
+    ('test_errors_import_hint.py', os.path.join('dev-scripts', 'test_errors_import_hint.py')),
     ('test_revit_bench.py', os.path.join('dev-scripts', 'test_revit_bench.py')),
     ('test_view_manager_tabs.py', os.path.join('dev-scripts', 'test_view_manager_tabs.py')),
     ('validate.py', os.path.join('dev-scripts', 'validate.py')),

@@ -5,11 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.60.3]
+## [1.60.4]
 ### Fixed (Panel Load Bridge 1.6.2.0, tested in Revit)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.60.3]
+### Fixed
+- **sync-to-server.bat**: after copying, a list-only robocopy pass checks that the server matches the
+  checkout and reports the sync as FAILED if any file is still missing or different. This catches a server
+  copy that has a tool's button but not the shared `lib\bainona` modules it imports, which is what made
+  Data Link stop with `cannot import data_link_collect from bainona` on a colleague's PC. The script also
+  warns, and asks Y/N, when the checkout is not on `main` or the extension folder has uncommitted changes,
+  because the server is for confirmed work only.
+- **Error dialog** (`bainona/errors.py`, every tool, tested in Revit 17.12.2026): when a tool stops on an ImportError,
+  the dialog and `errors.log` name the `lib\bainona` folder that was loaded and say to re-sync and restart
+  Revit. Needs a full Revit restart (shared lib).
 
 ## [1.60.2]
 ### Fixed
