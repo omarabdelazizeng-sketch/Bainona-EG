@@ -37,6 +37,7 @@ Bainona-EG.extension/
 │   ├── Links.panel/          Link Manager (Site Audit inside) · Sync Link Coords · Link to All Sites · DWG Layers
 │   ├── model.panel/          RampBuilder · Tread Numbers · Renumber
 │   ├── Parameters.panel/     Batch SP Import · Data Link · Project Parameters · Parameter Link · Parameter Extractor
+│   ├── QA.panel/             Model Health
 │   ├── Select.panel/         Smart Filter · 3D Ruler
 │   ├── Sheets.panel/         Sheet Studio (rebuild) · Sheet Studio (old) · Sheet Layout pulldown · Excel Table
 │   ├── Structure.panel/      Water-Proofing

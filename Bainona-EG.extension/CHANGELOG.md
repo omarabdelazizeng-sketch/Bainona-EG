@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.60.0]
+### Added (pending test: Model Health 1.0.0.0)
+- Model Health was written by Walid Qasim and first deployed from the office server; this release brings it into the repository unchanged.
+- **New QA panel: Model Health 1.0.0.0.** Moved from the stand-alone Model Health add-in, in the Bainona look
+  (Field Atlas Blue, light / dark). Read-only scan of 38 checks in 8 areas, scored 0 - 100, with progress and Cancel;
+  every scan is saved to `%APPDATA%\Bainona\health\<model>\`. Area cards, status filter and search, element list with
+  Select / Show / Isolate / Copy IDs. One-click fixes (F3, D1, L3, L5, D2, D3, D5, L6, L7, V2, V4, G3, C2, C1) and FIX SAFE
+  ITEMS: the list is shown and ticked first, each fix is one transaction (one Ctrl+Z), elements owned by others or
+  changed in central are skipped and listed. Fix warnings are recorded, never deleted. Settings: what to check per
+  model, office standards (thresholds, weights, workset names; optional shared .ini). History: score over time.
+  Export: HTML report + Excel file (status colours, right-to-left sheets) in English or Arabic.
+  Built-in standards (first use on any PC): datum workset "Shared Levels and Grids", scope-box workset
+  "BEC-AR-SCOPE BOXES & REFERENCE PLANS", link prefixes "X-" | "X-LINK", CAD-link workset "X-LINK-CAD", model size (F1) Pass <= 200 MB / Warn <= 300 MB, Good from 85, Needs follow-up from 65.
+  New check L7 (not in the original 37): CAD links (not Current View Only) must be on the CAD-link workset;
+  its FIX moves them there (instance + type) and is part of FIX SAFE ITEMS. L6 now checks Revit links only.
+  D5 (empty worksets) FIX lists the empty user worksets: DELETE the ticked ones (anything Revit still keeps on
+  them is moved, never deleted) or APPROVE the ones the model keeps empty on purpose - approved ones stop counting
+  (saved per model on this PC, UNAPPROVE undoes it; when D5 passes the link reads "Edit" and still opens it). Clicking "Auto-fix" in the checks grid opens that check's fix.
+  The QA panel sits between Sheets and Help. Icon: shield with a pulse line and a green check badge.
+- New pure modules `lib/bainona/health_defs.py`, `health_standards.py`, `health_store.py`, `health_report.py`;
+  Revit modules `health_scanner.py`, `health_fixes.py`. New, so a pyRevit Reload is enough the first time.
+
+
 ## [1.59.2]
 ### Fixed (pending test: Relinquish All Mine)
 - **Relinquish All Mine -- For another user:** models open or linked in the current Revit could not be
