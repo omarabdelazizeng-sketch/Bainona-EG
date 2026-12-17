@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [1.60.1]
-### Fixed (pending test: Relinquish All Mine)
+### Fixed (Relinquish All Mine 1.1.1.0)
 - **Relinquish All Mine:** each model is now released from a temporary LOCAL copy (made with
   `WorksharingUtils.CreateNewLocal` in `%TEMP%\Bainona_RAM`, deleted afterwards) instead of opening the
   central file itself, and a failed open is retried (a second fresh local copy, then the central
@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Revit the FIRST open sometimes crashes inside Revit ("catch SelectedPartitionsForEdit", local copy and
   central alike; the Steel Connections add-in error that follows is only a side effect), while the next
   open works. Failure messages now include the .NET inner exception.
+- **Relinquish All Mine 1.1.1.0** confirms this fix and the 1.59.2 open/linked fix, tested in Revit 2024: a real office central released for a colleague through the local copy (18 s), and a test user's 3 levels + 1 workset released on the final code; `%TEMP%\Bainona_RAM` was empty afterwards.
 
 
 ## [1.60.0]
