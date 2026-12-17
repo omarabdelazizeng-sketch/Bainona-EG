@@ -107,7 +107,7 @@ Ask which findings to apply (AskUserQuestion). Then:
     cancel/rollback paths).
   - `Bainona-EG.extension/CHANGELOG.md` — add a `### Fixed` / `### Added` bullet
     under `[Unreleased]`.
-  - `docs/plugin-ideas.html` and `CLAUDE.md` status table — only if the tool's
+  - `docs/plugin-ideas.html` and the tool's row in `docs/tool-status.md` — only if the tool's
     status or a reuse note actually changed (usually not for a bug-fix audit).
   - `VERSION.md` is the extension-wide release version — leave it to `/pr` /
     release time unless the user says otherwise.

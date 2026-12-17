@@ -30,9 +30,15 @@ class FileCheck(object):
     `path` is the file that would be opened. It differs from `picked_path`
     when the user picked a LOCAL copy: the tool then runs on that local's
     central, and `via_local` is True so the window can say so.
+
+    `open_here` is 'model' / 'link' / 'local' when the ONLY thing stopping the
+    row is that the file is open in this Revit session. Your own Relinquish
+    cannot run then, but For another user can: it runs in a second Revit
+    that has nothing open.
     """
 
-    def __init__(self, path, ready, status, saved_in='', workshared=True):
+    def __init__(self, path, ready, status, saved_in='', workshared=True,
+                 open_here=None):
         self.path = path
         self.picked_path = path
         self.via_local = False
@@ -40,6 +46,12 @@ class FileCheck(object):
         self.status = status
         self.saved_in = saved_in
         self.workshared = workshared
+        self.open_here = open_here
+
+    @property
+    def other_user_ok(self):
+        """True when For another user may run this row."""
+        return self.ready or bool(self.open_here)
 
     @property
     def file_name(self):
@@ -165,11 +177,14 @@ def base_name(path):
 # Priority when one file matches several open documents.
 _STATE_RANK = {'model': 0, 'link': 1, 'local': 2}
 
+# Said on rows that only "For another user" can run (it uses a second Revit).
 _OPEN_REASON = {
-    'model': 'Already open in this Revit session: close it first',
-    'link':  'Loaded as a link in an open model: close that model first',
-    'local': ('A local copy is open here: sync it with Relinquish All Mine '
-              'in that model instead'),
+    'model': ('Open in this Revit: For another user can run it; for your own '
+              'elements close it first'),
+    'link':  ('Linked in an open model: For another user can run it; for your '
+              'own elements close that model first'),
+    'local': ('Your local copy is open here: For another user can run it; for '
+              'your own elements sync that local instead'),
 }
 
 
@@ -251,7 +266,7 @@ def classify(path, open_list, _from_local=False):
         # another version fails to open instead of being upgraded.
         state = open_state(open_list, path)
         if state:
-            return FileCheck(path, False, _OPEN_REASON[state])
+            return FileCheck(path, False, _OPEN_REASON[state], open_here=state)
         return FileCheck(path, True, 'Ready (Revit Server: version checked when opened)')
 
     if is_cloud_path(path):
@@ -293,12 +308,13 @@ def classify(path, open_list, _from_local=False):
     if reason:
         return FileCheck(path, False, reason, saved_in)
 
-    state = open_state(open_list, path)
-    if state:
-        return FileCheck(path, False, _OPEN_REASON[state], saved_in)
-
+    # Read-only first: it blocks For another user too, being open here does not.
     if not os.access(path, os.W_OK):
         return FileCheck(path, False, 'Read-only: no write access to the central', saved_in)
+
+    state = open_state(open_list, path)
+    if state:
+        return FileCheck(path, False, _OPEN_REASON[state], saved_in, open_here=state)
 
     return FileCheck(path, True, 'Ready', saved_in)
 

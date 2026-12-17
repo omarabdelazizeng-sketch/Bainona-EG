@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 title Bainona-EG Extension Installer (Local Network)
 
 echo.
@@ -19,18 +19,22 @@ pause
 :: --------------------------------------------------------
 :: Verify the server folder is reachable
 :: --------------------------------------------------------
-set "EXTENSION_DIR=W:\0000-BIM\06-Extension"
+:: The office server folder comes from BAINONA_SERVER_ROOT, or is typed in
+:: when asked, so the server path is not stored in the repository.
+set "EXTENSION_DIR=%BAINONA_SERVER_ROOT%"
+if not defined EXTENSION_DIR set /p "EXTENSION_DIR=Office server folder (ask Omar for the path): "
+if not defined EXTENSION_DIR set "EXTENSION_DIR=(not set)"
 set "EXTENSION_FOLDER=%EXTENSION_DIR%\Bainona-EG.extension"
 
 if not exist "%EXTENSION_DIR%" (
     echo.
     echo  [ERROR] Cannot reach the server folder:
     echo.
-    echo    %EXTENSION_DIR%
+    echo    "%EXTENSION_DIR%"
     echo.
     echo  Make sure:
     echo    - You are connected to the office network or VPN
-    echo    - The W: drive is mapped on your computer
+    echo    - The server folder path is right
     echo.
     echo  If you are working remotely without VPN, use
     echo  the other installer:  install-extension.bat
@@ -43,7 +47,7 @@ if not exist "%EXTENSION_FOLDER%" (
     echo.
     echo  [ERROR] Extension folder not found on the server:
     echo.
-    echo    %EXTENSION_FOLDER%
+    echo    "%EXTENSION_FOLDER%"
     echo.
     echo  Contact Omar Abdelaziz to check the server setup.
     echo.
@@ -113,6 +117,10 @@ if %ERRORLEVEL% NEQ 0 (
     pause
     exit /b 1
 )
+
+:: Remember the server folder for update-plugin.bat and the next run.
+setx BAINONA_SERVER_ROOT "%EXTENSION_DIR%" >nul
+if errorlevel 1 echo  [WARN] Could not save BAINONA_SERVER_ROOT. update-plugin.bat will not show the server copy.
 
 echo.
 echo  ================================================
