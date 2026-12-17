@@ -232,7 +232,7 @@ returns the **full display string**, not just the site name:
 '<file.rvt> : <ElementId> : location <SiteName>'
 
 # Example:
-'2109-BEC-SD.rvt : 2BT7-7th-292 : location Podium - 1st Floor - a'
+'PROJ-B-SD.rvt : APT-7th-292 : location Podium - 1st Floor - a'
 ```
 
 To extract just the site name for `ProjectLocation` matching:
@@ -312,7 +312,7 @@ handedness equal.
 **Revit version:** 2024/2025
 **Status:** verified in Revit (1.3.1.0, was v2.9).
 
-The tower file was linked twice in the federated model (T01 and T08). Revit then holds
+The tower file was linked twice in the federated model (TWR-A and TWR-B). Revit then holds
 **one nested instance of every apartment per tower copy**, so each apartment listed
 twice. The tell in the grid: two parents, **identical** Shared Site names and
 identical Elev on the duplicated rows.
@@ -490,6 +490,22 @@ for a nested source) is **forced collapsed by the mode**, whatever the menu says
 item is disabled while the mode does not apply, and the user's tick is remembered.
 
 ---
+
+### A DataGrid's visible order is `grid.Items`, not `ItemsSource`
+**Buttons:** Sheet Studio (1.2.0.0)
+
+Header sorting on a grid without a `Sorting` handler reorders the grid's own view, so a Shift+click range taken from
+`ItemsSource` ticks the wrong rows. Use `grid.Items`. Commit the cell and the row before `Items.Refresh()`: it throws
+while a row is being edited. `SelectionUnit="CellOrRowHeader"` does NOT swallow Shift+click on a template CheckBox.
+
+### Testing a WPF tool window without the mouse
+**Buttons:** Sheet Studio (1.4.1.0)
+
+Window messages are ignored when the real cursor is not over the window. Feed `InputManager.ProcessInput` with a
+`RawMouseInputReport` (reflection) and set the Shift / left-button state with `SetKeyboardState` on the UI thread. It
+drives the real window, also inside Revit from a `DispatcherTimer` while `ShowDialog()` is open. UI Automation cannot
+reach Revit while an export blocks its thread. Keep such scripts in small functions: IronPython 2.7 fails to compile a
+large generator ("Unable to cast FieldExpression to BlockExpression").
 
 ## WPF / XAML — Window Chrome & Resizing
 
@@ -1049,6 +1065,21 @@ a cell.
 
 ---
 
+### A keyed style without `BasedOn` drops the theme (white dropdown in dark mode)
+**Buttons:** Sheet Studio (rebuild) 1.5.0.0
+**Revit version:** 2024/2025
+
+A cell editor written as `<ComboBox Style="{StaticResource SSN_CellPicker}"/>`, where the keyed style only
+set Height/Margin, replaces the implicit Field Atlas `ComboBox` style from `OAStyles.xaml` with the plain
+Windows template. Its popup is white, but the text still inherits the window's `TextPrimary`, which is
+near-white in dark mode, so the list is unreadable. Light mode looks fine, so it hides until someone
+switches theme. `BasedOn="{StaticResource {x:Type ComboBox}}"` does not help either: `OABaseWindow`
+merges `OAStyles.xaml` AFTER `wpf.LoadComponent`, so at parse time that lookup finds only the system style.
+
+**Fix:** give in-grid editors (`CellEditingTemplate` TextBox / ComboBox) no keyed style; set Height,
+Margin and alignment inline. The implicit theme style then applies when the template is built, after
+the merge. Check a new dropdown in DARK mode with its list open; `render_xaml.ps1` cannot open a popup.
+
 ## Deployment — Server Sync & Shell Scripts
 
 ### Windows `.bat` files must be saved with CRLF line endings
@@ -1324,3 +1355,82 @@ Revit assigns the phase when it circuits them, so do not try to control it:
 give every carrier a distinct power-of-two load and read the panel **once** —
 each phase total decomposes into exactly the carriers sitting on it, which
 identifies all of them in one regeneration.
+
+### A copy can only match its source's estimated demand if both files use the same demand factors
+**Button:** Panel Load Bridge (1.5.0.0, confirmed 2026-12-09)
+
+A copy's connected load and phase loads come from its carriers, so they match
+the source exactly. Its **estimated demand** is computed by the HOST, with the
+host's demand factor for each load classification. On the FDM model,
+DB-2B-T11-04 read 13.598 kW against 14.010 kW in its source: the apartment
+file `2BR-XXX-MOD-EL-000011` sets Lighting to 100 % while the host sets 75 %,
+and 1.65 kW of lighting x 25 % is exactly the 0.41 kW gap. The tool is right
+to report it as a difference. Compare the two files' demand factor
+definitions (`ElectricalLoadClassification.DemandFactorId`, then
+`GetValues()[i].Factor`) before suspecting the carriers.
+
+### Connect needs the MDP to have a distribution system
+**Button:** Panel Load Bridge (1.5.0.0, confirmed 2026-12-09)
+
+`SelectPanel` refuses a feeder ("The panel and circuit do not match") when the
+board has no distribution system, so every row fails. The four MDPs in the
+FDM model had none; MDB-01 needed 230/400V-3PH set before Connect. The setup
+window already says "NOT SET -- connecting will fail"; take it literally.
+
+### A panel can sit on a circuit that has no panel, next to its real feeder
+**Button:** Panel Load Bridge (fix confirmed in 1.5.1.0)
+
+`MEPModel.GetElectricalSystems()` also returns power circuits whose
+`BaseEquipment` is None (made without picking a panel; the FDM model has 123).
+SMDB-RF sat on one of those AND on its new feeder from MDB-01, and
+`feeder_circuit()` returned whichever came first, so the run reported "feeder
+on selected MDP: no" for a board that was connected, and a re-run would have
+offered it as unfed again. When looking for a feeder, prefer the leftover
+circuit that HAS a `BaseEquipment`; on 637 boards that changed only SMDB-RF.
+
+### A type's "Voltage" parameter may be text: read the connector's voltage
+**Button:** Panel Load Bridge (confirmed in 1.5.2.0)
+
+Swapping a copied board onto the model's own type of the same family and type name
+looked safe when the type parameters matched. In the FDM model "06 WAY SMDB" is
+415 V and the podium link's is 400 V, but the family's "Voltage" parameter is a
+String, so a numeric comparison never saw the difference and every feeder failed
+("The panel and circuit do not match"). Read the real voltage from the electrical
+connector: `conn.GetMEPConnectorInfo().GetConnectorParameterValue(
+ElementId(BuiltInParameter.RBS_ELEC_VOLTAGE))` (internal units, 1 V =
+10.7639 internal), compare before and after `ChangeTypeId`, and switch back if it
+moved. `CopyPasteOptions` with UseDestinationTypes does not help: a family edited in
+the link comes in renamed (IBA_DB1, ...BOARD1), so it is never "the same type".
+
+### Copying a panel out of a link also copies its distribution system, renamed
+**Button:** Panel Load Bridge (fixed in 1.6.1.0)
+
+`CopyElements` of a DP brings the DistributionSysType it points at, and the
+UseDestinationTypes handler does not stop Revit from renaming it
+("230/400V-3PH 37"): every stand-in got a private copy, 242 in the FDM model,
+all with identical phase, wires and voltages. Re-point the boards at the
+original and delete the copies afterwards, matching on the name without the
+number AND the electrical values. Never match on values alone: 220/400V-3PH
+and 230/400V-3PH have the same numbers (400 V / 230 V) and are different
+design choices. Swapping a board to an equal system keeps its circuits.
+
+### Act as another Revit user: change Revit.ini, start a NEW Revit
+**Button:** Relinquish All Mine (For another user, 1.1.0.0)
+
+`Application.Username` is read-only and a sync only releases what the current
+name owns. A Revit started after the `Username=` line of
+`%APPDATA%\Autodesk\Revit\Autodesk Revit <year>\Revit.ini` is changed runs under
+that name; running Revits keep theirs. The file is UTF-16 LE with a BOM, and
+Revit rewrites other keys on exit (not Username), so only ever swap that one
+line back, never a whole saved copy. Put it back as soon as the new Revit has
+started (it has read the name by then), or the next Revit you open is someone
+else.
+
+### Automated Revit tests that must save: use `pyrevit run`, not the MCP
+**Button:** Relinquish All Mine (test of 1.1.0.0)
+
+MCP runs block Save/SaveAs, so they cannot build a test central.
+`pyrevit run <script.py> --revit=2024` starts its own Revit, runs the script
+with no guard (create, SaveAs central, borrow, close) and exits; write results
+to a JSON file, the script has no other output. Three runs (setup, borrow as a
+test user, run the tool) took about 6 minutes in total.

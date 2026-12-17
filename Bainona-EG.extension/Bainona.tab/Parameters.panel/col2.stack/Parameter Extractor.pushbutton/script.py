@@ -19,6 +19,7 @@ How-To:
 6. Save mapping profiles for repeated office workflows.
 
 Last Updates:
+- [23.11.2026] pending test -- Keep extraction scope, category ticks and valid mappings when reopening after Extract.
 - [21.11.2026] pending test -- Initial release: coordinates, bounding box, ids and orientation
 """
 
@@ -519,6 +520,7 @@ def main():
     # [2] Reopen loop
     last_summary = None
     current_scope = 'model'
+    initial_state = None
 
     while True:
         try:
@@ -527,6 +529,7 @@ def main():
                 initial_scope=current_scope,
                 last_summary=last_summary,
                 preview_sampler=preview_sampler,
+                initial_state=initial_state,
             )
             window.ShowDialog()
         except Exception as ex:
@@ -541,6 +544,7 @@ def main():
         if action != 'extract' or not payload:
             break
 
+        initial_state = payload
         current_scope = payload.get('scope', current_scope)
         last_summary = execute_extraction(doc, payload, pbp_pos, t_shared)
 

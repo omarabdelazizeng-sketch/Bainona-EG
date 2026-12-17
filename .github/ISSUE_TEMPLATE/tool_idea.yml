@@ -1,0 +1,23 @@
+name: Tool idea
+description: Suggest a new tool or a feature for an existing one.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What takes too long or goes wrong today, and who hits it (discipline, how often)?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What the tool would do. Steps, inputs and outputs are enough; no code needed.
+    validations:
+      required: true
+  - type: input
+    id: existing
+    attributes:
+      label: Related existing tool (if any)
+      placeholder: Data Link, Sheet Studio, ...

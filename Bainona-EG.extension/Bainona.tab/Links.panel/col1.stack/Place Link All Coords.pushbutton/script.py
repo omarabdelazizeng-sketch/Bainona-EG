@@ -164,7 +164,7 @@ SITE_MARKER = ' : location '
 # -----------------------------------------------------------------------------
 #
 # Nothing else reports this. pyRevit can be pointed at more than one extension
-# folder -- a local clone, the office server copy on \\10.10.10.100 -- and the
+# folder -- a local clone, the office server copy -- and the
 # ribbon tooltip is a cached string that survives both a Reload and a full
 # restart, so it cannot tell you which code is loaded. Getting that wrong is not
 # cosmetic: a run believed to be patched was still v1.1 and wrote

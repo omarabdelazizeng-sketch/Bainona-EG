@@ -306,6 +306,44 @@ def filter_layers(rows, search_text=None, dwg_filter=None, visibility_filter=Non
 
 
 # =============================================================================
+# TARGET-VIEW SCOPE
+# =============================================================================
+
+def dwg_types_in_view(instances, view_id, visible_instance_ids):
+    """Return the DWG type ids that have at least one instance in a view.
+
+    - instances: iterable of dicts {'id', 'type_id', 'view_specific', 'owner_view_id'}.
+    - visible_instance_ids: ids of the ImportInstances a view-filtered collector
+      returned for view_id.
+    A view-specific import belongs only to its owner view; a model-placed one
+    belongs to a view when the view's collector returned it.
+    """
+    visible = set(visible_instance_ids or [])
+    result = set()
+    for inst in instances:
+        if inst.get('view_specific'):
+            if inst.get('owner_view_id') == view_id:
+                result.add(inst['type_id'])
+        elif inst['id'] in visible:
+            result.add(inst['type_id'])
+    return result
+
+
+def scope_rows_to_dwgs(rows, dwg_type_ids):
+    """Keep only rows whose DWG is in dwg_type_ids (None = no scoping)."""
+    if dwg_type_ids is None:
+        return list(rows)
+    return [r for r in rows if r.dwg_type_id in dwg_type_ids]
+
+
+def scope_changes_to_dwgs(changes, dwg_type_ids):
+    """Keep only staged changes whose DWG is in dwg_type_ids (None = no scoping)."""
+    if dwg_type_ids is None:
+        return list(changes)
+    return [c for c in changes if c.get('dwg_type_id') in dwg_type_ids]
+
+
+# =============================================================================
 # STAGED CHANGES & DIFF
 # =============================================================================
 

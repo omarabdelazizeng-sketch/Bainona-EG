@@ -198,5 +198,34 @@ class WriterTests(unittest.TestCase):
         self.assertIn('unverified view may remain', output.tables[0]['table_data'][0][2])
 
 
+class _Type(object):
+    def __init__(self, key, name, family, valid_hosts=None):
+        self.key, self.type_name, self.family, self.valid_hosts = key, name, family, valid_hosts
+        self.label = u'{0} ({1})'.format(name, family)
+
+
+class CalloutDefaultTests(unittest.TestCase):
+    def test_prefers_named_floor_plan_type_over_alphabetical_detail(self):
+        types = [_Type(1, 'Annotation Detail', 'Detail', {9}), _Type(2, 'Area Plan', 'FloorPlan', {9}),
+                 _Type(3, 'Enlarged Plan', 'FloorPlan', {9})]
+        self.assertEqual(rv.default_callout_type(types, [9], [2]).key, 3)
+
+    def test_falls_back_to_host_type_then_first_plan_then_detail(self):
+        detail = _Type(1, 'Detail View', 'Detail', {9})
+        plan_a, plan_b = _Type(2, 'A Plan', 'FloorPlan', {9}), _Type(3, 'Floor Plan', 'FloorPlan', {9})
+        self.assertEqual(rv.default_callout_type([detail, plan_a, plan_b], [9], [3]).key, 3)
+        self.assertEqual(rv.default_callout_type([detail, plan_a, plan_b], [9], []).key, 2)
+        self.assertEqual(rv.default_callout_type([detail], [9]).key, 1)
+
+    def test_skips_types_invalid_for_any_host(self):
+        named_bad = _Type(1, 'Callout', 'FloorPlan', {9})
+        plan_ok = _Type(2, 'Floor Plan', 'FloorPlan', {9, 10})
+        self.assertEqual(rv.default_callout_type([named_bad, plan_ok], [9, 10]).key, 2)
+        self.assertIsNone(rv.default_callout_type([named_bad], [10]))
+        self.assertFalse(rv.callout_type_valid(named_bad, [10]))
+        self.assertTrue(rv.callout_type_valid(named_bad, []))
+        self.assertFalse(rv.callout_type_valid(None, [9]))
+
+
 if __name__ == '__main__':
     unittest.main()

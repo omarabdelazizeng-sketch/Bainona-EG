@@ -1,0 +1,40 @@
+name: Bug report
+description: A Bainona tool did something wrong or crashed.
+labels: [bug]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      description: Ribbon button name, and its version from the tooltip or the run banner.
+      placeholder: Link Manager 1.3.0.0
+    validations:
+      required: true
+  - type: input
+    id: revit
+    attributes:
+      label: Revit and pyRevit versions
+      placeholder: Revit 2024.2, pyRevit 5.x
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a workshared model with 3 links
+        2. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected vs what happened
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error text or log
+      description: Paste the pyRevit output window text (Help → View Logs opens the log folder). Remove client names and paths if needed.
+      render: text

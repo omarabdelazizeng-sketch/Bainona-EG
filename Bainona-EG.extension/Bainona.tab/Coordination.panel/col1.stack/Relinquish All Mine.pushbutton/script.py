@@ -4,8 +4,11 @@
 
 __title__  = 'Relinquish All Mine'
 __author__ = 'Omar Abdelaziz'
-__doc__    = """Version = 1.0.0.0
-Date    = 19.11.2026
+# "For another user" leaves an Idling watcher running after this script ends
+# (ram_other_user._watch_child); the engine must stay alive for it.
+__persistentengine__ = True
+__doc__    = """Version = 1.1.0.0
+Date    = 16.12.2026
 
 Batch "Relinquish All Mine" for workshared central models, with no project
 open. Each ticked central is opened with all worksets closed, synchronized
@@ -17,6 +20,8 @@ written from scratch as a pyRevit tool. No Revit version is hard-coded, so it
 runs in every Revit pyRevit runs in (2024, 2025, 2026, 2027).
 
 Last Updates:
+- [16.12.2026] pending test -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
+- [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [19.11.2026] pending test -- First release. Open/sync/close sequence of the
                add-in, plus: a central saved in another Revit version is never
@@ -32,20 +37,12 @@ import os
 import time
 import traceback
 
-from Autodesk.Revit.DB import (
-    DetachFromCentralOption,
-    ModelPathUtils,
-    OpenOptions,
-    RelinquishOptions,
-    SynchronizeWithCentralOptions,
-    TransactWithCentralOptions,
-    WorksetConfiguration,
-    WorksetConfigurationOption,
-)
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import script as pyscript
 
-from ram_files import classify, open_paths, first_line, base_name
+from ram_core import relinquish_one
+from ram_files import first_line, base_name
+from ram_other_user import start_other_user_job
 from ram_window import RelinquishAllMineWindow
 
 output = pyscript.get_output()
@@ -54,98 +51,7 @@ output = pyscript.get_output()
 # Application, never ActiveUIDocument -- that is None on the start screen.
 app = __revit__.Application   # noqa: F821
 
-TOOL_VERSION = '1.0.0.0'
-
-
-# =============================================================================
-# ONE MODEL
-# =============================================================================
-
-def _open_options():
-    opts = OpenOptions()
-    opts.Audit = False
-    # Stay attached to central -- a detached copy owns nothing to release.
-    opts.DetachFromCentralOption = DetachFromCentralOption.DoNotDetach
-    # Closed worksets load almost no geometry, so even big centrals open fast.
-    opts.SetOpenWorksetsConfiguration(
-        WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets))
-    return opts
-
-
-def _sync_options(compact, comment):
-    relinquish = RelinquishOptions(True)          # True = everything
-    relinquish.CheckedOutElements = True
-    relinquish.UserWorksets = True
-    relinquish.StandardWorksets = True
-    relinquish.ViewWorksets = True
-    relinquish.FamilyWorksets = True
-
-    sync = SynchronizeWithCentralOptions()
-    sync.SetRelinquishOptions(relinquish)
-    sync.Compact = bool(compact)
-    sync.SaveLocalBefore = False
-    sync.SaveLocalAfter = False
-    sync.Comment = comment
-    return sync
-
-
-def _was_open(doc, before):
-    for d in before:
-        try:
-            if d.Equals(doc):
-                return True
-        except Exception:
-            continue
-    return False
-
-
-def relinquish_one(path, compact, comment):
-    """Open, sync-with-relinquish, close. Returns (outcome, detail).
-
-    outcome is 'Released', 'Skipped' or 'Failed'.
-    """
-    # Re-check now: the session may have changed since the window closed.
-    check = classify(path, open_paths(app))
-    if not check.ready:
-        return 'Skipped', check.status
-
-    try:
-        model_path = ModelPathUtils.ConvertUserVisiblePathToModelPath(path)
-    except Exception as ex:
-        return 'Failed', 'Invalid path: {0}'.format(first_line(ex))
-
-    # OpenDocumentFile hands back the EXISTING document when the file is
-    # already open (or loaded as a link). Closing that would throw away the
-    # user's work, so remember what was open and never close it.
-    before = list(app.Documents)
-
-    try:
-        doc = app.OpenDocumentFile(model_path, _open_options())
-    except Exception as ex:
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 'Failed', 'Open failed: {0}'.format(first_line(ex))
-
-    if doc is None:
-        return 'Failed', 'Revit returned no document'
-
-    if doc.IsLinked or _was_open(doc, before):
-        return 'Skipped', 'Already open in this session: left open, nothing done'
-
-    try:
-        if not doc.IsWorkshared:
-            return 'Skipped', 'Not workshared'
-        doc.SynchronizeWithCentral(TransactWithCentralOptions(),
-                                   _sync_options(compact, comment))
-        return 'Released', 'Synchronized{0}'.format(' + compacted' if compact else '')
-    except Exception as ex:
-        output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
-        return 'Failed', 'Sync failed: {0}'.format(first_line(ex))
-    finally:
-        try:
-            doc.Close(False)
-        except Exception as ex:
-            output.print_md('&nbsp;&nbsp;[WARN] Could not close {0}: {1}'.format(
-                base_name(path), first_line(ex)))
+TOOL_VERSION = '1.1.0.0'
 
 
 # =============================================================================
@@ -154,6 +60,21 @@ def relinquish_one(path, compact, comment):
 
 def _md_cell(text):
     return (text or '').replace('|', '/').replace('\n', ' ')
+
+
+def _run_for_other_user(as_user, paths, compact, comment):
+    """Hand the ticked models to a second Revit started under `as_user`."""
+    output.print_md('Releasing for **{0}** through a second Revit'.format(as_user))
+    output.print_md('{0} model(s), Compact: {1}, extra comment: "{2}"'.format(
+        len(paths), 'on' if compact else 'off', comment))
+    started = start_other_user_job(app, paths, as_user, compact, comment,
+                                   output.print_md, uiapp=__revit__)   # noqa: F821
+    if not started:
+        TaskDialog.Show('Relinquish All Mine',
+                        'Nothing was started. The pyRevit output window says why.')
+        return
+    output.print_md('A second Revit window opens and closes by itself; do not use it. '
+                    'You get a summary here when it finishes.')
 
 
 def main():
@@ -179,6 +100,11 @@ def main():
     output.print_md('Tool {0}{1}Revit {2}{1}user **{3}**{1}`{4}`'.format(
         TOOL_VERSION, ' &middot; ', app.VersionNumber, app.Username,
         os.path.abspath(__file__)))
+
+    if window.result_action == 'other_user':
+        _run_for_other_user(window.result_other_user, paths, compact, comment)
+        return
+
     output.print_md('{0} model(s), Compact: {1}, comment: "{2}"'.format(
         len(paths), 'on' if compact else 'off', comment))
 
@@ -190,7 +116,7 @@ def main():
         output.print_md('**[{0}/{1}] {2}**'.format(i + 1, total, name))
         start = time.time()
         try:
-            outcome, detail = relinquish_one(path, compact, comment)
+            outcome, detail = relinquish_one(app, path, compact, comment, output.print_md)
         except Exception as ex:
             output.print_md('```\n{0}\n```'.format(traceback.format_exc()))
             outcome, detail = 'Failed', first_line(ex)

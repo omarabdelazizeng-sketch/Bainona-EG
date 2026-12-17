@@ -3,6 +3,7 @@
 
 Independent of Revit and WPF. Compatible with Python 2.7 (IronPython) and Python 3.
 """
+import copy
 import io
 import json
 import math
@@ -682,6 +683,44 @@ def import_profile(source_path, target_folder=None, mode='replace'):
 def export_profile(profile, target_path):
     """Export profile to destination path."""
     save_profile(profile, target_path)
+
+
+def restore_state(state, available_categories, available_params):
+    """Return detached session choices and notices for stale categories/mappings.
+
+    Targets must still be writable, compatible instance parameters. Never let the
+    window's dropdown default silently redirect a restored mapping to another target.
+    Other payload options are copied unchanged; no profile files are read or saved.
+    """
+    restored = copy.deepcopy(state)
+    notices = []
+    if restored.get('scope') not in ('model', 'view', 'selection'):
+        restored['scope'] = 'model'
+        notices.append(u'Previous scope is unavailable; using whole model.')
+
+    category_ids = set(text_type(c['id']) for c in available_categories)
+    selected_ids = [text_type(cid) for cid in restored.get('category_ids', [])]
+    restored['category_ids'] = [cid for cid in selected_ids if cid in category_ids]
+    missing_cats = [cid for cid in selected_ids if cid not in category_ids]
+    if missing_cats:
+        notices.append(u'Dropped unavailable categories: {0}.'.format(u', '.join(missing_cats)))
+
+    params = dict((u'{0}|{1}'.format(p['key'], p.get('owner', '')), p)
+                  for p in available_params if p.get('key'))
+    mappings = []
+    for mapping in restored.get('mappings', []):
+        prop_id = mapping.get('property_id')
+        prop = get_property(prop_id)
+        target = mapping.get('target', u'')
+        if prop is None:
+            notices.append(u'Dropped mapping: property "{0}" is unavailable.'.format(prop_id))
+        elif target not in params or not is_target_compatible(prop, params[target]):
+            notices.append(u'Dropped mapping "{0}" -> "{1}": target is unavailable or incompatible.'.format(
+                prop_id, target))
+        else:
+            mappings.append(mapping)
+    restored['mappings'] = mappings
+    return restored, notices
 
 
 def apply_profile_to_available(profile, available_categories, available_params):

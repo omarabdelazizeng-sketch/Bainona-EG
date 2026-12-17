@@ -14,6 +14,7 @@ tooltip: |
   6. Save mapping profiles for repeated office workflows.
 
   Last Updates:
+  - [23.11.2026] pending test -- Keep extraction scope, category ticks and valid mappings when reopening after Extract.
   - [21.11.2026] pending test -- Initial release: coordinates, bounding box, ids and orientation
 author: Omar Abdelaziz
 context: doc-project
