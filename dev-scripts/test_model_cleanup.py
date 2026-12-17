@@ -89,6 +89,18 @@ class Decisions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'would also delete 1 elements'):
             L.check_deleted(row(1, 'views'), [1, 100])
 
+    def test_type_internals_declared_separately_are_the_only_extra_ids(self):
+        # Live Revit 2025: DimensionType 269 takes 7 internal records with it.
+        dim = row(269, 'dimension', allowed_ids=[269, 270, 271], internal_ids=[270, 271])
+        self.assertEqual([r['id'] for r in L.delete_plan([dim], [269], 'DELETE')], [269])
+        L.check_deleted(dim, [269, 270, 271])
+        with self.assertRaises(ValueError):  # extra id not declared as internal
+            L.delete_plan([row(5, 'dimension', allowed_ids=[5, 6], internal_ids=[])], [5], 'DELETE')
+        with self.assertRaises(ValueError):  # internal not inside the deletion set
+            L.delete_plan([row(5, 'dimension', allowed_ids=[5], internal_ids=[6])], [5], 'DELETE')
+        with self.assertRaises(ValueError):  # a cascade beyond the internals
+            L.check_deleted(dim, [269, 270, 271, 49584])
+
     def test_spatial_classification_no_inferred_distinction(self):
         for prefix in ('rooms', 'spaces', 'areas'):
             self.assertEqual(L.spatial_group(prefix, False, None), prefix + '_unplaced')

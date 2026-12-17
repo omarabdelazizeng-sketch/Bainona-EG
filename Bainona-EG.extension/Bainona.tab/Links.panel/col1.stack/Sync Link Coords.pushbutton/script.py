@@ -128,6 +128,7 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. Failed attempts are counted
@@ -413,7 +414,7 @@ def _extract_site_name(full_instance_name):
         '<file.rvt> : <ElementId> : location <SiteName>'
 
     Example:
-        Input : '2109-BEC.rvt : 2BT7-7th-292 : location Podium - 1st Floor - a'
+        Input : 'PROJ-B.rvt : APT-7th-292 : location Podium - 1st Floor - a'
         Output: 'Podium - 1st Floor - a'
 
     If the marker ' : location ' is not present (e.g. the link is not shared),

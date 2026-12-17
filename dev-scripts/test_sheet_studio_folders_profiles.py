@@ -84,19 +84,20 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(deleted.format_defaults['pdf'], '')
         self.assertEqual(deleted.source_overrides['one|pdf'], '')
 
-    def test_empty_creation_list_uses_context_and_planned_rows_without_phantom_sheet_groups(self):
+    def test_creation_list_is_planned_rows_and_parents_only(self):
+        # Templates, format defaults and empty_folders stay in the profile but
+        # never create folders: only folders that receive a planned file do.
         self.tree.folder_templates = ['{yyyy} {Purpose}/Empty', 'PDF/{Sheet Group}/Plans']
         self.tree.empty_folders = ['Reports/Archive']
-        folders = F.get_folders_to_create(self.tree, {'yyyy': '2026', 'Purpose': 'Tender'},
-                                          ['PDF/Architecture/Plans'])
-        self.assertEqual(folders, ['2026 Tender', '2026 Tender/Empty', 'CAD', 'PDF', 'PDF/Architecture',
-                                  'PDF/Architecture/Plans', 'Reports', 'Reports/Archive'])
+        folders = F.get_folders_to_create(['PDF/Architecture/Plans'])
+        self.assertEqual(folders, ['PDF', 'PDF/Architecture', 'PDF/Architecture/Plans'])
+        self.assertEqual(self.tree.empty_folders, ['Reports/Archive'])
         with self.assertRaises(ValueError):
-            F.get_folders_to_create(self.tree, planned_folders=['../outside'])
+            F.get_folders_to_create(['../outside'])
 
     def test_creation_preflight_rejects_escape_and_file_folder_clashes(self):
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(F.creation_paths(root, ['Reports']), [os.path.join(root, 'Reports')])
+            self.assertEqual(F.creation_paths(root, ['Reports']), [os.path.join(os.path.realpath(root), 'Reports')])
             self.assertFalse(os.path.exists(os.path.join(root, 'Reports')))
             with self.assertRaises(ValueError):
                 F.creation_paths(root, ['Reports.pdf/Child'], ['Reports.pdf'])
@@ -119,10 +120,16 @@ class RoutingTests(unittest.TestCase):
             self.assertIn('different folders', combined['problem'])
 
     def test_file_folder_collision_blocks_queue_row(self):
+        # A configured-but-unused folder creates nothing, so it cannot clash (T2).
         self.tree.folder_templates.append('PDF/A-101 - Plan.pdf/Child')
         with tempfile.TemporaryDirectory() as root:
             row = build_export_rows([source()], ['pdf'], DEFAULT_TEMPLATE, {}, root, folder_tree=self.tree)[0]
-            self.assertIn('file and folder share', row['problem'])
+            self.assertEqual(row['problem'], '')
+            # A folder that really receives a file may not equal another planned file.
+            self.tree.source_overrides['two|pdf'] = 'PDF/A-101 - Plan.pdf/Child'
+            rows = build_export_rows([source(), source('two', 2)], ['pdf'], DEFAULT_TEMPLATE, {}, root,
+                                     folder_tree=self.tree)
+            self.assertIn('file and folder share', rows[0]['problem'] + rows[1]['problem'])
 
 
 class ProfileWorkflowTests(unittest.TestCase):
@@ -188,13 +195,17 @@ class ProfileWorkflowTests(unittest.TestCase):
 
 class ExportFolderDispatchTests(unittest.TestCase):
     """Prove disk creation happens only in the post-dialog export dispatcher."""
-    def test_empty_directories_exist_before_adapter_and_bad_paths_stop_the_batch(self):
+    def _load(self, run_export):
+        """Exec the real _do_export (and its cleanup helper) against a fake exporter."""
         path = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel', 'col1.stack',
                             'Sheet Studio.pushbutton', 'script.py')
         with open(path, encoding='utf-8') as stream:
             parsed = ast.parse(stream.read())
         code = ast.Module(body=[n for n in parsed.body if isinstance(n, ast.FunctionDef)
-                                and n.name == '_do_export'], type_ignores=[])
+                                and n.name in ('_do_export', '_remove_created_empty_folders')],
+                          type_ignores=[])
+        finished = []
+
         class Progress:
             def __init__(self, *args):
                 pass
@@ -207,35 +218,90 @@ class ExportFolderDispatchTests(unittest.TestCase):
             def should_cancel(self):
                 return False
             def finish(self):
-                pass
-        called = []
-        def run_export(jobs, root, adapter, **kwargs):
-            self.assertTrue(os.path.isdir(os.path.join(root, 'Empty', 'Archive')))
-            called.append(root)
-            return {'files': [], 'errors': []}
+                finished.append(True)
         exporter = ModuleType('bainona.sheet_export')
         exporter.run_export = run_export
         exporter.RevitExportAdapter = lambda *a, **k: object()
         progress = ModuleType('ss_progress')
         progress.OA_ExportProgressWindow = Progress
-        namespace = {'os': os, 'datetime': datetime, 'io': io, 'json': json,
+        namespace = {'os': os, 'datetime': datetime, 'io': io, 'json': json, 'DEBUG': False,
+                     '_diagnostic': lambda message: None,
                      'traceback': NS(format_exc=lambda: ''),
                      '_manifest_result': lambda *args: ({}, {'summary': 'ok', 'details': []})}
         exec(compile(code, path, 'exec'), namespace)
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(sys.modules, {
-                'bainona.sheet_export': exporter, 'ss_progress': progress}):
-            payload = {'root': root, 'jobs': [{'format': 'pdf', 'member_ids': [1],
-                       'primary_stem': 'Plan'}], 'folders_to_create': ['Empty', 'Empty/Archive']}
-            doc = NS(Title='Test', PathName='Test.rvt')
-            uiapp = NS(MainWindowHandle=0, Application=NS(Username='test'))
-            self.assertEqual(namespace['_do_export'](doc, uiapp, payload, {})['summary'], 'ok')
-            self.assertEqual(called, [root])
-            payload['folders_to_create'] = ['ShouldNotExist', '../outside']
-            report = namespace['_do_export'](doc, uiapp, payload, {})
-            self.assertIn('Export stopped:', report['summary'])
-            self.assertFalse(os.path.exists(os.path.join(root, 'ShouldNotExist')))
-            self.assertEqual(called, [root])
+        patcher = mock.patch.dict(sys.modules, {'bainona.sheet_export': exporter, 'ss_progress': progress})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return namespace['_do_export'], finished
 
+    def _run(self, do_export, root, folders):
+        payload = {'root': root, 'jobs': [{'format': 'pdf', 'member_ids': [1], 'primary_stem': 'Plan',
+                                           'target_folder': f} for f in folders],
+                   # Ignored since T2: the folder list is computed from the jobs.
+                   'folders_to_create': ['Empty', 'Empty/Archive']}
+        doc = NS(Title='Test', PathName='Test.rvt')
+        uiapp = NS(MainWindowHandle=0, Application=NS(Username='test'))
+        return do_export(doc, uiapp, payload, {})
+
+    def test_only_target_folder_exists_after_a_successful_run(self):
+        seen = []
+
+        def run_export(jobs, root, adapter, **kwargs):
+            seen.append(os.path.realpath(root))
+            self.assertTrue(os.path.isdir(os.path.join(root, 'PDF')))
+            self.assertFalse(os.path.exists(os.path.join(root, 'Empty')))
+            with open(os.path.join(root, 'PDF', 'Plan.pdf'), 'w') as stream:
+                stream.write('x')
+            return {'files': [], 'errors': []}
+        do_export, finished = self._load(run_export)
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(self._run(do_export, root, ['PDF'])['summary'], 'ok')
+            self.assertEqual(seen, [os.path.realpath(root)])
+            self.assertEqual(os.listdir(root), ['PDF'])
+            self.assertEqual(os.listdir(os.path.join(root, 'PDF')), ['Plan.pdf'])
+        self.assertEqual(finished, [True])
+
+    def test_failed_or_cancelled_run_removes_created_folders_but_keeps_pre_existing(self):
+        def failing(jobs, root, adapter, **kwargs):
+            self.assertTrue(os.path.isdir(os.path.join(root, 'Keep', 'New', 'Deep')))
+            raise RuntimeError('adapter blew up')
+
+        def cancelled(jobs, root, adapter, **kwargs):
+            return {'files': [], 'errors': ['cancelled']}
+        for runner, summary in ((failing, 'Export stopped:'), (cancelled, 'ok')):
+            do_export, finished = self._load(runner)
+            with tempfile.TemporaryDirectory() as root:
+                os.mkdir(os.path.join(root, 'Keep'))
+                os.mkdir(os.path.join(root, 'Untouched'))
+                self.assertIn(summary, self._run(do_export, root, ['Keep/New/Deep'])['summary'])
+                self.assertEqual(sorted(os.listdir(root)), ['Keep', 'Untouched'])
+                self.assertEqual(os.listdir(os.path.join(root, 'Keep')), [])
+                self.assertEqual(finished, [True])
+
+    def test_root_created_by_this_run_is_removed_when_nothing_was_written(self):
+        do_export, finished = self._load(lambda *a, **k: {'files': [], 'errors': []})
+        with tempfile.TemporaryDirectory() as parent:
+            root = os.path.join(parent, 'Issue', 'Out')
+            self._run(do_export, root, ['PDF'])
+            self.assertEqual(os.listdir(parent), [])
+            self.assertEqual(finished, [True])
+
+    def test_cleanup_problem_never_hides_the_result_or_skips_finish(self):
+        do_export, finished = self._load(lambda *a, **k: {'files': [], 'errors': []})
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(F, 'remove_empty_folders', side_effect=RuntimeError('boom')):
+            self.assertEqual(self._run(do_export, root, ['PDF'])['summary'], 'ok')
+        self.assertEqual(finished, [True])
+
+    def test_escaping_target_folder_creates_nothing_and_stops_the_batch(self):
+        called = []
+        do_export, finished = self._load(lambda *a, **k: called.append(1) or {'files': [], 'errors': []})
+        with tempfile.TemporaryDirectory() as root:
+            report = self._run(do_export, root, ['PDF', '../outside'])
+            self.assertIn('Export stopped:', report['summary'])
+            self.assertEqual(os.listdir(root), [])
+            self.assertEqual(called, [])
+            self.assertEqual(finished, [True])
 
 if __name__ == '__main__':
     unittest.main()

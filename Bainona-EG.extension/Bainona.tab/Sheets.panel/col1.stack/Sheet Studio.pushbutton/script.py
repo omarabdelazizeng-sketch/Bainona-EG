@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0.0.0
+__doc__ = """Version = 1.4.1.0
 Stage sheet edits, modify names, swap title blocks, delete and duplicate sheets.
 
 How-To:
@@ -21,6 +21,13 @@ or record as an issue. Save named profiles to reuse all settings.
 After an IFC + IDS check in Export, use Failing elements... to select or isolate non-compliant elements in a new 3D view.
 
 Last Updates:
+- [30.11.2026] 1.4.1.0 -- Export: only folders that receive a file are created; empty folders from the run and the ~stg- folder are removed.
+- [30.11.2026] 1.4.0.0 -- Export settings: one card per format, shown only while that format is ticked.
+- [30.11.2026] 1.3.0.0 -- A fresh launch starts with nothing ticked and no old export results; settings, profile and filters are kept.
+- [30.11.2026] 1.2.0.0 -- Export: Shift+click ticks a range in the Export list and the view list.
+- [30.11.2026] 1.1.0.0 -- Export: PDF Processing option (Vector / Raster); older profiles load as Vector.
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
+- [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
 - [22.11.2026] pending test -- Select failing elements: select or isolate in a new 3D view the Revit elements behind IDS-failing IFC entities.
 - [22.11.2026] pending test -- Remove Clouds: remove revision clouds and tags by revision, sheet, and view while preserving revisions and sheet assignments.
 - [16.11.2026] 1.0.0.0 -- first release, verified live in Revit 2025: Sheets editing, New Sheets, Placeholders, Revisions, Export (PDF, DWG + AutoCAD clean-up, DGN, DWF, images, IFC + IDS check, Schedules to Excel), issue register.
@@ -42,7 +49,7 @@ def _diagnostic(message):
     # First output line proves exactly which installed copy is executing.
     from pyrevit import script as pyscript
     output = pyscript.get_output()
-    output.print_md('Sheet Studio 1.0.0.0 | {0}'.format(os.path.abspath(__file__)))
+    output.print_md('Sheet Studio 1.4.1.0 | {0}'.format(os.path.abspath(__file__)))
     output.print_md(message)
 
 
@@ -194,6 +201,16 @@ def _manifest_result(manifest, job_rows, root, preview_signatures=None):
     return results, {'summary': summary, 'details': details, 'unresolved': False}
 
 
+def _remove_created_empty_folders(created):
+    """Remove folders this run created that stayed empty. Never raises."""
+    try:
+        from bainona.folder_tree import remove_empty_folders
+        remove_empty_folders(created)
+    except Exception:
+        if DEBUG:
+            _diagnostic(traceback.format_exc())
+
+
 def _do_export(doc, uiapp, payload, state):
     """Called only after the modal editor closes; all export API calls stay here."""
     from bainona.export_model import ExportJob
@@ -242,20 +259,22 @@ def _do_export(doc, uiapp, payload, state):
     now = datetime.datetime.now()
     stamp = now.strftime('%Y%m%d-%H%M%S-') + str(now.microsecond).zfill(6)
     manifest_path = os.path.join(actual_root, '_bainona', 'export-' + stamp + '.json')
+    created = []  # folders THIS run created; emptied ones are removed in finally
     try:
         progress.Show()
         progress.pump()
-        from bainona.folder_tree import creation_paths
-        relative_folders = payload.get('folders_to_create', [])
+        from bainona.folder_tree import creation_paths, get_folders_to_create, make_folders
+        # Only folders that receive a file are created: computed from the jobs.
+        relative_folders = get_folders_to_create([j.target_folder for j in jobs])
         relative_files = [(j.target_folder + '/' if j.target_folder else '') +
                           j.primary_stem + '.' + j.format for j in jobs]
         # Validate the complete list before creating anything; recheck each path
         # immediately before mkdir in case an existing junction has changed.
         creation_paths(actual_root, relative_folders, relative_files)
+        make_folders(actual_root, created)
         for relative in relative_folders:
             full = creation_paths(actual_root, [relative], relative_files)[0]
-            if not os.path.isdir(full):
-                os.makedirs(full)
+            make_folders(full, created)
         manifest = run_export(jobs, actual_root, RevitExportAdapter(doc, uiapp=uiapp),
                               on_progress=progress.update_progress, should_cancel=progress.should_cancel,
                               existing_policy=payload.get('policy', 'overwrite'), manifest_path=manifest_path,
@@ -281,6 +300,7 @@ def _do_export(doc, uiapp, payload, state):
         return {'summary': 'Export stopped: ' + reason,
                 'details': report['details'] + recovery_details + [traceback.format_exc()], 'unresolved': False}
     finally:
+        _remove_created_empty_folders(created)
         progress.finish()
     results, report = _manifest_result(manifest, job_rows, actual_root, preview_signatures)
     state.setdefault('export_results', {}).update(results)
@@ -328,7 +348,8 @@ def _do_export(doc, uiapp, payload, state):
 def main():
     from bainona.sheet_data import collect_snapshot, load_parameter_values
     from bainona.ids import make_id
-    from bainona.sheet_studio_logic import load_json, normalise_state, preference_path, string_types
+    from bainona.sheet_studio_logic import (load_json, normalise_state, preference_path,
+                                            string_types, clear_selection_state)
     from ss_window import OA_SheetStudioWindow
     from pyrevit import forms
     uidoc = __revit__.ActiveUIDocument  # noqa: F821
@@ -340,6 +361,7 @@ def main():
         state = normalise_state(load_json(preference_path('state')))
     except EnvironmentError:
         state = normalise_state(None)
+    state = clear_selection_state(state)  # fresh launch only; reopen keeps ticks
     stored = load_json(preference_path('columns'), {})
     picked = stored.get('selected', []) if isinstance(stored, dict) else []
     picked = picked if isinstance(picked, list) else []

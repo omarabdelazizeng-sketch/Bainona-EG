@@ -18,6 +18,7 @@ from bainona.view_manager_tabs_logic import (
     PLANES, FILTER_MODES, TRANSFER_KEYS, name_error, unique_name, scale_value, transfer_plan,
 )
 from bainona.ids import make_id
+from bainona.grid_ticks import enable_range_tick
 from vm_constants import DETAIL_LEVEL_MAP, DISCIPLINE_MAP
 import vm_tabs_api as api
 
@@ -92,6 +93,8 @@ class ViewManagerTabsMixin(object):
                 ('CanScale', bool), ('CanDetail', bool), ('CanDiscipline', bool), ('Error', str)]
         self._dt_templates = _table('Templates', templates, cols)
         self.UI_templates_grid.ItemsSource = self._dt_templates.DefaultView
+        enable_range_tick(self.UI_templates_grid, lambda row: bool(row['Checked']),
+                          self._set_template_ticks)
         self._get_column(self.UI_templates_grid, 'Detail level').ItemsSource = list(DETAIL_LEVEL_MAP.values())
         self._get_column(self.UI_templates_grid, 'Discipline').ItemsSource = list(DISCIPLINE_MAP.values())
         self.UI_template_type.ItemsSource = ['All types'] + sorted(set(r['Type'] for r in templates))
@@ -116,6 +119,8 @@ class ViewManagerTabsMixin(object):
             range_cols += [(plane + 'Level', str), (plane + 'Offset', str)]
         self._dt_ranges = _table('Ranges', ranges, range_cols)
         self.UI_ranges_grid.ItemsSource = self._dt_ranges.DefaultView
+        enable_range_tick(self.UI_ranges_grid, lambda row: bool(row['Checked']),
+                          self._set_range_ticks, can_tick=lambda row: not text_type(row['Controlled']))
         level_names = list(api.special_levels()) + sorted(self._levels, key=lambda k: self._levels[k][1])
         for plane in PLANES:
             self._get_column(self.UI_ranges_grid, plane + ' level').ItemsSource = level_names
@@ -140,6 +145,8 @@ class ViewManagerTabsMixin(object):
         self._dt_targets = _table('Targets', targets, [('Id', Int64), ('Name', str), ('Type', str),
                         ('Checked', bool), ('Compatible', bool), ('Reason', str), ('Preview', str)])
         self.UI_transfer_targets.ItemsSource = self._dt_targets.DefaultView
+        enable_range_tick(self.UI_transfer_targets, lambda row: bool(row['Checked']),
+                          self._set_transfer_ticks, can_tick=lambda row: bool(row['Compatible']))
         self._filter_timer = DispatcherTimer()
         self._filter_timer.Interval = TimeSpan.FromMilliseconds(250)
         self._filter_timer.Tick += self._filter_tick
@@ -261,10 +268,26 @@ class ViewManagerTabsMixin(object):
             terms.append('Checked = true')
         self._dt_templates.DefaultView.RowFilter = ' AND '.join(terms)
 
+    def _set_template_ticks(self, items, value):
+        for row in items:
+            row['Checked'] = value
+        self._refresh_tabs()
+
+    def _set_range_ticks(self, items, value):
+        for row in items:
+            if not text_type(row['Controlled']):
+                row['Checked'] = value
+        self._refresh_tabs()
+
+    def _set_transfer_ticks(self, items, value):
+        for row in items:
+            if row['Compatible']:
+                row['Checked'] = value
+        # DataTable binding redraws ticks; source/preview state is unchanged.
+
     def UIe_templates_tick(self, sender, e):
         self._commit_grid(self.UI_templates_grid)
-        for row in list(self._dt_templates.DefaultView):
-            row['Checked'] = str(sender.Tag) == 'all'
+        self._set_template_ticks(list(self._dt_templates.DefaultView), str(sender.Tag) == 'all')
         self.UIe_templates_filter(sender, e)
 
     def _validate_templates(self):
@@ -378,7 +401,9 @@ class ViewManagerTabsMixin(object):
     def UIe_ranges_tick(self, sender, e):
         self._commit_grid(self.UI_ranges_grid)
         for row in self._dt_ranges.Rows:
-            row['Checked'] = str(sender.Tag) == 'all' and not str(row['Controlled'])
+            if str(row['Controlled']):
+                row['Checked'] = False
+        self._set_range_ticks(list(self._dt_ranges.Rows), str(sender.Tag) == 'all')
 
     def UIe_range_units(self, sender, e):
         if not getattr(self, '_tabs_ready', False):

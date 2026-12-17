@@ -14,7 +14,27 @@ except NameError:
     text_type = str
 
 from bainona.ids import id_int
-from bainona.family_health_logic import make_family_health_row
+from bainona.family_health_logic import make_family_health_row, is_purge_candidate
+
+
+def _unused_element_ids(doc):
+    """One read-only Revit 2024+ purge query; None means unknown, not unused.
+
+    Document.GetUnusedElements(ISet<ElementId>) -> ISet<ElementId>.
+    An empty category set covers the whole document (Autodesk API reference):
+    https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/dcb1f497-dfa6-bb3a-b9dd-f9a580f990f2.htm
+    """
+    try:
+        get_unused = getattr(doc, 'GetUnusedElements', None)
+        if get_unused is None:
+            return None
+        from System.Collections.Generic import HashSet
+        from Autodesk.Revit.DB import ElementId
+        return set(id_int(eid) for eid in get_unused(HashSet[ElementId]()))
+    except Exception:
+        # Only this optional query falls back. Instance/family collection errors
+        # below must still surface instead of yielding false zero-instance rows.
+        return None
 
 
 def collect_project_families_health(doc):
@@ -55,6 +75,7 @@ def collect_project_families_health(doc):
     # -------------------------------------------------------------------------
     # PASS 2: Collect all Family elements in the document
     # -------------------------------------------------------------------------
+    unused_ids = _unused_element_ids(doc)
     families = []
     skipped = []
     try:
@@ -68,7 +89,7 @@ def collect_project_families_health(doc):
                 is_editable = bool(fam.IsEditable)
 
                 # Collect types via GetFamilySymbolIds()
-                sym_ids = fam.GetFamilySymbolIds()
+                sym_ids = list(fam.GetFamilySymbolIds())
                 type_count = len(sym_ids)
                 unused_types = 0
                 fam_instances = 0
@@ -133,6 +154,8 @@ def collect_project_families_health(doc):
                     is_shared=is_shared,
                     host_kind=host_kind,
                     type_names=type_names,
+                    purge_candidate=is_purge_candidate(
+                        fam_id, [id_int(sid) for sid in sym_ids], unused_ids),
                 )
                 families.append(row)
             except Exception:

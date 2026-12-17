@@ -1,0 +1,29 @@
+{
+  "UI_grid": [
+    {"Checked": true, "Name": "BEC_FireRating", "Kind": "shared", "DataType": "Text", "Group": "Identity Data", "Binding": "instance", "Vary": "yes", "Categories": "Doors; Walls", "Staged": true},
+    {"Checked": true, "Name": "BEC_Zone", "Kind": "project", "DataType": "Text", "Group": "Data", "Binding": "instance", "Vary": "no", "Categories": "Rooms", "Staged": false},
+    {"Checked": false, "Name": "001_AssetCode", "Kind": "shared", "DataType": "Text", "Group": "Identity Data", "Binding": "type", "Vary": "no", "Categories": "Mechanical Equipment", "Staged": false},
+    {"Checked": false, "Name": "BEC_DesignFlow", "Kind": "project", "DataType": "Air Flow", "Group": "Mechanical", "Binding": "type", "Vary": "no", "Categories": "Air Terminals", "Staged": false},
+    {"Checked": false, "Name": "BEC_MaintenanceAccess", "Kind": "shared", "DataType": "Yes/No", "Group": "Data", "Binding": "instance", "Vary": "no", "Categories": "Mechanical Equipment", "Staged": false},
+    {"Checked": false, "Name": "001_رقم الأصل", "Kind": "shared", "DataType": "Text", "Group": "Identity Data", "Binding": "instance", "Vary": "yes", "Categories": "Doors", "Staged": false}
+  ],
+  "UI_categories": [
+    {"Label": "Doors (already bound)", "Checked": true, "CanEdit": false, "Hint": "Locked to protect stored values"},
+    {"Label": "Walls (already bound)", "Checked": true, "CanEdit": false, "Hint": "Locked to protect stored values"},
+    {"Label": "Floors", "Checked": true, "CanEdit": true},
+    {"Label": "Generic Models", "Checked": false, "CanEdit": true},
+    {"Label": "Mechanical Equipment", "Checked": false, "CanEdit": true},
+    {"Label": "Rooms", "Checked": false, "CanEdit": true},
+    {"Label": "Windows", "Checked": false, "CanEdit": true}
+  ],
+  "UI_definitions": [
+    {"Checked": true, "CanEdit": true, "Name": "BEC_AssetOwner", "DataType": "Text"},
+    {"Checked": false, "CanEdit": true, "Name": "BEC_InspectionDate", "DataType": "Text"},
+    {"Checked": false, "CanEdit": false, "Name": "BEC_FireRating", "DataType": "Text"}
+  ],
+  "UI_new_categories": [
+    {"Label": "Doors", "Checked": true, "CanEdit": true},
+    {"Label": "Floors", "Checked": false, "CanEdit": true},
+    {"Label": "Mechanical Equipment", "Checked": true, "CanEdit": true}
+  ]
+}

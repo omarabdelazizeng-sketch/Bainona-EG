@@ -20,7 +20,26 @@ from System.Windows import Visibility
 from System.Windows.Controls import CheckBox
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.ids import id_int, make_id
+
+
+def _element_level(doc, elem):
+    """The element's level: Element.LevelId, else the family / schedule level parameter.
+    (Was a get_Parameter call with the ElementId -1007400 where a BuiltInParameter is
+    needed, and -1007400 is SHEET_NAME: the preview crashed and {Level} never resolved.)"""
+    from Autodesk.Revit import DB
+    lid = getattr(elem, 'LevelId', None)
+    if lid is not None and id_int(lid) not in (None, -1):
+        return doc.GetElement(lid)
+    for name in ('FAMILY_LEVEL_PARAM', 'SCHEDULE_LEVEL_PARAM', 'INSTANCE_REFERENCE_LEVEL_PARAM'):
+        bip = getattr(DB.BuiltInParameter, name, None)
+        param = elem.get_Parameter(bip) if bip is not None else None
+        if param is not None and param.HasValue:
+            level = doc.GetElement(param.AsElementId())
+            if level is not None:
+                return level
+    return None
 from bainona.renumber_logic import (
     validate_format_options,
     format_number,
@@ -423,11 +442,9 @@ class OA_RenumberWindow(OABaseWindow):
             # Ensure Level is available in token_values
             elem = self.doc.GetElement(r['unique_id'])
             if elem:
-                level_param = elem.get_Parameter(make_id(-1007400)) # BuiltInParameter.LEVEL_PARAM
-                if level_param and level_param.HasValue:
-                    lvl_elem = self.doc.GetElement(level_param.AsElementId())
-                    if lvl_elem:
-                        r.setdefault('token_values', {})['Level'] = lvl_elem.Name
+                lvl_elem = _element_level(self.doc, elem)
+                if lvl_elem is not None:
+                    r.setdefault('token_values', {})['Level'] = lvl_elem.Name
 
         # Order rows
         mode = self._get_active_order_mode()
@@ -513,6 +530,10 @@ class OA_RenumberWindow(OABaseWindow):
         self._table = dt
         self._cached_rows = ordered_rows
         self.UI_preview_grid.ItemsSource = dt.DefaultView
+        if not getattr(self, '_preview_ticks_wired', False):
+            enable_range_tick(self.UI_preview_grid, lambda row: bool(row['is_ticked']),
+                              self._set_preview_ticks)
+            self._preview_ticks_wired = True
 
         if hasattr(self, 'UI_check_all'):
             self.UI_check_all.IsChecked = True
@@ -615,13 +636,15 @@ class OA_RenumberWindow(OABaseWindow):
             return
         self._refresh_preview()
 
+    def _set_preview_ticks(self, items, value):
+        for row in items:
+            row['is_ticked'] = value
+        self._recount_ticks_and_status()
+
     def UIe_check_all_clicked(self, sender, e):
         if not self._table:
             return
-        checked = bool(self.UI_check_all.IsChecked)
-        for row in self._table.Rows:
-            row['is_ticked'] = checked
-        self._recount_ticks_and_status()
+        self._set_preview_ticks(list(self._table.Rows), bool(self.UI_check_all.IsChecked))
 
     def UIe_row_tick_clicked(self, sender, e):
         self._recount_ticks_and_status()

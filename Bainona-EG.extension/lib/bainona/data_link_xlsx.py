@@ -26,6 +26,8 @@ VERSION = '1.0.0.0'
 SCHEMA = 'data-link-1'
 FIXED = ('element_id', 'unique_id', 'category', 'family', 'type')
 HEADERS = ('Element ID', 'UniqueId', 'Category', 'Family', 'Type')
+LINK_FIELDS = ('source', 'link_unique_id')
+LINK_HEADERS = ('Source', 'Link Instance UniqueId')
 NS = '{' + core.NS_SPREADSHEET + '}'
 
 
@@ -61,6 +63,8 @@ class _Styles(object):
 
     def __contains__(self, position):
         row, column = position
+        if logic.is_linked(self.rows[row]) or column >= len(FIXED) + len(self.specs):
+            return True
         return column >= len(FIXED) and not self.rows[row].get('cells', {}).get(
             logic.column_id(self.specs[column - len(FIXED)]), {}).get('editable', False)
 
@@ -68,17 +72,36 @@ class _Styles(object):
         return 2  # xlsx_core grey text style
 
 
-def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None, spatial_mode=''):
+def schedule_context(meta):
+    """Optional P5 source. Existing element/spatial workbook schema is unchanged."""
+    if not meta.get('schedule'):
+        return None
+    try:
+        source = json.loads(meta['schedule'])
+        if (not isinstance(source, dict) or not source.get('unique_id') or not source.get('name')
+                or meta.get('spatial_mode') or meta.get('rows_mode') != 'instances'):
+            raise ValueError('Invalid schedule source')
+        return source
+    except (ValueError, TypeError):
+        raise ValueError('Invalid schedule source; export again')
+
+
+def export_workbook(path, rows, specs, identity, scope='model', rows_mode='instances', choices=None, spatial_mode='', schedule=None):
     """Export only supplied (filtered, ordered) rows; publish atomically."""
     started = time.time()
     identity = _identity(identity)
     choices = choices or {}
-    if (not rows and not spatial_mode) or any(not row.get('unique_id') or row.get('error') for row in rows):
+    if (not rows and not spatial_mode and not schedule) or any(not row.get('unique_id') or row.get('error') for row in rows):
         raise ValueError('Export requires readable rows with UniqueIds')
-    if len(set(row['unique_id'] for row in rows)) != len(rows):
+    if any(logic.is_linked(row) and not row.get('link_unique_id') for row in rows):
+        raise ValueError('Linked rows require a link instance UniqueId')
+    if len(set(logic.row_key(row) for row in rows)) != len(rows):
         raise ValueError('Duplicate row identity')
     columns = [logic.column_id(spec) for spec in specs]
     groups, order = {}, []
+    if schedule:
+        schedule_context(dict(schedule=_json(schedule), spatial_mode=spatial_mode, rows_mode=rows_mode))
+        groups['schedule'], order = [], ['schedule']
     if spatial_mode:
         if spatial_mode not in rooms.CATEGORY_IDS or rows_mode != 'instances':
             raise ValueError('Invalid Rooms & Spaces export mode')
@@ -87,17 +110,18 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
             raise ValueError('Spatial export contains another category')
         groups[category], order = [], [category]
     for row in rows:
-        category = row['category_id']
+        category = 'schedule' if schedule else row['category_id']
         if category not in groups:
             groups[category] = []
             order.append(category)
         groups[category].append(row)
     names = core.make_unique_sheet_names(['_orig', '_meta', '_lookups'] +
-                                         [spatial_mode.title() if spatial_mode else groups[key][0]['category'] for key in order])[3:]
+                                         [schedule['name'] if schedule else spatial_mode.title() if spatial_mode
+                                          else groups[key][0]['category'] for key in order])[3:]
     sheets, catalogue = [], []
     for category, name in zip(order, names):
         members = groups[category]
-        selected = [spec for spec in specs if spatial_mode or any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
+        selected = [spec for spec in specs if spatial_mode or schedule or any(logic.column_id(spec) in r.get('cells', {}) for r in members)]
         ids = [logic.column_id(spec) for spec in selected]
         validations = {}
         for index, spec in enumerate(selected, len(FIXED)):
@@ -112,22 +136,24 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
 
         def data_rows(members=members, ids=ids):
             for row in members:
-                yield [values.text(row.get(field)) for field in FIXED] + [logic.cell_text(row, col) for col in ids]
+                yield ([values.text(row.get(field)) for field in FIXED] +
+                       [logic.cell_text(row, col) for col in ids] +
+                       [logic.cell_text(row, 'source'), values.text(row.get('link_unique_id'))])
 
         # WorksheetSpec's constructor copies style dictionaries. Assign this
         # lazy mapping afterwards; rows are single-use streaming generators.
-        sheet = core.WorksheetSpec(name, headers=list(HEADERS) + [logic.spec_label(s) for s in selected],
-                                   read_only_cols=range(len(FIXED)), validations=validations,
-                                   column_widths=dict((i, 24 if i != 1 else 44) for i in range(len(FIXED) + len(ids))))
+        sheet = core.WorksheetSpec(name, headers=list(HEADERS) + [logic.spec_label(s) for s in selected] + list(LINK_HEADERS),
+                                   read_only_cols=list(range(len(FIXED))) + [len(FIXED) + len(ids), len(FIXED) + len(ids) + 1], validations=validations,
+                                   column_widths=dict((i, 24 if i != 1 else 44) for i in range(len(FIXED) + len(ids) + 2)))
         sheet.rows = data_rows()
         sheet.cell_styles = _Styles(members, selected)
         sheets.append(sheet)
-        catalogue.append(dict(sheet=name, category_id=category, columns=list(FIXED) + ids))
+        catalogue.append(dict(sheet=name, category_id=category, columns=list(FIXED) + ids + list(LINK_FIELDS)))
     digest = hashlib.sha256()
 
     def originals():
         for row in rows:
-            record = [row['unique_id'], row['category_id'], row.get('type_unique_id', '')]
+            record = [logic.row_key(row), row['category_id'], row.get('type_unique_id', '')]
             record += [_json(_baseline(row, col)) for col in columns]
             if any(len(value) > 32767 for value in record):
                 raise ValueError('Original cell exceeds the Excel text limit (32767 characters)')
@@ -148,6 +174,8 @@ def export_workbook(path, rows, specs, identity, scope='model', rows_mode='insta
                 original_hash=original_hash, export_filter='Visible rows after search and column filters')
     if spatial_mode:
         meta['spatial_mode'] = spatial_mode
+    if schedule:
+        meta['schedule'] = _json(schedule)
     # Excel truncates individual text cells above 32767 characters on re-save.
     # Large parameter catalogues are stored in bounded _meta cells instead.
     for key in ('columns', 'categories'):
@@ -191,22 +219,52 @@ def _parts(archive):
     return result, epoch1904
 
 
-def _annotations(path, sheet_name):
+def _quantity_number(raw, percent_code, decimal_symbol):
+    """OOXML numbers are invariant; percent formats scale the displayed value.
+
+    Only numeric Double cells use this path. Literal strings (including unit
+    suffixes and escaped/quoted percent symbols) retain the user's exact text.
+    """
+    number = Decimal(raw)
+    if not number.is_finite():
+        raise ValueError('Non-finite Excel number')
+    if percent_code:
+        if re.search(r'\[[<>=]', percent_code):
+            raise ValueError('Conditional Excel percentage format; enter explicit quantity text')
+        code = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', '', percent_code)
+        sections = code.split(';')
+        section = sections[1] if number < 0 and len(sections) > 1 else (
+                  sections[2] if number == 0 and len(sections) > 2 else sections[0])
+        count = section.count('%')
+        if count > 1:
+            raise ValueError('Unsupported Excel percentage format; enter explicit quantity text')
+        if count:
+            return '{0:f}'.format(number * 100).replace('.', decimal_symbol) + '%'
+    return raw.replace('.', decimal_symbol)
+
+
+def _annotations(path, sheet_name, quantity_columns=(), decimal_symbol='.'):
     """Retain special cell kinds without retaining XML trees or dense matrices."""
     result = {}
     with zipfile.ZipFile(path) as archive:
         parts, epoch1904 = _parts(archive)
-        dates = set()
+        dates, percentages = set(), {}
+        quantity_columns = set(quantity_columns)
         if 'xl/styles.xml' in archive.namelist():
             with archive.open('xl/styles.xml') as stream:
                 styles = ET.parse(stream).getroot()
             custom = dict((int(x.get('numFmtId')), x.get('formatCode', '')) for x in styles.iter(NS + 'numFmt'))
+            formats = {9: '0%', 10: '0.00%'}
+            formats.update(custom)
             xfs = styles.find(NS + 'cellXfs')
             for index, xf in enumerate(xfs if xfs is not None else ()):
                 number = int(xf.get('numFmtId', '0'))
                 code = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', '', custom.get(number, '')).lower()
                 if number in tuple(range(14, 23)) + (45, 46, 47) or re.search(r'[ydhs]|m{2}', code):
                     dates.add(index)
+                percent_code = formats.get(number, '')
+                if '%' in re.sub(r'"[^"]*"|\\.', '', percent_code):
+                    percentages[index] = percent_code
         with archive.open(parts[sheet_name]) as stream:
             events = ET.iterparse(stream, events=('start', 'end'))
             unused, root = next(events)
@@ -247,6 +305,12 @@ def _annotations(path, sheet_name):
                             converted = date.isoformat() if date.time() != datetime.time() else date.date().isoformat()
                         except (ValueError, OverflowError):
                             problem = 'Invalid Excel date'
+                    elif kind == 'n' and col in quantity_columns and cached is not None and cached.text:
+                        try:
+                            converted = _quantity_number(cached.text, percentages.get(int(cell.get('s', '0')), ''),
+                                                         decimal_symbol)
+                        except (ValueError, InvalidOperation) as ex:
+                            problem = values.text(ex)
                     if problem or converted is not None:
                         result[(row_index, col)] = (problem, converted)
                 row.clear()
@@ -255,9 +319,11 @@ def _annotations(path, sheet_name):
     return result
 
 
-def read_import(path, identity):
+def read_import(path, identity, decimal_symbol='.'):
     """Refuse missing/mismatched identity or damaged originals before staging."""
     current = _identity(identity)
+    if decimal_symbol not in ('.', ','):
+        raise ValueError('Unsupported document decimal symbol')
     meta = core.read_meta(path)
     try:
         exported = _identity(json.loads(meta.get('model_id', 'null')))
@@ -273,6 +339,9 @@ def read_import(path, identity):
                 meta[key] = u''.join(meta[key + '_{0:04d}'.format(i)]
                                     for i in range(int(meta[key + '_parts'])))
         specs, catalogue = json.loads(meta['columns']), json.loads(meta['categories'])
+        schedule = schedule_context(meta)
+        if schedule and (len(catalogue) != 1 or catalogue[0]['category_id'] != 'schedule'):
+            raise ValueError('Invalid schedule worksheet mapping')
         spatial_mode = meta.get('spatial_mode', '')
         if spatial_mode and (spatial_mode not in rooms.CATEGORY_IDS or meta.get('rows_mode') != 'instances'):
             raise ValueError('Invalid spatial mode')
@@ -305,20 +374,27 @@ def read_import(path, identity):
         rows, seen = [], set()
         for category in catalogue:
             name, keys = category['sheet'], category['columns']
-            if name not in names or keys[:len(FIXED)] != list(FIXED) or any(k not in columns for k in keys[len(FIXED):]):
+            linked_columns = keys[-2:] == list(LINK_FIELDS)
+            parameter_keys = keys[len(FIXED):-2] if linked_columns else keys[len(FIXED):]
+            if name not in names or keys[:len(FIXED)] != list(FIXED) or any(k not in columns for k in parameter_keys):
                 raise ValueError('Category sheet or column mapping missing')
-            annotations = _annotations(path, name)
+            by_column = dict((logic.column_id(s), s) for s in specs)
+            quantities = [i for i, key in enumerate(keys) if key in by_column and by_column[key]['storage'] == 'Double']
+            annotations = _annotations(path, name, quantities, decimal_symbol)
             for index, record in enumerate(core.iter_sheet_rows(path, name)):
                 if index == 0:
-                    by_column = dict((logic.column_id(s), s) for s in specs)
-                    expected = list(HEADERS) + [logic.spec_label(by_column[k]) for k in keys[len(FIXED):]]
+                    expected = list(HEADERS) + [logic.spec_label(by_column[k]) for k in parameter_keys] + (list(LINK_HEADERS) if linked_columns else [])
                     if record != expected:
                         raise ValueError('Column headers or order changed; export a new workbook')
                     continue
                 if not any(record):
                     continue
                 record += [''] * max(0, len(keys) - len(record))
-                uid = record[1]
+                element_uid = record[1]
+                link_uid = record[len(FIXED) + len(parameter_keys) + 1] if linked_columns else ''
+                uid = logic.row_key(dict(unique_id=element_uid, link_unique_id=link_uid)) if element_uid else ''
+                if link_uid and not element_uid:
+                    raise ValueError('Linked row is missing its element UniqueId')
                 is_new = bool(spatial_mode and not uid and not record[0])
                 if not is_new and (not uid or uid in seen or uid not in originals):
                     raise ValueError('Missing, duplicated or unexported UniqueId: ' + uid)
@@ -329,17 +405,19 @@ def read_import(path, identity):
                 uid = 'new:{0}:{1}'.format(name, index + 1) if is_new else uid
                 seen.add(uid)
                 original = [uid, category['category_id'], ''] if is_new else originals[uid]
-                if original[1] != category['category_id']:
+                if not schedule and original[1] != category['category_id']:
                     raise ValueError('Row moved to a different category sheet')
                 cells = []
-                for column, key in enumerate(keys[len(FIXED):], len(FIXED)):
+                for column, key in enumerate(parameter_keys, len(FIXED)):
                     problem, converted = annotations.get((index, column), ('', None))
                     baseline = None if is_new else json.loads(original[positions[key]])
                     if baseline is not None and (not isinstance(baseline, list) or len(baseline) != 3):
                         raise ValueError('Original cell damaged')
                     cells.append(dict(column_id=key, text=converted if converted is not None else record[column],
                                       original=baseline, problem=problem))
-                rows.append(dict(unique_id=uid, element_id=record[0], category=record[2],
+                rows.append(dict(unique_id=uid if is_new else element_uid, link_unique_id=link_uid,
+                                 is_linked=bool(link_uid), source=record[-2] if linked_columns else 'This model',
+                                 element_id=record[0], category=record[2],
                                  type_unique_id=original[2], cells=cells, is_new=is_new))
         return dict(rows=rows, specs=specs, meta=meta)
     except (KeyError, TypeError, IndexError, ValueError) as ex:
@@ -360,7 +438,7 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     validate returns (parsed, clear, problem); its detached results can be
     cached by the caller for checkbox recalculation inside the preview dialog.
     """
-    by_uid = dict((r['unique_id'], r) for r in current_rows)
+    by_uid = dict((logic.row_key(r), r) for r in current_rows)
     specs = dict((logic.column_id(s), s) for s in workbook['specs'])
     counts = dict(rows_matched=0, rows_not_found=0, change=0, already_matching=0, conflict=0, problem=0)
     spatial_mode = workbook['meta'].get('spatial_mode', '')
@@ -373,6 +451,8 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
     # unchanged cells too so converging rows cannot silently disagree.
     target_types = {}
     for file_row in workbook['rows']:
+        if logic.is_linked(file_row):
+            continue
         if file_row.get('is_new'):
             fields = dict((c['column_id'], c['text']) for c in file_row['cells'])
             record = dict(unique_id=file_row['unique_id'], mode=spatial_mode,
@@ -418,6 +498,9 @@ def preview(workbook, current_rows, choices=None, blank_clears=False, validate=N
                 if not problem:
                     target_types[row['unique_id']] = 'type-id:' + tid
     for file_row in workbook['rows']:
+        if logic.is_linked(file_row):
+            counts['linked_ignored'] = counts.get('linked_ignored', 0) + 1
+            continue
         if file_row.get('is_new'):
             continue  # Creation was reviewed above; it is not a missing model row.
         row = by_uid.get(file_row['unique_id'])

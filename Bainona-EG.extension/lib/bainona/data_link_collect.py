@@ -42,7 +42,7 @@ def _name(element):
     except Exception:
         # IronPython cannot always invoke the ElementType.Name getter.
         from Autodesk.Revit import DB
-        return _text(DB.Element.Name.GetValue(element))
+        return _text(DB.Element.Name.__get__(element))
 
 
 def _check_mode(rows_mode):
@@ -300,6 +300,13 @@ def _cell(doc, param, linked=False):
         if storage == 'Double':
             raw = float(param.AsDouble())
             display = _text(param.AsValueString())
+            if has_value and not display:
+                from Autodesk.Revit import DB
+                actual_spec = param.Definition.GetDataType()
+                if actual_spec == getattr(DB.SpecTypeId, 'Number', None):
+                    # Number parameters may omit AsValueString; ask Revit to
+                    # format the unitless value with the document's locale.
+                    display = _text(DB.UnitFormatUtils.Format(doc.GetUnits(), actual_spec, raw, True))
         elif storage == 'Integer':
             raw = int(param.AsInteger())
             display = _text(param.AsValueString())
@@ -336,22 +343,23 @@ def resolve_parameter(doc, source, spec):
     return source.get_Parameter(reader) if reader is not None else None
 
 
-def type_catalogue(doc):
+def type_catalogue(doc, sort_keys=None):
     """All type labels make suffixes stable across filtered loads and Apply."""
     from Autodesk.Revit import DB
     return logic.type_choices([(_text(typ.FamilyName), _name(typ), _id_text(typ.Id))
-                               for typ in DB.FilteredElementCollector(doc).WhereElementIsElementType()])
+                               for typ in DB.FilteredElementCollector(doc).WhereElementIsElementType()], sort_keys)
 
 
-def type_cell(doc, element, catalogue, names, by_id=None):
+def type_cell(doc, element, catalogue, names, by_id=None, sort_keys=None, choices_cache=None):
     """Detached per-element selector. Ownership is an early warning only."""
     from Autodesk.Revit import DB
     is_type = isinstance(element, DB.ElementType)
     tid = element.Id if is_type else element.GetTypeId()
-    valid, reason = [], u''
+    valid, valid_numbers, reason = [], [], u''
     if not is_type:
         try:
-            valid = [_id_text(eid) for eid in element.GetValidTypes()]
+            valid_numbers = [id_int(eid) for eid in element.GetValidTypes()]
+            valid = [unicode(cid) if cid is not None else u'' for cid in valid_numbers]
         except Exception as ex:
             reason = u'Cannot read valid types: {0}'.format(ex)
     if getattr(doc, 'IsLinked', False):
@@ -367,8 +375,17 @@ def type_cell(doc, element, catalogue, names, by_id=None):
     raw = _id_text(tid)
     by_id = by_id if by_id is not None else dict((cid, name) for name, cid in catalogue)
     label = by_id.get(raw, u'')
-    choices = [(by_id[cid], cid) for cid in set(valid) if cid in by_id]
-    choices.sort(key=lambda item: (logic._natural_key(item[0]), item[0]))
+    # Sort Python integers rather than reparsing/lexically sorting every label.
+    # Keep the original API order (and any duplicates) in valid_type_ids.
+    cache_key = (_id_text(element.Category.Id) if element.Category is not None else u'',
+                 None in valid_numbers, tuple(sorted(set(cid for cid in valid_numbers if cid is not None))))
+    choices = choices_cache.get(cache_key) if choices_cache is not None else None
+    if choices is None:
+        choices = [(by_id[cid], cid) for cid in set(valid) if cid in by_id]
+        choices.sort(key=lambda item: sort_keys[item[0]] if sort_keys is not None else
+                     (logic._natural_key(item[0]), item[0]))
+        if choices_cache is not None:
+            choices_cache[cache_key] = choices
     return dict(raw=raw, display=label, has_value=id_int(tid) not in (None, -1),
                 storage='ElementId', editable=not bool(reason), reason=reason, can_clear=False,
                 valid_type_ids=valid, choices=choices,
@@ -411,15 +428,35 @@ def element_id_choices(doc, rows, specs):
             dropdowns.append(column)
         else:
             cache_key = 'names'
+        if cls is None and rows and not any(
+                (row.get('cells', {}).get(column) or {}).get('editable') for row in rows):
+            # Read-only everywhere (e.g. a host reference): no model-wide name list.
+            cache_key = 'none'
+            cache.setdefault(cache_key, [])
         if cache_key not in cache:
-            collector = DB.FilteredElementCollector(doc)
-            elements = collector.OfClass(cls) if cls is not None else collector
-            cache[cache_key] = [(_name(element), _id_text(element.Id))
-                                for element in elements if _name(element)]
+            if cls is None:
+                # Unknown target class: name-match across types and instances. Revit
+                # refuses to iterate a collector with no filter (seen live on a door
+                # schedule), so the two complementary Where* filters are required.
+                cache[cache_key] = [(_name(element), _id_text(element.Id))
+                                    for where in ('WhereElementIsElementType', 'WhereElementIsNotElementType')
+                                    for element in getattr(DB.FilteredElementCollector(doc), where)()
+                                    if _name(element)]
+            else:
+                cache[cache_key] = [(_name(element), _id_text(element.Id))
+                                    for element in DB.FilteredElementCollector(doc).OfClass(cls)
+                                    if _name(element)]
         candidates = set(cache[cache_key])
         for row in rows:
             cell = row.get('cells', {}).get(column)
-            if cell and cell.get('raw') is not None and int(cell['raw']) < 0 and cell.get('display'):
+            raw = cell.get('raw') if cell else None
+            if raw in (None, u'', '') or not cell.get('display'):
+                continue  # unset ElementId parameter reads as ''
+            try:
+                negative = int(raw) < 0
+            except (TypeError, ValueError):
+                continue
+            if negative:
                 candidates.add((cell['display'], cell['raw']))
         choices[column] = sorted(candidates)
     return choices, dropdowns
@@ -434,11 +471,13 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
         element_ids, specs = list(element_ids), list(specs)
         readers = _parameter_readers(doc, specs)
         has_type_column = any(logic.column_id(s) == logic.TYPE_COLUMN for s in specs)
-        catalogue, type_names = type_catalogue(doc) if has_type_column else ([], [])
+        type_sort_keys, type_choices_cache = {}, {}
+        catalogue, type_names = type_catalogue(doc, type_sort_keys) if has_type_column else ([], [])
         type_labels = dict((cid, name) for name, cid in catalogue)
         rows, total = [], len(element_ids)
         for index, eid in enumerate(element_ids):
             row = {'unique_id': u'', 'element_id': u'', 'category': u'',
+                   'source': u'This model',
                    'category_id': u'', 'family': u'', 'type': u'', 'type_id': u'',
                    'type_unique_id': u'',
                    'has_geometry': False, 'is_type': rows_mode == 'types', 'cells': {}}
@@ -464,7 +503,8 @@ def read_rows(doc, element_ids, specs, rows_mode, progress=None):
                 cells = {}
                 for spec in specs:
                     if logic.column_id(spec) == logic.TYPE_COLUMN:
-                        cells[logic.TYPE_COLUMN] = type_cell(doc, element, catalogue, type_names, type_labels)
+                        cells[logic.TYPE_COLUMN] = type_cell(doc, element, catalogue, type_names, type_labels,
+                                                            type_sort_keys, type_choices_cache)
                         continue
                     owner = spec['owner']
                     if row['is_type'] and owner != 'type':

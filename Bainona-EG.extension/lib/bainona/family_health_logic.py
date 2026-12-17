@@ -48,7 +48,7 @@ ALL_CHECKS = (
 )
 
 CHECK_LABELS = {
-    CHECK_NO_INSTANCES: u'No instances (purge candidate)',
+    CHECK_NO_INSTANCES: u'No placed instances',
     CHECK_UNUSED_TYPES: u'Types with no instances',
     CHECK_IN_PLACE: u'In-place family (warn)',
     CHECK_MANY_TYPES: u'Many types (> threshold)',
@@ -58,7 +58,7 @@ CHECK_LABELS = {
 }
 
 CHECK_SEVERITY = {
-    CHECK_NO_INSTANCES: SEVERITY_WARN,
+    CHECK_NO_INSTANCES: SEVERITY_INFO,
     CHECK_UNUSED_TYPES: SEVERITY_INFO,
     CHECK_IN_PLACE: SEVERITY_WARN,
     CHECK_MANY_TYPES: SEVERITY_WARN,
@@ -135,7 +135,8 @@ def make_family_health_row(
     nested_family_count=None,
     is_shared=False,
     host_kind='none',
-    type_names=None
+    type_names=None,
+    purge_candidate=None
 ):
     """Construct a validated family health dictionary."""
     row = {
@@ -151,6 +152,7 @@ def make_family_health_row(
         'is_shared': bool(is_shared),
         'host_kind': str(host_kind).lower() if host_kind else 'none',
         'type_names': [_text(t) for t in (type_names or [])],
+        'purge_candidate': purge_candidate,
         'findings': [],
         'findings_text': u'',
         'has_problems': False,
@@ -211,15 +213,32 @@ def normalize_family_name(name):
 # INDIVIDUAL HEALTH CHECKS
 # -----------------------------------------------------------------------------
 
+def is_purge_candidate(family_id, symbol_ids, unused_ids):
+    """Tri-state Revit purge decision: True/False, or None if unavailable.
+
+    An empty symbol list alone is never proof that a family is unused.
+    All inputs are detached integer ids; unused_ids is collected once per audit.
+    """
+    if unused_ids is None:
+        return None
+    if family_id in unused_ids:
+        return True
+    return bool(symbol_ids) and all(sid in unused_ids for sid in symbol_ids)
+
+
 def check_no_instances(fam):
-    """Check if family has zero placed instances in the project."""
-    if fam.get('instance_count', 0) == 0:
-        return HealthFinding(
-            CHECK_NO_INSTANCES,
-            u"No instances placed in project (purge candidate)",
-            SEVERITY_WARN
-        )
-    return None
+    """Report zero placements without assuming the family is unused."""
+    if fam.get('instance_count', 0) != 0:
+        return None
+    candidate = fam.get('purge_candidate')
+    if candidate is True:
+        return HealthFinding(CHECK_NO_INSTANCES,
+                             u'No placed instances (purge candidate)', SEVERITY_WARN)
+    if candidate is False:
+        return HealthFinding(CHECK_NO_INSTANCES,
+                             u'No placed instances (retained by Revit)', SEVERITY_INFO)
+    return HealthFinding(CHECK_NO_INSTANCES,
+                         u'No placed instances (check before purging)', SEVERITY_INFO)
 
 
 def check_unused_types(fam, only_placed=True):
@@ -519,7 +538,7 @@ def build_health_report_sheets(families, summary, project_name=u'Active Project'
         [u'Project Name', _text(project_name), u'', u''],
         [u'Audit Date', _text(date_str), u'', u''],
         [u'Total Families in Project', total_fams, u'info', u'All loadable and in-place families'],
-        [u'Families with Findings', prob_fams, u'warn' if prob_fams > 0 else u'info', u'Families flagged by one or more health checks'],
+        [u'Families with Findings', prob_fams, u'warn' if any(f.get('has_warnings') for f in families) else u'info', u'Families flagged by one or more health checks'],
         [u'Nested Family Count', u'N/A', u'info', u'Nested family count is omitted (opening each family is too slow in a project). Purge belongs to Model Cleanup.'],
         [u'', u'', u'', u''],
         [u'CHECK BREAKDOWN', u'FLAGGED COUNT', u'SEVERITY', u'DESCRIPTION'],
@@ -528,6 +547,10 @@ def build_health_report_sheets(families, summary, project_name=u'Active Project'
     for chk in ALL_CHECKS:
         count = by_check.get(chk, 0)
         sev = CHECK_SEVERITY.get(chk, SEVERITY_WARN)
+        if chk == CHECK_NO_INSTANCES and any(
+                f.check_id == chk and f.severity == SEVERITY_WARN
+                for fam in families for f in fam.get('findings', [])):
+            sev = SEVERITY_WARN
         desc = CHECK_LABELS.get(chk, chk)
         summary_rows.append([desc, count, sev, u''])
 
@@ -568,7 +591,8 @@ def build_health_report_sheets(families, summary, project_name=u'Active Project'
     # Sort families by Category, then Family Name
     sorted_fams = sorted(families, key=lambda f: (f.get('category', u'').lower(), f.get('name', u'').lower()))
     for fam in sorted_fams:
-        status_str = u'Problem' if fam.get('has_problems') else u'Clean'
+        status_str = (u'Problem' if fam.get('has_warnings') else
+                      u'Info' if fam.get('has_problems') else u'Clean')
         fam_rows.append([
             fam.get('name', u''),
             fam.get('category', u''),

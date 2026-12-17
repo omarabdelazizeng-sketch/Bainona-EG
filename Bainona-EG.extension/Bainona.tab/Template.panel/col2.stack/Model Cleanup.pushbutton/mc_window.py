@@ -8,6 +8,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Windows.Controls import TreeViewItem
 from System.Windows.Threading import DispatcherTimer
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.model_cleanup_logic import (
     GROUP_KEYS, LABELS, RULES, HELP, summaries, confirmation_ok, delete_plan)
 from bainona.merge_purge_logic import text_type
@@ -56,6 +57,8 @@ class ModelCleanupWindow(OABaseWindow):
         self._timer.Tick += self.UIe_search_tick
         self._busy = False
         self._refresh_grid()
+        enable_range_tick(self.UI_items, lambda row: row.Ticked,
+                          self._set_item_ticks, can_tick=lambda row: row.CanTick)
 
     def _save_state(self):
         self.session_state = dict(group=self._group, search=text_type(self.UI_search.Text),
@@ -95,22 +98,33 @@ class ModelCleanupWindow(OABaseWindow):
         finally:
             self._busy = False
 
+    def _set_item_ticks(self, items, value, refresh=True):
+        if self._busy:
+            return
+        self._busy = True
+        try:
+            for row in items:
+                if not self._index[row.Id]['protected']:
+                    if value:
+                        self._selected.add(row.Id)
+                    else:
+                        self._selected.discard(row.Id)
+                    row.Ticked = value
+            self._disarm()
+            if refresh:
+                self.UI_items.Items.Refresh()
+            self._counts()
+        finally:
+            self._busy = False
+
     def UIe_tick(self, sender, args):
         if self._busy or sender.DataContext is None:
             return
-        eid = sender.DataContext.Id
-        row = self._index[eid]
-        value = bool(sender.IsChecked)
-        if value == (eid in self._selected):
+        row = sender.DataContext
+        if bool(sender.IsChecked) == (row.Id in self._selected):
             return  # Deferred initial binding notification.
-        if row['protected']:
-            return
-        if value:
-            self._selected.add(eid)
-        else:
-            self._selected.discard(eid)
-        self._disarm()
-        self._counts()
+        # Avoid recreating the clicked checkbox during Checked/Unchecked.
+        self._set_item_ticks([row], bool(sender.IsChecked), refresh=False)
 
     def UIe_group(self, sender, args):
         if self._busy:

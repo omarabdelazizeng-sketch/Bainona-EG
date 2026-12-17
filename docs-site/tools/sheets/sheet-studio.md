@@ -253,12 +253,12 @@ The **Export** tab is a high-volume multi-format publisher. It handles file nami
     - **NWC:** Navisworks cache models from 3D views.
     - **IFC:** Industry Foundation Classes models from 3D views (IFC4 or IFC2x3 CV2.0).
     - **Schedules → Excel:** Multi-tab Excel workbook (`<model> Schedules <yyyy-MM-dd>.xlsx`) containing placed or standalone schedules.
-4. Configure PDF and DWG export options:
+4. Configure PDF and DWG export options. A format's settings card appears only while that format is ticked; values are kept when it is hidden:
     - **PDF modes:**
         - **One file per sheet:** Creates individual PDF files.
         - **One combined file:** Merges all exported sheets into a single PDF.
         - **Combined, grouped by:** Merges sheets into separate PDFs based on a parameter (e.g. Discipline or Package).
-        - Set **Colour** (Color, Grayscale, Black Lines), **Raster quality**, and toggle the four hide options (crop boundaries, scope boxes, reference planes, unreferenced view tags).
+        - Set **Colour** (Color, Grayscale, Black Lines), **Processing** (Vector / Raster), **Raster quality**, and toggle the four hide options (crop boundaries, scope boxes, reference planes, unreferenced view tags).
     - **DWG options:** Select a saved export setup and choose whether to export views on sheets and links as external references (xrefs).
 5. Enable AutoCAD clean-up for DWG exports:
     - **Viewport frames to non-plot layer:** Moves paper-space viewport boundary lines to `G-ANNO-NPLT` (set to Plot = No, Off).
@@ -332,7 +332,7 @@ When publishing IFC files, validating model data against an Information Delivery
 
 ## Notes & limits
 
-- **Tool version:** 1.0.0.0, verified in Revit.
+- **Tool version:** 1.4.1.0, verified in Revit.
 - **Replaces:** Sheet Creator and Sheet Manager were retired in extension 1.49.0. Sheet Studio does everything they did.
 - **Revit versions:** Fully supported on Revit 2022 through 2026. Newer features (such as Sheet Collections in Revit 2025+ and revision cloud IDs in Revit 2023.1+) are capability-checked and degrade gracefully in earlier Revit versions.
 - **No virtual printer required:** PDF export uses Revit's native `Document.Export(..., PDFExportOptions)` API introduced in Revit 2022. No external PDF printers or PDF driver installations are needed.

@@ -215,6 +215,7 @@ foreach ($theme in @('light', 'dark')) {
                 $win.FindName('UI_output_folder').Text = 'D:\Issues\{yyyy}-{MM}-{dd} Tender'
                 foreach ($entry in @(
                     @('UI_pdf_group', 'Current Revision'), @('UI_pdf_colour', 'Color'),
+                    @('UI_pdf_processing', 'Vector'),
                     @('UI_pdf_quality', 'High (300 DPI)'), @('UI_dwg_setup', '<Revit default>'),
                     @('UI_name_separator', ' - '), @('UI_existing_policy', 'Overwrite'),
                     @('UI_export_profile', 'Office default'), @('UI_export_group_by', 'Discipline'))) {
@@ -274,6 +275,54 @@ foreach ($theme in @('light', 'dark')) {
                 $orientationTexts = @(Descendants $exportGrid | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.Text -eq 'Landscape' -and $_.IsVisible })
                 Assert ($orientationTexts.Count -gt 0 -and $orientationTexts[0].ActualWidth -ge 65) "Landscape orientation is clipped ($theme)"
                 $checks += 3
+                # T5: each format's settings card is visible only while its format is ticked.
+                $formatKeys = @('pdf', 'dwg', 'dgn', 'dwf', 'image', 'nwc', 'ifc', 'schedules')
+                function Assert-Cards([string[]]$visible, [string]$when) {
+                    foreach ($key in $formatKeys) {
+                        $card = $win.FindName("UI_options_$key")
+                        Assert ($null -ne $card) "Missing settings card UI_options_$key ($theme)"
+                        $want = if ($visible -contains $key) { 'Visible' } else { 'Collapsed' }
+                        Assert ("$($card.Visibility)" -eq $want) "UI_options_$key should be $want $when ($theme), is $($card.Visibility)"
+                    }
+                }
+                function Assert-Hint([string]$want, [string]$when) {
+                    $hint = $win.FindName('UI_options_hint')
+                    Assert ($null -ne $hint) "Missing UI_options_hint ($theme)"
+                    Assert ("$($hint.Visibility)" -eq $want) "UI_options_hint should be $want $when ($theme), is $($hint.Visibility)"
+                }
+                Pump
+                Assert-Cards @('pdf', 'dwg') 'with only PDF + DWG ticked'
+                Assert-Hint 'Collapsed' 'with PDF + DWG ticked'
+                $checks += 10
+                foreach ($key in @('dgn', 'dwf', 'image', 'nwc', 'ifc', 'schedules')) {
+                    $win.FindName("UI_format_$key").IsChecked = $true; Pump
+                    Assert-Cards (@('pdf', 'dwg', $key)) "after ticking $key"
+                    $win.FindName("UI_format_$key").IsChecked = $false; Pump
+                    Assert-Cards @('pdf', 'dwg') "after unticking $key"
+                    $checks += 2
+                }
+                # A value set in a hidden card survives hide / show.
+                $dgnTick = $win.FindName('UI_format_dgn'); $dgnXrefs = $win.FindName('UI_dgn_xrefs')
+                $dgnTick.IsChecked = $true; Pump
+                $dgnXrefs.IsChecked = $false
+                $dgnTick.IsChecked = $false; Pump
+                Assert ($dgnXrefs.IsChecked -eq $false) "Hidden DGN value was reset ($theme)"
+                $dgnTick.IsChecked = $true; Pump
+                Assert ($dgnXrefs.IsChecked -eq $false) "DGN value changed after hide/show ($theme)"
+                $dgnTick.IsChecked = $false; $dgnXrefs.IsChecked = $true; Pump
+                $checks += 2
+                # No format ticked: all cards hidden and the hint appears.
+                $win.FindName('UI_format_pdf').IsChecked = $false
+                $win.FindName('UI_format_dwg').IsChecked = $false; Pump
+                Assert-Cards @() 'with no format ticked'
+                Assert-Hint 'Visible' 'with no format ticked'
+                $win.FindName('UI_format_pdf').IsChecked = $true; Pump
+                Assert-Hint 'Collapsed' 'after re-ticking PDF'
+                Assert-Cards @('pdf') 'after re-ticking PDF'
+                # Restore PDF + DWG so later checks are unaffected.
+                $win.FindName('UI_format_dwg').IsChecked = $true; Pump
+                Assert-Cards @('pdf', 'dwg') 'after restoring PDF + DWG'
+                $checks += 6
                 if ($OutDir) {
                     $settingsScroll = $win.FindName('UI_export_settings_scroll')
                     $settingsScroll.ScrollToTop(); $exportGrid.ScrollIntoView($firstRow, $exportGrid.Columns[0]); Pump

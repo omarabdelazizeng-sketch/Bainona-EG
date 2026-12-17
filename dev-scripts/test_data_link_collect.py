@@ -499,7 +499,7 @@ class CollectorTests(unittest.TestCase):
 
         typ = IronPythonType(102, self.walls, name=u'نوع حائط')
         doc = Document([typ])
-        with mock.patch.object(DB, 'Element', NS(Name=NS(GetValue=lambda e: e.fallback_name))):
+        with mock.patch.object(DB, 'Element', NS(Name=NS(__get__=lambda e: e.fallback_name))):
             row = collect.read_rows(doc, [typ.Id], [], 'types')[0]
         self.assertEqual(row['type'], u'نوع حائط')
 
@@ -516,6 +516,30 @@ class CollectorTests(unittest.TestCase):
         with mock.patch.object(collect.time, 'time', side_effect=[10.0, 10.125]):
             collect.collect_type_ids(doc, [])
         self.assertEqual(collect.last_timings['collect_type_ids'], 0.125)
+
+    def test_elementid_choices_unknown_class_filters_before_iterating(self):
+        # Live Revit 2025: a door schedule with a non Level/Phase/Material ElementId
+        # field threw "The collector does not have a filter applied" on Load.
+        thing = Element(12, self.walls)
+        thing.Name = u'Thing'
+        class Strict(object):
+            def __init__(self, doc):
+                self.filtered = False
+            def WhereElementIsElementType(self):
+                self.filtered = True
+                return []
+            def WhereElementIsNotElementType(self):
+                self.filtered = True
+                return [thing]
+            def __iter__(self):
+                raise AssertionError('iterated without a filter')
+        spec = dict(key='builtin:-999', owner='instance', storage='ElementId', name='Ref')
+        rows = [dict(cells={'builtin:-999|instance': dict(raw=u'', display=u'', editable=True)}),  # unset id
+                dict(cells={})]
+        with mock.patch.object(DB, 'FilteredElementCollector', Strict):
+            choices, dropdowns = collect.element_id_choices(None, rows, [spec])
+        self.assertEqual(choices['builtin:-999|instance'], [(u'Thing', u'12')])
+        self.assertEqual(dropdowns, [])
 
     def test_view_info_guards_missing_and_unsupported_visibility(self):
         doc = Document()

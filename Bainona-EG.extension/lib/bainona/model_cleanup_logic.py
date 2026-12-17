@@ -114,7 +114,12 @@ def delete_plan(rows, selected, confirmation):
         allowed = set(row['allowed_ids'])
         if eid not in allowed or any(i <= 0 for i in allowed):
             raise ValueError('Invalid declared deletion set.')
-        if row['group'] != 'families' and allowed != set([eid]):
+        # internal_ids: the item's own category-less sub-elements Revit deletes with
+        # it (merge_purge_logic.owned_internal_ids). Nothing else may be declared.
+        internals = set(row.get('internal_ids') or [])
+        if not internals.issubset(allowed) or eid in internals:
+            raise ValueError('Invalid declared internal ids.')
+        if row['group'] != 'families' and allowed.difference(internals) != set([eid]):
             raise ValueError('Only a family may declare additional symbol ids.')
         if occupied.intersection(allowed):
             raise ValueError('Overlapping deletion sets.')

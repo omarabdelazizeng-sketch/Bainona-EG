@@ -1,6 +1,46 @@
 # TEST_CASES — Place Link All Coords
 
-> Tool version under test: **1.1.0.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+> Tool version under test: **1.2.1.0** (`script.py` and `bundle.yaml`). Older `vN.N` labels below are kept for history.
+
+## 1.2.1.0 confirmation (27.11.2026, agent-runtime tests of the button code, owner accepted)
+- [x] Site dialog: 10/10 copies (5 mirrored) named, pinned, verified; `output.update_progress` 0..10
+- [x] Computed fallback, normal reference: 7/7 placed, 4 mirrored, all verified, `OA_LINK_SITE|` in Comments
+- [x] Computed fallback, MIRRORED reference: formula still found (0.0000 ft), 7/7 placed, 3 mirrored, verified
+- [ ] Still worth a glance on the next real run: the output-window bar fills, nothing left in Revit's title bar
+
+## Progress bar (27.11.2026 -- logic confirmed in 1.2.1.0, see above)
+- [ ] Site dialog run: the output window shows a progress bar that fills to N of N
+- [ ] Nothing is left in Revit's title bar after the run (no "Placing link instances ... Cancelling...")
+
+## Revit site dialog method + mirrored fallback (site dialog CONFIRMED 27.11.2026 -> 1.2.0.0)
+
+First button run (Revit 2024.2): 94 copies of `1BR-XXX-MOD-ID-000002`, 47 mirrored, all
+placed, named and verified. A run on a host WITHOUT shared coordinates stopped cleanly
+("The host model and the link do not share the same coordinate system"), nothing placed.
+
+Bundle files only (`plac_site_dialog.py`, `script.py`, `plac_window.py`, XAML): a pyRevit
+**Reload** is enough. Work on COPIES of the link files (a local folder), never the server.
+
+### Site dialog method (default)
+- [ ] The first output line shows the tool running from the expected checkout
+- [ ] Window shows "3. Placement Method" with **Revit site dialog (recommended)** selected
+- [ ] Empty host: link the coordinate file Origin-to-Origin, Manage > Coordinates > Acquire from it
+- [ ] Link an apartment copy once (any method), open the tool, pick it, tick 3 sites, Place
+- [ ] The Location and Site dialog flashes once per site and closes by itself
+- [ ] Each new copy shows its site under **Shared Site** in Properties (not `<Not Shared>`), and is pinned
+- [ ] Output summary: N placed and verified, seconds per copy
+- [ ] A site that is mirrored in the federated model comes out mirrored (output says "(mirrored)")
+- [ ] Save the host: **no** "Location Position Changed" prompt (if it appears: Do not save, and report)
+- [ ] Link Manager > Site Audit before/after on the apartment: no differences
+- [ ] Re-run with the same sites ticked -> all SKIPPED, nothing duplicated
+- [ ] Touch the dialog by hand while it flashes (or click Cancel) -> run rolls back, nothing placed, reason printed
+- [ ] Revit in another language (if available) -> refuses with a message pointing to "Computed (fallback)"
+- [ ] Large link (25-44 sites): completes; note the seconds per copy in the summary
+
+### Computed (fallback)
+- [ ] Choose **Computed (fallback)** -> runs the old flow (needs one copy linked by shared coordinates)
+- [ ] Tick sites that are mirrored (B units) -> copies are placed MIRRORED and verified (before: the whole run failed)
+- [ ] Copies read `<Not Shared>` and carry `OA_LINK_SITE|<site>` in Comments, as before
 
 ## 1.1.0.0 baseline (was v2.0)
 

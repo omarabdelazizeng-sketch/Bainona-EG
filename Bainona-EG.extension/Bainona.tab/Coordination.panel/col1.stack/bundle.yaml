@@ -1,0 +1,5 @@
+# Explicit order (pyRevit otherwise uses os.listdir order). A stack holds max 3 -- this one is full.
+layout:
+  - Builder Work Manager
+  - Relinquish All Mine
+  - Workset Rules

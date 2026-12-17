@@ -68,6 +68,7 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main, c feature, v fix, b failed attempt.
 Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit.
@@ -176,7 +177,7 @@ def _collect_sheets_data(doc):
             except Exception:
                 pass
 
-            crop_param = view.get_Parameter(BuiltInParameter.VIEWER_CROP_REGION_ACTIVE)
+            crop_param = view.get_Parameter(BuiltInParameter.VIEWER_CROP_REGION)
             crop_locked = crop_param.IsReadOnly if crop_param is not None else False
 
             vps_data.append({
@@ -306,7 +307,7 @@ def main():
                         except Exception as ex:
                             crop_action = 'Scope box failed: {0}'.format(str(ex))
             elif window.result_crop_option == 'crop_box':
-                crop_param = target_view.get_Parameter(BuiltInParameter.VIEWER_CROP_REGION_ACTIVE)
+                crop_param = target_view.get_Parameter(BuiltInParameter.VIEWER_CROP_REGION)
                 if crop_param is not None and crop_param.IsReadOnly:
                     crop_action = 'Skipped (locked by template)'
                 else:

@@ -48,6 +48,7 @@ from System.Windows.Interop import HwndSource, WindowInteropHelper
 from System.Drawing import Graphics
 
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from ss_export import ExportMixin
 from bainona.sheet_studio_logic import (natural_sort_key, search_matches, filter_matches,
                                         normalise_state, save_json, preference_path,
@@ -410,6 +411,8 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             collection = ObservableCollection[SheetRow]()
             self._collections[name] = collection
             getattr(self, name).ItemsSource = collection
+        enable_range_tick(self.UI_sheets_grid, lambda row: row.IsSelected,
+                          self._set_sheet_ticks)
         self._group_options = [(p['key'], p['label']) for p in self._specs]
         if snapshot['has_collections']:
             self._group_options.insert(0, ('collection', 'Sheet Collection'))
@@ -835,6 +838,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             if path in ('Number', 'Name'):
                 col.CellStyle = self._cell_style(self._edit_keys[path.lower()])
             grid.Columns.Add(col)
+        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks)
 
     def _apply_columns(self, names=('UI_sheets_grid', 'UI_placeholders_grid')):
         for grid_name in names:
@@ -925,6 +929,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             col.CellTemplate = template
 
             grid.Columns.Insert(grid.Columns.Count - 1, col)
+        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks)
 
     def _assign_sort_keys(self):
         for name in GRID_NAMES:
@@ -1129,6 +1134,11 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         else:
             self._ticked_ids.discard(row.Id)
 
+    def _set_sheet_ticks(self, rows, value):
+        for row in rows:
+            self._set_tick(row, value)
+        self._refresh_ticks()
+
     def _refresh_ticks(self):
         if not self._commit_active():
             return
@@ -1146,8 +1156,11 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
                 node = getattr(node, 'Parent', None)
 
     def UIe_select_visible(self, sender, e):
+        if sender.Tag != 'invert':
+            self._set_sheet_ticks(list(self._visible), sender.Tag == 'all')
+            return
         for row in self._visible:
-            self._set_tick(row, not row.IsSelected if sender.Tag == 'invert' else sender.Tag == 'all')
+            self._set_tick(row, not row.IsSelected)
         self._refresh_ticks()
 
     def UIe_grid_key_down(self, sender, e):
@@ -1163,22 +1176,10 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             elif e.Key == Key.C:
                 self._copy_cells()
                 e.Handled = True
-        elif e.Key == Key.Space:
-            rows = list(sender.SelectedItems)
-            if not rows:
-                rows = list(set(c.Item for c in sender.SelectedCells))
-            value = not all(r.Id in self._ticked_ids for r in rows)
-            for row in rows:
-                self._set_tick(row, value)
-            self._refresh_ticks()
-            e.Handled = True
 
     def UIe_tick_all(self, sender, e):
         # A mixed header click always selects the visible rows.
-        value = sender.IsChecked is not False
-        for row in self._visible:
-            self._set_tick(row, value)
-        self._refresh_ticks()
+        self._set_sheet_ticks(list(self._visible), sender.IsChecked is not False)
 
     def UIe_btn_columns(self, sender, e):
         if not self._commit_active():

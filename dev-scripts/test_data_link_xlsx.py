@@ -25,7 +25,7 @@ IDENTITY = dict(kind='file', creation_guid='12345678-1234-1234-1234-123456789012
 COL = 'builtin:-100|instance'
 TYPECOL = 'guid:12345678-1234-1234-1234-123456789012|type'
 NS = excel.NS
-TOOL = ROOT / 'Bainona-EG.extension/Bainona.tab/Parameters.panel/Data Link.pushbutton'
+TOOL = ROOT / 'Bainona-EG.extension/Bainona.tab/Parameters.panel/col1.stack/Data Link.pushbutton'
 
 
 def spec(key='builtin:-100', owner='instance', storage='String', name='Comments', data_type=''):
@@ -397,6 +397,7 @@ class BoundaryTests(unittest.TestCase):
         case=HandlerTests()
         case.setUp()
         handler,mod=case.handler,case.mod
+        case.doc.GetUnits=lambda:types.SimpleNamespace(DecimalSymbol='Dot')
         workbook=dict(rows=[dict(unique_id='u1',type_unique_id='t1',cells=[dict(column_id=COL,text='new',original=['old','old',True],problem='')])],
                       specs=[spec()],meta=dict(rows_mode='instances'))
         case.doc.elements['u1']=types.SimpleNamespace(Id=1)

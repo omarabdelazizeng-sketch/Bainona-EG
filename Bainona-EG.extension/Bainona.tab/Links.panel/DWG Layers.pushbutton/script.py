@@ -18,6 +18,8 @@ tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit.
 
+  - [23.11.2026] pending test -- The DWG list and layer grid show only DWGs visible in the target views (view-specific imports in their owner view, model DWGs collected in the view); changing target views refilters, unticks layers that drop out and never applies them; empty-state message when no DWG is in the target views.
+  - [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
   - [21.11.2026] 1.0.0.0 pending test -- Initial release: per-view DWG layer visibility, colour and weight with profiles.
 """
 
@@ -50,6 +52,7 @@ from bainona.ids import id_int, make_id
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed
 from bainona.dwg_layers_logic import (
     DwgLayerRow,
+    dwg_types_in_view,
     format_colour_hex,
 )
 from dwgl_window import OA_DwgLayersWindow
@@ -72,7 +75,7 @@ def _is_template_controlling_vg(template):
         return False
     try:
         non_controlled = template.GetNonControlledTemplateParameterIds()
-        import_param_id = ElementId(BuiltInParameter.VIS_GRAPHICS_OVERRIDES_IMPORT)
+        import_param_id = ElementId(BuiltInParameter.VIS_GRAPHICS_IMPORT)
         return not non_controlled.Contains(import_param_id)
     except Exception:
         return False
@@ -137,6 +140,7 @@ def _collect_dwgs_and_layers(doc, active_view):
 
     dwg_dict = {}       # dwg_type_id -> dwg_info
     layer_dict = {}     # (dwg_type_id, layer_name) -> DwgLayerRow
+    instances = []      # per-instance placement, for the target-view scope
 
     for inst in collector:
         cat = inst.Category
@@ -160,6 +164,13 @@ def _collect_dwgs_and_layers(doc, active_view):
             owner_view = doc.GetElement(inst.OwnerViewId)
             if owner_view:
                 owner_view_name = owner_view.Name
+
+        instances.append({
+            'id': id_int(inst.Id),
+            'type_id': type_id,
+            'view_specific': bool(view_specific),
+            'owner_view_id': id_int(inst.OwnerViewId) if view_specific else None,
+        })
 
         if type_id not in dwg_dict:
             dwg_dict[type_id] = {
@@ -220,7 +231,45 @@ def _collect_dwgs_and_layers(doc, active_view):
 
     dwg_info_list = sorted(list(dwg_dict.values()), key=lambda d: d['name'].lower())
     layer_rows = list(layer_dict.values())
-    return dwg_info_list, layer_rows
+    return dwg_info_list, layer_rows, instances
+
+
+class _DwgViewIndex(object):
+    """Read-only: which DWG types have an instance in given views (cached per view).
+
+    The window calls dwg_ids_in_views when the target views change; each view is
+    collected once per dialog session, so opening the tool on a model with
+    hundreds of views does not collect all of them up front.
+    """
+
+    def __init__(self, doc, instances):
+        self._doc = doc
+        self._instances = instances
+        self._has_model_instances = any(not i['view_specific'] for i in instances)
+        self._cache = {}
+
+    def _for_view(self, view_id):
+        if view_id in self._cache:
+            return self._cache[view_id]
+        visible = set()
+        if self._has_model_instances:
+            try:
+                ids = (FilteredElementCollector(self._doc, make_id(view_id))
+                       .OfClass(ImportInstance)
+                       .ToElementIds())
+                visible = set(id_int(eid) for eid in ids)
+            except Exception:
+                # A view that cannot be collected cannot display a model DWG either.
+                visible = set()
+        result = dwg_types_in_view(self._instances, view_id, visible)
+        self._cache[view_id] = result
+        return result
+
+    def dwg_ids_in_views(self, view_ids):
+        result = set()
+        for vid in view_ids or []:
+            result |= self._for_view(vid)
+        return result
 
 
 # =============================================================================
@@ -453,7 +502,7 @@ def main():
         active_view = uidoc.ActiveView
         active_view_id = id_int(active_view.Id) if active_view else None
 
-        dwg_info_list, layer_rows = _collect_dwgs_and_layers(doc, active_view)
+        dwg_info_list, layer_rows, instances = _collect_dwgs_and_layers(doc, active_view)
         if not dwg_info_list:
             output.print_md('**DWG Layers**: No CAD links or imported DWG instances found in this document.')
             break
@@ -461,7 +510,9 @@ def main():
         view_info_list = _collect_views(doc, active_view_id)
 
         # Open modal WPF window
-        window = OA_DwgLayersWindow(dwg_info_list, layer_rows, view_info_list, active_view_id)
+        view_index = _DwgViewIndex(doc, instances)
+        window = OA_DwgLayersWindow(dwg_info_list, layer_rows, view_info_list, active_view_id,
+                                    dwg_ids_in_views=view_index.dwg_ids_in_views)
         window.ShowDialog()
 
         action = window.result_action

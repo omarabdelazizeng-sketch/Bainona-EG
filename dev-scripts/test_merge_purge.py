@@ -84,6 +84,25 @@ class Decisions(unittest.TestCase):
             with self.assertRaises(ValueError):
                 L.validate_deleted_ids(1, deleted, [1, 10, 11])
 
+    def test_owned_internals_are_only_categoryless_element_or_graphicsstyle(self):
+        # Live Revit 2025: TextNoteType 853316 -> 853317 Element, 853318 GraphicsStyle,
+        # 853319 Element, then its TextNote users; a FamilySymbol -> 1 Element.
+        deps = [(853316, 'TextNoteType', False), (853317, 'Element', False),
+                (853318, 'GraphicsStyle', False), (853319, 'Element', False),
+                (853320, 'TextNote', True), (49584, 'ViewFamilyType', False),
+                (500, 'Element', True)]
+        self.assertEqual(L.owned_internal_ids(853316, deps), [853317, 853318, 853319])
+        allowed = [853316] + L.owned_internal_ids(853316, deps)
+        self.assertTrue(L.validate_deleted_ids(853316, [853316, 853317, 853318, 853319], allowed))
+        with self.assertRaises(ValueError):  # a cascade into a view type stays refused
+            L.validate_deleted_ids(853316, [853316, 853317, 49584], allowed)
+        self.assertEqual(L.owned_internal_ids(1, []), [])
+        # Linear dimension style 288 owns an unnamed base-class ElementType (296).
+        self.assertEqual(L.owned_internal_ids(288, [(296, 'ElementType', False, ''),
+                                                    (297, 'ElementType', False, 'Arrow 30 Degree'),
+                                                    (298, 'ElementType', False, None),
+                                                    (299, 'DimensionType', False, '')]), [296])
+
     def test_optimised_target_filter_matches_full_plan_validation(self):
         rows = [row(1), row(2), row(3), row(4, builtin=True), row(5, uses=None),
                 row(6, kind='dimension', subtype='Linear')]

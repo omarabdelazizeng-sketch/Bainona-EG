@@ -20,6 +20,7 @@ import wpf
 
 from System.Collections.ObjectModel import ObservableCollection
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.align_viewports_logic import (
     compute_target_sheet_center,
     calculate_move_distance_mm,
@@ -106,6 +107,8 @@ class OA_AlignViewportsWindow(OABaseWindow):
         self._all_rows = []
         self._collection = ObservableCollection[TargetSheetRow]()
         self.UI_grid.ItemsSource = self._collection
+        enable_range_tick(self.UI_grid, lambda row: row.IsSelected,
+                          self._set_view_ticks, can_tick=lambda row: row.IsEligible)
 
         # Initialize UI controls
         self._init_reference_combos()
@@ -326,6 +329,12 @@ class OA_AlignViewportsWindow(OABaseWindow):
             row.StatusDisplay = u'Error: {0}'.format(str(ex))
             row.IsSelected = False
 
+    def _set_view_ticks(self, items, value):
+        for row in items:
+            row.IsSelected = value
+        self._rebuild_collection()
+        self._update_status_bar()
+
     def _rebuild_collection(self):
         """Filter _all_rows into the ObservableCollection."""
         search = (self.UI_txt_search.Text or '').strip().lower()
@@ -390,18 +399,11 @@ class OA_AlignViewportsWindow(OABaseWindow):
 
     def UIe_btn_select_all(self, sender, e):
         self._show_msg('')
-        for row in self._collection:
-            if row.IsEligible:
-                row.IsSelected = True
-        self._rebuild_collection()
-        self._update_status_bar()
+        self._set_view_ticks([row for row in self._collection if row.IsEligible], True)
 
     def UIe_btn_select_none(self, sender, e):
         self._show_msg('')
-        for row in self._all_rows:
-            row.IsSelected = False
-        self._rebuild_collection()
-        self._update_status_bar()
+        self._set_view_ticks(self._all_rows, False)
 
     def UIe_filter_changed(self, sender, e):
         if not self._ui_ready:

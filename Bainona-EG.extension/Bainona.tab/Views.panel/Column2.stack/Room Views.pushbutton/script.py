@@ -18,6 +18,8 @@ How-To:
 Templates can control scale, detail, phase and crop; conflicts are reported.
 
 Last Updates:
+- [23.11.2026] pending test -- Default callout type: a Floor Plan type named Callout/Enlarged, else the host plan's own type, else the first Floor Plan type, Detail only as a last resort, all checked valid for the host plans; labels show the family, e.g. Callout (Floor Plan); a saved choice is kept only while valid; Create is blocked when the callout type is not valid for a host plan.
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- First build
 """
 import math
@@ -38,7 +40,7 @@ def _name(element):
     try:
         return text_type(element.Name)
     except Exception:
-        return text_type(DB.Element.Name.GetValue(element))
+        return text_type(DB.Element.Name.__get__(element))
 
 
 def _phase_id(view):
@@ -73,13 +75,25 @@ def _collect(doc):
     for view in DB.FilteredElementCollector(doc).OfClass(DB.View):
         existing.append(_name(view))
         if not view.IsTemplate and isinstance(view, DB.ViewPlan) and view.ViewType == DB.ViewType.FloorPlan and view.GenLevel:
-            plans.append(Choice(id_int(view.Id), _name(view), _phase_id(view), id_int(view.GenLevel.Id)))
+            plans.append(Choice(id_int(view.Id), _name(view), _phase_id(view), id_int(view.GenLevel.Id),
+                                type_id=id_int(view.GetTypeId())))
     plans.sort(key=lambda p: (p.label.lower(), p.key))
     types = dict((kind, []) for kind in logic.KINDS)
+    callout_families = {DB.ViewFamily.FloorPlan: ('FloorPlan', 'Floor Plan'), DB.ViewFamily.Detail: ('Detail', 'Detail')}
     for typ in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType):
         family = typ.ViewFamily
-        for kind, families in [('callout', (DB.ViewFamily.FloorPlan, DB.ViewFamily.Detail)),
-                               ('elevation', (DB.ViewFamily.Elevation,)), ('section', (DB.ViewFamily.Section,))]:
+        if family in callout_families:
+            code, caption = callout_families[family]
+            valid = set()
+            for plan in plans:
+                try:
+                    if DB.ViewSection.IsViewFamilyTypeValidForCallout(doc, typ.Id, make_id(plan.key)):
+                        valid.add(plan.key)
+                except Exception:
+                    pass
+            types['callout'].append(Choice(id_int(typ.Id), u'{0} ({1})'.format(_name(typ), caption),
+                                           family=code, valid_hosts=valid, type_name=_name(typ)))
+        for kind, families in [('elevation', (DB.ViewFamily.Elevation,)), ('section', (DB.ViewFamily.Section,))]:
             if family in families:
                 types[kind].append(Choice(id_int(typ.Id), _name(typ)))
     for values in types.values():

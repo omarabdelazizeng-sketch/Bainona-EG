@@ -71,6 +71,8 @@ TODO:
 
 _____________________________________________________________________
 Last Updates:
+- [23.11.2026] pending test -- Check Revit unused elements before calling unplaced families purge candidates; use neutral wording when used or unknown.
+- [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. Failed attempts are counted
@@ -691,7 +693,7 @@ def execute_thumbnails(app, params):
                     # Find ViewFamilyType for 3D views
                     vft_id = None
                     for vft in FilteredElementCollector(fam_doc).OfClass(ViewFamilyType):
-                        if vft.ViewFamily == ViewFamily.ThreeD:
+                        if vft.ViewFamily == ViewFamily.ThreeDimensional:
                             vft_id = vft.Id
                             break
 

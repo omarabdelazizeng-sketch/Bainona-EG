@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Export presentation only. Dispatch detached jobs; never export from WPF."""
 import copy
+from bainona.grid_ticks import enable_range_tick
 import json
 import os
 import re
@@ -29,7 +30,8 @@ from bainona.export_profiles import (load_last_profile, load_profile, list_profi
 from bainona.issue_register import issue_folder_name, pending_state
 from bainona.folder_tree import FolderTreeProfile, get_folders_to_create, creation_paths
 from bainona.name_tokens import build_token_values, TOKEN_PATTERN
-from bainona.sheet_studio_logic import natural_sort_key, counted
+from bainona.sheet_studio_logic import natural_sort_key, counted, range_ticks
+from System.Windows.Input import Keyboard, ModifierKeys
 from System.Windows.Threading import DispatcherTimer
 
 # Bump when the file-naming rules change, so saved export results that were
@@ -68,6 +70,11 @@ class ExportMixin(object):
         self._export_rebuilding = False
         self._export_editing = False
         self._export_rows = []
+        self._export_last_tick = None
+        self._export_view_last_tick = None
+        self.UI_export_grid.ItemsSource = ObservableCollection[Object]()
+        enable_range_tick(self.UI_export_grid, lambda row: row.IsSelected,
+                          self._set_export_file_ticks)
         self._export_sources = []
         self._export_previous_rows = {}
         state = self.session_state.setdefault('export', {})
@@ -143,6 +150,8 @@ class ExportMixin(object):
         self.UI_pdf_group.SelectedIndex = keys.index(group) if group in keys else 0
         self.UI_pdf_colour.ItemsSource = ['Color', 'Grayscale', 'Black & White']
         self.UI_pdf_colour.SelectedIndex = ['Color', 'Grayscale', 'Blackline'].index(pdf.get('color_depth', 'Color'))
+        self.UI_pdf_processing.ItemsSource = ['Vector', 'Raster']
+        self.UI_pdf_processing.SelectedIndex = ['Vector', 'Raster'].index(pdf.get('processing', 'Vector'))
         self.UI_pdf_quality.ItemsSource = ['High (300 DPI)', 'Presentation (600)', 'Medium (150 DPI)', 'Low (72 DPI)']
         self.UI_pdf_quality.SelectedIndex = ['High', 'Presentation', 'Medium', 'Low'].index(pdf.get('raster_quality', 'High'))
         for key in ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags'):
@@ -302,6 +311,7 @@ class ExportMixin(object):
         pdf = {'mode': 'combined' if self.UI_pdf_combined.IsChecked else 'grouped' if self.UI_pdf_grouped.IsChecked else 'per_sheet',
                'group_parameter': self._pdf_group_choices[max(0, self.UI_pdf_group.SelectedIndex)][0],
                'color_depth': ['Color', 'Grayscale', 'Blackline'][max(0, self.UI_pdf_colour.SelectedIndex)],
+               'processing': ['Vector', 'Raster'][max(0, self.UI_pdf_processing.SelectedIndex)],
                'raster_quality': ['High', 'Presentation', 'Medium', 'Low'][max(0, self.UI_pdf_quality.SelectedIndex)]}
         for key in ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags'):
             pdf[key] = bool(getattr(self, 'UI_' + key).IsChecked)
@@ -727,6 +737,7 @@ class ExportMixin(object):
                 self._export_views = self._view_loader(include_schedules=bool(self.UI_format_schedules.IsChecked)) if self._view_loader else []
                 self.UI_source_views_label.Text = 'Views ({0})'.format(len(self._export_views))
                 self.UI_export_view_choices.Children.Clear()
+                self._export_view_last_tick = None
                 for row in self._export_views:
                     box = CheckBox()
                     text = TextBlock()
@@ -756,6 +767,7 @@ class ExportMixin(object):
             self._export_views = self._view_loader(include_schedules=bool(self.UI_format_schedules.IsChecked)) if self._view_loader else []
             self.UI_source_views_label.Text = 'Views ({0})'.format(len(self._export_views))
             self.UI_export_view_choices.Children.Clear()
+            self._export_view_last_tick = None
             for row in self._export_views:
                 box = CheckBox()
                 text = TextBlock()
@@ -780,11 +792,30 @@ class ExportMixin(object):
         self._rebuild_export()
 
     def UIe_export_view_tick(self, sender, e):
-        if sender.IsChecked:
-            self._view_ticks.add(sender.Tag)
-        else:
-            self._view_ticks.discard(sender.Tag)
-        schedule_source = any(s['unique_id'] == sender.Tag and is_format_supported(s, 'schedules')
+        value = bool(sender.IsChecked)
+        shift = bool(Keyboard.Modifiers & ModifierKeys.Shift)
+        boxes = [box for box in self.UI_export_view_choices.Children
+                 if box.Visibility == Visibility.Visible]
+        keys = range_ticks([box.Tag for box in boxes], self._export_view_last_tick,
+                           sender.Tag, shift)
+        self._export_view_last_tick = sender.Tag
+        if len(keys) > 1:
+            wanted = set(keys)
+            for box in boxes:
+                if box.Tag in wanted:
+                    box.IsChecked = value  # does not raise Click
+        # Final _view_ticks first: schedule materialising must see all of it.
+        for tag in keys:
+            if value:
+                self._view_ticks.add(tag)
+            else:
+                self._view_ticks.discard(tag)
+        for tag in keys:
+            self._apply_export_view_tick(tag, value)
+        self._rebuild_export()
+
+    def _apply_export_view_tick(self, tag, checked):
+        schedule_source = any(s['unique_id'] == tag and is_format_supported(s, 'schedules')
                               for s in self._export_views or [])
         if schedule_source:
             # A source tick edits workbook membership, not the whole workbook.
@@ -799,13 +830,12 @@ class ExportMixin(object):
         for row in self._export_previous_rows.get('views', []):
             if schedule_source and row.data['format'] == 'schedules':
                 continue
-            if any(key.startswith(sender.Tag + '|') for key in row.data['row_keys']):
-                row.IsSelected = bool(sender.IsChecked)
+            if any(key.startswith(tag + '|') for key in row.data['row_keys']):
+                row.IsSelected = bool(checked)
                 if row.IsSelected:
                     self._export_unchecked.discard(row.Key)
                 else:
                     self._export_unchecked.add(row.Key)
-        self._rebuild_export()
 
     def _debounced_export_rebuild(self):
         timer = getattr(self, '_export_setting_timer', None)
@@ -873,32 +903,65 @@ class ExportMixin(object):
         if self._ready and hasattr(self, '_export_rows'):
             self._show_export_rows()
 
-    def UIe_export_tick(self, sender, e):
+    def _set_export_file_ticks(self, items, value, refresh=True):
         self._export_file_selection = True
-        row = sender.DataContext
-        row.IsSelected = bool(sender.IsChecked)
-        if row.data['format'] == 'schedules':
-            for key in row.data['row_keys']:
-                self._export_file_ticks[key] = row.IsSelected
-                self._export_unchecked.discard(key)
-        if row.IsSelected:
-            self._export_unchecked.discard(row.Key)
-        else:
-            self._export_unchecked.add(row.Key)
-        self._update_export_footer()
-        self._capture_export_state()
-
-    def UIe_export_select(self, sender, e):
-        self._export_file_selection = True
-        for row in list(self.UI_export_grid.ItemsSource):
-            row.IsSelected = sender.Tag == 'all' or sender.Tag == 'invert' and not row.IsSelected
-            if row.IsSelected:
+        for row in items:
+            row.IsSelected = value
+            if row.data['format'] == 'schedules':
+                for key in row.data['row_keys']:
+                    self._export_file_ticks[key] = value
+                    self._export_unchecked.discard(key)
+            if value:
                 self._export_unchecked.discard(row.Key)
             else:
                 self._export_unchecked.add(row.Key)
-        self._show_export_rows()
+        if refresh:
+            self.UI_export_grid.Items.Refresh()
         self._update_export_footer()
         self._capture_export_state()
+
+    def UIe_export_tick(self, sender, e):
+        # The clicked checkbox already shows its new state.
+        clicked = sender.DataContext
+        if not hasattr(clicked, 'Key') or not hasattr(clicked, 'data'):
+            return  # recycled container without a row
+        value = bool(sender.IsChecked)
+        shift = bool(Keyboard.Modifiers & ModifierKeys.Shift)
+        if not shift:
+            self._export_last_tick = clicked.Key
+            self._set_export_file_ticks([clicked], value, refresh=False)
+            return
+        # Header sorting reorders grid.Items, not ItemsSource: use Items.
+        visible = [row for row in self.UI_export_grid.Items
+                   if hasattr(row, 'Key') and hasattr(row, 'data')]
+        by_key = dict((row.Key, row) for row in visible)
+        blocked = [row.Key for row in visible if row.data.get('unsuitable')]
+        keys = range_ticks([row.Key for row in visible], self._export_last_tick,
+                           clicked.Key, True, blocked)
+        self._export_last_tick = clicked.Key
+        rows = [by_key[key] for key in keys if key in by_key]
+        if clicked.Key not in by_key:
+            rows = [clicked]
+        if len(rows) <= 1:
+            self._set_export_file_ticks(rows, value, refresh=False)
+            return
+        # Items.Refresh() throws mid-edit, so commit first; if a commit is
+        # refused keep the ticks but skip the repaint.
+        grid = self.UI_export_grid
+        committed = (grid.CommitEdit(DataGridEditingUnit.Cell, True)
+                     and grid.CommitEdit(DataGridEditingUnit.Row, True))
+        self._set_export_file_ticks(rows, value, refresh=bool(committed))
+
+    def UIe_export_select(self, sender, e):
+        rows = list(self.UI_export_grid.ItemsSource)
+        if sender.Tag == 'invert':
+            checked = [row for row in rows if row.IsSelected]
+            unchecked = [row for row in rows if not row.IsSelected]
+            self._set_export_file_ticks(checked, False, refresh=False)
+            self._set_export_file_ticks(unchecked, True, refresh=False)
+        else:
+            self._set_export_file_ticks(rows, sender.Tag == 'all', refresh=False)
+        self._show_export_rows()
 
     def UIe_export_begin_edit(self, sender, e):
         e.Cancel = e.Column.Header != 'File Name'
@@ -1285,9 +1348,8 @@ class ExportMixin(object):
             return
         settings = self._get_export_settings()
         selected = [r.data for r in self._export_rows if r.IsSelected]
-        tree = FolderTreeProfile.from_dict(settings['folder_tree'])
-        folders = get_folders_to_create(tree, self._folder_context(), [r['folder'] for r in selected])
         try:
+            folders = get_folders_to_create([r['folder'] for r in selected])
             creation_paths(self._resolved_export_root(), folders, [r['relative_path'] for r in selected])
         except ValueError as ex:
             self.UI_export_message.Text = unicode(ex)
@@ -1349,7 +1411,6 @@ class ExportMixin(object):
         self._dispatch('export', {'jobs': jobs, 'root': self._resolved_export_root(),
                                   'policy': settings['existing_policy'], 'options': options,
                                   'report_csv': settings['report_csv'], 'open_folder': settings['open_folder'],
-                                  'folders_to_create': folders,
                                   'profile': self._export_profile_name,
                                   'issue': settings['issue_options'],
                                   'members': members})

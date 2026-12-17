@@ -23,6 +23,7 @@ from System.Windows.Forms import (
     DialogResult as WinDialogResult,
 )
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 
 from Autodesk.Revit.DB import ElementId, ViewFamily
 from pyrevit import script as pyscript
@@ -104,6 +105,8 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
 
         self._dt_disciplines = dt
         self.UI_disciplines_grid.ItemsSource = dt.DefaultView
+        enable_range_tick(self.UI_disciplines_grid, lambda row: bool(row[self._discipline_tick_key()]),
+                          self._set_discipline_ticks)
 
         template_names = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
         col_fp = self._get_column(self.UI_disciplines_grid, 'FP Template')
@@ -241,6 +244,22 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
     # DataTable column key in the same order as XAML columns
     _DT_KEYS = ['Enabled', 'Name', 'Prefix', 'Suffix',
                 'FloorPlan', 'CeilingPlan', 'FPTemplateName', 'CPTemplateName']
+
+    def _discipline_tick_key(self):
+        column = self.UI_disciplines_grid.CurrentCell.Column
+        for index, candidate in enumerate(self.UI_disciplines_grid.Columns):
+            if candidate is column and index < len(self._DT_KEYS):
+                key = self._DT_KEYS[index]
+                if key in ('Enabled', 'FloorPlan', 'CeilingPlan'):
+                    return key
+        return 'Enabled'
+
+    def _set_discipline_ticks(self, items, value):
+        key = self._discipline_tick_key()
+        for row in items:
+            row[key] = value
+        self.UI_disciplines_grid.Items.Refresh()
+        self._update_status()
 
     def UIe_disciplines_cell_edit_ending(self, sender, e):
         if str(e.EditAction) != 'Commit':

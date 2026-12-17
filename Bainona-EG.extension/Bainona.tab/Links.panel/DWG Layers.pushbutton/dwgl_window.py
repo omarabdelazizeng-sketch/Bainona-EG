@@ -21,6 +21,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import Visibility
 from System.Windows.Media import SolidColorBrush, Color as WpfColor, Colors
 from bainona.wpf import OABaseWindow
+from bainona.grid_ticks import enable_range_tick
 from bainona.dwg_layers_logic import (
     DwgLayerRow,
     apply_profile,
@@ -34,6 +35,8 @@ from bainona.dwg_layers_logic import (
     parse_colour,
     parse_weight,
     save_profile,
+    scope_changes_to_dwgs,
+    scope_rows_to_dwgs,
     sort_layers,
 )
 
@@ -261,6 +264,8 @@ class OA_ViewPickerWindow(OABaseWindow):
 
         self._views_collection = ObservableCollection[ViewDisplayItem]()
         self.UI_views_grid.ItemsSource = self._views_collection
+        enable_range_tick(self.UI_views_grid, lambda item: item.IsSelected,
+                          self._set_view_ticks, can_tick=lambda item: item.CanSelect)
 
         # Populate view types combo
         types = sorted(list(set(v.view_type for v in self._all_views)))
@@ -295,16 +300,16 @@ class OA_ViewPickerWindow(OABaseWindow):
     def UIe_filter_type_changed(self, sender, e):
         self._rebuild_collection()
 
-    def UIe_btn_select_all(self, sender, e):
-        for v in self._views_collection:
-            if v.CanSelect:
-                v.is_selected = True
+    def _set_view_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_collection()
 
+    def UIe_btn_select_all(self, sender, e):
+        self._set_view_ticks(list(self._views_collection), True)
+
     def UIe_btn_select_none(self, sender, e):
-        for v in self._views_collection:
-            v.is_selected = False
-        self._rebuild_collection()
+        self._set_view_ticks(list(self._views_collection), False)
 
     def UIe_btn_ok(self, sender, e):
         self.result_selected_ids = [v.view_id for v in self._all_views if v.is_selected]
@@ -321,7 +326,8 @@ class OA_ViewPickerWindow(OABaseWindow):
 class OA_DwgLayersWindow(OABaseWindow):
     """Main window for DWG Layers management."""
 
-    def __init__(self, dwg_info_list, layer_rows, view_info_list, active_view_id):
+    def __init__(self, dwg_info_list, layer_rows, view_info_list, active_view_id,
+                 dwg_ids_in_views=None):
         wpf.LoadComponent(self, PATH_MAIN_XAML)
         super(OA_DwgLayersWindow, self).__init__()
 
@@ -336,27 +342,60 @@ class OA_DwgLayersWindow(OABaseWindow):
         self._all_layer_items = [LayerDisplayItem(r.clone()) for r in layer_rows]
         self._all_views = list(view_info_list)
         self._active_view_id = active_view_id
+        # dwg_ids_in_views(view_ids) -> set of DWG type ids with an instance in
+        # those views (a Revit read supplied by script.py). None = no scoping.
+        self._dwg_ids_in_views = dwg_ids_in_views
+        self._all_dwg_infos = list(dwg_info_list)
+        self._scope_dwg_ids = None
 
         # Setup Batch Weight combo
         self.UI_cmb_batch_weight.ItemsSource = WEIGHT_OPTIONS
         self.UI_cmb_batch_weight.SelectedIndex = 0
 
-        # Setup DWG list
-        self._setup_dwg_list(dwg_info_list)
-
         # Setup Layer Grid ObservableCollection
         self._layer_collection = ObservableCollection[LayerDisplayItem]()
         self.UI_layers_grid.ItemsSource = self._layer_collection
+        enable_range_tick(self.UI_layers_grid, lambda item: item.IsSelected,
+                          self._set_layer_ticks)
 
-        # Refresh target views summary & rebuild grid
+        # Scope DWG list + grid to the target views, then build both
         self._update_target_views_summary()
-        self._rebuild_layers_grid()
+        self._refresh_scope()
 
     # =========================================================================
     # SETUP HELPERS
     # =========================================================================
 
+    def _refresh_scope(self):
+        """Limit the DWG list and layer grid to DWGs visible in the target views.
+
+        Rows of DWGs that drop out are unticked so nothing acts on them; their
+        staged edits are kept but never applied while they are out of scope.
+        """
+        if self._dwg_ids_in_views is not None:
+            self._scope_dwg_ids = set(self._dwg_ids_in_views(self.result_target_view_ids))
+        else:
+            self._scope_dwg_ids = None
+        in_scope = set(id(r) for r in self._scoped_rows())
+        for item in self._all_layer_items:
+            if id(item.row) not in in_scope:
+                item.IsSelected = False
+        infos = [d for d in self._all_dwg_infos
+                 if self._scope_dwg_ids is None or d.get('id') in self._scope_dwg_ids]
+        self._setup_dwg_list(infos)
+        self._rebuild_layers_grid()
+
+    def _scoped_rows(self):
+        return scope_rows_to_dwgs([item.row for item in self._all_layer_items], self._scope_dwg_ids)
+
+    def _scoped_items(self):
+        if self._scope_dwg_ids is None:
+            return list(self._all_layer_items)
+        return [item for item in self._all_layer_items if item.row.dwg_type_id in self._scope_dwg_ids]
+
     def _setup_dwg_list(self, dwg_info_list):
+        previous = self.UI_dwg_list.SelectedItem
+        previous_id = previous.dwg_type_id if previous is not None else None
         items = []
         # First entry: All DWGs
         total_instances = sum(item.get('instance_count', 1) for item in dwg_info_list)
@@ -381,7 +420,10 @@ class OA_DwgLayersWindow(OABaseWindow):
             ))
 
         self.UI_dwg_list.ItemsSource = items
-        self.UI_dwg_list.SelectedIndex = 0
+        # Keep the selected DWG when it is still in scope, else <All DWG Files>
+        keep = next((i for i, it in enumerate(items)
+                     if previous_id is not None and it.dwg_type_id == previous_id), 0)
+        self.UI_dwg_list.SelectedIndex = keep
 
     def _update_target_views_summary(self):
         count = len(self.result_target_view_ids)
@@ -413,13 +455,17 @@ class OA_DwgLayersWindow(OABaseWindow):
         return 'all'
 
     def _rebuild_layers_grid(self):
+        # Selection handlers fire while the window is still being built (XAML
+        # IsSelected, _setup_dwg_list's SelectedIndex): the grid does not exist yet.
+        if not hasattr(self, '_layer_collection'):
+            return
         dwg_filter = self._get_current_dwg_filter()
         vis_filter = self._get_current_visibility_filter()
         search_txt = self.UI_txt_search.Text.strip() if hasattr(self, 'UI_txt_search') else ''
 
-        # Filter the underlying rows
+        # Filter the underlying rows (only DWGs in the target views)
         matching_rows = filter_layers(
-            [item.row for item in self._all_layer_items],
+            self._scoped_rows(),
             search_text=search_txt,
             dwg_filter=dwg_filter,
             visibility_filter=vis_filter,
@@ -440,7 +486,13 @@ class OA_DwgLayersWindow(OABaseWindow):
         self._update_status_bar()
 
     def _update_status_bar(self):
-        total_layers = len(self._all_layer_items)
+        if self._scope_dwg_ids is not None and not self._scope_dwg_ids:
+            self.UI_status_label.Text = (
+                'No DWG is visible in the {0} target view(s). '
+                "Pick other views with 'Apply to views...' or open a view that shows a DWG."
+            ).format(len(self.result_target_view_ids))
+            return
+        total_layers = len(self._scoped_rows())
         showing_layers = len(self._layer_collection)
         ticked_layers = sum(1 for item in self._layer_collection if item.IsSelected)
         dwg_filter = self._get_current_dwg_filter() or 'All'
@@ -496,15 +548,16 @@ class OA_DwgLayersWindow(OABaseWindow):
     # SELECTION & VISIBILITY ACTIONS
     # =========================================================================
 
-    def UIe_btn_select_all(self, sender, e):
-        for item in self._layer_collection:
-            item.IsSelected = True
+    def _set_layer_ticks(self, items, value):
+        for item in items:
+            item.IsSelected = value
         self._rebuild_layers_grid()
 
+    def UIe_btn_select_all(self, sender, e):
+        self._set_layer_ticks(list(self._layer_collection), True)
+
     def UIe_btn_select_none(self, sender, e):
-        for item in self._layer_collection:
-            item.IsSelected = False
-        self._rebuild_layers_grid()
+        self._set_layer_ticks(list(self._layer_collection), False)
 
     def UIe_btn_show_ticked(self, sender, e):
         ticked = [item for item in self._layer_collection if item.IsSelected]
@@ -539,7 +592,7 @@ class OA_DwgLayersWindow(OABaseWindow):
         # For every layer of the affected DWGs: visible if in ticked_ids else hidden
         isolated_count = 0
         hidden_count = 0
-        for item in self._all_layer_items:
+        for item in self._scoped_items():
             if item.DwgName in affected_dwgs:
                 if item.row.subcategory_id in ticked_ids:
                     item.Visible = True
@@ -619,7 +672,7 @@ class OA_DwgLayersWindow(OABaseWindow):
         dwg_filter = self._get_current_dwg_filter()
         if not dwg_filter:
             # If "All DWGs" is selected, choose the first DWG or prompt
-            first_dwg = next((item.DwgName for item in self._all_layer_items if item.DwgName), None)
+            first_dwg = next((item.DwgName for item in self._scoped_items() if item.DwgName), None)
             if not first_dwg:
                 self._show_message('No DWG layers found to save.')
                 return
@@ -632,7 +685,7 @@ class OA_DwgLayersWindow(OABaseWindow):
 
         if dialog.result_profile_name:
             profile_name = dialog.result_profile_name
-            profile_data = create_profile(dwg_filter, [item.row for item in self._all_layer_items])
+            profile_data = create_profile(dwg_filter, self._scoped_rows())
             try:
                 save_profile(profile_name, profile_data)
                 self._show_message("Profile '{0}' saved successfully.".format(profile_name))
@@ -656,7 +709,7 @@ class OA_DwgLayersWindow(OABaseWindow):
                 # Apply to currently filtered layers (or all layers if All selected)
                 dwg_filter = self._get_current_dwg_filter()
                 target_items = [
-                    item for item in self._all_layer_items
+                    item for item in self._scoped_items()
                     if (not dwg_filter or item.DwgName == dwg_filter)
                 ]
 
@@ -693,7 +746,7 @@ class OA_DwgLayersWindow(OABaseWindow):
             self.result_target_view_ids = [self._active_view_id]
 
         self._update_target_views_summary()
-        self._update_status_bar()
+        self._refresh_scope()
 
     # =========================================================================
     # ACTION BAR: APPLY, RESET, CLOSE
@@ -701,10 +754,15 @@ class OA_DwgLayersWindow(OABaseWindow):
 
     def UIe_btn_apply(self, sender, e):
         current_rows = [item.row for item in self._all_layer_items]
-        changes = compute_diff(self._original_rows, current_rows)
+        all_changes = compute_diff(self._original_rows, current_rows)
+        # Never write layers of DWGs that are not visible in the target views.
+        changes = scope_changes_to_dwgs(all_changes, self._scope_dwg_ids)
 
         if not changes:
-            self._show_message('No layer changes staged to apply.')
+            if all_changes:
+                self._show_message('Staged changes are only on DWGs not visible in the target views; nothing to apply.')
+            else:
+                self._show_message('No layer changes staged to apply.')
             return
 
         if not self.result_target_view_ids:
