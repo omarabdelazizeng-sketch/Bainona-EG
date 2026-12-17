@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.60.1]
+### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
+- Template > Legends: the **List Symbols & Detail Catalog** button is now titled **List Symbols & Details**
+  (shorter on the ribbon; folder name unchanged).
+
 ## [1.60.0]
 ### Added (pending test: Model Health 1.0.0.0)
 - Model Health was written by Walid Qasim and first deployed from the office server; this release brings it into the repository unchanged.
