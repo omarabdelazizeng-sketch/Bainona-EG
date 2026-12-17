@@ -1,0 +1,41 @@
+# Bainona-EG -- Model Health.pushbutton
+# bundle.yaml
+
+title: Model Health
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 14.12.2026
+
+  Health check of the open model: 38 checks in 8 areas, scored 0 - 100.
+  The scan is READ ONLY - nothing in the model changes.
+  One-click fixes for the safe items (pins, workset moves, unused
+  templates / filters / groups / IMPORT line patterns, purge) - you see
+  the list first, and each fix is one Revit undo step.
+  Export an HTML report (print to PDF) + Excel file, in English or Arabic.
+  Every scan is saved: History shows the score over time.
+
+  How-To:
+    1. Click Model Health. The first time, choose what to check and press SAVE & SCAN.
+    2. Click an area card or a check to see its elements (Select / Show / Isolate / Copy IDs).
+    3. FIX or FIX SAFE ITEMS: tick the items, confirm. The model is scanned again.
+    4. EXPORT writes the report; HISTORY shows the score over time.
+
+  Notes:
+    * Scans and settings are saved in %APPDATA%\Bainona\health\<model>\
+    * Office standards: Settings > STANDARDS (can point to a shared .ini file).
+    * Elements owned by others / changed in central are never touched (listed as skipped).
+    * Never fixed automatically: unplaced rooms, empty sheets, imported CAD,
+      overlaps / warnings, materials, images, default view names.
+
+  Last Updates:
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number. "pending test" marks a
+  release not yet confirmed in Revit. Failed attempts are counted
+  until the next confirmed version resets them.
+
+  - [14.12.2026] 1.0.0.0 -- Initial release, pending test. Moved from the
+    stand-alone Model Health add-in into Bainona-EG (QA panel), Bainona look.
+author: Walid Qasim
+min_revit_ver: 2021
+max_revit_ver: 2026

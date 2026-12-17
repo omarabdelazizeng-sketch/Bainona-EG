@@ -1,0 +1,411 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Model Health" Height="840" Width="1300" MinHeight="640" MinWidth="1060"
+        WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource BgPage}"
+        ResizeMode="CanResize" WindowStartupLocation="CenterScreen">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="48"/>
+            </Grid.RowDefinitions>
+
+            <!-- ================= ROW 0: HEADER ================= -->
+            <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <Grid MouseLeftButtonDown="UIe_header_drag">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource BorderMedium}"/>
+                        <TextBlock Text="Model Health" Style="{DynamicResource OAWindowTitle}"/>
+                        <TextBlock Text="— Check the model, score it, fix the safe items" VerticalAlignment="Center" Margin="10,0,0,0"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="12"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                        <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+                        <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="36" Height="36" FontSize="20" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize"/>
+                        <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ================= ROW 1: SUMMARY ================= -->
+            <Border Grid.Row="1" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <Grid Margin="16,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- score ring (arc drawn in code) -->
+                    <Grid Grid.Column="0" Width="96" Height="96" Margin="0,0,18,0" VerticalAlignment="Center">
+                        <Ellipse x:Name="UI_ring_track" Width="96" Height="96" StrokeThickness="9" Stroke="{DynamicResource BorderLight}"/>
+                        <Path x:Name="UI_ring_arc" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource TextMuted}"/>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock x:Name="UI_ring_score" Text="-" FontFamily="{DynamicResource FontHeading}" FontWeight="Bold" FontSize="30"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock Text="/ 100" FontSize="10.5" HorizontalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,-4,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- verdict + chips -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="UI_verdict" Text="No scan yet" FontFamily="{DynamicResource FontHeading}" FontWeight="Bold" FontSize="20"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="UI_model_name" Text="" FontSize="13" Margin="14,3,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Border CornerRadius="11" Padding="10,2" Margin="0,0,6,0" Background="{DynamicResource BrandSuccessSoft}">
+                                <TextBlock x:Name="UI_chip_pass" Text="0 passed" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrandSuccess}"/>
+                            </Border>
+                            <Border CornerRadius="11" Padding="10,2" Margin="0,0,6,0" Background="{DynamicResource BrandCautionSoft}">
+                                <TextBlock x:Name="UI_chip_warn" Text="0 warnings" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrandCaution}"/>
+                            </Border>
+                            <Border CornerRadius="11" Padding="10,2" Margin="0,0,6,0" Background="{DynamicResource BrandDangerSoft}">
+                                <TextBlock x:Name="UI_chip_fail" Text="0 failed" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrandDanger}"/>
+                            </Border>
+                            <Border CornerRadius="11" Padding="10,2" Margin="0,0,6,0" Background="{DynamicResource BgCard}"
+                                    BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                                <TextBlock x:Name="UI_chip_na" Text="0 N/A" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock x:Name="UI_date_line" Text="" Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- actions -->
+                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="UI_btn_scan" Content="NEW SCAN" Width="110" Height="30" Margin="0,0,8,0"
+                                    Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_scan" ToolTip="Check the model again (read only - nothing is changed)"/>
+                            <Button x:Name="UI_btn_settings" Content="SETTINGS" Width="96" Height="30" Margin="0,0,8,0"
+                                    Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_settings" ToolTip="What to check in this model, and the office standards"/>
+                            <Button x:Name="UI_btn_history" Content="HISTORY" Width="90" Height="30" Margin="0,0,8,0"
+                                    Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_history" ToolTip="Score over time and every saved scan of this model"/>
+                            <Button x:Name="UI_btn_folder" Content="FOLDER" Width="80" Height="30"
+                                    Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_folder" ToolTip="Open the folder with the saved scans"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock Text="Report:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
+                            <ComboBox x:Name="UI_combo_lang" Width="92" Height="30" VerticalContentAlignment="Center" Margin="0,0,8,0">
+                                <ComboBoxItem Content="English"/>
+                                <ComboBoxItem Content="عربي"/>
+                            </ComboBox>
+                            <Button x:Name="UI_btn_export" Content="EXPORT" Width="90" Height="30" Margin="0,0,8,0"
+                                    Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_export" ToolTip="HTML report (print to PDF from the browser) + Excel file"/>
+                            <Button x:Name="UI_btn_fix_safe" Content="FIX SAFE ITEMS" Width="134" Height="30"
+                                    Style="{DynamicResource BrandAccentButton}" Click="UIe_btn_fix_safe"
+                                    ToolTip="Pins and workset moves together - nothing is deleted, nothing moves. You confirm first."/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ================= ROW 2: PROGRESS ================= -->
+            <Border x:Name="UI_progress_row" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource BgCard}"
+                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
+                <Grid Margin="16,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock x:Name="UI_progress_text" Text="Scanning ..." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4"/>
+                        <ProgressBar x:Name="UI_progress" Height="6" Minimum="0" Maximum="9" Value="0"/>
+                    </StackPanel>
+                    <Button x:Name="UI_btn_cancel_scan" Grid.Column="1" Content="Cancel" Width="80" Height="28" Margin="14,0,0,0"
+                            Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel_scan"/>
+                </Grid>
+            </Border>
+
+            <!-- ================= ROW 3: CONTENT ================= -->
+            <Grid Grid.Row="3" Margin="16,12,16,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*" MinHeight="120"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="2*" MinHeight="120"/>
+                </Grid.RowDefinitions>
+
+                <!-- area cards -->
+                <ListBox x:Name="UI_areas" Grid.Row="0" Background="Transparent" BorderThickness="0" Margin="-3,0,-3,8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         SelectionMode="Single" SelectionChanged="UIe_area_selected">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="3,0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="card" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}"
+                                                BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource BrandAccent}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource BrandNavy}"/>
+                                                <Setter TargetName="card" Property="BorderThickness" Value="2"/>
+                                                <Setter TargetName="card" Property="Background" Value="{DynamicResource BgSelected}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                <TextBlock Text="{Binding ScoreText}" FontFamily="{DynamicResource FontHeading}" FontWeight="Bold" FontSize="22" Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Level}" Value="good"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Level}" Value="watch"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Level}" Value="action"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Border Height="5" CornerRadius="2.5" Background="{DynamicResource BgAlt}" Margin="0,4,0,0" ClipToBounds="True">
+                                    <Border HorizontalAlignment="Stretch" CornerRadius="2.5" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding BarScale}" ScaleY="1"/>
+                                        </Border.RenderTransform>
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource TextMuted}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Level}" Value="good"><Setter Property="Background" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="watch"><Setter Property="Background" Value="{DynamicResource BrandCaution}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="action"><Setter Property="Background" Value="{DynamicResource BrandDanger}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+                                </Border>
+                                <TextBlock Text="{Binding CountText}" FontSize="11" Margin="0,4,0,0" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- filters -->
+                <Grid Grid.Row="1" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Checks" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button x:Name="UI_btn_all_areas" Content="All areas" Width="86" Height="26" Margin="0,0,12,0"
+                                Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_all_areas"/>
+                        <TextBlock Text="Show:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
+                        <ComboBox x:Name="UI_combo_status" Width="130" Height="26" VerticalContentAlignment="Center" SelectionChanged="UIe_filter_changed">
+                            <ComboBoxItem Content="All"/>
+                            <ComboBoxItem Content="Fail + Warn"/>
+                            <ComboBoxItem Content="Fail"/>
+                            <ComboBoxItem Content="Warn"/>
+                            <ComboBoxItem Content="Pass"/>
+                            <ComboBoxItem Content="N/A"/>
+                            <ComboBoxItem Content="Excluded"/>
+                        </ComboBox>
+                        <TextBlock x:Name="UI_filter_text" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource TextMuted}" FontSize="12"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
+                        <TextBox x:Name="UI_search" Width="220" Height="26" VerticalContentAlignment="Center" TextChanged="UIe_filter_changed"
+                                 ToolTip="Check id, name, area or value"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- checks grid -->
+                <DataGrid x:Name="UI_checks" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                          IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="None"
+                          Background="{DynamicResource BgCard}" RowBackground="{DynamicResource BgCard}"
+                          AlternatingRowBackground="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                          Foreground="{DynamicResource TextPrimary}" SelectionChanged="UIe_check_selected">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="150"/>
+                        <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="40"/>
+                        <DataGridTemplateColumn Header="Check" Width="*" MinWidth="240" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,1">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Tip}"/>
+                                        <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Note}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="120"/>
+                        <DataGridTextColumn Header="Pass" Binding="{Binding Pass}" Width="70"/>
+                        <DataGridTextColumn Header="Warn" Binding="{Binding Warn}" Width="70"/>
+                        <DataGridTextColumn Header="Weight" Binding="{Binding Weight}" Width="58"/>
+                        <DataGridTemplateColumn Header="Status" Width="84" SortMemberPath="Status">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="9" Padding="8,1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource TextMuted}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Pass"><Setter Property="Background" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Warn"><Setter Property="Background" Value="{DynamicResource BrandCaution}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Fail"><Setter Property="Background" Value="{DynamicResource BrandDanger}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Excluded"><Setter Property="Background" Value="{DynamicResource BorderLight}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BgCard}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Excluded"><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Elements" Binding="{Binding Elements}" Width="70"/>
+                        <DataGridTemplateColumn Header="Fix" Width="70" SortMemberPath="FixText">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Click="UIe_row_fix" Cursor="Hand" Focusable="False" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                            ToolTip="Open the fix for this check (the list is shown first)">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <TextBlock x:Name="lbl" Text="{Binding FixText}" FontWeight="SemiBold" Background="Transparent"
+                                                           Foreground="{DynamicResource BrandNavyLight}"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="lbl" Property="TextDecorations" Value="Underline"/>
+                                                        <Setter TargetName="lbl" Property="Foreground" Value="{DynamicResource BrandAccent}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding FixText}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <GridSplitter Grid.Row="3" Height="4" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                              Background="{DynamicResource BorderLight}" ShowsPreview="True"/>
+
+                <!-- elements panel -->
+                <Grid Grid.Row="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UI_elem_title" Grid.Column="0" Text="Pick a check above to see its elements." Style="{DynamicResource OASectionHeading}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="UI_btn_select" Content="Select" Width="70" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    Click="UIe_btn_select" ToolTip="Select the elements in Revit (the chosen rows, or all when none is chosen)"/>
+                            <Button x:Name="UI_btn_show" Content="Show" Width="66" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    Click="UIe_btn_show" ToolTip="Select and zoom to the elements"/>
+                            <Button x:Name="UI_btn_isolate" Content="Isolate" Width="72" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    Click="UIe_btn_isolate" ToolTip="Temporary isolate in the active view (the window closes so you can look at the view)"/>
+                            <Button x:Name="UI_btn_copy" Content="Copy IDs" Width="80" Height="26" Margin="0,0,12,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    Click="UIe_btn_copy" ToolTip="Copy the element ids (separated with ;)"/>
+                            <Button x:Name="UI_btn_fix" Content="FIX" Width="80" Height="26" Style="{DynamicResource BrandPrimaryButton}"
+                                    Click="UIe_btn_fix" ToolTip="One-click fix for this check - you see the list and confirm first"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="UI_elem_fix" Grid.Row="1" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <DataGrid x:Name="UI_elements" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                              IsReadOnly="True" SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="None"
+                              Background="{DynamicResource BgCard}" RowBackground="{DynamicResource BgCard}"
+                              AlternatingRowBackground="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                              Foreground="{DynamicResource TextPrimary}" MouseDoubleClick="UIe_elem_double_click">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="100"/>
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="200"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="240"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Grid>
+
+            <!-- ================= ROW 4: STATUS BAR ================= -->
+            <Border Grid.Row="4" Background="{DynamicResource BgAlt}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderLight}">
+                <Grid Margin="16,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="UI_status_label" Grid.Column="0" Text="Ready." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="UI_btn_close" Grid.Column="1" Content="Close" Width="85" Height="30" VerticalAlignment="Center"
+                            Style="{DynamicResource BrandSecondaryButton}" Click="UIe_header_btn_close" IsCancel="True"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
