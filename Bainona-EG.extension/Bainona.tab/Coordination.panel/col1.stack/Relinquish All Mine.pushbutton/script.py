@@ -11,15 +11,16 @@ __doc__    = """Version = 1.1.0.0
 Date    = 16.12.2026
 
 Batch "Relinquish All Mine" for workshared central models, with no project
-open. Each ticked central is opened with all worksets closed, synchronized
-with every relinquish option on (borrowed elements, user / standard / view /
-family worksets), then closed.
+open. For each ticked central a temporary local copy is opened with all
+worksets closed, synchronized with every relinquish option on (borrowed
+elements, user / standard / view / family worksets), closed and deleted.
 
 Works the same way as the RelinquishAllMineTool add-in (C#, Revit 2020-2025),
 written from scratch as a pyRevit tool. No Revit version is hard-coded, so it
 runs in every Revit pyRevit runs in (2024, 2025, 2026, 2027).
 
 Last Updates:
+- [17.12.2026] pending test -- Each model is now released from a temporary LOCAL copy (made in %TEMP%, deleted after) instead of opening the central itself; the central is opened directly only if the local copy fails. Fixes For another user failing on a real office central with "A managed exception was thrown by Revit" (Revit crashed opening the central directly as the colleague). Errors now include the inner exception.
 - [16.12.2026] pending test -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
 - [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.

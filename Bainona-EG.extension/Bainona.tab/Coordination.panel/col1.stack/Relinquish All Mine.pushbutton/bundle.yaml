@@ -16,9 +16,10 @@ tooltip: |
   Use it when a local copy is lost, corrupted or on another PC and your
   team is blocked by elements still borrowed under your name.
 
-  Each ticked central is opened with all worksets closed, synchronized
-  with every relinquish option on (borrowed elements; user, standard,
-  view and family worksets), then closed. "Mine" means the Revit
+  For each ticked central a temporary local copy is made and opened
+  with all worksets closed, synchronized with every relinquish option
+  on (borrowed elements; user, standard, view and family worksets),
+  closed and deleted. "Mine" means the Revit
   username shown in the window (Options > General).
 
   Runs in every Revit version pyRevit runs in (2024-2027 and later).
@@ -60,6 +61,7 @@ tooltip: |
 
   _____________________________________________________________________
   Last Updates:
+  - [17.12.2026] pending test -- Each model is now released from a temporary LOCAL copy (made in %TEMP%, deleted after) instead of opening the central itself; the central is opened directly only if the local copy fails. Fixes For another user failing on a real office central with "A managed exception was thrown by Revit" (Revit crashed opening the central directly as the colleague). Errors now include the inner exception.
   - [16.12.2026] pending test -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
   - [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.

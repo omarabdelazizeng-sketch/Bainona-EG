@@ -50,7 +50,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
-                               Text="Releases every element and workset you have borrowed in the ticked central models, without opening a project. Each file is opened with all worksets closed, synchronized with Relinquish All, then closed."/>
+                               Text="Releases every element and workset you have borrowed in the ticked central models, without opening a project. A temporary local copy of each file is opened with all worksets closed, synchronized with Relinquish All, then closed and deleted."/>
                     <Border Grid.Column="1" Background="{DynamicResource BgSelected}" CornerRadius="4" Padding="10,4" Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="UI_user_label" Text="Revit user: -" Foreground="{DynamicResource BrandNavy}" FontWeight="SemiBold"
                                    ToolTip="Ownership belongs to the Revit username (Options &gt; General). Only what THIS user borrowed is released."/>
