@@ -1,0 +1,53 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Relinquish for another user" Width="500" Height="470" MinWidth="440" MinHeight="420"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="NoResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner"
+        FontFamily="{DynamicResource FontBody}" FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="*"/><RowDefinition Height="56"/></Grid.RowDefinitions>
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="20" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Relinquish for another user" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+                <Button Grid.Column="1" Width="32" Height="32" Margin="0,0,8,0" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_btn_cancel"><TextBlock Text="&#x2715;"/></Button>
+            </Grid>
+            <StackPanel Grid.Row="1" Margin="22,16,22,10">
+                <TextBlock x:Name="UI_scope" Text="0 ticked models" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,12"/>
+                <TextBlock Text="Password" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                <PasswordBox x:Name="UI_password" Height="30" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,10"
+                             Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                             BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"/>
+                <TextBlock Text="Colleague's Revit username" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                <TextBox x:Name="UI_username" Height="30" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,10"
+                         Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
+                         TextChanged="UIe_username_changed"
+                         ToolTip="Exactly as in their Options &gt; General &gt; Username (the Owner column in Collaborate &gt; Worksets)."/>
+                <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" Padding="10,8" Margin="0,0,0,10">
+                    <TextBlock x:Name="UI_note" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"
+                               Text="A second Revit starts under this username, releases everything it owns in the ticked models, and closes by itself. Do not use that window. Your own Revit username is put back straight away."/>
+                </Border>
+                <CheckBox x:Name="UI_chk_understand" Click="UIe_inputs_changed" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8">
+                    <TextBlock x:Name="UI_understand_text" TextWrapping="Wrap"
+                               Text="I understand: if this user still has unsynced changes in their own local copy, they may lose those changes."/>
+                </CheckBox>
+                <TextBlock x:Name="UI_error" Foreground="{DynamicResource BrandWarning}" TextWrapping="Wrap" Visibility="Collapsed"/>
+            </StackPanel>
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancel" MinWidth="90" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_cancel" IsCancel="True"/>
+                    <Button x:Name="UI_btn_ok" Content="Release for this user" MinWidth="150" Height="34" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_ok" IsEnabled="False"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

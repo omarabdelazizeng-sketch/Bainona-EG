@@ -23,6 +23,6 @@ jobs:
           python-version: '3.x'
       - run: pip install -r requirements-docs.txt
       # Tutorial videos are deliberately NOT fetched here: gh-deploy commits the site to the
-      # gh-pages branch, and pyRevit clones every branch onto every office PC. See CLAUDE.md,
-      # "Docs site". Switch to actions/deploy-pages before adding dev-scripts/fetch_docs_media.py.
+      # gh-pages branch, and pyRevit clones every branch onto every office PC. See
+      # docs/docs-site-notes.md. Switch to actions/deploy-pages before adding dev-scripts/fetch_docs_media.py.
       - run: mkdocs gh-deploy --force

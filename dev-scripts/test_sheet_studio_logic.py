@@ -132,6 +132,21 @@ class RoundTwoLogicTests(unittest.TestCase):
         self.assertEqual(L.tick_range([9, 2, 7, 5], 7, 9), [9, 2, 7])
         self.assertEqual(L.tick_range([9, 2, 7, 5], 10, 5), [5])
 
+    def test_range_ticks_filtered_sorted_order(self):
+        # Sorted + filtered view: 3 and 8 are hidden, order is not numeric.
+        visible = [9, 2, 7, 5, 1]
+        self.assertEqual(L.range_ticks(visible, 9, 7, True), [9, 2, 7])      # anchor above
+        self.assertEqual(L.range_ticks(visible, 1, 2, True), [2, 7, 5, 1])   # anchor below
+        self.assertEqual(L.range_ticks(visible, 3, 5, True), [5])            # anchor filtered out
+        self.assertEqual(L.range_ticks(visible, None, 5, True), [5])
+        self.assertEqual(L.range_ticks(visible, 9, 5, False), [5])           # no shift
+        self.assertEqual(L.range_ticks(visible, 9, 1, True, blocked=[2, 5]), [9, 7, 1])
+        self.assertEqual(L.range_ticks(visible, 9, 2, True, blocked=[2]), [9, 2])  # clicked kept
+        self.assertEqual(L.range_ticks(visible, 9, 7, True, blocked=[9]), [2, 7])  # anchor may be blocked
+        self.assertEqual(L.range_ticks([4, 4, 6], 4, 6, True), [4, 4, 6])    # duplicates fine
+        self.assertEqual(L.range_ticks([], 1, 2, True), [2])
+        self.assertEqual(visible, [9, 2, 7, 5, 1])                           # input untouched
+
 
 class WindowBehaviorTests(unittest.TestCase):
     """Execute production Python handlers against detached UI doubles.
@@ -238,7 +253,7 @@ class WindowBehaviorTests(unittest.TestCase):
         return win
 
     def test_lazy_membership_uses_detached_row_and_retains_raw_identity(self):
-        data = dict(row(1), unique_id='uid-1', is_placeholder=False, title_block='AMSO_TITLE',
+        data = dict(row(1), unique_id='uid-1', is_placeholder=False, title_block='PROJ_TITLE',
                     revision_date='', drawn_by='', checked_by='', views=1,
                     in_sheet_list=True, all_revisions=[3, 4], cloud_revisions=[4])
         data['number'] += '\u001f'
@@ -363,7 +378,7 @@ class WindowBehaviorTests(unittest.TestCase):
         win = self.make_window()
         win._built_grids = {'UI_sheets_grid'}
         win._selected_columns = ['guid:one', 'builtin:-50']
-        win._by_key = {k: {'label': 'AMSO_TITLE'} for k in win._selected_columns}
+        win._by_key = {k: {'label': 'PROJ_TITLE'} for k in win._selected_columns}
         win._extra_columns = {}
         win.Resources = {'CellText': 'style'}
         # Test placement/identity independently of the WPF template factory.
@@ -586,6 +601,95 @@ class StateTests(unittest.TestCase):
                 self.assertTrue(L.save_json(path, {'new': True}))
             self.assertEqual(L.load_json(path), {'old': True})
             self.assertEqual(os.listdir(root), ['state.json'])
+
+
+class ClearSelectionStateTests(unittest.TestCase):
+    SCRIPT = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
+                          'col1.stack', 'Sheet Studio.pushbutton', 'script.py')
+
+    def full_state(self):
+        from bainona.export_profiles import default_profile
+        result = {'state': 'exported', 'reason': '', 'relative_path': '02 PDF/A.pdf',
+                  'full_path': 'C:/Issue/02 PDF/A.pdf', 'stem': 'A'}
+        return L.normalise_state({
+            'tab': 3, 'search': 'A-1', 'group_by': 'title_block', 'document_key': 'doc',
+            'filters': {'sets': ['Tender'], 'group': [], 'revision': ['C01'],
+                        'title_block': [], 'checks': []},
+            'ticks': {'1': 'uid-1', '2': 'uid-2'}, 'sort': {'column': 'Number'},
+            'anchors': {'sheets': 'uid-1'}, 'scroll': {'sheets': 12},
+            'columns': {'sheets': {'Number': {'width': 90, 'order': 1}}},
+            'geometry': {'width': 1600, 'height': 900, 'left': 10, 'top': 20}, 'positioned': True,
+            'export': {'settings': default_profile(), 'profile': 'Tender', 'message': 'hi',
+                       'source': 'views', 'view_search': 'Plan',
+                       'view_filters': {'sets': ['Tender'], 'view_type': ['FloorPlan'], 'placement': []},
+                       'file_selection': True, 'file_ticks': {'u|pdf': True},
+                       'unchecked': ['u|dwg'], 'view_ticks': ['u'], 'overrides': {'u|pdf': 'X'}},
+            'export_results': {'u|pdf': result}})
+
+    def test_clears_exactly_the_selection_keys(self):
+        state = self.full_state()
+        state['last_ids_result'] = {'failed': 1}
+        out = L.clear_selection_state(state)
+        self.assertEqual(out['ticks'], {})
+        self.assertEqual(out['export_results'], {})
+        self.assertNotIn('last_ids_result', out)
+        for key in ('file_ticks', 'unchecked', 'file_selection', 'view_ticks', 'overrides'):
+            self.assertNotIn(key, out['export'])
+
+    def test_keeps_everything_else(self):
+        state = self.full_state()
+        out = L.clear_selection_state(state)
+        expected = copy.deepcopy(state)
+        expected['ticks'], expected['export_results'] = {}, {}
+        for key in ('file_ticks', 'unchecked', 'file_selection', 'view_ticks', 'overrides'):
+            expected['export'].pop(key)
+        self.assertEqual(out, expected)
+        for key in ('settings', 'profile', 'message', 'source', 'view_search', 'view_filters'):
+            self.assertIn(key, out['export'])
+
+    def test_input_is_not_mutated_and_result_is_detached(self):
+        state = self.full_state()
+        before = copy.deepcopy(state)
+        out = L.clear_selection_state(state)
+        self.assertEqual(state, before)
+        out['export']['settings']['formats'].append('dwg')
+        out['filters']['sets'].append('Other')
+        self.assertEqual(state, before)
+
+    def test_result_survives_normalise_state_and_is_json_safe(self):
+        out = L.clear_selection_state(self.full_state())
+        self.assertEqual(L.normalise_state(out), out)
+        self.assertEqual(L.decode_state(json.dumps(out)), out)
+
+    def test_junk_input(self):
+        default = L.normalise_state(None)
+        for junk in (None, [], 'x', 5, object()):
+            self.assertEqual(L.clear_selection_state(junk), default)
+        for export in (None, [], 'x', 7):
+            out = L.clear_selection_state({'ticks': {'1': 'u'}, 'export': export, 'export_results': 3})
+            self.assertEqual(out['ticks'], {})
+            self.assertEqual(out['export_results'], {})
+            self.assertEqual(out['export'], export)
+        self.assertEqual(L.clear_selection_state({})['ticks'], {})
+
+    def test_main_clears_once_and_outside_the_loop(self):
+        with open(self.SCRIPT, encoding='utf-8') as stream:
+            tree = ast.parse(stream.read(), self.SCRIPT)
+        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main')
+        calls, in_loop = [], []
+
+        def visit(node, inside):
+            if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'clear_selection_state':
+                calls.append(node)
+                if inside:
+                    in_loop.append(node)
+            for child in ast.iter_child_nodes(node):
+                visit(child, inside or isinstance(child, ast.While))
+        visit(main, False)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(in_loop, [])
+        loop = next(n for n in main.body if isinstance(n, ast.While))
+        self.assertLess(calls[0].lineno, loop.lineno)
 
 
 class CollectorTests(unittest.TestCase):

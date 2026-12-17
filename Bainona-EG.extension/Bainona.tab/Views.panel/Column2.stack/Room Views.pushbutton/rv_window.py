@@ -26,9 +26,14 @@ SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 200, 250, 500]
 
 
 class Choice(object):
-    def __init__(self, key, label, phase_id=None, level_id=None):
+    def __init__(self, key, label, phase_id=None, level_id=None,
+                 family=None, valid_hosts=None, type_name=None, type_id=None):
         self.key, self.label = key, label
         self.phase_id, self.level_id = phase_id, level_id
+        # Callout types: view family code, host plan ids Revit accepts, raw type name.
+        self.family, self.valid_hosts, self.type_name = family, valid_hosts, type_name
+        # Host plans: the plan's own ViewFamilyType id.
+        self.type_id = type_id
 
 
 class RoomRow(object):
@@ -60,6 +65,7 @@ class OA_RoomViewsWindow(OABaseWindow):
         self._plans, self._types, self._templates = plans, types, templates
         self._existing, self._hosts, self._anchor = existing, [], None
         self._host_choices = {}
+        self._callout_restored = False
         self._filter_pending = False
         self._collection = ObservableCollection[RoomRow]()
         self._timer = DispatcherTimer()
@@ -86,9 +92,26 @@ class OA_RoomViewsWindow(OABaseWindow):
         self._load_settings()
         self._ready = True
         self._filter_rooms()
+        self._init_callout_type()
 
     def _control(self, kind, field):
         return getattr(self, 'UI_{0}_{1}'.format(kind, field))
+
+    def _host_plans(self):
+        return [h.selected for h in self._hosts if h.selected]
+
+    def _init_callout_type(self):
+        """Keep a restored callout type valid for the hosts; else pick the default."""
+        control = self._control('callout', 'type')
+        hosts = self._host_plans()
+        host_ids = [p.key for p in hosts]
+        if self._callout_restored and logic.callout_type_valid(control.SelectedItem, host_ids):
+            return
+        choice = logic.default_callout_type(self._types['callout'], host_ids,
+                                            [p.type_id for p in hosts])
+        if choice is not None:
+            control.SelectedItem = choice
+        self._update()
 
     def _phase_key(self):
         return self.UI_phase.SelectedItem.key if self.UI_phase.SelectedItem else None
@@ -171,6 +194,14 @@ class OA_RoomViewsWindow(OABaseWindow):
             missing = sorted(set(r['level'] for r in selected if r['level_id'] not in available))
             if missing:
                 raise ValueError('No host floor plan in this phase for: ' + ', '.join(missing))
+        if settings['callout']['enabled']:
+            callout = self._control('callout', 'type').SelectedItem
+            levels = set(r['level_id'] for r in selected)
+            bad = [h.selected.label for h in self._hosts
+                   if h.selected and h.key in levels and not logic.callout_type_valid(callout, [h.selected.key])]
+            if bad:
+                raise ValueError(u'Callout type {0} is not valid for host plan: {1}'.format(
+                    callout.label, u', '.join(bad)))
 
     def _update(self):
         if not self._ready:
@@ -283,9 +314,15 @@ class OA_RoomViewsWindow(OABaseWindow):
                 group = saved.get(kind, {})
                 for field in ('type', 'template'):
                     control = self._control(kind, field)
+                    # Callout labels carry the family; older files saved the bare type name.
                     match = next((c for c in control.Items if c.label == group.get(field)), None)
+                    if match is None and field == 'type':
+                        match = next((c for c in control.Items
+                                      if getattr(c, 'type_name', None) == group.get(field)), None)
                     if match:
                         control.SelectedItem = match
+                        if kind == 'callout' and field == 'type':
+                            self._callout_restored = True
                 self._control(kind, 'enabled').IsChecked = group.get('enabled', kind != 'section') is True
                 if isinstance(group.get('pattern'), type(u'')):
                     self._control(kind, 'pattern').Text = group['pattern']

@@ -62,6 +62,7 @@ class ProfileTests(unittest.TestCase):
         for settings in ({'formats': ['exe']}, {'root': []}, {'pdf_options': None},
                          {'pdf_options': {'hide_crop_boundaries': 'false'}},
                          {'existing_policy': 'DELETE'}, {'pdf_options': {'mode': 'all'}},
+                         {'pdf_options': {'processing': 'Hybrid'}}, {'pdf_options': {'processing': None}},
                          {'dwg_options': {'clean_viewport_frames': 'yes'}},
                          {'dwg_options': {'clean_outside_titleblock': 'true'}}):
             with io.open(os.path.join(self.directory, 'Bad.json'), 'w', encoding='utf-8') as stream:
@@ -96,6 +97,23 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(message, '')
             P.save_profile('BW', settings, self.directory)
             self.assertEqual(P.load_profile('BW', self.directory)[0]['pdf_options']['color_depth'], 'Blackline')
+
+    def test_pdf_processing_defaults_to_vector_for_old_profiles_and_round_trips(self):
+        self.assertEqual(P.default_profile()['pdf_options']['processing'], 'Vector')
+        # A profile saved before the option existed: no key, no message, not dirty.
+        old = P.default_profile()
+        del old['pdf_options']['processing']
+        with io.open(os.path.join(self.directory, 'Old.json'), 'w', encoding='utf-8') as stream:
+            stream.write(json.dumps({'version': 1, 'settings': old}))
+        loaded, message = P.load_profile('Old', self.directory)
+        self.assertEqual(message, '')
+        self.assertEqual(loaded['pdf_options']['processing'], 'Vector')
+        self.assertFalse(P.profile_is_dirty(loaded, old))
+        settings = P.default_profile()
+        for value, expected in (('Raster', 'Raster'), ('raster', 'Raster'), (' VECTOR ', 'Vector')):
+            settings['pdf_options']['processing'] = value
+            P.save_profile('Processing', settings, self.directory)
+            self.assertEqual(P.load_profile('Processing', self.directory)[0]['pdf_options']['processing'], expected)
 
     def test_all_formats_are_valid_and_old_trees_gain_new_format_folders(self):
         settings = P.default_profile()
