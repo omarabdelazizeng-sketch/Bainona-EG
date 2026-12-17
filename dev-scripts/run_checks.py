@@ -24,6 +24,7 @@ CHECKS = (
     ('validate.py', os.path.join('dev-scripts', 'validate.py')),
     ('test_rb_geometry.py', os.path.join('dev-scripts', 'test_rb_geometry.py')),
     ('test_ramp_standards.py', os.path.join('dev-scripts', 'test_ramp_standards.py')),
+    ('test_link_coords.py', os.path.join('dev-scripts', 'test_link_coords.py')),
     ('test_panel_prefs.py', os.path.join('dev-scripts', 'test_panel_prefs.py')),
     ('test_merge_purge.py', os.path.join('dev-scripts', 'test_merge_purge.py')),
     ('test_model_cleanup.py', os.path.join('dev-scripts', 'test_model_cleanup.py')),

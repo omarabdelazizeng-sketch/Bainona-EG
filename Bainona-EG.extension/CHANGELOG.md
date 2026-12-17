@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.60.1]
+## [1.60.3]
 ### Fixed
 - **sync-to-server.bat**: after copying, a list-only robocopy pass checks that the server matches the
   checkout and reports the sync as FAILED if any file is still missing or different. This catches a server
@@ -16,6 +16,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Error dialog** (`bainona/errors.py`, every tool, tested in Revit 17.12.2026): when a tool stops on an ImportError,
   the dialog and `errors.log` name the `lib\bainona` folder that was loaded and say to re-sync and restart
   Revit. Needs a full Revit restart (shared lib).
+
+## [1.60.2]
+### Fixed
+- **DWG Layers toolbar** (DWG Layers 1.0.1.0, tested in Revit): on a window that was not maximised the buttons were cut off
+  ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
+  their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
+  are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.
+
+## [1.60.1]
+### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
+- Template > Legends: the **List Symbols & Detail Catalog** button is now titled **List Symbols & Details**
+  (shorter on the ribbon; folder name unchanged).
 
 ## [1.60.0]
 ### Added (pending test: Model Health 1.0.0.0)

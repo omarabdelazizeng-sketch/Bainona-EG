@@ -1,9 +1,9 @@
 # Bainona-EG -- Symbol & Detail Catalog.pushbutton
 # bundle.yaml
 
-title: List Symbols & Detail Catalog
+title: List Symbols & Details
 tooltip: >
-  Version = 1.0.0.0
+  Version = 1.0.1.0
   Date    = 14.10.2026
 
   Place one instance of every chosen annotation symbol, tag and detail
@@ -33,6 +33,7 @@ tooltip: >
   Only a Revit-confirmed outcome moves the number. On 14.10.2026 the whole
   history below was replayed under that rule; "(was vN.N)" is the old label.
 
+    - [17.12.2026] 1.0.1.0 -- Button title shortened to "List Symbols & Details".
     - [14.11.2026] pending test -- Enclose symbol placement, regeneration and label in a per-row SubTransaction; abort the run on regeneration failure.
     - [14.11.2026] pending test -- Reports a step Revit rolled back as failed
       instead of done (shared commit check).
