@@ -20,13 +20,17 @@ rem SOURCE self-locates from this script's own folder, so it works on
 rem any machine / username. %~dp0 ends with a backslash.
 set "SOURCE=%~dp0Bainona-EG.extension"
 
-rem TARGET uses the UNC path, not the mapped W: drive. A mapped drive
-rem often shows as disconnected to a freshly launched cmd window, which
-rem made the old check fail with "cannot reach the server" even when the
-rem share was fine. SERVER_ROOT must already exist; robocopy creates the
-rem Bainona-EG.extension leaf itself. Edit SERVER_ROOT only if the office
-rem server path changes.
-set "SERVER_ROOT=\\10.10.10.100\Work\0000-BIM\06-Extension"
+rem SERVER_ROOT comes from the BAINONA_SERVER_ROOT environment variable, so
+rem the office server path is not stored in the repository. Set it once with
+rem     setx BAINONA_SERVER_ROOT "\\server\share\Extensions"
+rem Use the UNC path, not a mapped drive letter: a mapped drive often shows
+rem as disconnected to a freshly launched cmd window, which made the old
+rem check fail with "cannot reach the server" even when the share was fine.
+rem SERVER_ROOT must already exist; robocopy creates the
+rem Bainona-EG.extension leaf itself.
+set "SERVER_ROOT=%BAINONA_SERVER_ROOT%"
+if not defined SERVER_ROOT set /p "SERVER_ROOT=Office server folder (UNC path): "
+if not defined SERVER_ROOT goto :no_server
 set "TARGET=%SERVER_ROOT%\Bainona-EG.extension"
 
 rem SAFETY GUARDS (goto-based, so no parentheses-in-echo parsing traps):
@@ -35,6 +39,9 @@ rem server to match an empty folder.
 if not exist "%SOURCE%\" goto :no_source
 if not exist "%SOURCE%\Bainona.tab\" goto :bad_source
 if not exist "%SERVER_ROOT%\" goto :no_server
+rem The target must be a new folder or an existing Bainona copy, so a wrong
+rem server path cannot mirror over some other folder.
+if exist "%TARGET%\" if not exist "%TARGET%\Bainona.tab\" goto :bad_target
 
 rem BRANCH GUARD: /MIR copies whatever this checkout holds right now. The
 rem server is for confirmed work only, so warn when the checkout is not on
@@ -67,9 +74,15 @@ if errorlevel 2 goto :cancelled
 
 :branch_ok
 echo.
+echo  About to MIRROR (files on the server that are not here get deleted):
+echo    FROM  "%SOURCE%"
+echo    TO    "%TARGET%"
+echo.
+set "CONFIRM="
+set /p "CONFIRM=Type Y and press Enter to continue: "
+if /i not "%CONFIRM%"=="Y" goto :cancelled
+echo.
 echo  Syncing...
-echo    FROM  %SOURCE%
-echo    TO    %TARGET%
 echo.
 
 rem /MIR mirror, short retries so a locked file fails fast with a clear
@@ -109,7 +122,7 @@ goto :end
 :no_source
 echo.
 echo  [ERROR] Source folder not found next to this script:
-echo    %SOURCE%
+echo    "%SOURCE%"
 echo  Run this .bat from inside your Bainona-EG repo.
 echo.
 pause
@@ -118,7 +131,7 @@ goto :end
 :bad_source
 echo.
 echo  [ERROR] Source looks empty or invalid - no Bainona.tab:
-echo    %SOURCE%
+echo    "%SOURCE%"
 echo  Aborting so /MIR cannot wipe the server.
 echo.
 pause
@@ -127,9 +140,25 @@ goto :end
 :no_server
 echo.
 echo  [ERROR] Cannot reach the server share:
-echo    %SERVER_ROOT%
+echo    "%SERVER_ROOT%"
 echo  Check your network / VPN, and that you can open that
 echo  path in File Explorer, then try again.
+echo.
+pause
+goto :end
+
+:bad_target
+echo.
+echo  [ERROR] The target exists but is not a Bainona copy - no Bainona.tab:
+echo    "%TARGET%"
+echo  Check BAINONA_SERVER_ROOT. Aborting so /MIR cannot overwrite it.
+echo.
+pause
+goto :end
+
+:cancelled
+echo.
+echo  Cancelled. Nothing was copied.
 echo.
 pause
 goto :end

@@ -223,6 +223,37 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Filter chip: a ToggleButton pill, filled navy while checked (show/hide filters above a grid) -->
+    <Style x:Key="OAFilterChip" TargetType="ToggleButton">
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="13" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource BrandAccent}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource BrandNavy}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextOnNavy}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
 
     <!-- ── TEXT STYLES (opt-in by key) ─────────────────────────────────── -->
     <Style x:Key="OAWindowTitle" TargetType="TextBlock">
