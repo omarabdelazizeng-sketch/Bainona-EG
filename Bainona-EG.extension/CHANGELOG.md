@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.60.4]
+### Fixed (Panel Load Bridge 1.6.2.0, tested in Revit)
+- **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
+  the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
+  Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
 ## [1.60.3]
 ### Fixed
 - **sync-to-server.bat**: after copying, a list-only robocopy pass checks that the server matches the
