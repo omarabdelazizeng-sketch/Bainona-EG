@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.60.1]
 ### Fixed
-- **DWG Layers toolbar** (`pending test`): on a window that was not maximised the buttons were cut off
+- **DWG Layers toolbar** (DWG Layers 1.0.1.0, tested in Revit): on a window that was not maximised the buttons were cut off
   ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
   their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
   are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.

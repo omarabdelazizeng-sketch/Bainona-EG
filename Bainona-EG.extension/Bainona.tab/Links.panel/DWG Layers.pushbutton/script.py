@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DWG Layers -- Manage CAD layers per view: visibility, colour, line weight.
 
-Version = 1.0.0.0
+Version = 1.0.1.0
 Date    = 21.11.2026
 
 How-To:
@@ -19,7 +19,7 @@ Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit.
 
   - [23.11.2026] pending test -- The DWG list and layer grid show only DWGs visible in the target views (view-specific imports in their owner view, model DWGs collected in the view); changing target views refilters, unticks layers that drop out and never applies them; empty-state message when no DWG is in the target views.
-  - [22.11.2026] pending test -- Toolbar buttons fit their labels and wrap to a second line on a smaller window (they were clipped and overlapped unless maximised); "Show all"/"Hide all" renamed "Show ticked"/"Hide ticked" (they only ever acted on ticked layers).
+  - [22.11.2026] 1.0.1.0 -- Toolbar buttons fit their labels and wrap to a second line on a smaller window (they were clipped and overlapped unless maximised); "Show all"/"Hide all" renamed "Show ticked"/"Hide ticked" (they only ever acted on ticked layers).
   - [22.11.2026] pending test -- Tick grids: Shift-click range selection and Space toggle selected rows; preserve selection and skip protected rows.
   - [21.11.2026] 1.0.0.0 pending test -- Initial release: per-view DWG layer visibility, colour and weight with profiles.
 """
