@@ -5,11 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.60.1]
+## [1.60.2]
 ### Fixed (Panel Load Bridge 1.6.2.0, tested in Revit)
 - **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
   the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
   Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.60.1]
+### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
+- Template > Legends: the **List Symbols & Detail Catalog** button is now titled **List Symbols & Details**
+  (shorter on the ribbon; folder name unchanged).
 
 ## [1.60.0]
 ### Added (pending test: Model Health 1.0.0.0)
