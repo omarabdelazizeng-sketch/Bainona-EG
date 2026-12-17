@@ -7,20 +7,21 @@ __author__ = 'Omar Abdelaziz'
 # "For another user" leaves an Idling watcher running after this script ends
 # (ram_other_user._watch_child); the engine must stay alive for it.
 __persistentengine__ = True
-__doc__    = """Version = 1.1.0.0
-Date    = 16.12.2026
+__doc__    = """Version = 1.1.1.0
+Date    = 17.12.2026
 
 Batch "Relinquish All Mine" for workshared central models, with no project
-open. Each ticked central is opened with all worksets closed, synchronized
-with every relinquish option on (borrowed elements, user / standard / view /
-family worksets), then closed.
+open. For each ticked central a temporary local copy is opened with all
+worksets closed, synchronized with every relinquish option on (borrowed
+elements, user / standard / view / family worksets), closed and deleted.
 
 Works the same way as the RelinquishAllMineTool add-in (C#, Revit 2020-2025),
 written from scratch as a pyRevit tool. No Revit version is hard-coded, so it
 runs in every Revit pyRevit runs in (2024, 2025, 2026, 2027).
 
 Last Updates:
-- [16.12.2026] pending test -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
+- [17.12.2026] 1.1.1.0 -- Each model is now released from a temporary LOCAL copy (made in %TEMP%, deleted after) instead of opening the central itself, and a failed open is retried: a second fresh local copy, then the central directly. Fixes For another user failing with "A managed exception was thrown by Revit": in the newly started second Revit the FIRST open sometimes crashes inside Revit and the next one works. Errors now include the inner exception. Tested in Revit 2024: a real office central released for a colleague through the local copy (18 s), and a test user's 3 levels + 1 workset released; the temp folder was empty afterwards.
+- [16.12.2026] 1.1.1.0 -- For another user can now tick models that are open or linked in this Revit (it runs in a second Revit with nothing open); your own Relinquish skips them and says so. Status column shows its full text as a tooltip.
 - [16.12.2026] 1.1.0.0 -- For another user: releases a colleague's borrowed elements through a second Revit started under their username, behind a password. Tested in Revit 2024: test user's 3 levels + 1 workset released, Revit.ini name restored, second Revit exited by itself.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [19.11.2026] pending test -- First release. Open/sync/close sequence of the
@@ -51,7 +52,7 @@ output = pyscript.get_output()
 # Application, never ActiveUIDocument -- that is None on the start screen.
 app = __revit__.Application   # noqa: F821
 
-TOOL_VERSION = '1.1.0.0'
+TOOL_VERSION = '1.1.1.0'
 
 
 # =============================================================================

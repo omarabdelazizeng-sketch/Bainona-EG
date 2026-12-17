@@ -309,9 +309,9 @@ class RelinquishAllMineWindow(OABaseWindow):
                    u'SKIPPED. Close the model that has them open and click Re-check '
                    u'to include them.\n\n').format(skipped)
         msg += (u'Relinquish everything borrowed by "{0}" in {1} central model(s)?\n\n'
-                u'Each model is opened with all worksets closed, synchronized with '
-                u'Relinquish All{2}, then closed. Revit is busy until the last one '
-                u'finishes.\n\n'
+                u'A temporary local copy of each model is opened with all worksets '
+                u'closed, synchronized with Relinquish All{2}, then closed and '
+                u'deleted. Revit is busy until the last one finishes.\n\n'
                 u'IMPORTANT: if you have a local copy of any of these models with '
                 u'changes you have NOT synced, sync that local first. Once your '
                 u'elements are released, someone else can take them and your '

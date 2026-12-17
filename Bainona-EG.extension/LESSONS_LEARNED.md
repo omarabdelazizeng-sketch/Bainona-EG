@@ -1434,3 +1434,22 @@ MCP runs block Save/SaveAs, so they cannot build a test central.
 with no guard (create, SaveAs central, borrow, close) and exits; write results
 to a JSON file, the script has no other output. Three runs (setup, borrow as a
 test user, run the tool) took about 6 minutes in total.
+
+### The first open in a freshly started Revit can crash: open a local copy, retry once
+**Button:** Relinquish All Mine (For another user, 1.1.1.0)
+
+In a second Revit started from code, the FIRST `Application.OpenDocumentFile` on a
+workshared model sometimes fails with "A managed exception was thrown by Revit or by
+one of its external applications". The journal shows "catch SelectedPartitionsForEdit
+and do decommitDocument" and a captured crash; the Steel Connections add-in error that
+follows is only a side effect. It hit local copies and centrals alike, never in
+headless `pyrevit run`, and the next open of the same file always worked. Open a fresh
+local copy (`WorksharingUtils.CreateNewLocal` into a temp folder), retry once with a
+second fresh copy, then fall back to the central. Read the inner exception
+(`ex.InnerException`, or `ex.clsException.InnerException` in IronPython): the outer
+message says nothing.
+
+When checking who owns what afterwards, open with `OpenAllWorksets`: with
+`CloseAllWorksets` the elements on closed worksets are not loaded and a
+`FilteredElementCollector` reports nothing. Also give `pyrevit run` an absolute
+Windows path to the script: a relative one silently runs nothing.
