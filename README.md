@@ -89,7 +89,7 @@ Security problems: [`SECURITY.md`](SECURITY.md).
 - Project guide & conventions: [`CLAUDE.md`](CLAUDE.md)
 - Repository-health policy and manual Revit smoke-test evidence: [`docs/repository-health.md`](docs/repository-health.md)
 - Delivery status, priority, and release-acceptance limits: [`docs/delivery-backlog.md`](docs/delivery-backlog.md)
-- Complete automated gate (validator + Ramp Builder offline tests): `python dev-scripts/run_checks.py` ([runner](dev-scripts/run_checks.py)). Requires CPython 3; invoke the same command with an absolute CPython executable when `python` is not on `PATH`.
+- Complete automated gate (validator + Ramp Builder and link-coords offline tests; also run by CI): `python dev-scripts/run_checks.py` ([runner](dev-scripts/run_checks.py)). Requires CPython 3; invoke the same command with an absolute CPython executable when `python` is not on `PATH`.
 - Version: see [`Bainona-EG.extension/VERSION.md`](Bainona-EG.extension/VERSION.md) · changelog: [`Bainona-EG.extension/CHANGELOG.md`](Bainona-EG.extension/CHANGELOG.md)
 
 ## License
