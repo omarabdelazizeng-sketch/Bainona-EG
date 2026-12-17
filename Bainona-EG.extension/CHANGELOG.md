@@ -9,12 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed (pending test: Relinquish All Mine)
 - **Relinquish All Mine:** each model is now released from a temporary LOCAL copy (made with
   `WorksharingUtils.CreateNewLocal` in `%TEMP%\Bainona_RAM`, deleted afterwards) instead of opening the
-  central file itself. For another user failed on a real office central with "A managed exception was
-  thrown by Revit or by one of its external applications": the journal showed Revit crashing inside
-  "SelectedPartitionsForEdit" when the colleague's name opened the central directly in a full Revit
-  session (the Steel Connections add-in error that followed was only a side effect). Opening the central
-  directly stays as the fallback if the local copy fails. Failure messages now include the .NET inner
-  exception.
+  central file itself, and a failed open is retried (a second fresh local copy, then the central
+  directly). For another user failed on a real office central with "A managed exception was thrown by
+  Revit or by one of its external applications": the journals showed that in the newly started second
+  Revit the FIRST open sometimes crashes inside Revit ("catch SelectedPartitionsForEdit", local copy and
+  central alike; the Steel Connections add-in error that follows is only a side effect), while the next
+  open works. Failure messages now include the .NET inner exception.
 
 
 ## [1.60.0]

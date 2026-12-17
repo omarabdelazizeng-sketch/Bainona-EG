@@ -9,14 +9,15 @@
 #
 # How: make a fresh LOCAL copy of the central in %TEMP%, open it with all
 # worksets closed, synchronize with every relinquish option, close it and
-# delete the copy -- what a person does by hand. Opening the central file
-# itself is only the fallback: in a full Revit session, a user who owns
-# elements opening a real office central directly crashed inside Revit
-# ("catch SelectedPartitionsForEdit", 17.12.2026) while a local copy opens.
+# delete the copy -- what a person does by hand. In a newly started Revit
+# the first open sometimes crashes inside Revit ("catch
+# SelectedPartitionsForEdit", 17.12.2026), so a second fresh local is tried,
+# and opening the central file itself is the last fallback.
 
 import os
 import shutil
 import tempfile
+import time
 import traceback
 import uuid
 
@@ -36,6 +37,8 @@ from ram_files import classify, open_paths, first_line, base_name
 
 # Temporary local copies live here, one sub-folder per model, deleted after.
 TEMP_ROOT = os.path.join(tempfile.gettempdir(), 'Bainona_RAM')
+LOCAL_TRIES = 2       # fresh local copies tried before opening the central itself
+RETRY_PAUSE = 2       # seconds between tries
 
 
 def _open_options():
@@ -155,20 +158,28 @@ def relinquish_one(app, path, compact, comment, log):
     except Exception as ex:
         return 'Failed', 'Invalid path: {0}'.format(first_line(ex))
 
-    # 1. A fresh local copy: nothing else can have it open.
+    # 1. A fresh local copy: nothing else can have it open. Tried twice: in a
+    # newly started Revit the FIRST open sometimes crashes inside Revit
+    # ("catch SelectedPartitionsForEdit", local or central alike) and the
+    # next open of the same file works (journals 17.12.2026).
     local_error = None
-    try:
-        doc, folder = _open_new_local(app, model_path, path, log)
-    except Exception as ex:
-        local_error = _error_text(ex)
-        log('Local copy of {0} failed, opening the central directly:\n```\n{1}\n```'.format(
-            base_name(path), traceback.format_exc()))
-    else:
+    doc = folder = None
+    for attempt in range(1, LOCAL_TRIES + 1):
+        try:
+            doc, folder = _open_new_local(app, model_path, path, log)
+            break
+        except Exception as ex:
+            local_error = _error_text(ex)
+            log('Local copy of {0}, try {1} of {2} failed:\n```\n{3}\n```'.format(
+                base_name(path), attempt, LOCAL_TRIES, traceback.format_exc()))
+            time.sleep(RETRY_PAUSE)
+    if folder is not None:
         if doc is None:
             _remove_folder(folder, log)
             return 'Failed', 'Revit returned no document for the local copy'
         try:
-            return _sync_and_close(doc, path, compact, comment, '', log)
+            how = '' if attempt == 1 else ' (local copy, try {0})'.format(attempt)
+            return _sync_and_close(doc, path, compact, comment, how, log)
         finally:
             _remove_folder(folder, log)
 
