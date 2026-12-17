@@ -143,15 +143,10 @@
 
                     <!-- Toolbar Row 1: Search, Filter, Selection & Profiles -->
                     <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}" Padding="12,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+                        <WrapPanel Orientation="Horizontal">
 
-                            <!-- Left: Search & Filter -->
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Search & Filter -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                                 <TextBlock Text="Search:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="UI_txt_search" Width="170" Height="26" VerticalContentAlignment="Center"
                                          Background="{DynamicResource BgPage}" Foreground="{DynamicResource TextPrimary}"
@@ -169,32 +164,28 @@
                                 </ComboBox>
                             </StackPanel>
 
-                            <!-- Center: Quick Selection & Visibility toggles -->
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,0,0,0">
-                                <Button Content="Select All" Width="80" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
-                                <Button Content="Select None" Width="85" Height="26" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
-                                <Button Content="Show all" Width="76" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Show ticked layers" Click="UIe_btn_show_ticked"/>
-                                <Button Content="Hide all" Width="76" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Hide ticked layers" Click="UIe_btn_hide_ticked"/>
-                                <Button Content="Isolate ticked" Width="96" Height="26" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Show ticked layers and hide all other layers of the DWG" Click="UIe_btn_isolate_ticked"/>
+                            <!-- Quick Selection & Visibility toggles -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
+                                <Button Content="Select All" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
+                                <Button Content="Select None" Height="26" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                                <Button Content="Show ticked" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Show ticked layers" Click="UIe_btn_show_ticked"/>
+                                <Button Content="Hide ticked" Height="26" Margin="0,0,4,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Hide ticked layers" Click="UIe_btn_hide_ticked"/>
+                                <Button Content="Isolate ticked" Height="26" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Show ticked layers and hide all other layers of the DWG" Click="UIe_btn_isolate_ticked"/>
                             </StackPanel>
 
-                            <!-- Right: Profiles -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="Save Profile" Width="90" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Save layer states of current DWG to a profile" Click="UIe_btn_save_profile"/>
-                                <Button Content="Apply Profile" Width="90" Height="26" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Apply saved profile to selected DWG" Click="UIe_btn_apply_profile"/>
+                            <!-- Profiles -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
+                                <Button Content="Save Profile" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Save layer states of current DWG to a profile" Click="UIe_btn_save_profile"/>
+                                <Button Content="Apply Profile" Height="26" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Apply saved profile to selected DWG" Click="UIe_btn_apply_profile"/>
                             </StackPanel>
-                        </Grid>
+                        </WrapPanel>
                     </Border>
 
                     <!-- Toolbar Row 2: Overrides Bar (Palette + Hex + Line Weight) -->
                     <Border Grid.Row="1" Background="{DynamicResource BgAlt}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}" Padding="12,6">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
+                        <WrapPanel Orientation="Horizontal">
 
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                                 <TextBlock Text="Colour override (for ticked):" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
 
                                 <!-- Preset CAD colour buttons -->
@@ -207,24 +198,26 @@
                                 <Button Width="20" Height="20" Margin="2,0" Background="#FFFFFFFF" ToolTip="White (#FFFFFF)" Click="UIe_btn_preset_colour" Tag="#FFFFFF" BorderBrush="{DynamicResource BorderMedium}"/>
                                 <Button Width="20" Height="20" Margin="2,0" Background="#FF808080" ToolTip="Gray (#808080)" Click="UIe_btn_preset_colour" Tag="#808080" BorderBrush="{DynamicResource BorderMedium}"/>
                                 <Button Width="20" Height="20" Margin="2,0" Background="#FFFFA500" ToolTip="Orange (#FFA500)" Click="UIe_btn_preset_colour" Tag="#FFA500" BorderBrush="{DynamicResource BorderMedium}"/>
+                            </StackPanel>
 
-                                <!-- Custom Hex -->
-                                <TextBlock Text="Hex:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                            <!-- Custom Hex (own group so it can wrap on a narrow window) -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
+                                <TextBlock Text="Hex:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <TextBox x:Name="UI_txt_hex" Width="70" Height="24" VerticalContentAlignment="Center"
                                          Background="{DynamicResource BgPage}" Foreground="{DynamicResource TextPrimary}"
                                          BorderBrush="{DynamicResource BorderLight}" Margin="0,0,4,0" ToolTip="#RRGGBB or #RGB"/>
-                                <Button Content="Set Hex" Width="60" Height="24" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_set_hex"/>
-                                <Button Content="Clear Colour" Width="82" Height="24" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Reset colour to By Layer" Click="UIe_btn_clear_colour"/>
+                                <Button Content="Set Hex" Height="24" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_set_hex"/>
+                                <Button Content="Clear Colour" Height="24" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Reset colour to By Layer" Click="UIe_btn_clear_colour"/>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                                 <TextBlock Text="Weight:" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold"/>
                                 <ComboBox x:Name="UI_cmb_batch_weight" Width="85" Height="24" VerticalContentAlignment="Center"
                                           Background="{DynamicResource BgPage}" Foreground="{DynamicResource TextPrimary}"
                                           BorderBrush="{DynamicResource BorderLight}" Margin="0,0,6,0"/>
-                                <Button Content="Set Weight" Width="78" Height="24" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_set_weight"/>
+                                <Button Content="Set Weight" Height="24" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_set_weight"/>
                             </StackPanel>
-                        </Grid>
+                        </WrapPanel>
                     </Border>
 
                     <!-- Layer DataGrid -->

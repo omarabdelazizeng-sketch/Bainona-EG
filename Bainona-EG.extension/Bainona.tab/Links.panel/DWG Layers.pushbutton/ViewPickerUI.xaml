@@ -62,8 +62,8 @@
                     </Grid>
 
                     <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="Select All" Width="80" Height="24" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
-                        <Button Content="Select None" Width="85" Height="24" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
+                        <Button Content="Select All" Height="24" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_all"/>
+                        <Button Content="Select None" Height="24" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_select_none"/>
                         <TextBlock Text="Template-controlled views are disabled" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Grid>

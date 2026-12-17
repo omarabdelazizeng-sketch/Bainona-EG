@@ -27,8 +27,8 @@ Tool version under test: 1.0.0.0 (pending test)
 - [ ] Selecting `<All DWG Files>` shows layers from all DWGs.
 - [ ] "Select All" ticks all visible (filtered) layers in the grid.
 - [ ] "Select None" unticks all layers.
-- [ ] "Show all" enables visibility checkbox for all ticked layers.
-- [ ] "Hide all" disables visibility checkbox for all ticked layers.
+- [ ] "Show ticked" enables visibility checkbox for all ticked layers.
+- [ ] "Hide ticked" disables visibility checkbox for all ticked layers.
 - [ ] "Isolate ticked" keeps ticked layers visible and hides all other layers of the affected DWG(s).
 
 ## 3. Graphic Overrides (Colour & Line Weight)
