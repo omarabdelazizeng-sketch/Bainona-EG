@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.6.1.0
+"""Version = 1.6.2.0
 Date    = 09.12.2026
 
 Panel Load Bridge -- feed one board (an MDP or an SMDP) with the SMDPs, DPs,
@@ -70,7 +70,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [02.12.2026] pending test -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
+- [02.12.2026] 1.6.2.0 -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [09.12.2026] 1.6.1.0 -- Duplicate distribution systems merged: every Build ends by pointing each board that uses a renamed copy ("230/400V-3PH 37", one was made per copied DP; 242 in the FDM model) at the model's own system of that name, then deleting the copies. Only exact copies (same phase, wires and voltages) are merged; the whole step rolls back if a board would lose a circuit. The filter chips use the shared OAFilterChip style. Confirmed live on the FDM model: 232 boards moved, 242 copies deleted, 3827 circuits before and after, 7 systems left.
 - [10.12.2026] 1.6.0.0 -- One "feed this board" flow replaces the two modes: pick a host MDP or SMDP and This level only / All levels, then one grid with kind and Host/Links filter chips offers host and linked SMDPs, DPs, D.S and busbars (an SMDP may feed another SMDP, a loop is refused), a Kind dropdown remembered per family and type with Rescan, D.S circuits created or moved, linked D.S copied on the model's own type and tagged OA_PANEL_BRIDGE|DS|, and busbar copies tagged |BUSBAR|. Tested in Revit on the FDM model: host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW checked), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update. Not tried yet: connecting a host DP, a linked busbar, re-running on an existing D.S copy.
 - [09.12.2026] 1.5.2.0 -- Copied boards no longer bring a renamed duplicate family (IBA_DB1, DB-EP 2, ...SURFACE1, 06 WAY SMDB 2): when the model already has the same family and type name, the copy is switched to the model's own type before it is wired, and the renamed family is deleted once nothing uses it. When the model's type of that name has different numbers or switching to it changes the connector voltage (06 WAY SMDB is 415 V in the FDM model, 400 V in the podium link; its Voltage parameter is text) the copy keeps the link's family and the report says why. Copies made before this keep their family.
