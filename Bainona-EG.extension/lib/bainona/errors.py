@@ -163,6 +163,26 @@ def safe_transaction(doc, tx_name, work_func, output, tool_name=None):
         return False
 
 
+def _import_hint(exc):
+    """Return extra dialog text for an ImportError, else ''.
+
+    'cannot import X from bainona' means the bainona folder Python found has
+    no X.py: an incomplete server sync, or another copy of the extension
+    loaded first. Naming the folder tells the two apart.
+    """
+    if not isinstance(exc, ImportError):
+        return ''
+    try:
+        import bainona
+        folder = os.path.dirname(os.path.abspath(bainona.__file__))
+    except Exception:
+        folder = 'unknown'
+    return ('\n\nShared library folder in use:\n{0}\n\n'
+            'If a file is missing there, this copy of the extension is '
+            'incomplete. Ask for it to be synced again, then close and '
+            'reopen Revit.').format(folder)
+
+
 def run_tool(main_func, tool_name):
     """
     Crash-safe entry point wrapper for script.py main() functions.
@@ -183,15 +203,18 @@ def run_tool(main_func, tool_name):
         main_func()
     except Exception as ex:
         _log_error(tool_name, 'unhandled', ex)
+        hint = _import_hint(ex)
+        if hint:
+            _write_to_log(['  import hint:' + hint.replace('\n', ' ')])
         try:
             from Autodesk.Revit.UI import TaskDialog
             TaskDialog.Show(
                 'BEC -- Unexpected Error',
                 'Tool: {0}\n\n'
                 'An unexpected error occurred and the tool was stopped.\n\n'
-                'Error: {1}\n\n'
+                'Error: {1}{3}\n\n'
                 'Full details saved to:\n{2}'.format(
-                    tool_name or 'unknown', str(ex), _LOG_FILE)
+                    tool_name or 'unknown', str(ex), _LOG_FILE, hint)
             )
         except Exception:
             pass
