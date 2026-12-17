@@ -35,6 +35,8 @@ sys.path.insert(0, LIB)
 from Autodesk.Revit.DB import XYZ, Transform, ElementTransformUtils  # noqa: E402
 from bainona.links import (  # noqa: E402
     apply_transform,
+    is_reflected,
+    mirror_instance,
     project_location_transform,
     site_transforms,
     transform_angle_degrees,
@@ -126,9 +128,10 @@ class FakeLinkInstance(object):
     """Its transform is really mutated by the fake ElementTransformUtils, so a
     test can assert where it ENDED UP rather than which calls were made."""
 
-    def __init__(self, element_id='inst-1', transform=None):
+    def __init__(self, element_id='inst-1', transform=None, can_mirror=True):
         self.Id = element_id
         self.Pinned = False
+        self.can_mirror = can_mirror   # read by the fake CanMirrorElements
         self._t = transform if transform is not None else Transform.Identity
 
     def GetTotalTransform(self):
@@ -450,6 +453,231 @@ check('[7] all-pairs catches a spread the first-element check missed (new)',
       transforms_are_distinct(spread))
 check('[7] ... and the old check falsely aborted on it',
       not v1_transforms_are_distinct(spread))
+
+
+# =============================================================================
+# 8  mirrored placements (v2.2): is_reflected, verify_placement handedness,
+#    apply_transform(allow_mirror=...), mirror_instance
+#
+# The fake ElementTransformUtils.MirrorElements reflects the instance about the
+# plane it is given, so these assert where the instance ENDED UP -- a mirrored
+# placement must reproduce the target's whole frame, not just its BasisX.
+#
+# NOT covered: MirrorElements(..., mirror_copies=True) -- the shipped code never
+# asks for a copy -- and Revit's own CanMirrorElements rules (only the "refused"
+# answer is modelled, via FakeLinkInstance(can_mirror=False)).
+# =============================================================================
+
+def mirrored_frame(deg, origin):
+    """A reflected, upright frame: BasisZ = +Z, BasisX at `deg`, BasisY flipped
+    to the left-handed side (det = -1)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    t = Transform.Identity
+    t.Origin = origin
+    t.BasisX = XYZ(c, s, 0.0)
+    t.BasisY = XYZ(s, -c, 0.0)
+    t.BasisZ = XYZ(0.0, 0.0, 1.0)
+    return t
+
+
+def frames_match(a, b, tol=1e-7):
+    return (a.Origin.DistanceTo(b.Origin) < tol
+            and a.BasisX.DistanceTo(b.BasisX) < tol
+            and a.BasisY.DistanceTo(b.BasisY) < tol
+            and a.BasisZ.DistanceTo(b.BasisZ) < tol)
+
+
+def mirror_calls():
+    return [c[0] for c in ElementTransformUtils.calls if c[0] == 'mirror']
+
+
+# ---- is_reflected ------------------------------------------------------------
+
+check('[8] identity is not reflected', not is_reflected(Transform.Identity))
+check('[8] a rotation is not reflected',
+      not is_reflected(revit_stubs.rotation_z(math.radians(37.0), XYZ(1, 2, 3))))
+check('[8] a mirrored frame is reflected',
+      is_reflected(mirrored_frame(37.0, XYZ(1, 2, 3))))
+
+
+class DeterminantOnly(object):
+    """No HasReflection -- is_reflected must fall back to the determinant."""
+
+    def __init__(self, determinant):
+        self.Determinant = determinant
+
+
+check('[8] is_reflected falls back to Determinant < 0',
+      is_reflected(DeterminantOnly(-1.0)) and not is_reflected(DeterminantOnly(1.0)))
+
+
+# ---- verify_placement compares handedness ------------------------------------
+
+for theta in ANGLES:
+    org = XYZ(10.0, 10.0, 0.0)
+    unmirrored = revit_stubs.rotation_z(math.radians(theta), org)
+    mirrored_t = mirrored_frame(theta, org)
+    tag = 'theta={0}'.format(theta)
+
+    # Same origin, same BasisX -- only handedness differs.
+    check('[8] precondition: origin and BasisX line up, only handedness differs ' + tag,
+          unmirrored.Origin.DistanceTo(mirrored_t.Origin) < 1e-9
+          and unmirrored.BasisX.DistanceTo(mirrored_t.BasisX) < 1e-9)
+
+    ok, d_origin, d_angle = verify_placement(FakeLinkInstance(transform=unmirrored),
+                                             mirrored_t)
+    check('[8] verify: unmirrored vs mirrored target is NOT ok ' + tag, not ok)
+    check('[8] verify: a handedness mismatch reads as >= 180 degrees ' + tag,
+          d_angle >= 180.0, str(d_angle))
+    check('[8] verify: ... and still reports the true origin delta ' + tag,
+          d_origin < 1e-9, str(d_origin))
+
+    ok, _, _ = verify_placement(FakeLinkInstance(transform=mirrored_t), unmirrored)
+    check('[8] verify: mirrored vs unmirrored target is NOT ok ' + tag, not ok)
+
+    ok, _, _ = verify_placement(FakeLinkInstance(transform=mirrored_t), mirrored_t)
+    check('[8] verify: mirrored vs identical mirrored target is ok ' + tag, ok)
+
+
+# ---- apply_transform(allow_mirror=False) refuses and touches nothing ---------
+
+target = mirrored_frame(30.0, XYZ(150.0, -75.0, 4.0))
+for start_label, start in [('unmirrored', Transform.Identity),
+                           ('already mirrored', mirrored_frame(110.0, XYZ(5.0, 5.0, 0.0)))]:
+    doc = FakeDocument()
+    inst = doc.add_element(FakeLinkInstance(transform=start))
+    ElementTransformUtils.reset()
+    try:
+        apply_transform(doc, inst, target, 'refused')
+        check('[8] allow_mirror=False raises on a mirrored target ({0})'.format(start_label),
+              False, 'no exception')
+    except Exception as ex:
+        check('[8] allow_mirror=False raises on a mirrored target ({0})'.format(start_label),
+              'mirrored' in str(ex).lower() and 'refused' in str(ex), str(ex))
+    check('[8] allow_mirror=False issues no Revit call ({0})'.format(start_label),
+          ElementTransformUtils.calls == [], repr(ElementTransformUtils.calls))
+    check('[8] allow_mirror=False leaves the instance where it was ({0})'.format(start_label),
+          frames_match(inst.GetTotalTransform(), start))
+
+
+# ---- apply_transform(allow_mirror=True) reproduces the whole frame -----------
+
+STARTS = [
+    ('identity', lambda: Transform.Identity, 1),
+    ('rotated + offset', lambda: revit_stubs.rotation_z(math.radians(37.0),
+                                                         XYZ(-30.0, 8.0, 2.0)), 1),
+    ('already mirrored', lambda: mirrored_frame(110.0, XYZ(5.0, 5.0, 0.0)), 0),
+]
+
+for theta in ANGLES:
+    target = mirrored_frame(theta, XYZ(150.0, -75.0, 4.0))
+    for start_label, make_start, expected_mirrors in STARTS:
+        doc = FakeDocument()
+        inst = doc.add_element(FakeLinkInstance(transform=make_start()))
+        ElementTransformUtils.reset()
+        tag = 'theta={0} from {1}'.format(theta, start_label)
+        try:
+            apply_transform(doc, inst, target, 'mirror-site', allow_mirror=True)
+        except Exception as ex:
+            check('[8] allow_mirror=True applies ' + tag, False, str(ex))
+            continue
+
+        final = inst.GetTotalTransform()
+        check('[8] mirrored placement: whole frame on target ' + tag,
+              frames_match(final, target),
+              'got O={0} X={1} Y={2}'.format(final.Origin, final.BasisX, final.BasisY))
+        check('[8] mirrored placement: result is reflected ' + tag, is_reflected(final))
+        check('[8] mirrored placement: BasisZ stays +Z ' + tag,
+              final.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, 1e-9))
+        ok, d_origin, d_angle = verify_placement(inst, target)
+        check('[8] mirrored placement: verify_placement agrees ' + tag, ok,
+              'd_origin={0} d_angle={1}'.format(d_origin, d_angle))
+        check('[8] mirrored exactly {0}x ({1}) {2}'.format(
+            expected_mirrors, start_label, tag),
+            len(mirror_calls()) == expected_mirrors,
+            repr(ElementTransformUtils.calls))
+
+# An unmirrored target with allow_mirror=True must NOT mirror anything.
+target = revit_stubs.rotation_z(math.radians(37.0), XYZ(150.0, -75.0, 4.0))
+doc = FakeDocument()
+inst = doc.add_element(FakeLinkInstance())
+ElementTransformUtils.reset()
+apply_transform(doc, inst, target, 'plain', allow_mirror=True)
+check('[8] allow_mirror=True does not mirror an unmirrored target',
+      mirror_calls() == [] and not is_reflected(inst.GetTotalTransform())
+      and frames_match(inst.GetTotalTransform(), target))
+
+# A reflected target that is not upright (BasisZ = -Z) is refused even with
+# allow_mirror=True: the single vertical-plane mirror cannot reach it.
+flipped = Transform.Identity
+flipped.BasisZ = XYZ(0.0, 0.0, -1.0)
+check('[8] precondition: flipped-Z target is reflected', is_reflected(flipped))
+doc = FakeDocument()
+inst = doc.add_element(FakeLinkInstance())
+ElementTransformUtils.reset()
+try:
+    apply_transform(doc, inst, flipped, 'flipped-site', allow_mirror=True)
+    check('[8] non-vertical mirror target raises', False, 'no exception')
+except Exception as ex:
+    check('[8] non-vertical mirror target raises',
+          'not vertical' in str(ex) and 'flipped-site' in str(ex), str(ex))
+check('[8] non-vertical mirror target issues no Revit call',
+      ElementTransformUtils.calls == [], repr(ElementTransformUtils.calls))
+
+
+# ---- mirror_instance ----------------------------------------------------------
+
+origin = XYZ(150.0, -75.0, 4.0)
+start = revit_stubs.rotation_z(math.radians(37.0), origin)
+doc = FakeDocument()
+inst = doc.add_element(FakeLinkInstance(transform=start))
+ElementTransformUtils.reset()
+mirror_instance(doc, inst, 'unit-1')
+after = inst.GetTotalTransform()
+check('[8] mirror_instance flips handedness', is_reflected(after))
+check('[8] mirror_instance leaves the origin where it was',
+      after.Origin.DistanceTo(origin) < 1e-9, repr(after.Origin))
+check('[8] mirror_instance keeps BasisZ = +Z',
+      after.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, 1e-9))
+check('[8] mirror_instance issues exactly one mirror', mirror_calls() == ['mirror'],
+      repr(ElementTransformUtils.calls))
+plane = ElementTransformUtils.calls[0][1]
+check('[8] mirror plane is vertical and passes through the instance origin',
+      plane.Normal.IsAlmostEqualTo(XYZ.BasisX, 1e-9)
+      and plane.Origin.IsAlmostEqualTo(origin, 1e-9),
+      '{0} / {1}'.format(plane.Normal, plane.Origin))
+
+# Mirroring about the same plane twice is the identity -- the fake reflects
+# for real, rather than just flagging the instance as mirrored.
+mirror_instance(doc, inst, 'unit-1 again')
+check('[8] mirroring twice restores the original frame',
+      frames_match(inst.GetTotalTransform(), start))
+
+# Revit refusing to mirror is reported, not worked around.
+doc = FakeDocument()
+inst = doc.add_element(FakeLinkInstance(transform=start, can_mirror=False))
+ElementTransformUtils.reset()
+try:
+    mirror_instance(doc, inst, 'stuck-unit')
+    check('[8] mirror_instance raises when Revit refuses', False, 'no exception')
+except Exception as ex:
+    check('[8] mirror_instance raises when Revit refuses',
+          'will not mirror' in str(ex) and 'stuck-unit' in str(ex), str(ex))
+check('[8] ... and nothing was mirrored', mirror_calls() == [])
+
+# The same refusal surfaces through apply_transform, before any move/rotate.
+doc = FakeDocument()
+inst = doc.add_element(FakeLinkInstance(can_mirror=False))
+ElementTransformUtils.reset()
+try:
+    apply_transform(doc, inst, mirrored_frame(30.0, XYZ(150.0, -75.0, 4.0)),
+                    'stuck-unit', allow_mirror=True)
+    check('[8] apply_transform propagates a mirror refusal', False, 'no exception')
+except Exception as ex:
+    check('[8] apply_transform propagates a mirror refusal',
+          'will not mirror' in str(ex), str(ex))
+check('[8] ... without moving or rotating the instance first',
+      ElementTransformUtils.calls == [], repr(ElementTransformUtils.calls))
 
 
 # =============================================================================

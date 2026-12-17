@@ -18,7 +18,7 @@
                 <Setter Property="TextTrimming"        Value="CharacterEllipsis"/>
                 <Setter Property="ToolTip"             Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
             </Style>
-            <!-- Status tint: red blocks the build, gold is advisory only -->
+            <!-- Status tint: red (BrandDanger) blocks the build, amber (BrandCaution) is advisory only -->
             <Style x:Key="StatusCell" TargetType="TextBlock" BasedOn="{StaticResource CellLeft}">
                 <Setter Property="ToolTip" Value="{Binding Status}"/>
                 <Style.Triggers>
@@ -72,7 +72,7 @@
             </Border>
 
             <!-- ================= TOOLBAR ================= -->
-            <Border x:Name="UI_toolbar" Grid.Row="2" Background="{DynamicResource BgAlt}" Padding="14,10">
+            <Border x:Name="UI_toolbar" Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="14,10">
                 <StackPanel>
                     <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="Show:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>

@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.60.1]
+## [1.60.5]
 ### Fixed (Relinquish All Mine 1.1.1.0)
 - **Relinquish All Mine:** each model is now released from a temporary LOCAL copy (made with
   `WorksharingUtils.CreateNewLocal` in `%TEMP%\Bainona_RAM`, deleted afterwards) instead of opening the
@@ -17,6 +17,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   open works. Failure messages now include the .NET inner exception.
 - **Relinquish All Mine 1.1.1.0** confirms this fix and the 1.59.2 open/linked fix, tested in Revit 2024: a real office central released for a colleague through the local copy (18 s), and a test user's 3 levels + 1 workset released on the final code; `%TEMP%\Bainona_RAM` was empty afterwards.
 
+
+## [1.60.4]
+### Fixed (Panel Load Bridge 1.6.2.0, tested in Revit)
+- **Panel Load Bridge, theme**: a thin divider now separates the grid toolbar from the grid, and the workset box in
+  the first window matches the board box. Both windows were checked offline in Light and Dark; the old "Corporate
+  Light" colours were already gone. Tool files only: a pyRevit Reload is enough.
+
+## [1.60.3]
+### Fixed
+- **sync-to-server.bat**: after copying, a list-only robocopy pass checks that the server matches the
+  checkout and reports the sync as FAILED if any file is still missing or different. This catches a server
+  copy that has a tool's button but not the shared `lib\bainona` modules it imports, which is what made
+  Data Link stop with `cannot import data_link_collect from bainona` on a colleague's PC. The script also
+  warns, and asks Y/N, when the checkout is not on `main` or the extension folder has uncommitted changes,
+  because the server is for confirmed work only.
+- **Error dialog** (`bainona/errors.py`, every tool, tested in Revit 17.12.2026): when a tool stops on an ImportError,
+  the dialog and `errors.log` name the `lib\bainona` folder that was loaded and say to re-sync and restart
+  Revit. Needs a full Revit restart (shared lib).
+
+## [1.60.2]
+### Fixed
+- **DWG Layers toolbar** (DWG Layers 1.0.1.0, tested in Revit): on a window that was not maximised the buttons were cut off
+  ("Select Nor", "Apply Profil", "Set Weigl") and "Hide all" slid under "Save Profile". Buttons now size to
+  their labels and both toolbar rows wrap to a second line when the window is narrow. "Show all" / "Hide all"
+  are renamed "Show ticked" / "Hide ticked": they only ever acted on ticked layers.
+
+## [1.60.1]
+### Changed (Symbol & Detail Catalog 1.0.1.0, tested in Revit)
+- Template > Legends: the **List Symbols & Detail Catalog** button is now titled **List Symbols & Details**
+  (shorter on the ribbon; folder name unchanged).
 
 ## [1.60.0]
 ### Added (pending test: Model Health 1.0.0.0)
