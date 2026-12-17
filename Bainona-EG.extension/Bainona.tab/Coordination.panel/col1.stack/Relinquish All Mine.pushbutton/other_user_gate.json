@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "algorithm": "pbkdf2-sha256",
+  "iterations": 200000,
+  "salt_b64": "nZv8izQQSLfNTeNvfg059A==",
+  "hash_b64": "COLyGe7ntnA1mzpYY//KN3KcX5qSLPNZovEl0fd5hdc="
+}

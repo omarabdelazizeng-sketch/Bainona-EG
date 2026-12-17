@@ -11,7 +11,14 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 CHECKS = (
+    ('test_panel_bridge_circuit_order.py', os.path.join('dev-scripts', 'test_panel_bridge_circuit_order.py')),
+    ('test_panel_bridge_direct_loads.py', os.path.join('dev-scripts', 'test_panel_bridge_direct_loads.py')),
+    ('test_panel_bridge_slot_fit.py', os.path.join('dev-scripts', 'test_panel_bridge_slot_fit.py')),
+    ('test_panel_filling_logic.py', os.path.join('dev-scripts', 'test_panel_filling_logic.py')),
+    ('test_plb_xaml_names.py', os.path.join('dev-scripts', 'test_plb_xaml_names.py')),
+    ('test_panel_roles.py', os.path.join('dev-scripts', 'test_panel_roles.py')),
     ('test_grid_ticks.py', os.path.join('dev-scripts', 'test_grid_ticks.py')),
+    ('test_revit_bench.py', os.path.join('dev-scripts', 'test_revit_bench.py')),
     ('test_view_manager_tabs.py', os.path.join('dev-scripts', 'test_view_manager_tabs.py')),
     ('validate.py', os.path.join('dev-scripts', 'validate.py')),
     ('test_rb_geometry.py', os.path.join('dev-scripts', 'test_rb_geometry.py')),
@@ -23,6 +30,9 @@ CHECKS = (
     ('test_project_params.py', os.path.join('dev-scripts', 'test_project_params.py')),
     ('test_element_ids.py', os.path.join('dev-scripts', 'test_element_ids.py')),
     ('test_sheet_studio_logic.py', os.path.join('dev-scripts', 'test_sheet_studio_logic.py')),
+    ('test_sheet_studio_sync.py', os.path.join('dev-scripts', 'test_sheet_studio_sync.py')),
+    ('test_sheet_studio_next.py', os.path.join('dev-scripts', 'test_sheet_studio_next.py')),
+    ('test_ssn_actions.py', os.path.join('dev-scripts', 'test_ssn_actions.py')),
     ('test_data_link_logic.py', os.path.join('dev-scripts', 'test_data_link_logic.py')),
     ('test_renumber_logic.py', os.path.join('dev-scripts', 'test_renumber_logic.py')),
     ('test_data_link_profiles.py', os.path.join('dev-scripts', 'test_data_link_profiles.py')),
@@ -87,6 +97,8 @@ CHECKS = (
     ('test_family_library.py', os.path.join('dev-scripts', 'test_family_library.py')),
     ('test_family_health.py', os.path.join('dev-scripts', 'test_family_health.py')),
     ('test_family_thumbnail.py', os.path.join('dev-scripts', 'test_family_thumbnail.py')),
+    ('test_relinquish_other_user.py', os.path.join('dev-scripts', 'test_relinquish_other_user.py')),
+    ('test_relinquish_files.py', os.path.join('dev-scripts', 'test_relinquish_files.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
               'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1', 'test_data_link_find_wpf.ps1')
@@ -164,7 +176,15 @@ def main():
     failed = len(CHECKS) - passed
     skipped = 0
     powershell = find_wpf_powershell()
-    for name in WPF_CHECKS:
+    # CI sets BAINONA_REQUIRE_WPF=1: there a missing WPF must fail, not skip,
+    # or the required `checks` status could pass without the render checks.
+    if powershell is None and os.environ.get('BAINONA_REQUIRE_WPF') == '1':
+        print('FAIL WPF checks (BAINONA_REQUIRE_WPF=1 but no PowerShell/WPF found)')
+        failed += len(WPF_CHECKS)
+        wpf_to_run = ()
+    else:
+        wpf_to_run = WPF_CHECKS
+    for name in wpf_to_run:
         if powershell is None:
             print('SKIP {0} (no PowerShell/WPF)'.format(name))
             skipped += 1

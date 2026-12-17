@@ -1,0 +1,29 @@
+# Bainona-EG -- Panel Filling.pushbutton
+# bundle.yaml
+
+title: Panel Filling
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 15.12.2026
+
+  Fills the BEC panel schedule data of the circuits on one panel: Load Name
+  (Load Classification), Location (host space / room or tagged linked room,
+  "-" if unknown, a hand-typed Location is kept when the result has a "-"),
+  Number, Type and Power-T 1-4. Linear lights are counted per metre.
+  Spare and Space circuits are skipped. Values are written in the
+  parameter's own unit (kVA, kW, m or number). A number Revit cannot clear
+  keeps its old value; the preview names it.
+
+  How-To:
+    1. Open the panel schedule, or select the panel, then click the button
+       (or pick the panel in the window).
+    2. Check the preview grid and the Warnings list.
+    3. Untick circuits you do not want written, then Write. One undo step.
+    The circuits need the BEC parameters Location, Number 1-4, Type 1-4
+    and Power-T1-4; the window says which are missing.
+
+  Last Updates:
+  - [15.12.2026] pending test - ported from the BEC extension (Panel Filling), Bainona theme, unit-safe writes, Revit 2026 ids; a value Revit cannot clear is kept and named in the preview
+
+author: BIM Team (BEC), ported by Omar Abdelaziz
+context: doc-project

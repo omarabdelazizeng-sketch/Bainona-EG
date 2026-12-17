@@ -5,6 +5,268 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.60.0]
+### Added (pending test: Model Health 1.0.0.0)
+- Model Health was written by Walid Qasim and first deployed from the office server; this release brings it into the repository unchanged.
+- **New QA panel: Model Health 1.0.0.0.** Moved from the stand-alone Model Health add-in, in the Bainona look
+  (Field Atlas Blue, light / dark). Read-only scan of 38 checks in 8 areas, scored 0 - 100, with progress and Cancel;
+  every scan is saved to `%APPDATA%\Bainona\health\<model>\`. Area cards, status filter and search, element list with
+  Select / Show / Isolate / Copy IDs. One-click fixes (F3, D1, L3, L5, D2, D3, D5, L6, L7, V2, V4, G3, C2, C1) and FIX SAFE
+  ITEMS: the list is shown and ticked first, each fix is one transaction (one Ctrl+Z), elements owned by others or
+  changed in central are skipped and listed. Fix warnings are recorded, never deleted. Settings: what to check per
+  model, office standards (thresholds, weights, workset names; optional shared .ini). History: score over time.
+  Export: HTML report + Excel file (status colours, right-to-left sheets) in English or Arabic.
+  Built-in standards (first use on any PC): datum workset "Shared Levels and Grids", scope-box workset
+  "BEC-AR-SCOPE BOXES & REFERENCE PLANS", link prefixes "X-" | "X-LINK", CAD-link workset "X-LINK-CAD", model size (F1) Pass <= 200 MB / Warn <= 300 MB, Good from 85, Needs follow-up from 65.
+  New check L7 (not in the original 37): CAD links (not Current View Only) must be on the CAD-link workset;
+  its FIX moves them there (instance + type) and is part of FIX SAFE ITEMS. L6 now checks Revit links only.
+  D5 (empty worksets) FIX lists the empty user worksets: DELETE the ticked ones (anything Revit still keeps on
+  them is moved, never deleted) or APPROVE the ones the model keeps empty on purpose - approved ones stop counting
+  (saved per model on this PC, UNAPPROVE undoes it; when D5 passes the link reads "Edit" and still opens it). Clicking "Auto-fix" in the checks grid opens that check's fix.
+  The QA panel sits between Sheets and Help. Icon: shield with a pulse line and a green check badge.
+- New pure modules `lib/bainona/health_defs.py`, `health_standards.py`, `health_store.py`, `health_report.py`;
+  Revit modules `health_scanner.py`, `health_fixes.py`. New, so a pyRevit Reload is enough the first time.
+
+
+## [1.59.2]
+### Fixed (pending test: Relinquish All Mine)
+- **Relinquish All Mine -- For another user:** models open or linked in the current Revit could not be
+  ticked, so a colleague's elements could not be released while a host model that links them was open.
+  Those rows are now tickable (status in the caution colour: "Linked in an open model: For another user
+  can run it; ..."), because the release runs in a second Revit with nothing open. Your own Relinquish
+  still skips them and says so in its confirmation. Read-only, other-version, not-workshared and missing
+  files stay locked for both. The Status column shows its full text as a tooltip.
+- `dev-scripts/test_relinquish_files.py`: offline tests of `ram_files.classify` (Revit stubbed), in CHECKS.
+
+
+## [1.59.1]
+### Changed
+- **Relinquish All Mine 1.1.0.0:** "For another user" tested in Revit 2024 (automated: a test user's
+  borrowed levels and workset released through the second Revit, Revit.ini username restored, second
+  Revit closed by itself). Version raised from 1.0.0.0 `pending test`.
+
+
+## [1.59.0]
+### Added (pending test: Relinquish All Mine 1.0.0.0)
+- **Relinquish All Mine -- For another user:** releases a colleague's borrowed elements in the ticked
+  centrals when they forgot to relinquish. Behind a shared password (only a salted PBKDF2 hash is stored,
+  set with `dev-scripts/set_relinquish_password.py`; no hash file = feature off, 3 wrong tries per Revit
+  session). The tool writes a job file, puts the colleague's name in the `Username=` line of Revit.ini,
+  starts a second Revit (which runs under that name), and puts your name back as soon as that Revit starts.
+  The second Revit opens each central with worksets closed, syncs with every relinquish option and the
+  comment "Relinquished for X by Y via Bainona", then exits by itself; the first Revit shows the summary.
+  Safety restores of the username run in both Revits and at every later Revit start.
+- `ram_core.py` (open/sync/close of one central, moved out of `script.py` unchanged) and
+  `dev-scripts/test_relinquish_other_user.py` (23 offline tests).
+
+
+## [1.58.1]
+### Changed
+- **Electrical panel:** Panel Load Bridge and Panel Filling now sit in one stack (`Electrical.panel/col1.stack`)
+  as two small buttons, so the panel takes about half the ribbon width. Tool code and versions unchanged.
+
+
+## [1.58.0]
+### Added (pending test: Panel Filling 1.0.0.0)
+- **Panel Filling** (Electrical panel), ported from a colleague's BEC extension button. Fills the BEC panel
+  schedule fields of every circuit on one panel: Load Name (load classifications), Location (host space or
+  room, else a tagged room in a linked model, on the device's own storey; "-" when unknown, a hand-typed
+  Location kept), and Number / Type / Power-T 1-4 per device type (linear lights per metre). A themed preview
+  grid with per-circuit ticks comes first; nothing is written until Write is clicked, in one undo step.
+  Changes from the original: each value is converted to the parameter's own unit type (an unknown unit type
+  is refused, never guessed), missing BEC parameters are named before the preview, Revit 2026 element ids,
+  linked rooms keyed by link type instead of document title, same-named panels kept apart. The colleague's
+  diagnostic "Find Param" button was not ported.
+  A slot value Revit cannot clear (anything but a shared parameter hidden when empty) is never forced to 0:
+  the preview names it, that slot (used or unused) is left whole instead of half-updated, and a refused
+  clear or Load Name change is reported as a failure.
+  A linear light type where any fixture has no load gets no per-metre rate (the preview warns) instead of
+  a rate understated by spreading the known kW over all its metres.
+
+
+## [1.57.2]
+### Fixed (confirmed: Panel Load Bridge 1.6.1.0)
+- **Panel Load Bridge: no more duplicate distribution systems.** Copying a DP out of a link brought a
+  renamed copy of its distribution system ("230/400V-3PH 37"), one per DP: 242 in the FDM model. Every
+  Build now ends by moving each board onto the model's own system of that name and deleting the copies,
+  which also tidies copies made before. Only exact copies are merged (same phase, wires and voltages; a
+  differently named system is never touched), and the step rolls back whole if a board would lose a circuit. Live on the FDM model: 232 boards moved,
+  242 copies deleted, 3827 fed circuits before and after, 7 distribution systems left.
+### Changed
+- **Shared `OAFilterChip` style** in `lib/OAStyles.xaml`: the Panel Load Bridge filter chips no longer
+  carry their own button template.
+
+## [1.57.1]
+### Confirmed
+- **Panel Load Bridge 1.6.0.0, remaining cases** on merged main: a host DP moved onto the MDP, a D.S with no
+  circuit given one (120 kW, 400 V, 3 poles), reruns over a linked SMDP and a linked D.S copy update them
+  without duplicates, an SMDP target offers no busbars, and a broken kinds file gives a [WARN] instead of a
+  crash. Not reproducible on the FDM model: an un-fed host DP, a linked busbar, a voltage-refused D.S.
+
+## [1.57.0]
+### Confirmed
+- **Panel Load Bridge 1.6.0.0** (the feed-this-board flow below) and **1.5.2.0** (1.56.3) tested on the live
+  FDM model (Revit 2024.2): host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW load
+  check matches), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update in
+  place. Not tried: host DP, linked busbar, reruns on new D.S/busbar copies.
+### Added
+- **Panel Load Bridge: one "feed this board" flow.** The two modes (Fill an SMDP with DPs, Connect SMDPs to
+  the MDP) are replaced by one: pick a host MDP or SMDP and "This level only" / "All levels", then one grid
+  offers everything that board can take -- host and linked SMDPs, DPs, D.S (isolators, e.g. BEC-ELE-ISO
+  fixtures) and busbar tap-off units -- with filter chips per kind and Host / Links. An SMDP may feed another
+  SMDP; a board that already feeds the target (up its feeder chain) is shown disabled as a loop. Host D.S get
+  a circuit created or moved; linked D.S are copied on the model's own type (tag `OA_PANEL_BRIDGE|DS|...`),
+  circuited, and their load checked against the source within 1 VA; linked busbars are copied like linked
+  SMDPs (tag `|BUSBAR|`). A Kind dropdown per row is remembered per family and type in
+  `%APPDATA%\Bainona\panel_load_bridge_kinds.json`; Rescan re-reads the model with it. Shared
+  `panel_roles.py` changed (BUSBAR and DS kinds): full Revit restart required.
+
+## [1.56.3]
+### Fixed (confirmed 1.5.2.0)
+- **Panel Load Bridge: no more renamed duplicate board families.** A board family edited in a
+  linked file was copied in as a renamed second family (IBA_DB1, "DB-EP 2", ...SURFACE1,
+  "06 WAY SMDB 2"). A copy is now switched to the model's own type of the same family and type
+  name before it is wired, and the renamed family is deleted when unused. Copies made earlier
+  keep their family. If switching changes the connector voltage (06 WAY SMDB is 415 V in the FDM model, 400 V in
+  the podium link, and its Voltage parameter is text) the copy goes back to the link's own type.
+
+## [1.56.2]
+### Confirmed
+- **Panel Load Bridge 1.5.1.0.** The feeder-detection fix from 1.56.1 confirmed from the ribbon on the live FDM
+  model after a full Revit restart: SMDB-RF now reads "feeder on selected MDP: yes", a second Connect lists it
+  "already connected" (linked rows show "copy exists -> update"), and the model has one feeder from MDB-01 to it.
+  The run again completed 39 of 39 rows with all 50 copies matching their source.
+
+## [1.56.1]
+### Confirmed
+- **Panel Load Bridge 1.5.0.0.** Connect SMDPs to the MDP confirmed from the ribbon on the live FDM electrical model
+  (Revit 2024.2): 39 of 39 rows, and all 50 copies (19 podium SMDBs, 9 townhouse SMDBs and the 22 DPs they feed)
+  match their source on connected load, estimated demand and phase A/B/C. Covers 1.55.0, 1.56.0 and PR #217 (top-level
+  Overlay links scanned, each linked SMDP copied with the DPs it feeds, phase split fix, "Compare with source" table).
+  Not exercised: MDP feeder moves, Fill moving a stand-in between boards, the board-capacity prompt.
+### Fixed (`pending test`)
+- **Panel Load Bridge: feeder detection ignores circuits with no panel.** A board that also sat on a panel-less
+  circuit was reported "feeder on selected MDP: no" after Connect and would have been offered as unfed again on a
+  re-run. `lib/bainona/electrical.py` `feeder_circuit()` now prefers the leftover circuit that has a panel.
+  **A full Revit restart is needed.**
+
+## [1.56.0]
+### Added (`pending test`)
+- **Panel Load Bridge: Connect SMDPs to the MDP.** A second run, picked at the top of the first window, with
+  "Fill an SMDP with DPs" (the existing run) as the default. Pick the host MDP; the grid lists every SMDP in the host
+  and in every loaded link, including links attached inside other links, with no level filter. Host SMDPs are only
+  circuited to the MDP. An SMDP fed by another panel starts unticked; ticking it MOVES its feeder, and the confirm
+  dialog counts those moves. SMDPs inside links are copied into the host (tag `OA_PANEL_BRIDGE|SMDP|<link>|<panel>`)
+  with their own panel name, distribution system and the chosen workset. Their DIRECT loads go on carrier families,
+  and circuits that feed a DP or transformer are skipped and listed. A re-run updates an existing copy instead of
+  copying it again. Each row is its own transaction, and the first linked copy is verified before the rest.
+- **Panel Load Bridge: an SMDP copy is a fill target.** "Fill an SMDP with DPs" now offers SMDP copies made by the
+  Connect run. When the target is a copy, it finishes by printing the copy's total, the source SMDP's total in its
+  link, and how many DP stand-ins it holds.
+- Shared `lib/bainona/electrical.py` gained `loads_by_classification_direct` (direct loads without panel-feeding
+  circuits). New pure module `lib/bainona/panel_bridge_logic.py`. **A full Revit restart is needed.**
+
+## [1.55.0]
+### Changed (`pending test`)
+- **Panel Load Bridge: DP / SMDP by family type.** A panel is a DP, SMDP or MDP when its family name or type name
+  contains that word (DB counts as DP, SMDB as SMDP, MDB, MSMDB and EMDB as MDP). The first window offers only SMDP boards; the grid offers only DP
+  panels from the links, and each link that held other panels gets one line saying how many were skipped.
+### Added (`pending test`)
+- **Panel Load Bridge: Source column and Tower filter.** Source shows the link placement and, for a link attached inside
+  another link (podium apartments), its parent links. The Tower box starts with the T-code from the SMDP's name
+  (e.g. T01) and keeps only rows whose Source contains it; hidden rows are never built, named or ticked by Select All.
+  New module `lib/bainona/panel_roles.py` (new, so a pyRevit Reload is enough the first time).
+
+## [1.54.3]
+### Fixed
+- **Batch SP Import 1.0.1.0 (confirmed live)**, four bugs found in a live test by Claude in Revit 2023 on dummy models
+  (report: `docs/test-runs/batch-sp-import-2026-12-08.md`):
+  - picking a file that is not a shared-parameter file showed "Unexpected error ... tool was stopped" and left a dead
+    wizard on screen; it now says "Could not open" and the wizard keeps working;
+  - your Revit shared-parameter file setting is put back on every exit, also when the wizard fails;
+  - an unreadable parameter binding in a target document is skipped with a warning instead of stopping the run;
+  - a mapping group keeps its categories when none of its rows is ticked while you visit the Categories step,
+    and Save Config writes them.
+
+## [1.54.2]
+### Changed
+- **CLAUDE.md trimmed from ~82,000 to ~15,000 characters** so every Claude session (and every colleague) loads
+  only rules. Per-tool status and release history moved verbatim to `docs/tool-status.md`; shared-coordinates detail
+  and Link Manager state to `Links.panel/CLAUDE.md`; ribbon panel visibility to `Dev.panel/CLAUDE.md`; docs-site and
+  video notes to `docs/docs-site-notes.md`. The layout tree now lists every current button.
+- **Last clean-up before going public**: remaining client codes in Sheet Studio test notes, a test and the docs skill
+  replaced with placeholders; a private product-planning note and an obsolete internal SheetGen comparison page removed;
+  `/pr` reminder follows the test-before-merge flow. No tool changed.
+
+## [1.54.1]
+### Changed
+- **Test in Revit before merge.** Every change is now tried in Revit while its PR is still open and merges only once it
+  works; the tool version bump goes into that same PR. New `dev-scripts/revit_bench.py <branch>` puts a worktree
+  branch on the folder pyRevit loads (detached; refuses if that folder has edits; says Reload vs full restart) and
+  `revit_bench.py main` puts it back; repo skill `.claude/skills/test-in-revit`, CLAUDE.md "Test BEFORE merge",
+  CONTRIBUTING and the PR template describe the flow. Offline test `test_revit_bench.py` added to the gate. No tool changed.
+
+## [1.54.0]
+### Added
+- **Sheet Studio rebuild, step 1 (`pending test`).** New button `Sheets.panel/Sheet Studio Next.pushbutton`
+  (ribbon title **Sheet Studio**): the Sheets page as a window that stays open while you work, built on one
+  ExternalEvent (Data Link pattern, persistent engine). Search, five filter sections that collapse to their
+  header (count badge when active), right-click header / corner-icon column menu remembered in
+  `%APPDATA%\Bainona\sheet_studio_columns.json`, View/Sheet Sets (create, add, remove, delete, filter),
+  Shift-click + Space ticking, and a "Model changed - Refresh" banner. Plan: Sheets page decisions of 02.12.2026.
+- **Sheet Studio rebuild, steps 2 + 3 (`pending test`, same PR).** Editing in the grid: Number, Name and
+  writable parameters, Yes/No ticks, a Title block dropdown per row (0 / 2+ title blocks handled), a
+  Revisions on sheet tick list (cloud and issued revisions locked); one value typed with several rows
+  selected goes to all of them, Ctrl+D fills down. Staged cells are highlighted, blocked ones red;
+  Preview changes lists every change before **Apply N changes** writes them in one undo step (sheets
+  re-read, borrowed elements refused, values read back, failed edits stay staged). Toolbar: New sheet,
+  Duplicate (empty / views / views + detailing), Rename selected (prefix / suffix / find and replace /
+  set to, live preview) and Delete, each with its own dialog. Files `ssn_apply.py`, `ssn_preview.py`,
+  `ssn_actions.py`, `ssn_writes.py`; tests `test_ssn_actions.py`.
+- `lib/bainona/sheet_studio_sync.py`: Revit-free logic for the coming Excel link (match by hidden sheet ID,
+  then number; new / changed / missing / blocked rows; never deletes) and the Rename selected preview.
+  Tests: `test_sheet_studio_sync.py`, `test_sheet_studio_next.py`.
+### Changed
+- **Sheet Studio 1.5.0.0**: steps 1-3 confirmed in Revit by the owner. Fixed before confirmation: the grid's
+  title block dropdown and text editors were white with pale text in dark mode.
+- The current tool stays as **Sheet Studio (old)** (title only, version 1.4.1.0) until every page is rebuilt.
+
+## [1.53.4]
+### Removed
+- **Outdated notes**: `TODO_FROM_REFACTOR.md` (every item resolved), `migration_audit.md` (the move to
+  `bundle.yaml` is finished) and `audit/duplication.md` (May 2026 audit). `.coderabbit.yaml` no longer lists the
+  deleted `lib/Samples` and `lib/pychilizer` folders. `diroots-vs-bainona.html` is now git-ignored. No tool changed.
+
+## [1.53.3]
+### Changed
+- **Docs site videos now come from the private media repo.** The tutorial clips moved from this repo's
+  `docs-media` release to the `docs-media` release of the private `Bainona-EG-media` repo (the team video
+  studio, which also holds the video template), so they stay private when this repo is public.
+  `dev-scripts/fetch_docs_media.py` reads from there; it needs a `gh` account with access to that repo.
+  Docs and dev script only; no tool changed.
+
+## [1.53.2]
+Repository cleanup before the repository goes public. No tool behaviour changes.
+### Removed
+- **Unused third-party code**: `lib/Samples/` (course sample files), `lib/pychilizer/` (GPL-3.0, which does not fit
+  this MIT repository) and the `command-before-exec[ID_FILE_IMPORT]` hook, whose whole body was commented out.
+  Nothing imported any of them.
+- **`.claude/settings.local.json`** is no longer tracked (now in `.gitignore`).
+### Changed
+- **Office server path** is no longer stored in the repository: `sync-to-server.bat`, `install-extension-local.bat`
+  and `update-plugin.bat` read it from the `BAINONA_SERVER_ROOT` environment variable (the first two ask for it when
+  it is not set). Set it once with `setx BAINONA_SERVER_ROOT "\\server\share\Extensions"`; the installer saves the
+  path it registers. `sync-to-server.bat` now refuses a target folder that is not a Bainona copy and asks for `Y`
+  before mirroring.
+- **Client and project names** in test cases and notes replaced with neutral placeholders (`PROJ-A`, `TWR-A`, ...).
+
+## [1.53.1]
+### Added
+- **Repository: pull-request checks and contributor guide.** Every PR to `main` now runs the no-Revit gate
+  (`dev-scripts/run_checks.py`, including the WPF render checks) on GitHub Actions as the `checks` status;
+  `CODEOWNERS` makes the maintainer's review required; `.coderabbit.yaml` configures CodeRabbit AI review with the
+  project's hard rules; new `CONTRIBUTING.md`, `SECURITY.md` and issue templates. No tool changed.
+
 ## [1.53.0]
 **Sheet Studio is now 1.4.1.0.** Tested from the real ribbon button in Revit 2024.2 on 2026-11-30; accepted by the owner.
 Shared `lib/bainona` modules changed: a full Revit restart is needed.
@@ -25,7 +287,7 @@ Shared `lib/bainona` modules changed: a full Revit restart is needed.
 ## [1.52.3]
 ### Fixed
 - **Sheet Studio tests**: the folder preflight test no longer fails on a PC whose TEMP folder is a Windows short
-  path (`ENG-KA~1`). Test only; the tool itself is unchanged.
+  path (`USERNA~1`). Test only; the tool itself is unchanged.
 
 ## [1.52.2]
 ### Changed
@@ -1141,7 +1403,7 @@ run live in Revit 2025 on a test copy (2026-11-22), which found and fixed the cr
   Two lines, before anything else: the tool version, the extension version, and the
   absolute path of the `script.py` that is executing. Nothing else reported this. pyRevit
   can be pointed at more than one extension folder — a local clone, the office server copy
-  on `\\10.10.10.100` — and the ribbon tooltip is a cached string that survives both a
+  on the office server — and the ribbon tooltip is a cached string that survives both a
   Reload and a full Revit restart, so it cannot tell you which code is loaded.
 
   That is not a cosmetic gap. It cost weeks once: a run believed to be patched was still

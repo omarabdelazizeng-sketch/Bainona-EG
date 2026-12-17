@@ -8,10 +8,11 @@
 
 ## Testing
 
-- [ ] `python dev-scripts/validate.py` — no errors
-- [ ] PyRevit reloaded — button appears in correct panel
-- [ ] Happy path tested in Revit: <!-- describe -->
+- [ ] `python dev-scripts/run_checks.py` passes locally (CI runs the same gate as `checks`)
+- [ ] PyRevit reloaded (or Revit fully restarted if `lib/` changed) — button appears in correct panel
+- [ ] Tested in Revit BEFORE merge (branch on the bench: `revit_bench.py` / `test-branch.bat`), on a copy of a model: <!-- Revit version, model, what you saw -->
 - [ ] Failure/empty case tested: <!-- describe -->
+- [ ] CodeRabbit comments answered (fixed, or replied why not)
 
 ## Version
 

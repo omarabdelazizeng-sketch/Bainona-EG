@@ -1,7 +1,10 @@
-"""Download the docs-site videos from the GitHub release "docs-media".
+"""Download the docs-site videos from the GitHub release "docs-media" of the private media repo.
 
 Videos are kept out of git on purpose: pyRevit clones the whole repository on every
-install and update, so committed video would be downloaded by every office PC.
+install and update, so committed video would be downloaded by every office PC. They live in
+the release "docs-media" of the PRIVATE repo omarabdelazizeng-sketch/Bainona-EG-media (the
+team video studio), so they stay private when this repo is public. Reading them needs a `gh`
+account with access to that repo.
 
 Release asset "<tool>--<file>.mp4" is saved as docs-site/assets/videos/<tool>/<file>.mp4
 (that folder is git-ignored). Files already present with the same size are skipped.
@@ -18,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 
+MEDIA_REPO = 'omarabdelazizeng-sketch/Bainona-EG-media'
 RELEASE_TAG = 'docs-media'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VIDEO_ROOT = os.path.join(REPO_ROOT, 'docs-site', 'assets', 'videos')
@@ -25,7 +29,7 @@ VIDEO_ROOT = os.path.join(REPO_ROOT, 'docs-site', 'assets', 'videos')
 
 def _assets():
     out = subprocess.check_output(
-        ['gh', 'release', 'view', RELEASE_TAG, '--json', 'assets'], cwd=REPO_ROOT)
+        ['gh', 'release', 'view', RELEASE_TAG, '--repo', MEDIA_REPO, '--json', 'assets'], cwd=REPO_ROOT)
     return json.loads(out.decode('utf-8'))['assets']
 
 
@@ -60,7 +64,8 @@ def main():
     try:
         for name, target in wanted:
             subprocess.check_call(
-                ['gh', 'release', 'download', RELEASE_TAG, '--pattern', name, '--dir', tmp, '--clobber'],
+                ['gh', 'release', 'download', RELEASE_TAG, '--repo', MEDIA_REPO,
+                 '--pattern', name, '--dir', tmp, '--clobber'],
                 cwd=REPO_ROOT)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.move(os.path.join(tmp, name), target)

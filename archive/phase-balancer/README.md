@@ -53,6 +53,6 @@ Added in commit `f534a30` (PR #158). Full history of the moved files:
    `dev-scripts/run_checks.py`.
 4. In `dev-scripts/test_panel_prefs.py` restore the Electrical buttons expectation to
    `['Panel Load Bridge', 'Phase Balancer']`.
-5. Restore the Panel Phase Balancer lines in `CLAUDE.md` (repo-layout tree and status table)
+5. Restore the Panel Phase Balancer lines in `CLAUDE.md` (repo-layout tree) and `docs/tool-status.md`
    and add a changelog entry.
 6. Do a full Revit restart, then test on a copy of a model using `TEST_CASES.md`.

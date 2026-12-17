@@ -37,7 +37,6 @@ LEGACY_GETVALUE = set(os.path.normpath(p) for p in (
     'lib/bainona/links.py',
     'lib/bainona/sheet_data.py',
     'lib/bainona/site_snapshots.py',
-    'lib/Samples/ViewsSheets.py',
 ))
 
 

@@ -1,21 +1,45 @@
 name: Checks
 
-# The no-Revit repository-health gate (validator + offline test suites).
-# Standard library only -- there is nothing to pip install.
+# The no-Revit gate every pull request must pass before it can merge into main.
+# `checks` (the job id below) is the status check the main-branch ruleset requires,
+# so do not rename the job without updating the ruleset.
 
 on:
-  push:
   pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
+    name: checks
+    # Windows, so the WPF render checks run too (they are skipped on Linux).
     runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+      # Fail (instead of skip) the WPF render checks if PowerShell/WPF is missing.
+      BAINONA_REQUIRE_WPF: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
-      - run: python dev-scripts/run_checks.py
+          python-version: '3.12'
+      # Hosted Windows runners start at 1024x768, and Windows will not size a window wider
+      # than the screen, so the WPF layout checks (1250/1500 px windows) would read clipped.
+      - name: Set a 1920x1080 display for the WPF checks
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      - name: Run the no-Revit gate (validator + offline tests + WPF renders)
+        run: python dev-scripts/run_checks.py

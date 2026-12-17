@@ -6,7 +6,7 @@ the first two travel with the repo:
 | What Claude works from | Where it lives | Same on every account? |
 |---|---|---|
 | The code it starts from | the commit the session is on | Only if every session starts from the same, freshly fetched `origin/main` |
-| Project rules | `CLAUDE.md`, `.claude/commands/`, `.claude/skills/`, `.claude/settings.local.json` (all tracked in git) | Yes |
+| Project rules | `CLAUDE.md` (plus folder `CLAUDE.md` files), `.claude/commands/`, `.claude/skills/` (all tracked in git; `.claude/settings.local.json` is personal and not tracked) | Yes |
 | Memory | `%USERPROFILE%\.claude\projects\<folder>\memory\` | Per **PC and folder**, not per account. Another PC starts with none of it |
 | Personal setup | `%USERPROFILE%\.claude\CLAUDE.md`, `settings.json`, `agents\`, `skills\`, installed plugins, the model and effort picked in the app | Per account / PC |
 

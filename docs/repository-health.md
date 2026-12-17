@@ -37,8 +37,7 @@ The validator covers production Python syntax, f-strings, `rpw` imports,
 wildcard imports, pushbutton icon presence, unquoted `\n` in pushbutton titles,
 and a tooltip-vs-script version cross-check (a tool that versions itself in
 both `script.py` and `bundle.yaml` must give the same number in each;
-versioning itself stays opt-in). Production checks exclude bundled third-party/sample code in
-`lib/pychilizer` and `lib/Samples`, plus `Bainona.tab/_template`. Bare
+versioning itself stays opt-in). Production checks exclude `Bainona.tab/_template`. Bare
 `except:` findings remain warnings while existing code is retired or fixed.
 
 This gate does not start Revit or prove Revit API, WPF, ribbon, transaction,

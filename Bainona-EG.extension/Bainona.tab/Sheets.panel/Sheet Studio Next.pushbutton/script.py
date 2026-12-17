@@ -1,0 +1,76 @@
+# -*- coding: utf-8 -*-
+__title__ = 'Sheet Studio'
+__author__ = 'Omar Abdelaziz'
+__persistentengine__ = True
+__doc__ = """Version = 1.5.0.0
+Date    = 02.12.2026
+
+Sheets page in a window that stays open while you work in Revit.
+Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
+
+How-To:
+1. Type in Search sheets, or open a filter section on the left (Sets, Sheet Collection, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
+2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. The choice is remembered.
+3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
+4. Toolbar: New sheet, Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). They are disabled while edits are waiting: apply or discard them first.
+5. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
+6. Several rows: select them, then edit one cell - the value goes to every selected row. Ctrl+D copies the first selected row's value down. Esc cancels the cell edit.
+7. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
+8. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
+9. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
+The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
+
+Last Updates:
+- [02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
+- [02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
+"""
+
+import os
+
+import clr
+clr.AddReference('PresentationFramework')
+
+
+def main():
+    # Version and file path first, so the loaded code is always identifiable.
+    from pyrevit import script as _pyscript
+    _pyscript.get_output().print_md(
+        'Sheet Studio | Version = 1.5.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+    from System import AppDomain
+    from System.Windows.Interop import WindowInteropHelper
+    from Autodesk.Revit.UI import ExternalEvent
+    from pyrevit.coreutils import envvars
+    from pyrevit import script
+    import ssn_session
+    from ssn_handler import SheetStudioHandler
+    from ssn_window import SheetStudioWindow
+
+    generation = envvars.get_pyrevit_env_var(envvars.SESSIONUUID_ENVVAR)
+    domain = AppDomain.CurrentDomain
+    old = ssn_session.current(domain, generation)
+    if old is not None:
+        ssn_session.focus(old)
+        return
+    uiapp = __revit__  # noqa: F821
+    handler = SheetStudioHandler(uiapp, script.get_output())
+    event = ExternalEvent.Create(handler)
+    handler.ext_event = event
+    window = None
+    try:
+        window = SheetStudioWindow(handler, generation)
+        handler.window = window
+        WindowInteropHelper(window).Owner = uiapp.MainWindowHandle
+        handler.subscribe(uiapp)
+        ssn_session.retain(domain, window)
+        window.Show()
+        window.load()
+    except Exception:
+        if window is not None:
+            window.Close()
+        handler.dispose()
+        raise
+
+
+if __name__ == '__main__':
+    from bainona.errors import run_tool
+    run_tool(main, __title__)

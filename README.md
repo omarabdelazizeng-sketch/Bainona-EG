@@ -1,5 +1,7 @@
 # Bainona-EG Extension
 
+[![Checks](https://github.com/omarabdelazizeng-sketch/Bainona-EG/actions/workflows/checks.yml/badge.svg)](https://github.com/omarabdelazizeng-sketch/Bainona-EG/actions/workflows/checks.yml)
+
 A [pyRevit](https://github.com/pyrevitlabs/pyRevit) extension for Autodesk Revit
 that adds a custom **Bainona** ribbon tab with BIM workflow-automation tools
 (links, views, sheets, parameters, family management, coordination, and more).
@@ -74,6 +76,13 @@ If you installed with `install-extension-local.bat`, Revit is loading the copy o
 the office server instead — **do not** switch that to a test branch, everyone reads
 it. Run `install-extension.bat` to point Revit at your own clone, test, then
 `install-extension-local.bat` to go back.
+
+## Contributing
+
+Work arrives through pull requests only: every PR must pass the automatic `checks`, gets an AI
+review from CodeRabbit, and is approved by the maintainer before it merges. The full routine
+(setup, branch naming, code rules, Revit testing) is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Security problems: [`SECURITY.md`](SECURITY.md).
 
 ## Development
 
