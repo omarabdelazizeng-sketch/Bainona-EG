@@ -277,3 +277,15 @@ CI never runs it. Passing says nothing about Revit API, WPF or model-writing beh
 `.claude/commands/`: `/new-tool` (scaffold a pushbutton) · `/plan` (challenge an idea first) ·
 `/debug` (IronPython/WPF debug workflow) · `/pr` (commit message, CHANGELOG, PR text) ·
 `/Audit` (audit a finished tool). Repo skills: `.claude/skills/`.
+
+## Agent skills
+
+### Issue tracker
+
+Planning tickets (`/wayfinder`, `/to-spec`, `/to-tickets`) are local markdown files in the main
+checkout's `.scratch/`, never GitHub Issues (the repo is public). See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created only when needed.
+See `docs/agents/domain.md`.
