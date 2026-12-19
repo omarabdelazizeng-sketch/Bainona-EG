@@ -20,6 +20,8 @@ __pycache__/
 # worktrees/ are ephemeral scratch copies created by Claude Code agents — never commit them
 .claude/settings.local.json
 .claude/worktrees/
+# .scratch/ holds local planning tickets (/wayfinder, /to-tickets) — never commit them
+.scratch/
 GEMINI.md
 .geminiignore
 

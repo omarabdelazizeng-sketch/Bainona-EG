@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.60.6]
+### Added (docs, nothing to test in Revit)
+- **Planning skills setup:** `CLAUDE.md` gets an "Agent skills" block and `docs/agents/` explains it, for
+  the Matt Pocock planning skills (`/wayfinder`, `/grill-with-docs`, `/to-spec`, `/to-tickets`). Their
+  tickets are local markdown files in the main checkout's `.scratch/` (now in `.gitignore`), never
+  GitHub Issues, because the repo is public. A glossary and ADRs will live at the repo root once needed.
+
 ## [1.60.5]
 ### Fixed (Relinquish All Mine 1.1.1.0)
 - **Relinquish All Mine:** each model is now released from a temporary LOCAL copy (made with
