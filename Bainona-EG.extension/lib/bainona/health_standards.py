@@ -91,7 +91,7 @@ class StandardsData(object):
         self.link_prefixes = []
         self.link_names = []
         self.cad_link_workset = u''
-        self.good_min = 85
+        self.good_min = 80
         self.watch_min = 65
         self.rules = {}
 
@@ -104,7 +104,7 @@ class StandardsData(object):
         s.link_prefixes = [u'X-', u'X-LINK']
         s.link_names = []
         s.cad_link_workset = u'X-LINK-CAD'
-        s.good_min = 85
+        s.good_min = 80
         s.watch_min = 65
         for cid, kind, p, w, pct in _DEFAULT_RULES:
             d = hd.get(cid)

@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
-"""mh_window.py -- Model Health main window. NO Revit writes here.
+"""mh_window.py -- Model Health main window (MODELESS: Revit stays usable).
 
-The scan is READ ONLY and runs inside the window, one step at a time through
-the WPF dispatcher, so the progress bar moves and Cancel works.
-Select / Show / Copy IDs work inside the window (no transaction).
-Isolate and the fixes need a transaction: the window stores result_action and
-closes; script.py does the work and opens the window again.
+The window never touches the model. Everything that needs Revit goes to
+mh_handler as a request (one queue, run by Revit through an ExternalEvent):
+  scan_start / scan_step / scan_finish   the READ ONLY scan, one step per request,
+                                         so Revit stays responsive and Cancel works
+  prepare_fix / run_fix                  a fix list, then ONE transaction
+  select / show / isolate                elements in the active view
+The replies come back in receive(). Settings, history, export, Copy IDs and the
+D5 approvals are files only - no Revit call.
 """
 
 import math
@@ -13,31 +16,28 @@ import os
 import traceback
 
 from pyrevit import script as pyscript      # pyrevit first, then wpf
+from pyrevit.coreutils import envvars
 import wpf
 
-from System import Action
-from System.Collections.Generic import List
+from System import Action, AppDomain, TimeSpan
 from System.Diagnostics import Process
 from System.Windows import Clipboard, Point, Visibility
 from System.Windows.Controls import TextBlock
 from System.Windows.Media import EllipseGeometry, Geometry
 from System.Windows.Shapes import Shape
-from System.Windows.Threading import DispatcherPriority
+from System.Windows.Threading import DispatcherPriority, DispatcherTimer
 from Microsoft.Win32 import SaveFileDialog
 
-from Autodesk.Revit.DB import ElementId, ElementType
-
 from bainona.wpf import OABaseWindow
-from bainona.ids import make_id
 from bainona import health_defs as hd
 from bainona import health_fixes as hf
 from bainona import health_report as rep
 from bainona import health_standards as hs
 from bainona import health_store as store
-from bainona.health_scanner import HealthScanner, model_key
 
 import mh_fix
 import mh_history
+import mh_session
 import mh_settings
 
 PATH_XAML = os.path.join(os.path.dirname(__file__), 'ModelHealthUI.xaml')
@@ -133,67 +133,52 @@ class ElemRow(object):
 
 class ModelHealthWindow(OABaseWindow):
 
-    def __init__(self, doc, uidoc, version, state=None, message=None, autoscan=False):
+    def __init__(self, handler, version, generation):
         wpf.LoadComponent(self, PATH_XAML)
         super(ModelHealthWindow, self).__init__()
 
-        self.doc = doc
-        self.uidoc = uidoc
+        self.handler = handler
         self.version = version
-        self.model = model_key(doc)
-        self.result_action = None            # None | ('isolate', [ids]) | ('fix', plan, items)
+        self.generation = generation
+        self.model = handler.model
+        self.closed = False
 
         self._ready = False
         self._closed = False
         self._scanning = False
+        self._waiting = False                # a fix / prepare request is with Revit
         self._cancel = False
-        self._scanner = None
+        self._labels = []
+        self._skipped = []
         self._step = 0
         self._rows = []
         self._source_note = u''
-        self._autoscan = autoscan
-        self._message = message
-
-        st = state or {}
-        self._result = st.get('result')
-        self._source_note = st.get('source_note') or u''
-        self._area = st.get('area')
-        self._sel_check = st.get('check')
-        self.UI_combo_status.SelectedIndex = st.get('status', 0)
-        self.UI_combo_lang.SelectedIndex = st.get('lang', 0)
-        self.UI_search.Text = st.get('search') or u''
+        self._area = None
+        self._sel_check = None
+        self.UI_combo_status.SelectedIndex = 0
+        self.UI_combo_lang.SelectedIndex = 0
         self._ready = True
 
-        if self._result is None:
-            self._result = store.latest(self.model)
-            if self._result is not None:
-                self._message = self._message or (
-                    u'Showing the last saved scan (%s). Press NEW SCAN to check the model again.'
-                    % self._result.get('scan_date'))
+        self._result = store.latest(self.model)
+        message = None
+        if self._result is not None:
+            message = (u'Showing the last saved scan (%s). Press NEW SCAN to check the model again.'
+                       % self._result.get('scan_date'))
 
         self._render()
-        self._status(self._message or hs.load_note() or u'Ready.')
+        self._status(message or hs.load_note() or u'Ready.')
         self.Loaded += self._on_loaded
         self.Closing += self._on_closing
+        self.Closed += self._on_closed
 
-    # ------------------------------------------------------------------ state
-    def state(self):
-        """What the window shows -- given back when it opens again."""
-        return {
-            'result': self._result,
-            'source_note': self._source_note,
-            'area': self._area,
-            'check': self._sel_check,
-            'status': max(0, self.UI_combo_status.SelectedIndex),
-            'lang': max(0, self.UI_combo_lang.SelectedIndex),
-            'search': self.UI_search.Text or u'',
-        }
+        self._lifetime_timer = DispatcherTimer()
+        self._lifetime_timer.Interval = TimeSpan.FromMilliseconds(700)
+        self._lifetime_timer.Tick += self._on_lifetime_tick
+        self._lifetime_timer.Start()
 
     def _on_loaded(self, sender, e):
         def start():
-            if self._autoscan:
-                self._start_scan()
-            elif not store.options_exist(self.model):
+            if not store.options_exist(self.model):
                 self._open_settings(first_time=True)
             elif self._result is None:
                 self._start_scan()
@@ -203,9 +188,95 @@ class ModelHealthWindow(OABaseWindow):
         self._closed = True
         self._cancel = True
 
-    def UIe_header_btn_close(self, sender, e):
-        self.result_action = None
+    def _on_closed(self, sender, e):
+        self.closed = True
+        try:
+            self._lifetime_timer.Stop()
+        except Exception:
+            pass
+        mh_session.release(AppDomain.CurrentDomain, self)
+        if self.handler is not None:
+            self.handler.dispose()
+
+    def _on_lifetime_tick(self, sender, e):
+        """pyRevit Reload closes the window; a request Revit refused is tried again."""
+        try:
+            if envvars.get_pyrevit_env_var(envvars.SESSIONUUID_ENVVAR) != self.generation:
+                self.close_for_context(u'Model Health closed after pyRevit Reload')
+                return
+            if self.handler is not None and self.handler.pending and not self.handler.busy:
+                self.handler.retry()
+        except Exception:
+            pass
+
+    def close_for_context(self, message):
+        self._status(message)
         self.Close()
+
+    def UIe_header_btn_close(self, sender, e):
+        self.Close()
+
+    # ------------------------------------------------------------------ replies from Revit
+    def receive(self, kind, data):
+        if self.closed:
+            return
+        try:
+            if kind == 'scan_start':
+                self._labels = data['labels']
+                self._skipped = data['skipped']
+                self._step = 0
+                self.UI_progress.Maximum = len(self._labels)
+                self._next_step()
+            elif kind == 'scan_step':
+                self._step = data['index'] + 1
+                self.UI_progress.Value = self._step
+                self._next_step()
+            elif kind == 'scan_finish':
+                self._finish_scan(data['result'], data['errors'])
+            elif kind == 'prepare_fix':
+                # receive() runs inside Revit's call: never open a dialog here.
+                # _post waits until Revit has handed control back.
+                self._waiting = False
+                self._update_buttons()
+                cid, plan = data['cid'], data['plan']
+                self._post(lambda: self._show_fix(cid, plan))
+            elif kind == 'run_fix':
+                self._waiting = False
+                self._update_buttons()
+                self._status(data['message'])
+                if data.get('n'):
+                    self._post(self._start_scan)
+                elif not data.get('ok'):
+                    msg = data['message']
+                    self._post(lambda: self._alert(msg))
+            elif kind in ('select', 'show', 'section_box', 'zoom', 'isolate'):
+                self._status(data.get('message'))
+            elif kind == 'busy':
+                self._status(data.get('message'))
+            elif kind == 'error':
+                action = data.get('action') or u''
+                if action.startswith('scan') and self._scanning:
+                    self._end_scan_ui()
+                self._waiting = False
+                self._update_buttons()
+                self._status(data.get('message'))
+                if action in ('prepare_fix', 'run_fix'):
+                    msg = data.get('message')
+                    self._post(lambda: self._alert(msg))
+            elif kind == 'idle':
+                if data.get('unresolved'):
+                    self._status(u'Revit left a transaction open - close Model Health and finish the Revit message.')
+        except Exception:
+            self._fail(traceback.format_exc())
+
+    def _send(self, request):
+        if self.handler is None or self.handler.closed:
+            return False
+        if self.handler.unresolved:
+            self._alert(u'Revit left a transaction open. Close Model Health and finish the Revit message first.')
+            return False
+        self.handler.submit(request)
+        return True
 
     # ------------------------------------------------------------------ helpers
     def _status(self, text):
@@ -223,6 +294,7 @@ class ModelHealthWindow(OABaseWindow):
         self.Dispatcher.BeginInvoke(DispatcherPriority.Background, Action(run))
 
     def _fail(self, tb):
+        self._waiting = False
         self._end_scan_ui()
         self._status(u'Something went wrong - see the pyRevit output window.')
         try:
@@ -283,7 +355,7 @@ class ModelHealthWindow(OABaseWindow):
                 self.UI_areas.SelectedIndex = i
         self._ready = True
 
-        self._rows = [CheckRow(c, hf.can_fix(c.get('id'), self.doc)) for c in r.get('checks', [])]
+        self._rows = [CheckRow(c, self._can_fix(c.get('id'))) for c in r.get('checks', [])]
         self._apply_filter()
         self._update_buttons()
 
@@ -362,8 +434,13 @@ class ModelHealthWindow(OABaseWindow):
     def _selected_row(self):
         return self.UI_checks.SelectedItem
 
+    def _can_fix(self, cid):
+        if cid == 'C1' and not self.handler.can_purge:
+            return False                       # purge needs Document.GetUnusedElements (2024+)
+        return hf.can_fix(cid)
+
     def _update_buttons(self):
-        busy = self._scanning
+        busy = self._scanning or self._waiting
         has = self._result is not None
         row = self._selected_row()
         has_elems = row is not None and bool(row.check.get('elements'))
@@ -373,7 +450,7 @@ class ModelHealthWindow(OABaseWindow):
         safe = has and any(c.get('id') in hf.SAFE_SET and c.get('status') in (hd.FAIL, hd.WARN)
                            for c in self._result.get('checks', []))
         self.UI_btn_fix_safe.IsEnabled = safe and not busy and self._model_ok()
-        for b in (self.UI_btn_select, self.UI_btn_show, self.UI_btn_isolate, self.UI_btn_copy):
+        for b in (self.UI_btn_select, self.UI_btn_show, self.UI_btn_section, self.UI_btn_isolate, self.UI_btn_copy):
             b.IsEnabled = has_elems and not busy
         self.UI_btn_fix.IsEnabled = row is not None and row.can_fix and not busy and self._model_ok()
         self.UI_btn_fix.Content = u'EDIT' if (row is not None and row.FixText == u'Edit') else u'FIX'
@@ -405,51 +482,43 @@ class ModelHealthWindow(OABaseWindow):
         self._start_scan()
 
     def _start_scan(self):
-        if self._scanning or self._closed:
+        if self._scanning or self._closed or self._waiting:
             return
-        self._scanner = HealthScanner(self.doc, store.excluded(self.model), self.version,
-                                      store.approved_worksets(self.model))
         self._step = 0
         self._cancel = False
         self._scanning = True
-        self.UI_progress.Maximum = len(self._scanner.steps)
         self.UI_progress.Value = 0
+        self.UI_progress_text.Text = u'Starting the scan ...'
         self.UI_btn_cancel_scan.IsEnabled = True
         self.UI_progress_row.Visibility = Visibility.Visible
         self._update_buttons()
-        self._status(u'Scanning (read only - nothing in the model is changed) ...')
-        self._post(self._next_label)
+        self._status(u'Scanning (read only - nothing in the model is changed). You can keep working in Revit.')
+        if not self._send(('scan_start', sorted(store.excluded(self.model)), self.version,
+                           store.approved_worksets(self.model))):
+            self._end_scan_ui()
 
-    def _next_label(self):
-        n = len(self._scanner.steps)
-        if self._cancel or self._step >= n:
-            self._finish_scan()
-            return
-        label = self._scanner.steps[self._step][0]
-        if self._scanner.step_skipped(self._step):
+    def _next_step(self):
+        """Ask Revit for the next step; each step is its own request, so Revit stays usable in between."""
+        n = len(self._labels)
+        while self._step < n and self._skipped[self._step] and not self._cancel:
             self._step += 1
-            self._post(self._next_label)
+        if self._cancel or self._step >= n:
+            self.UI_progress_text.Text = u'Finishing ...'
+            self._send(('scan_finish', bool(self._cancel)))
             return
-        self.UI_progress_text.Text = u'Step %d of %d: %s ...' % (self._step + 1, n, label)
+        self.UI_progress_text.Text = u'Step %d of %d: %s ...' % (self._step + 1, n, self._labels[self._step])
         self.UI_progress.Value = self._step
-        self._post(self._run_step)
+        self._send(('scan_step', self._step))
 
-    def _run_step(self):
-        self._scanner.run_step(self._step)
-        self._step += 1
-        self.UI_progress.Value = self._step
-        self._post(self._next_label)
-
-    def _finish_scan(self):
-        r = self._scanner.finish(self._cancel)
+    def _finish_scan(self, r, errors):
         try:
             store.save_scan(r)
         except Exception:
             self._log(u'Could not save the scan', traceback.format_exc())
-        if self._scanner.errors:
+        if errors:
             out = pyscript.get_output()
             out.print_md(u'**Model Health - some checks could not be read (they show N/A):**')
-            for area, tb in self._scanner.errors:
+            for area, tb in errors:
                 out.print_md(u'**%s**\n```\n%s\n```' % (area, tb))
         self._result = r
         self._source_note = u''
@@ -548,39 +617,33 @@ class ModelHealthWindow(OABaseWindow):
             list(self.UI_elements.ItemsSource or [])
         return [r.Id for r in rows if r.Id]
 
-    def _element_ids(self, ints, no_types=False):
-        ids = List[ElementId]()
-        for n in ints:
-            try:
-                e = self.doc.GetElement(make_id(n))
-            except Exception:
-                e = None
-            if e is None:
-                continue
-            if no_types and isinstance(e, ElementType):
-                continue
-            ids.Add(e.Id)
-        return ids
-
     def UIe_btn_select(self, sender, e):
-        ids = self._element_ids(self._chosen_refs())
-        if ids.Count == 0:
-            self._status(u'None of these elements is in the model any more.')
-            return
-        self.uidoc.Selection.SetElementIds(ids)
-        self._status(u'%d element(s) selected in Revit.' % ids.Count)
+        refs = self._chosen_refs()
+        if refs:
+            self._send(('select', refs))
 
     def UIe_btn_show(self, sender, e):
-        ids = self._element_ids(self._chosen_refs(), no_types=True)
-        if ids.Count == 0:
-            self._status(u'Nothing to show (types or elements no longer in the model).')
+        refs = self._chosen_refs()
+        if refs:
+            self._send(('show', refs))
+
+    def UIe_btn_section(self, sender, e):
+        refs = self._chosen_refs()
+        if refs:
+            self._send(('section_box', refs))
+
+    def UIe_elem_id_click(self, sender, e):
+        """Element ID link in the elements grid: show that one element."""
+        row = getattr(sender, 'DataContext', None)
+        if row is None or not getattr(row, 'Id', None):
             return
+        e.Handled = True
         try:
-            self.uidoc.Selection.SetElementIds(ids)
-            self.uidoc.ShowElements(ids)
-            self._status(u'Showing %d element(s).' % ids.Count)
-        except Exception as ex:
-            self._status(u'Revit can\'t show these elements: %s' % ex)
+            self.UI_elements.SelectedItem = row
+        except Exception:
+            pass
+        if not self._scanning:
+            self._send(('show', [row.Id]))
 
     def UIe_elem_double_click(self, sender, e):
         if self.UI_elements.SelectedItem is not None:
@@ -595,10 +658,8 @@ class ModelHealthWindow(OABaseWindow):
 
     def UIe_btn_isolate(self, sender, e):
         refs = self._chosen_refs()
-        if not refs:
-            return
-        self.result_action = ('isolate', refs)
-        self.Close()
+        if refs:
+            self._send(('isolate', refs))
 
     # ------------------------------------------------------------------ fixes
     def UIe_btn_fix(self, sender, e):
@@ -639,27 +700,32 @@ class ModelHealthWindow(OABaseWindow):
         self._do_fix('SAFE')
 
     def _do_fix(self, cid):
-        if self._scanning:
+        """Step 1: ask Revit for the fix list (read only). The reply opens the confirm dialog."""
+        if self._scanning or self._waiting:
             return
-        if self.doc.IsReadOnly:
+        if self.handler.read_only:
             self._alert(u'This model is read-only - nothing can be fixed.')
             return
         if not self._model_ok():
             self._alert(u'The scan shown is of another model. Press NEW SCAN first.')
             return
-        try:
-            plan = hf.prepare(self.doc, cid, store.approved_worksets(self.model))
-        except Exception as ex:
-            self._log(u'could not prepare the fix', traceback.format_exc())
-            self._alert(u'The fix could not be prepared:\n%s' % ex)
-            return
+        self._waiting = True
+        self._update_buttons()
+        self._status(u'Preparing the fix list ...')
+        if not self._send(('prepare_fix', cid, store.approved_worksets(self.model))):
+            self._waiting = False
+            self._update_buttons()
+
+    def _show_fix(self, cid, plan):
+        """Step 2 (after Revit has handed control back): confirm, then send ONE fix request."""
+        self._status(u'Ready.')
         if plan is None:
             return
         if not plan.items:
             msg = u'Nothing to fix - it is already fine.'
             if cid == 'D5':
                 msg = u'There are no empty user worksets in this model - nothing to delete or approve.'
-            if cid in ('D2', 'D3', 'D5', 'L6', 'L7') and not self.doc.IsWorkshared:
+            if cid in ('D2', 'D3', 'D5', 'L6', 'L7') and not self.handler.workshared:
                 msg = u'The model is not workshared - there are no worksets to move to.'
             if plan.skipped:
                 msg += u'\n\nSkipped (%d):\n' % len(plan.skipped) + u'\n'.join(plan.skipped[:20])
@@ -668,11 +734,17 @@ class ModelHealthWindow(OABaseWindow):
         dlg = mh_fix.FixConfirmWindow(plan)
         dlg.Owner = self
         dlg.ShowDialog()
-        if not dlg.result_items:
+        if not dlg.result_items or self._closed:
             return
         mode = getattr(dlg, 'result_mode', 'apply')
         if mode in ('approve', 'unapprove'):
             self._set_approved(dlg.result_items, mode == 'approve')
             return
-        self.result_action = ('fix', plan, dlg.result_items)
-        self.Close()
+        if self._scanning or self._waiting:
+            return
+        self._waiting = True
+        self._update_buttons()
+        self._status(u'Fixing "%s" (one Revit undo step) ...' % plan.title)
+        if not self._send(('run_fix', plan, list(dlg.result_items))):
+            self._waiting = False
+            self._update_buttons()

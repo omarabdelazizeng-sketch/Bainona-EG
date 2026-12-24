@@ -20,7 +20,7 @@
 
             <!-- ================= ROW 0: HEADER ================= -->
             <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
-                <Grid MouseLeftButtonDown="UIe_header_drag">
+                <Grid Background="Transparent" MouseLeftButtonDown="UIe_header_drag">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -369,9 +369,11 @@
                             <Button x:Name="UI_btn_select" Content="Select" Width="70" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
                                     Click="UIe_btn_select" ToolTip="Select the elements in Revit (the chosen rows, or all when none is chosen)"/>
                             <Button x:Name="UI_btn_show" Content="Show" Width="66" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
-                                    Click="UIe_btn_show" ToolTip="Select and zoom to the elements"/>
+                                    Click="UIe_btn_show" ToolTip="Open the 'Model Health' 3D view (made once, reused every time) and zoom to the elements. Views open themselves; 2D and room-type elements use Revit's own Show."/>
+                            <Button x:Name="UI_btn_section" Content="Section Box" Width="92" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
+                                    Click="UIe_btn_section" ToolTip="Section box around the elements in the 'Model Health' 3D view (the same view as Show)"/>
                             <Button x:Name="UI_btn_isolate" Content="Isolate" Width="72" Height="26" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}"
-                                    Click="UIe_btn_isolate" ToolTip="Temporary isolate in the active view (the window closes so you can look at the view)"/>
+                                    Click="UIe_btn_isolate" ToolTip="Temporary isolate in the active view"/>
                             <Button x:Name="UI_btn_copy" Content="Copy IDs" Width="80" Height="26" Margin="0,0,12,0" Style="{DynamicResource BrandSecondaryButton}"
                                     Click="UIe_btn_copy" ToolTip="Copy the element ids (separated with ;)"/>
                             <Button x:Name="UI_btn_fix" Content="FIX" Width="80" Height="26" Style="{DynamicResource BrandPrimaryButton}"
@@ -385,7 +387,27 @@
                               AlternatingRowBackground="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"
                               Foreground="{DynamicResource TextPrimary}" MouseDoubleClick="UIe_elem_double_click">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Element ID" Binding="{Binding Id}" Width="100"/>
+                            <DataGridTemplateColumn Header="Element ID" Width="100">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Click="UIe_elem_id_click" Cursor="Hand" Focusable="False" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                ToolTip="Show this element">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <TextBlock x:Name="lbl" Text="{Binding Id}" Background="Transparent"
+                                                               Foreground="{DynamicResource BrandNavyLight}"/>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="lbl" Property="TextDecorations" Value="Underline"/>
+                                                            <Setter TargetName="lbl" Property="Foreground" Value="{DynamicResource BrandAccent}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="200"/>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="240"/>
                         </DataGrid.Columns>

@@ -14,10 +14,33 @@ all four XAML files parsed and rendered with OAStyles (light + dark).
 ## Main window
 6. Click an area card: grid shows only that area; "All areas" clears it.
 7. Show: All / Fail + Warn / Fail / Warn / Pass / N/A / Excluded. Search by id, name, value.
-8. Pick a check with elements: Select (selects in Revit), Show (zooms), Copy IDs (";" list), double-click a row = Show.
-9. Isolate in a plan view: window closes, elements temporarily isolated. Isolate on a sheet: message, window stays.
+8. Pick a check with elements: Select (selects in Revit), Copy IDs (";" list), double-click a row = Show.
+8b. Click an Element ID (blue link): that one element is shown (same as Show).
+8c. Show on model elements: a 3D view "Model Health" is made the first time and opened, section box off,
+    zoomed to the elements, elements selected. Show again on other elements: the SAME view is reused (no new views).
+8d. Section Box: the same "Model Health" view gets a section box around the elements (+ about 0.45 m) and zooms to it.
+    Show after it turns the box off again. One Ctrl+Z step each ("Model Health - Show / Section Box").
+8e. Show on a view (e.g. V3 / V1 rows): that view opens. On 2D / view-specific elements or rooms: Revit's own Show
+    (opens a plan). Section Box on those: message, nothing changes.
+8f. Workshared, a colleague owns the "Model Health" view: your own "Model Health - <user>" view is used.
+8g. NEW SCAN after Show: the "Model Health" view is not counted in the view checks.
+9. Isolate in a plan view: elements temporarily isolated, the window stays open. Isolate on a sheet: message.
 10. Light and dark theme (Bainona theme setting): pills, cards, ring readable.
 
+## Modeless window (Revit stays usable)
+M1. Open Model Health: you can click, select, draw and change views in Revit while it is open.
+M2. Click the Model Health button again: no second window - the open one comes to the front (also when minimized).
+M3. NEW SCAN, then pan / zoom / select in Revit during the scan: Revit answers between the steps; the scan ends normally.
+M4. Start a Revit command (e.g. Wall, still placing) and press NEW SCAN / Select / FIX: the request waits
+    ("Revit is busy ...") and runs as soon as you finish or Esc the command.
+M5. Select / Show / Isolate: the elements are selected / shown / isolated; the window stays open, status bar says how many.
+M6. FIX: list opens, APPLY -> one Ctrl+Z step "Model Health - ..."; the model is scanned again; the window stays open.
+M7. Open a second model and make it active, then press NEW SCAN or FIX: message "This window belongs to <model>".
+    Switch back: it works again.
+M8. Close the model while the window is open: the window closes by itself.
+M9. pyRevit Reload while the window is open: the window closes by itself; the button opens a fresh one.
+M11. Drag the window (and the Settings / History / Fix windows) by any empty part of the top bar: it moves.
+M10. Close the window during a scan: no error, nothing keeps running (the pyRevit output stays quiet).
 ## Fixes (each = one Ctrl+Z)
 11. D1 with unpinned levels/grids: FIX -> list -> APPLY TO n -> "Fixed: n element(s)" and the model is scanned again.
 11b. Click "Auto-fix" in the Fix column of a row: that row is selected and its fix list opens at once

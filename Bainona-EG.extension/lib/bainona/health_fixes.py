@@ -672,6 +672,25 @@ class _RecordFailures(DB.IFailuresPreprocessor):
         return DB.FailureProcessingResult.Continue
 
 
+# Deleting fixes whose list is built before APPLY. The window is modeless, so the model can
+# change between the list and the run: check every item again inside the transaction.
+# (C1 purge already asks Revit for the unused elements when it runs.)
+_RECHECK = ('V2', 'V4', 'G3', 'C2', 'D5')
+
+
+def _still_eligible(doc, plan, items, messages):
+    if plan.id not in _RECHECK:
+        return items
+    fresh = prepare(doc, plan.id, [])
+    ok = set(i.Id for i in (fresh.items if fresh is not None else []))
+    kept = [i for i in items if i.Id in ok]
+    dropped = len(items) - len(kept)
+    if dropped:
+        messages.append(u'%d item(s) were skipped: the model changed after the list was made '
+                        u'(now in use, or no longer empty). Scan again to see them.' % dropped)
+    return kept
+
+
 def run(doc, plan, items):
     """Runs the plan on the chosen items in ONE transaction.
     Returns (count, revit_messages). Raises on failure (nothing is changed then)."""
@@ -682,7 +701,8 @@ def run(doc, plan, items):
     t.SetFailureHandlingOptions(opts)
     try:
         t.Start()
-        n = plan.apply(doc, items)
+        items = _still_eligible(doc, plan, items, rec.messages)
+        n = plan.apply(doc, items) if items else 0
         if not n:
             safe_rollback(t)
             return 0, rec.messages
