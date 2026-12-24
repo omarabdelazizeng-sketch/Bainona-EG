@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.61.0]
+### Added (pending test: Worksets panel, five tools at 1.0.0.0)
+- **New Worksets panel**, next to Coordination. Written by Islam Abohadia and first deployed only from the office
+  server; this release brings it into the repository unchanged.
+  - **Live Watcher** (on / off): puts each new, pasted or retyped element on the workset its filter names, inside
+    the same undo step. Does nothing in a model without workset filters that have a target workset.
+  - **Manage**: worksets, claims, By category, Review and Workset filters pages. Stays open while you work.
+  - **Review** and **Check**: elements on the wrong workset; move them or approve them.
+  - **Settings** (slide-out): personal options.
+- **Panels button**: lists the Worksets panel, and now counts toggle buttons (`.smartbutton`) such as Live Watcher.
+  Needs a full Revit restart (shared lib).
+
 ## [1.60.6]
 ### Added (docs, nothing to test in Revit)
 - **Planning skills setup:** `CLAUDE.md` gets an "Agent skills" block and `docs/agents/` explains it, for

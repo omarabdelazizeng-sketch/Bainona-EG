@@ -29,7 +29,8 @@ DISCIPLINES = {
 }
 PRESETS = ('All', 'Structural', 'Mechanical', 'Electrical', 'Plumbing',
            'Architecture')
-_SUFFIXES = ('.panel', '.stack', '.pushbutton', '.pulldown')
+_SUFFIXES = ('.panel', '.stack', '.pushbutton', '.smartbutton',
+             '.pulldown')
 
 
 def is_locked(name):
@@ -127,7 +128,7 @@ def _children(folder, suffixes):
 def _buttons(folder):
     titles, count = [], 0
     for child in _children(folder, _SUFFIXES[1:]):
-        if child.endswith('.pushbutton'):
+        if child.endswith(('.pushbutton', '.smartbutton')):
             titles.append(_title(child))
             count += 1
         else:

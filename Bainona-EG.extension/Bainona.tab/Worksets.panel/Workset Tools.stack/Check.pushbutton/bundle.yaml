@@ -1,0 +1,22 @@
+title: Check
+tooltip: |-
+  Version = 1.0.0.0
+  Date    = 17.12.2026
+
+  Looks for elements on the wrong workset now: the same check that runs
+  after you open or sync the model.
+
+  How-To:
+    1. Click the button; a notice shows the result.
+    2. Expand the notice to show or transfer each element.
+    3. Transfer moves them all; Approve all keeps them where they are.
+
+  Notes:
+    * When the watcher is not running, the Review page opens instead.
+
+  Last Updates:
+  - [17.12.2026] pending test -- Uses the new filter rules. Button renamed to Check.
+  - [16.12.2026] 1.0.0.0 -- Initial release, pending test.
+author: Islam Abohadia
+min_revit_ver: 2024
+max_revit_ver: 2026

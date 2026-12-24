@@ -179,6 +179,21 @@ check('cat_id_equals with invalid eid is False',
 
 EXTENSION_DIR = os.path.abspath(os.path.join(HERE, '..', 'Bainona-EG.extension'))
 pattern_iv = re.compile(r'\.IntegerValue\b')
+# Worksets.panel is imported unchanged from its author's source, so its lines
+# carry no '# workset id' marker. There `ws` / `w` is always a Workset (or its
+# WorksetId, which only has IntegerValue), and bws_common.eid_int falls back to
+# IntegerValue after trying Value. Anything else in it is still reported.
+WORKSETS_LIB = os.path.join('Bainona.tab', 'Worksets.panel', 'lib')
+pattern_ws_id = re.compile(r'\bws?(\.Id)?\.IntegerValue\b')
+
+
+def allowed_in_worksets_panel(relpath, line):
+    if os.path.dirname(relpath) != WORKSETS_LIB:
+        return False
+    if os.path.basename(relpath) == 'bws_common.py' and line.strip() == 'return int(eid.IntegerValue)':
+        return True
+    return not pattern_iv.search(pattern_ws_id.sub('', line))
+
 
 violations = []
 for root, dirs, files in os.walk(EXTENSION_DIR):
@@ -192,6 +207,8 @@ for root, dirs, files in os.walk(EXTENSION_DIR):
                 if pattern_iv.search(line):
                     lower = line.lower()
                     if 'workset' in lower or '# workset id' in lower:
+                        continue
+                    if allowed_in_worksets_panel(relpath, line):
                         continue
                     violations.append('{0}:{1}: {2}'.format(relpath, idx, line.strip()))
 
