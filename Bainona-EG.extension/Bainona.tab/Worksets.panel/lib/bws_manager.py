@@ -1029,6 +1029,7 @@ class ManagerWindow(FiltersPage, ReviewPage, ByCatPage, ui.ToolWindow):
         if dirty:
             self.work, self.dirty = work, True
             self.recompute()
+            self._flt_load()   # rebuild self.filters from the kept work, or the next edit drops it
         self.refresh_all()
 
     # delete
@@ -1079,11 +1080,13 @@ class ManagerWindow(FiltersPage, ReviewPage, ByCatPage, ui.ToolWindow):
         # claims live outside _write_work: drop ours on the deleted workset
         if str(row.id) in (store.read_user(self.doc, self.me).get('claims') or {}):
             self._write_claims({str(row.id): None})
-        if changed:
-            self._write_work('Update after delete')
         self.status('Deleted "{}".'.format(row.name))
-        self.reload_model_data()
-        self.refresh_all()
+        if changed:
+            self._write_work('Update after delete')   # saves the whole working record
+            self.reload_model_data()
+            self.refresh_all()
+        else:
+            self._reload_keep_work()   # nothing pointed at it: keep unsaved filter edits
 
     # active / editable
     def on_set_active(self, sender, args):

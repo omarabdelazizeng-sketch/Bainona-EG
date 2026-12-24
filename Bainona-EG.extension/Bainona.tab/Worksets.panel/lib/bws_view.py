@@ -16,6 +16,8 @@ from Autodesk.Revit.DB import (
     ViewFamilyType, WorksetId, WorksetKind, XYZ
 )
 
+from bainona.transactions import commit, safe_rollback
+
 import bws_common as common
 import bws_core as core
 
@@ -50,10 +52,9 @@ def _default_3d(doc, me):
             view.Name = wanted[0]
         except Exception:
             pass
-        t.Commit()
+        commit(t)
     except Exception:
-        if t.HasStarted() and not t.HasEnded():
-            t.RollBack()
+        safe_rollback(t)
         raise
     return view
 
@@ -188,10 +189,9 @@ def show_workset_in_3d(uiapp, ws_id):
         except Exception:
             pass
         view.IsolateElementsTemporary(ids)
-        t.Commit()
+        commit(t)
     except Exception:
-        if t.HasStarted() and not t.HasEnded():
-            t.RollBack()
+        safe_rollback(t)
         raise
     _zoom(uidoc, view)
     try:

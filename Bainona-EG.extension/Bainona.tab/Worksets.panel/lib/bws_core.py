@@ -13,6 +13,8 @@ from Autodesk.Revit.DB import (
     WorksetId, WorksetKind, WorksetTable, WorksharingUtils
 )
 
+from bainona.transactions import CommitFailed, commit, safe_rollback
+
 import bws_common as common
 
 TXN = common.TXN_PREFIX
@@ -26,11 +28,10 @@ def run_in_transaction(doc, name, func):
     t.Start()
     try:
         result = func()
-        t.Commit()
+        commit(t)   # raises CommitFailed if Revit rolled it back
         return result
     except Exception:
-        if t.HasStarted() and not t.HasEnded():
-            t.RollBack()
+        safe_rollback(t)
         raise
 
 
@@ -39,6 +40,8 @@ def _flex(doc, name, func):
     transaction first, then without."""
     try:
         return run_in_transaction(doc, name, func)
+    except CommitFailed:
+        raise   # it ran in a transaction and Revit undid it: do not retry outside one
     except Exception as first:
         try:
             return func()
