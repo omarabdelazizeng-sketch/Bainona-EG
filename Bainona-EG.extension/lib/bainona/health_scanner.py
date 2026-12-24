@@ -748,9 +748,16 @@ class HealthScanner(object):
         views = list(self._col().OfClass(DB.View))
         sheets = list(self._col().OfClass(DB.ViewSheet))
         templates = [v for v in views if v.IsTemplate]
-        # The tool's own 3D view ("Model Health", made by Show / Section Box) is not checked.
+        # The tool's own 3D view ("Model Health" or "Model Health - <user>", made by Show /
+        # Section Box) is not checked. Only 3D views with exactly that name: a plan called
+        # "Model Health Review" is an ordinary view and still counts (V1-V3, template use).
+        def own_view(v):
+            if v.ViewType != vt.ThreeD:
+                return False
+            n = safe_name(v)
+            return n == u'Model Health' or n.startswith(u'Model Health - ')
         real = [v for v in views if not v.IsTemplate and v.ViewType not in skip_types
-                and not safe_name(v).startswith(u'Model Health')]
+                and not own_view(v)]
         sec = self._section(hd.A_VIEWS, 'Views and templates with problems', 'View', 'Type', 'Problem')
 
         # V1
