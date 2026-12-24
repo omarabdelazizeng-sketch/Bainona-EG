@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import revit_bench as rb  # noqa: E402
@@ -53,6 +54,67 @@ def quiet(func, *args):
     return out.getvalue()
 
 
+def refused(func, *args):
+    try:
+        quiet(func, *args)
+    except rb.BenchError as ex:
+        return str(ex)
+    raise AssertionError('{0}{1} should be refused'.format(func.__name__, args[1:]))
+
+
+def check_offline(root, bench, worktree, good_url):
+    """GitHub is unreachable from here, but another machine fetched into this repo (a sync)."""
+    # On GitHub, feature/x and main both move on.
+    other = os.path.join(root, 'other')
+    run(['git', 'push', '--quiet', 'origin', 'feature/x'], worktree)
+    run(['git', 'clone', '--quiet', good_url, other], root)
+    for key, value in (('user.name', 'Test'), ('user.email', 'test@example.invalid'),
+                       ('commit.gpgsign', 'false')):
+        run(['git', 'config', key, value], other)
+    run(['git', 'commit', '--quiet', '--allow-empty', '-m', 'main moves'], other)
+    run(['git', 'push', '--quiet', 'origin', 'main'], other)
+    run(['git', 'switch', '--quiet', 'feature/x'], other)
+    run(['git', 'commit', '--quiet', '--allow-empty', '-m', 'review fix'], other)
+    run(['git', 'push', '--quiet', 'origin', 'feature/x'], other)
+    github = head(other)
+
+    run(['git', 'fetch', '--quiet', 'origin'], bench)  # the sync
+    run(['git', 'remote', 'set-url', 'origin', os.path.join(root, 'missing.git')], bench)
+
+    # The synced copy is tested and its age printed; twice, as a failed fetch must not lose the record.
+    for _ in range(2):
+        out = quiet(rb.cmd_branch, worktree, 'remote/only')
+        assert 'synced' in out, out
+    # The local branch still wins, and the newer GitHub copy is named, with the command to test it.
+    out = quiet(rb.cmd_branch, worktree, 'feature/x')
+    assert head(bench) == head(worktree)
+    assert 'could not fetch' not in out and 'revit_bench.py origin/feature/x' in out, out
+    quiet(rb.cmd_branch, worktree, 'origin/feature/x')
+    assert head(bench) == github, 'origin/<branch> should test the GitHub copy'
+    # main is updated from the sync too.
+    quiet(rb.cmd_main, worktree)
+    assert head(bench) == rb.git(['rev-parse', 'origin/main'], bench) != github
+
+    # Refused as before: a branch the sync did not bring, a ref that moved since, and an old sync.
+    run(['git', 'update-ref', 'refs/remotes/origin/not/synced', 'HEAD'], bench)
+    assert 'stale' in refused(rb.cmd_branch, worktree, 'not/synced')
+    synced = rb.git(['rev-parse', 'origin/remote/only'], bench)
+    run(['git', 'update-ref', 'refs/remotes/origin/remote/only', 'HEAD'], bench)
+    assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
+    run(['git', 'update-ref', 'refs/remotes/origin/remote/only', synced], bench)
+    fetch_head = os.path.join(bench, '.git', 'FETCH_HEAD')
+    old = time.time() - (rb.SYNC_MAX_AGE_HOURS + 1) * 3600
+    os.utime(fetch_head, (old, old))
+    assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
+    refused(rb.cmd_main, worktree)
+    os.utime(fetch_head, None)
+
+    # GitHub answers that the branch is gone: a recent sync must not hide that.
+    run(['git', 'remote', 'set-url', 'origin', good_url], bench)
+    run(['git', 'push', '--quiet', 'origin', '--delete', 'remote/only'], other)
+    assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
+
+
 def main():
     root = os.path.realpath(tempfile.mkdtemp(prefix='revit-bench-'))
     try:
@@ -94,7 +156,7 @@ def main():
 
         # A remote-only branch whose fetch fails is refused, never tested from the stale cache.
         run(['git', 'push', '--quiet', 'origin', 'feature/x:remote/only'], worktree)
-        run(['git', 'fetch', '--quiet', 'origin'], bench)
+        run(['git', 'fetch', '--quiet', '--no-write-fetch-head', 'origin'], bench)  # cached, no record of when
         good_url = rb.git(['remote', 'get-url', 'origin'], bench)
         run(['git', 'remote', 'set-url', 'origin', os.path.join(root, 'missing.git')], bench)
         try:
@@ -104,6 +166,8 @@ def main():
         else:
             raise AssertionError('a failed fetch must not fall back to the cached origin ref')
         run(['git', 'remote', 'set-url', 'origin', good_url], bench)
+
+        check_offline(root, bench, worktree, good_url)
 
         # Tracked edits on the bench block any switch.
         with open(os.path.join(bench, 'tool.py'), 'w') as handle:

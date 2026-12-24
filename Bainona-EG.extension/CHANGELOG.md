@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.61.1]
+### Fixed (developer script, nothing to test in Revit)
+- **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
+  into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
+  still refused, and so is a branch that GitHub says is gone.
+- `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
+  newer copy on GitHub now shows that command.
+
 ## [1.61.0]
 ### Added (pending test: Worksets panel, five tools at 1.0.0.0)
 - **New Worksets panel**, next to Coordination. Written by Islam Abohadia and first deployed only from the office
