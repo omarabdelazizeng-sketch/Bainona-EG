@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.62.0]
+### Changed (pending test: Model Health, tool stays 1.0.0.0)
+- **Model Health window stays open while you work in Revit** (written by Walid Qasim, first deployed on the office
+  server; this release brings it into the repository). The scan runs step by step, and the scan, the fixes and
+  Select / Show / Isolate all go through one ExternalEvent. The button brings an open window to the front; the
+  window closes itself when its model closes or after a pyRevit Reload.
+- **Show** and the new **Section Box** button use one reusable 3D view, "Model Health", made the first time and left
+  out of the view checks. Views open themselves; 2D and room-type elements use Revit's own Show. Clicking an
+  Element ID shows that element.
+- The default "Good" score starts at 80 (was 85). Windows can be dragged by any empty part of the top bar.
+- Needs a full Revit restart (shared lib: `health_scanner.py`, `health_standards.py`).
+
 ## [1.61.0]
 ### Added (pending test: Worksets panel, five tools at 1.0.0.0)
 - **New Worksets panel**, next to Coordination. Written by Islam Abohadia and first deployed only from the office

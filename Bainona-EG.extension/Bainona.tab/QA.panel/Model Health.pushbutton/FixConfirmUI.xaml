@@ -18,7 +18,7 @@
 
             <!-- HEADER -->
             <Border Grid.Row="0" Background="{DynamicResource BgCard}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderLight}">
-                <Grid MouseLeftButtonDown="UIe_header_drag">
+                <Grid Background="Transparent" MouseLeftButtonDown="UIe_header_drag">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>

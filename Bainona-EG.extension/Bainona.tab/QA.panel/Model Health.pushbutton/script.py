@@ -5,6 +5,7 @@
 
 __title__  = 'Model Health'
 __author__ = 'Walid Qasim'
+__persistentengine__ = True
 __doc__ = """Version = 1.0.0.0
 Date    = 14.12.2026
 _____________________________________________________________________
@@ -26,10 +27,11 @@ over time.
 _____________________________________________________________________
 How-To:
 
-1. Click Model Health. The first time, choose what to check and
+1. Click Model Health (the window stays open while you work in Revit;
+   click the button again to bring it to the front). The first time, choose what to check and
    press SAVE & SCAN.
 2. Click an area card or a check to see its elements; Select / Show /
-   Isolate / Copy IDs.
+   Section Box / Isolate / Copy IDs (click an Element ID to show it).
 3. FIX (one check) or FIX SAFE ITEMS (pins + workset moves): tick the
    items, confirm. The model is scanned again after the fix.
 4. EXPORT writes the report; HISTORY shows the score over time.
@@ -52,6 +54,10 @@ Only a Revit-confirmed outcome moves the number. "pending test" marks a
 release not yet confirmed in Revit. Failed attempts are counted
 until the next confirmed version resets them.
 
+- [17.12.2026] pending test -- Show / Section Box use one reusable 3D view "Model Health";
+  click an Element ID to show it.
+- [17.12.2026] pending test -- The window is modeless: Revit stays usable while it
+  is open. Scan, fixes, Select / Show / Isolate run through one ExternalEvent.
 - [14.12.2026] 1.0.0.0 -- Initial release, pending test. Moved from the
   stand-alone Model Health add-in into Bainona-EG (QA panel), Bainona look.
 
@@ -59,123 +65,52 @@ _____________________________________________________________________
 """
 
 # =============================================================================
-# IMPORTS
+# MAIN -- modeless window: Revit stays usable while it is open.
+# All Revit work runs in mh_handler through ONE ExternalEvent (Smart Filter pattern).
 # =============================================================================
-
-import traceback
-
-from pyrevit import revit, script as pyscript
-
-from System.Collections.Generic import List
-from Autodesk.Revit.DB import ElementId, ElementType, Transaction, ViewType
-from Autodesk.Revit.UI import TaskDialog
-
-from bainona.ids import id_int, make_id
-from bainona.transactions import commit, safe_rollback
-from bainona import health_fixes as hf
-
-import mh_window
 
 TOOL_VERSION = '1.0.0.0'
 
-_NO_ISOLATE_VIEWS = tuple(getattr(ViewType, n) for n in (
-    'DrawingSheet', 'Schedule', 'ColumnSchedule', 'PanelSchedule', 'ProjectBrowser', 'SystemBrowser',
-    'Internal', 'Undefined', 'Report', 'CostReport', 'LoadsReport', 'PresureLossReport', 'Legend')
-    if hasattr(ViewType, n))
-
-
-# =============================================================================
-# WORK DONE OUTSIDE THE WINDOW (needs a transaction)
-# =============================================================================
-
-def _isolate(doc, uidoc, ints):
-    view = doc.ActiveView
-    if view is None or view.IsTemplate or view.ViewType in _NO_ISOLATE_VIEWS:
-        return u'Isolate works in a model view - open a plan, section or 3D view first.'
-    ids = List[ElementId]()
-    vid = id_int(view.Id)
-    for n in ints:
-        try:
-            e = doc.GetElement(make_id(n))
-        except Exception:
-            e = None
-        if e is None or isinstance(e, ElementType):
-            continue
-        owner = id_int(e.OwnerViewId)
-        if owner not in (-1, vid):
-            continue                                    # drawn in another view
-        try:
-            if not e.CanBeHidden(view):
-                continue
-        except Exception:
-            continue
-        ids.Add(e.Id)
-    if ids.Count == 0:
-        return u'None of these elements can be isolated in the active view.'
-    t = Transaction(doc, u'Model Health - Isolate -- Bainona-EG')
-    try:
-        t.Start()
-        view.IsolateElementsTemporary(ids)
-        commit(t)
-    except Exception as ex:
-        safe_rollback(t)
-        return u'Isolate failed: %s' % ex
-    try:
-        uidoc.Selection.SetElementIds(ids)
-        uidoc.RefreshActiveView()
-    except Exception:
-        pass
-    return None
-
-
-def _fix(doc, plan, items, output):
-    """Returns (message, rescan)."""
-    try:
-        n, messages = hf.run(doc, plan, items)
-    except Exception as ex:
-        output.print_md(u'**Model Health - fix "%s" failed (nothing was changed):**' % plan.title)
-        output.print_md(u'```\n%s\n```' % traceback.format_exc())
-        return u'Fix failed - nothing was changed: %s' % ex, False
-    if messages:
-        output.print_md(u'**Model Health - Revit reported while fixing "%s":**' % plan.title)
-        for m in messages[:50]:
-            output.print_md(u'- ' + m)
-    if not n:
-        return u'Nothing was changed - the items were already fine or Revit refused them.', False
-    what = u'workset(s)' if plan.id == 'D5' else u'element(s)'
-    return u'Fixed: %d %s. Ctrl+Z in Revit undoes it. Scanning again ...' % (n, what), True
-
-
-# =============================================================================
-# MAIN
-# =============================================================================
 
 def main():
+    from pyrevit import revit, script as pyscript
+    from pyrevit.coreutils import envvars
+    from System import AppDomain
+    from System.Windows.Interop import WindowInteropHelper
+    from Autodesk.Revit.UI import ExternalEvent, TaskDialog
+
+    import mh_session
+    from mh_handler import ModelHealthHandler
+    from mh_window import ModelHealthWindow
+
+    generation = envvars.get_pyrevit_env_var(envvars.SESSIONUUID_ENVVAR)
+    domain = AppDomain.CurrentDomain
+    old = mh_session.current(domain, generation)
+    if old is not None:
+        mh_session.focus(old)          # one window at a time: bring it to the front
+        return
+
     doc = revit.doc
-    uidoc = revit.uidoc
-    output = pyscript.get_output()
     if doc is None or doc.IsFamilyDocument:
         TaskDialog.Show('Model Health', 'Open a project model first (family files are not checked).')
         return
 
-    state, message, autoscan = None, None, False
-    while True:
-        window = mh_window.ModelHealthWindow(doc, uidoc, TOOL_VERSION, state, message, autoscan)
-        window.ShowDialog()
-        state = window.state()
-        action = window.result_action
-        message, autoscan = None, False
-        if not action:
-            break
-
-        if action[0] == 'isolate':
-            problem = _isolate(doc, uidoc, action[1])
-            if problem is None:
-                break                   # leave the window closed so the view can be looked at
-            message = problem
-
-        elif action[0] == 'fix':
-            message, autoscan = _fix(doc, action[1], action[2], output)
+    uiapp = __revit__  # noqa: F821
+    handler = ModelHealthHandler(uiapp, pyscript.get_output())
+    handler.ext_event = ExternalEvent.Create(handler)
+    window = None
+    try:
+        window = ModelHealthWindow(handler, TOOL_VERSION, generation)
+        handler.window = window
+        WindowInteropHelper(window).Owner = uiapp.MainWindowHandle
+        handler.subscribe(uiapp)
+        mh_session.retain(domain, window)
+        window.Show()
+    except Exception:
+        if window is not None:
+            window.Close()
+        handler.dispose()
+        raise
 
 
 if __name__ == '__main__':

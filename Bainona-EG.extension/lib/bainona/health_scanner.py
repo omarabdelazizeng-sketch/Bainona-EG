@@ -748,7 +748,9 @@ class HealthScanner(object):
         views = list(self._col().OfClass(DB.View))
         sheets = list(self._col().OfClass(DB.ViewSheet))
         templates = [v for v in views if v.IsTemplate]
-        real = [v for v in views if not v.IsTemplate and v.ViewType not in skip_types]
+        # The tool's own 3D view ("Model Health", made by Show / Section Box) is not checked.
+        real = [v for v in views if not v.IsTemplate and v.ViewType not in skip_types
+                and not safe_name(v).startswith(u'Model Health')]
         sec = self._section(hd.A_VIEWS, 'Views and templates with problems', 'View', 'Type', 'Problem')
 
         # V1

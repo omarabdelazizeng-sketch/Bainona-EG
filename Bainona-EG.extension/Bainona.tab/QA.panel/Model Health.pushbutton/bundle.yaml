@@ -15,8 +15,10 @@ tooltip: >
   Every scan is saved: History shows the score over time.
 
   How-To:
-    1. Click Model Health. The first time, choose what to check and press SAVE & SCAN.
-    2. Click an area card or a check to see its elements (Select / Show / Isolate / Copy IDs).
+    1. Click Model Health. The window stays open while you work in Revit; click the button again to
+       bring it to the front. The first time, choose what to check and press SAVE & SCAN.
+    2. Click an area card or a check to see its elements (Select / Show / Section Box /
+       Isolate / Copy IDs); click an Element ID to show it.
     3. FIX or FIX SAFE ITEMS: tick the items, confirm. The model is scanned again.
     4. EXPORT writes the report; HISTORY shows the score over time.
 
@@ -34,6 +36,10 @@ tooltip: >
   release not yet confirmed in Revit. Failed attempts are counted
   until the next confirmed version resets them.
 
+  - [17.12.2026] pending test -- Show / Section Box use one reusable 3D view "Model Health";
+    click an Element ID to show it.
+  - [17.12.2026] pending test -- The window is modeless: Revit stays usable while it
+    is open. Scan, fixes, Select / Show / Isolate run through one ExternalEvent.
   - [14.12.2026] 1.0.0.0 -- Initial release, pending test. Moved from the
     stand-alone Model Health add-in into Bainona-EG (QA panel), Bainona look.
 author: Walid Qasim
