@@ -123,7 +123,7 @@ def resolve(bench, branch):
             warning = ('origin/{0} has commits the local branch does not (local {1}, origin {2}); '
                        'pull them into the worktree if they belong in this test, or test the GitHub copy:  '
                        'py -3 dev-scripts/revit_bench.py origin/{0}'.format(branch, local[:7], remote[:7]))
-        return local, branch, warning
+        return local, branch + (' (GitHub copy {0})'.format(synced) if synced else ''), warning
     if error and not synced:
         if remote:
             raise BenchError('Could not fetch origin/{0} ({1}); refusing to test the possibly stale cached '
@@ -196,7 +196,8 @@ def cmd_main(repo):
         raise BenchError('The bench has uncommitted edits; sort them out first:\n' + tracked_changes(bench))
     previous = git(['rev-parse', 'HEAD'], bench)
     error = fetch(bench, DEFAULT_BRANCH)
-    if error and not recent_sync(bench, DEFAULT_BRANCH, error):
+    synced = recent_sync(bench, DEFAULT_BRANCH, error) if error else ''
+    if error and not synced:
         raise BenchError('Could not fetch origin/{0}: {1}'.format(DEFAULT_BRANCH, error))
     git(['switch', '--quiet', DEFAULT_BRANCH], bench)
     try:
@@ -206,7 +207,8 @@ def cmd_main(repo):
                    if lib_differs(bench, previous, 'HEAD') else '')
         raise BenchError('The bench is on local {0} but could NOT be updated to origin/{0} (local {0} has '
                          'commits GitHub does not): {1}{2}'.format(DEFAULT_BRANCH, ex, restart))
-    print('Revit bench is back on {0}: {1}'.format(DEFAULT_BRANCH, describe(bench)))
+    print('Revit bench is back on {0}{1}: {2}'.format(
+        DEFAULT_BRANCH, ' (GitHub copy {0})'.format(synced) if synced else '', describe(bench)))
     if lib_differs(bench, previous, 'HEAD'):
         print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ differs from what was loaded).')
     else:

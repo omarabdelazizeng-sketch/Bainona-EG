@@ -89,10 +89,11 @@ def check_offline(root, bench, worktree, good_url):
     out = quiet(rb.cmd_branch, worktree, 'feature/x')
     assert head(bench) == head(worktree)
     assert 'could not fetch' not in out and 'revit_bench.py origin/feature/x' in out, out
+    assert 'synced' in out, 'say how old the GitHub copy is that the local branch was compared with'
     quiet(rb.cmd_branch, worktree, 'origin/feature/x')
     assert head(bench) == github, 'origin/<branch> should test the GitHub copy'
-    # main is updated from the sync too.
-    quiet(rb.cmd_main, worktree)
+    # main is updated from the sync too, and says so.
+    assert 'synced' in quiet(rb.cmd_main, worktree)
     assert head(bench) == rb.git(['rev-parse', 'origin/main'], bench) != github
 
     # Refused as before: a branch the sync did not bring, a ref that moved since, and an old sync.
