@@ -43,6 +43,7 @@ Bainona-EG.extension/
 │   ├── Structure.panel/      Water-Proofing
 │   ├── Template.panel/       Renamer pulldown (16) · Legends pulldown (3) · Standards Manager · Merge & Purge Styles · Model Cleanup
 │   ├── Views.panel/          View Manager · Views From Levels · Room Views
+│   ├── Worksets.panel/       Live Watcher · Manage · Review · Check · Settings (own lib/; ported, see its README)
 │   └── _template/            Simple_Tool / WPF_Tool starting points (not a panel)
 └── lib/                    ← on sys.path: `from oa_utils import ...` works anywhere
     ├── oa_utils.py           shared helpers (read before writing new ones)
@@ -54,7 +55,7 @@ docs-site/                  ← published mkdocs source (user docs)
 archive/                    ← retired tools, not loaded by pyRevit
 ```
 
-pyRevit discovers tools by folder suffix (`.tab`, `.panel`, `.stack`, `.pulldown`, `.pushbutton`).
+pyRevit discovers tools by folder suffix (`.tab`, `.panel`, `.stack`, `.pulldown`, `.pushbutton`, `.smartbutton`).
 A `.stack` holds at most 3 buttons, and a one-item stack renders nothing.
 
 ---

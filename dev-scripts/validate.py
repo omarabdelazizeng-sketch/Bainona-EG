@@ -59,7 +59,7 @@ def collect_pushbutton_dirs(base):
         if '_template' in dirpath.split(os.sep):
             continue
         for d in dirnames:
-            if d.endswith('.pushbutton'):
+            if d.endswith(('.pushbutton', '.smartbutton')):
                 yield os.path.join(dirpath, d)
 
 

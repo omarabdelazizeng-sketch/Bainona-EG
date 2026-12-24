@@ -1,0 +1,22 @@
+title: Settings
+tooltip: |-
+  Version = 1.0.0.0
+  Date    = 17.12.2026
+
+  Your own workset settings: what happens when you place elements, which
+  notices you see, and how the manager behaves.
+
+  How-To:
+    1. Change what you need and click Save.
+    2. Restore defaults puts the original values back in the form.
+
+  Notes:
+    * Saved for this Windows user only, in the Bainona folder under AppData.
+
+  Last Updates:
+  - [17.12.2026] pending test -- Window no longer shows in the Windows taskbar.
+  - [16.12.2026] pending test -- New options: live watcher, wrong-workset notice, show the highlighted element in Review.
+  - [15.12.2026] 1.0.0.0 -- Initial release, pending test.
+author: Islam Abohadia
+min_revit_ver: 2024
+max_revit_ver: 2026
