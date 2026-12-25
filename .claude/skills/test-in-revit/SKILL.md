@@ -15,8 +15,9 @@ the diff: the **second Claude account**, read-only. A finding fixed now costs mi
 from CodeRabbit costs another round of checks and another Revit test.
 
 - Commit on the branch, then run the `orchestrator` skill's `claude2_run.sh --mode ro` with a brief that
-  names the branch, `git diff origin/main...HEAD`, what the change must do, and what to look for: errors
-  that stop the bookkeeping around them, files not put back, IronPython 2.7 and WPF rules, untested paths.
+  says what the change must do and what to look for: errors that stop the bookkeeping around them, files not
+  put back, IronPython 2.7 and WPF rules, untested paths. That mode reads files but cannot run git, so save
+  the diff first: `git diff origin/main...HEAD > .scratch/review.diff` (`.scratch/` is ignored by git).
 - Check each finding against the code. Fix the real ones, say why the others are not, then go on.
 - Second account signed out or out of usage: say so and use Codex read-only instead. Do not skip silently.
 
