@@ -5,13 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.61.2]
+## [1.61.3]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.61.2]
+### Changed (repository checks and workflow, nothing to test in Revit)
+- **Checks:** `run_checks.py` runs four checks at a time and the window render test six windows at a time. Same 95
+  checks, about 20 seconds instead of more than two minutes on the office PC.
+- **Workflow:** tool code is reviewed by the second Claude account before the Revit test and before publishing, so
+  its findings do not cost another round on GitHub (`.claude/skills/test-in-revit/SKILL.md`).
 
 ## [1.61.1]
 ### Fixed (Relinquish All Mine 1.1.2.0, tested in Revit 2024)
