@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.61.2]
+### Changed (repository checks and workflow, nothing to test in Revit)
+- **Checks:** `run_checks.py` runs four checks at a time and the window render test six windows at a time. Same 95
+  checks, about 20 seconds instead of more than two minutes on the office PC.
+- **Workflow:** tool code is reviewed by the second Claude account before the Revit test and before publishing, so
+  its findings do not cost another round on GitHub (`.claude/skills/test-in-revit/SKILL.md`).
+
 ## [1.61.1]
 ### Fixed (Relinquish All Mine 1.1.2.0, tested in Revit 2024)
 - **Relinquish All Mine, For another user:** works on a PC whose Revit.ini has no `Username=` line. It used to

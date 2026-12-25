@@ -210,7 +210,8 @@ is what Revit runs. Work happens in worktrees.
 **Run `revit_bench.py` from your worktree, never from the bench folder** — the bench may be on
 an older branch without the script. The script finds the bench by itself.
 
-1. Build in a worktree, **commit**, push, open the PR. CI `checks` + CodeRabbit run.
+1. Build in a worktree, **commit**, have the second Claude account review the diff (read-only) and fix
+   what is real, then push and open the PR. CI `checks` + CodeRabbit run.
 2. Put it on the bench: `py -3 dev-scripts/revit_bench.py <branch>` (detached checkout;
    refuses if the bench has tracked edits; says Reload vs full restart).
 3. The owner (or Claude, live — see `bainona-live-test`) tests in Revit on a copy of a model.
