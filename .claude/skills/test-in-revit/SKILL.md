@@ -32,7 +32,11 @@ from CodeRabbit costs another round of checks and another Revit test.
 - **Office PC (GitHub blocked):** the Sync Bainona app in the Remote Desktop window pushes, opens the PR and
   merges, so for tool code do steps 2 and 3 FIRST (the bench takes the local branch) and publish after the
   Revit test worked. "Add it when the checks pass" is only for work that is tested, or has nothing to test
-  in Revit. Elsewhere:
+  in Revit. The app merges, so before opening it:
+  - commit the version bump of step 4 (no `pending test` line left for what was tested);
+  - `git diff --stat <tested sha> HEAD` lists only the version and notes files; anything else is tested again.
+  The app sends the local branch as it is and never merges by itself while this PC has a newer commit ("The
+  fix is ready on the office PC"), so this replaces the `gh pr view` check of step 4. Elsewhere:
 - Push, `gh pr create` (Revit test boxes unchecked, "pending test in Revit"), bind it in
   the desktop app (ccd_pr `get_status` / `bind_pr`). CI `checks` and CodeRabbit run on it.
 
