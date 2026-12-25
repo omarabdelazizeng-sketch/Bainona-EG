@@ -114,9 +114,68 @@ class IniTests(unittest.TestCase):
             R.write_ini_text(self.path, text, got)
             self.assertEqual(self._read(), data)
 
-    def test_zero_or_two_username_lines_raise(self):
-        with self.assertRaises(ValueError):
-            R.get_username_line(u'[Options]\r\nOther=1\r\n')
+    def _add_and_restore(self, text, bom=codecs.BOM_UTF16_LE, enc='utf-16-le', meanwhile=None):
+        """(text while impersonated, text after the restore)."""
+        self._write(bom + text.encode(enc))
+        read, encoding = R.read_ini_text(self.path)
+        self.assertIsNone(R.get_username_line(read))
+        self.assertIsNone(R.ini_username(self.path))
+        added = R.username_addition(read)
+        R.write_ini_text(self.path, R.set_username(read, 'Colleague'), encoding)
+        self.assertEqual(R.ini_username(self.path), 'Colleague')
+        during = R.read_ini_text(self.path)[0]
+        if meanwhile:
+            R.write_ini_text(self.path, meanwhile(during), encoding)
+        self.assertTrue(R.restore_username(self.path, 'Colleague', '', added))
+        after = self._read()
+        self.assertFalse(R.restore_username(self.path, 'Colleague', '', added))
+        self.assertEqual(self._read(), after)
+        return during, after[len(bom):].decode(enc)
+
+    def test_no_line_partitions_exists(self):
+        text = (u'[Windows]\r\nMaximized=1\r\n[Partitions]\r\n'
+                u'WorksharingDisplayFrequency=5\r\n[AppFrame]\r\nTheme=0\r\n')
+        during, after = self._add_and_restore(text)
+        self.assertEqual(during, text.replace(
+            u'[Partitions]\r\n', u'[Partitions]\r\nUsername=Colleague\r\n'))
+        self.assertEqual(after, text)
+
+    def test_no_line_no_section(self):
+        text = u'[Windows]\r\nMaximized=1\r\n'
+        during, after = self._add_and_restore(text)
+        self.assertEqual(during, text + u'[Partitions]\r\nUsername=Colleague\r\n')
+        self.assertEqual(after, text)
+        lf = text.replace(u'\r\n', u'\n')
+        self.assertEqual(self._add_and_restore(lf, b'', 'utf-8')[1], lf)
+
+    def test_no_line_file_without_final_line_end(self):
+        for text in (u'[Windows]\r\nMaximized=1', u'[Windows]\r\nA=1\r\n[Partitions]'):
+            during, after = self._add_and_restore(text)
+            self.assertTrue(during.endswith(u'[Partitions]\r\nUsername=Colleague\r\n'))
+            self.assertEqual(after, text)
+        # Revit wrote its own key behind ours: that line keeps its line end.
+        key = u'WorksharingDisplayFrequency=5\r\n'
+        _, after = self._add_and_restore(text, meanwhile=lambda t: t + key)
+        self.assertEqual(after, text + u'\r\n' + key)
+
+    def test_no_line_existing_empty_section_stays(self):
+        for text in (u'[Partitions]\r\n', u'[Partitions]\r\n[AppFrame]\r\nTheme=0\r\n', u''):
+            self.assertEqual(self._add_and_restore(text)[1], text)
+
+    def test_no_line_section_kept_when_revit_used_it(self):
+        text = u'[Windows]\r\nMaximized=1\r\n'
+        key = u'WorksharingDisplayFrequency=5\r\n'
+        _, after = self._add_and_restore(text, meanwhile=lambda t: t + key)
+        self.assertEqual(after, text + u'[Partitions]\r\n' + key)
+
+    def test_no_line_never_removes_another_name(self):
+        self._write(u'[Partitions]\nUsername=Someone\n'.encode('utf-8'))
+        before = self._read()
+        self.assertFalse(R.restore_username(self.path, 'Colleague', '', R.ADDED_LINE))
+        self.assertFalse(R.restore_username(self.path, 'Someone', '', 'junk'))
+        self.assertEqual(self._read(), before)
+
+    def test_two_username_lines_raise(self):
         with self.assertRaises(ValueError):
             R.get_username_line(u'Username=a\r\nUsername=b\r\n')
         with self.assertRaises(ValueError):
@@ -159,6 +218,79 @@ class IniTests(unittest.TestCase):
 
     def test_restore_missing_file(self):
         self.assertFalse(R.restore_username(os.path.join(self.dir, 'none.ini'), 'a', 'Username=b'))
+
+
+class LockedIniTests(unittest.TestCase):
+    """A Revit.ini that cannot be written must not leave the job half open."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.appdata = os.environ.get('APPDATA')
+        os.environ['APPDATA'] = self.dir
+        self.ini = os.path.join(self.dir, 'Revit.ini')
+        self.restore = R.restore_username
+
+    def tearDown(self):
+        R.restore_username = self.restore
+        if self.appdata is None:
+            del os.environ['APPDATA']
+        else:
+            os.environ['APPDATA'] = self.appdata
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def _lock(self):
+        def locked(*args):
+            raise IOError('Revit.ini is in use')
+        R.restore_username = locked
+
+    def _fail(self):
+        with open(self.ini, 'wb') as f:
+            f.write(b'[Partitions]\nUsername=Colleague\n')
+        job = _job(original_username_line='', username_added=R.ADDED_LINE, log=[])
+        said = []
+        R.fail_start(job, self.ini, 'Could not start a second Revit: x', said.append)
+        return R.load_job(), ' '.join(said)
+
+    def test_failed_start_restores(self):
+        job, said = self._fail()
+        self.assertEqual(job['state'], 'failed')
+        self.assertIsNone(R.ini_username(self.ini))
+        self.assertNotIn('still shows', said)
+
+    def test_failed_start_with_locked_ini(self):
+        self._lock()
+        job, said = self._fail()
+        self.assertEqual(job['state'], 'failed')
+        self.assertFalse(R.job_is_active(job, T0))
+        self.assertTrue(R.needs_safety_restore(job, R.ini_username(self.ini), T0))
+        self.assertIn('still shows "Colleague"', said)
+
+    def test_try_restore_never_raises(self):
+        self._lock()
+        self.assertFalse(R.try_restore(self.ini, 'Colleague', '', R.ADDED_LINE, 'x'))
+
+    def test_child_claims_job_with_locked_ini(self):
+        self._lock()
+        job = _job(username_added=R.ADDED_LINE, original_username_line='', revit_version='2024')
+        R.write_job(job)
+
+        class App(object):
+            Username, VersionNumber = 'Colleague', '2024'
+            CurrentUsersDataFolderPath = self.dir
+
+        class UiApp(object):
+            Application = App
+        registered = []
+        saved = R._my_process, R._now, R._register_idle
+        R._my_process = lambda: (7, T0)
+        R._now = lambda: T0
+        R._register_idle = lambda uiapp, key, on_idle: registered.append(key)
+        try:
+            R._handle_startup(UiApp, None)
+        finally:
+            R._my_process, R._now, R._register_idle = saved
+        self.assertEqual(registered, [R.ENV_CHILD])
+        self.assertEqual(R.load_job()['state'], 'running')
 
 
 class JobTests(unittest.TestCase):

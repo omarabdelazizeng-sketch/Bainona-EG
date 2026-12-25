@@ -5,13 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.61.1]
+## [1.61.2]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.61.1]
+### Fixed (Relinquish All Mine 1.1.2.0, tested in Revit 2024)
+- **Relinquish All Mine, For another user:** works on a PC whose Revit.ini has no `Username=` line. It used to
+  stop with "Revit.ini has 0 "Username=" lines; expected exactly one". Such a file is normal: Revit then uses
+  a default name. The line is added under `[Partitions]` for the second Revit and removed again afterwards.
+- **Relinquish All Mine, For another user:** a Revit.ini that is locked for a moment no longer leaves the run
+  "still active" for up to 60 minutes; the tool says so and puts the name back on the next run or Revit start.
 
 ## [1.61.0]
 ### Added (pending test: Worksets panel, five tools at 1.0.0.0)
