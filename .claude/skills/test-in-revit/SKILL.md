@@ -17,7 +17,7 @@ from CodeRabbit costs another round of checks and another Revit test.
 - Commit on the branch, then run the `orchestrator` skill's `claude2_run.sh --mode ro` with a brief that
   says what the change must do and what to look for: errors that stop the bookkeeping around them, files not
   put back, IronPython 2.7 and WPF rules, untested paths. That mode reads files but cannot run git, so save
-  the diff first: `git diff origin/main...HEAD > .scratch/review.diff` (`.scratch/` is ignored by git).
+  the diff first: `mkdir -p .scratch && git diff origin/main...HEAD > .scratch/review.diff` (ignored by git).
 - Check each finding against the code. Fix the real ones, say why the others are not, then go on.
 - Second account signed out or out of usage: say so and use Codex read-only instead. Do not skip silently.
 
@@ -29,8 +29,10 @@ from CodeRabbit costs another round of checks and another Revit test.
   Updates line in both `bundle.yaml` and `script.py` `__doc__`. Extension `VERSION.md` +
   `CHANGELOG.md` per `.claude/commands/pr.md`.
 - `python dev-scripts/run_checks.py` (or `py -3 …`) must pass.
-- **Office PC (GitHub blocked): publish with the Sync Bainona app** in the Remote Desktop window; it pushes,
-  opens the PR and merges. Elsewhere:
+- **Office PC (GitHub blocked):** the Sync Bainona app in the Remote Desktop window pushes, opens the PR and
+  merges, so for tool code do steps 2 and 3 FIRST (the bench takes the local branch) and publish after the
+  Revit test worked. "Add it when the checks pass" is only for work that is tested, or has nothing to test
+  in Revit. Elsewhere:
 - Push, `gh pr create` (Revit test boxes unchecked, "pending test in Revit"), bind it in
   the desktop app (ccd_pr `get_status` / `bind_pr`). CI `checks` and CodeRabbit run on it.
 

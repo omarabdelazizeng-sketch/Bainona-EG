@@ -24,13 +24,21 @@ $outputDir = Join-Path ([IO.Path]::GetTempPath()) ('bainona-xaml-' + [guid]::New
 [void][IO.Directory]::CreateDirectory($outputDir)
 $results = @()   # one per file: '' when it rendered, else what went wrong
 $atOnce = [Math]::Max(1, [Math]::Min(6, [Environment]::ProcessorCount))
-$timeLimit = 180000   # ms for one window; a hung render is a failure, not an endless wait
+$timeLimit = 180000   # ms for one window, from its start; a hung render is a failure, not an endless wait
 $running = New-Object System.Collections.ArrayList
+
+function Stop-Render($process) {
+    # It can end by itself just before Kill, which then throws.
+    try { $process.Kill() } catch { Write-Verbose 'It ended just now.' }
+    $process.WaitForExit()
+}
 
 function Complete-Render($job) {
     # Waits for one render and returns its result. Its output is read while it runs, so a full pipe cannot block it.
-    $ended = $job.Process.WaitForExit($timeLimit)
-    if (-not $ended) { try { $job.Process.Kill() } catch { Write-Verbose 'It ended just now.' }; $job.Process.WaitForExit() }
+    $left = $timeLimit - ((Get-Date) - $job.Process.StartTime).TotalMilliseconds
+    $ended = $job.Process.WaitForExit([int][Math]::Max(0, $left))
+    if (-not $ended) { Stop-Render $job.Process }
+    elseif (($job.Process.ExitTime - $job.Process.StartTime).TotalMilliseconds -gt $timeLimit) { $ended = $false }
     $output = ($job.Out.Result + $job.Err.Result).Trim()
     $code = if ($ended) { $job.Process.ExitCode } else { 'timed out' }
     $job.Process.Dispose()
@@ -82,7 +90,7 @@ if (`$parseErrors.Count) { `$parseErrors | ForEach-Object { Write-Output `$_ }; 
 } finally {
     # Only what this run started and wrote; no recursive deletion.
     foreach ($job in $running) {
-        if (-not $job.Process.HasExited) { $job.Process.Kill(); $job.Process.WaitForExit() }
+        if (-not $job.Process.HasExited) { Stop-Render $job.Process }
         if ([IO.File]::Exists($job.Png)) { Remove-Item -LiteralPath $job.Png }
     }
     Remove-Item -LiteralPath $outputDir
