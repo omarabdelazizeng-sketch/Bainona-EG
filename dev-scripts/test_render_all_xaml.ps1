@@ -30,7 +30,7 @@ $running = New-Object System.Collections.ArrayList
 function Complete-Render($job) {
     # Waits for one render and returns its result. Its output is read while it runs, so a full pipe cannot block it.
     $ended = $job.Process.WaitForExit($timeLimit)
-    if (-not $ended) { $job.Process.Kill(); $job.Process.WaitForExit() }
+    if (-not $ended) { try { $job.Process.Kill() } catch { Write-Verbose 'It ended just now.' }; $job.Process.WaitForExit() }
     $output = ($job.Out.Result + $job.Err.Result).Trim()
     $code = if ($ended) { $job.Process.ExitCode } else { 'timed out' }
     $job.Process.Dispose()
