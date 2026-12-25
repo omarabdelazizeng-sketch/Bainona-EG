@@ -1426,6 +1426,13 @@ line back, never a whole saved copy. Put it back as soon as the new Revit has
 started (it has read the name by then), or the next Revit you open is someone
 else.
 
+The line is often missing, and so can be its `[Partitions]` section: Revit then
+uses a default name (the Windows login name on the PC checked). Adding
+`[Partitions]` + `Username=<name>` works in Revit 2024 (1.1.2.0); remove it
+afterwards instead of writing a name the user never set. The first release
+demanded the line and failed on a colleague's PC, because it had only been
+tested on a PC that had it.
+
 ### Automated Revit tests that must save: use `pyrevit run`, not the MCP
 **Button:** Relinquish All Mine (test of 1.1.0.0)
 

@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.61.1]
+### Fixed (Relinquish All Mine 1.1.2.0, tested in Revit 2024)
+- **Relinquish All Mine, For another user:** works on a PC whose Revit.ini has no `Username=` line. It used to
+  stop with "Revit.ini has 0 "Username=" lines; expected exactly one". Such a file is normal: Revit then uses
+  a default name. The line is added under `[Partitions]` for the second Revit and removed again afterwards.
+
 ## [1.61.0]
 ### Added (pending test: Worksets panel, five tools at 1.0.0.0)
 - **New Worksets panel**, next to Coordination. Written by Islam Abohadia and first deployed only from the office
