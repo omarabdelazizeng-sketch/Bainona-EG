@@ -17,6 +17,8 @@
 #     3. writes the results and exits itself
 #
 # Only the single Username= line of Revit.ini is ever changed or restored.
+# Many PCs have no such line (Revit then uses the Windows login name): one is
+# added under [Partitions] for the second Revit and removed again afterwards.
 # Revit rewrites other keys of that file on exit, so an old copy is NEVER
 # written back (the backup copy is for a human only).
 #
@@ -198,6 +200,13 @@ def write_ini_text(path, text, encoding=None):
     _write_bytes_atomic(path, _encode(text, encoding))
 
 
+PARTITIONS = '[Partitions]'
+
+# What set_username had to add to a file without a Username line.
+ADDED_LINE = 'line'            # the line, under an existing [Partitions]
+ADDED_SECTION = 'section'      # [Partitions] and the line, at the end
+
+
 def _is_username_line(content):
     if '=' not in content:
         return False
@@ -205,19 +214,38 @@ def _is_username_line(content):
 
 
 def _find_username(text):
-    """(lines, index). Lines split on \\n only, so joining restores the text."""
+    """(lines, index), index None when the file has no Username line.
+
+    Lines split on \\n only, so joining restores the text. Two lines or more
+    raise: there is no telling which one Revit uses.
+    """
     lines = text.split('\n')
     hits = [i for i, line in enumerate(lines) if _is_username_line(line.rstrip('\r'))]
-    if len(hits) != 1:
-        raise ValueError('Revit.ini has {0} "Username=" lines; expected exactly one.'.format(
+    if len(hits) > 1:
+        raise ValueError('Revit.ini has {0} "Username=" lines; expected one.'.format(
             len(hits)))
-    return lines, hits[0]
+    return lines, hits[0] if hits else None
+
+
+def _find_partitions(lines):
+    for i, line in enumerate(lines):
+        if line.strip().lower() == PARTITIONS.lower():
+            return i
+    return None
 
 
 def get_username_line(text):
-    """The single "Username=..." line, without its line ending."""
+    """The "Username=..." line without its line ending, None if there is none."""
     lines, i = _find_username(text)
-    return lines[i].rstrip('\r')
+    return None if i is None else lines[i].rstrip('\r')
+
+
+def username_addition(text):
+    """What set_username will add to `text`: '', ADDED_LINE or ADDED_SECTION."""
+    lines, i = _find_username(text)
+    if i is not None:
+        return ''
+    return ADDED_SECTION if _find_partitions(lines) is None else ADDED_LINE
 
 
 def username_value(line):
@@ -231,32 +259,66 @@ def _swap_line(text, new_content):
     return '\n'.join(lines)
 
 
+def _add_line(text, new_content):
+    lines, _ = _find_username(text)
+    eol = '\r\n' if '\r\n' in text or '\n' not in text else '\n'
+    header = _find_partitions(lines)
+    if header is None or header == len(lines) - 1:      # no section, or no line end after it
+        if text and not text.endswith('\n'):
+            text += eol
+        if header is None:
+            text += PARTITIONS + eol
+        return text + new_content + eol
+    lines.insert(header + 1, new_content + eol[:-1])
+    return '\n'.join(lines)
+
+
+def _remove_line(text, added):
+    """Undo _add_line. The section goes only if we added it and it is empty
+    (Revit may have written its own keys there meanwhile)."""
+    lines, i = _find_username(text)
+    del lines[i]
+    header = _find_partitions(lines)
+    if added == ADDED_SECTION and header is not None:
+        rest = [line.strip() for line in lines[header + 1:]]
+        rest = [line for line in rest if line]
+        if not rest or rest[0].startswith('['):
+            del lines[header]
+    return '\n'.join(lines)
+
+
 def set_username(text, name):
-    """Text with only the Username line changed to `name`."""
+    """Text with only the Username line changed to `name` (added if missing)."""
     ok = bool(name) and not _has_control(name) and name == name.strip()
     if not ok:
         raise ValueError('Invalid username for Revit.ini.')
-    key = get_username_line(text).split('=', 1)[0]
-    return _swap_line(text, key + '=' + name)
+    line = get_username_line(text)
+    if line is None:
+        return _add_line(text, 'Username=' + name)
+    return _swap_line(text, line.split('=', 1)[0] + '=' + name)
 
 
 def ini_username(path):
-    """Username value currently in the file, or None if unreadable."""
+    """Username value in the file, None if unreadable or without the line."""
     try:
         text, _ = read_ini_text(path)
-        return username_value(get_username_line(text))
+        line = get_username_line(text)
+        return None if line is None else username_value(line)
     except Exception:
         return None
 
 
-def restore_username(path, impersonated, original_line):
+def restore_username(path, impersonated, original_line, added=''):
     """Put `original_line` back, but ONLY if the file still shows `impersonated`.
 
-    Re-reads the file now (Revit rewrites it on exit). Returns True when the
-    line was written, False when nothing was changed.
+    `added` (ADDED_LINE / ADDED_SECTION) means the file had no Username line:
+    the added one is removed instead. Re-reads the file now (Revit rewrites it
+    on exit). Returns True when the file was written, False when nothing was
+    changed.
     """
-    if not original_line or '\r' in original_line or '\n' in original_line \
-            or not _is_username_line(original_line):
+    remove = added in (ADDED_LINE, ADDED_SECTION) and not original_line
+    if not remove and (not original_line or '\r' in original_line
+                       or '\n' in original_line or not _is_username_line(original_line)):
         return False
     if not os.path.isfile(path):
         return False
@@ -267,7 +329,8 @@ def restore_username(path, impersonated, original_line):
         return False
     if not same_user(username_value(current), impersonated):
         return False
-    _write_bytes_atomic(path, _encode(_swap_line(text, original_line), encoding))
+    text = _remove_line(text, added) if remove else _swap_line(text, original_line)
+    _write_bytes_atomic(path, _encode(text, encoding))
     return True
 
 
@@ -614,7 +677,8 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
         return False
     if previous and needs_safety_restore(previous, ini_username(ini), now):
         if restore_username(ini, previous.get('as_user'),
-                            previous.get('original_username_line')):
+                            previous.get('original_username_line'),
+                            previous.get('username_added')):
             log('Put back the Revit.ini username left over from an earlier run.')
 
     if not os.path.isfile(ini):
@@ -622,7 +686,8 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
         return False
     try:
         text, encoding = read_ini_text(ini)
-        original = get_username_line(text)
+        original = get_username_line(text) or ''
+        added = username_addition(text)
     except Exception as ex:
         log('**Stopped:** cannot read the username from Revit.ini ({0}): {1}'.format(ini, ex))
         return False
@@ -642,6 +707,7 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
                                           os.environ.get('USERNAME', '')),
         'as_user': as_user,
         'original_username_line': original,
+        'username_added': added,
         'ini_path': ini,
         'paths': list(paths),
         'compact': bool(compact),
@@ -667,7 +733,7 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
     try:
         write_ini_text(ini, set_username(text, as_user), encoding)
     except Exception as ex:
-        restore_username(ini, as_user, original)
+        restore_username(ini, as_user, original, added)
         job['state'] = 'failed'
         job['log'].append('Could not write Revit.ini: {0}'.format(ex))
         write_job(job)
@@ -682,7 +748,7 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
         if proc is None:
             raise RuntimeError('Process.Start returned nothing')
     except Exception as ex:
-        restore_username(ini, as_user, original)
+        restore_username(ini, as_user, original, added)
         job['state'] = 'failed'
         job['log'].append('Could not start Revit: {0}'.format(ex))
         write_job(job)
@@ -700,12 +766,15 @@ def start_other_user_job(app, paths, as_user, compact, user_comment, log, uiapp=
     if uiapp is None:
         from pyrevit import HOST_APP
         uiapp = HOST_APP.uiapp
-    _watch_child(uiapp, job['id'], proc, ini, as_user, original)
+    _watch_child(uiapp, job['id'], proc, ini, as_user, original, added)
+    if added:
+        log('Revit.ini has no Username line on this PC: one was added for the second '
+            'Revit and is removed again.')
     log('Second Revit started (process {0}). Log: `{1}`'.format(proc.Id, log_path()))
     return True
 
 
-def _watch_child(uiapp, job_id, proc, ini, as_user, original):
+def _watch_child(uiapp, job_id, proc, ini, as_user, original, added):
     launched = time.time()
     state = {'last': 0.0, 'restored': False, 'finished': False, 'errors': 0}
 
@@ -731,7 +800,7 @@ def _watch_child(uiapp, job_id, proc, ini, as_user, original):
 
             if not state['restored'] and (job_state in ('running', 'done', 'failed')
                                           or elapsed >= PARENT_RESTORE_AFTER):
-                if restore_username(ini, as_user, original):
+                if restore_username(ini, as_user, original, added):
                     append_log('Parent put the Revit.ini username back')
                 state['restored'] = True
 
@@ -740,7 +809,7 @@ def _watch_child(uiapp, job_id, proc, ini, as_user, original):
 
             state['finished'] = True
             stop()
-            if restore_username(ini, as_user, original):
+            if restore_username(ini, as_user, original, added):
                 append_log('Parent put the Revit.ini username back (final check)')
             if job is not None and job.get('state') not in ('done', 'failed'):
                 job['state'] = 'abandoned'
@@ -758,7 +827,7 @@ def _watch_child(uiapp, job_id, proc, ini, as_user, original):
                 state['finished'] = True
                 stop()
                 try:
-                    restore_username(ini, as_user, original)
+                    restore_username(ini, as_user, original, added)
                 except Exception:
                     append_log(traceback.format_exc())
                 from Autodesk.Revit.UI import TaskDialog
@@ -811,6 +880,7 @@ def _handle_startup(uiapp, logger):
     now = _now()
     as_user = job.get('as_user') or ''
     original = job.get('original_username_line') or ''
+    added = job.get('username_added') or ''
 
     same_revit = str(job.get('revit_version')) == str(app.VersionNumber)
     if same_revit and should_claim(job, my_user, my_start, now, my_pid):
@@ -819,7 +889,7 @@ def _handle_startup(uiapp, logger):
         job.setdefault('log', []).append('Claimed by pid {0} at {1}'.format(
             my_pid, utc_iso(now)))
         write_job(job)
-        if restore_username(ini, as_user, original):
+        if restore_username(ini, as_user, original, added):
             append_log('Child put the Revit.ini username back')
         append_log('Child {0} claimed job {1} as "{2}"'.format(my_pid, job.get('id'), my_user))
         _register_idle(uiapp, ENV_CHILD, _make_runner(uiapp, job.get('id')))
@@ -835,14 +905,14 @@ def _handle_startup(uiapp, logger):
             'The second Revit started as "{0}", not "{1}"; nothing released.'.format(
                 my_user, as_user))
         write_job(job)
-        restore_username(ini, as_user, original)
+        restore_username(ini, as_user, original, added)
         append_log('Child {0} started as "{1}" instead of "{2}"; exiting'.format(
             my_pid, my_user, as_user))
         _register_idle(uiapp, ENV_CHILD, _make_exit_only(uiapp))
         return
 
     if needs_safety_restore(job, ini_username(ini), now):
-        if restore_username(ini, as_user, original):
+        if restore_username(ini, as_user, original, added):
             append_log('Startup safety restore of the Revit.ini username')
         if job.get('state') in ACTIVE_STATES:
             job['state'] = 'abandoned'
@@ -851,7 +921,8 @@ def _handle_startup(uiapp, logger):
             write_job(job)
 
     if same_user(my_user, as_user) and not same_user(as_user, username_value(original)):
-        _register_idle(uiapp, ENV_CHILD, _make_mistake_notice(as_user, username_value(original)))
+        _register_idle(uiapp, ENV_CHILD, _make_mistake_notice(
+            as_user, username_value(original) or job.get('requested_by')))
 
 
 def _make_exit_only(uiapp):

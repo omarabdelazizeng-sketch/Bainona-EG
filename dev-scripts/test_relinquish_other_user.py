@@ -114,9 +114,60 @@ class IniTests(unittest.TestCase):
             R.write_ini_text(self.path, text, got)
             self.assertEqual(self._read(), data)
 
-    def test_zero_or_two_username_lines_raise(self):
-        with self.assertRaises(ValueError):
-            R.get_username_line(u'[Options]\r\nOther=1\r\n')
+    def _add_and_restore(self, text, bom=codecs.BOM_UTF16_LE, enc='utf-16-le', meanwhile=None):
+        """(text while impersonated, text after the restore)."""
+        self._write(bom + text.encode(enc))
+        read, encoding = R.read_ini_text(self.path)
+        self.assertIsNone(R.get_username_line(read))
+        self.assertIsNone(R.ini_username(self.path))
+        added = R.username_addition(read)
+        R.write_ini_text(self.path, R.set_username(read, 'Colleague'), encoding)
+        self.assertEqual(R.ini_username(self.path), 'Colleague')
+        during = R.read_ini_text(self.path)[0]
+        if meanwhile:
+            R.write_ini_text(self.path, meanwhile(during), encoding)
+        self.assertTrue(R.restore_username(self.path, 'Colleague', '', added))
+        after = self._read()
+        self.assertFalse(R.restore_username(self.path, 'Colleague', '', added))
+        self.assertEqual(self._read(), after)
+        return during, after[len(bom):].decode(enc)
+
+    def test_no_line_partitions_exists(self):
+        text = (u'[Windows]\r\nMaximized=1\r\n[Partitions]\r\n'
+                u'WorksharingDisplayFrequency=5\r\n[AppFrame]\r\nTheme=0\r\n')
+        during, after = self._add_and_restore(text)
+        self.assertEqual(during, text.replace(
+            u'[Partitions]\r\n', u'[Partitions]\r\nUsername=Colleague\r\n'))
+        self.assertEqual(after, text)
+
+    def test_no_line_no_section(self):
+        text = u'[Windows]\r\nMaximized=1\r\n'
+        during, after = self._add_and_restore(text)
+        self.assertEqual(during, text + u'[Partitions]\r\nUsername=Colleague\r\n')
+        self.assertEqual(after, text)
+        lf = text.replace(u'\r\n', u'\n')
+        self.assertEqual(self._add_and_restore(lf, b'', 'utf-8')[1], lf)
+
+    def test_no_line_file_without_final_line_end(self):
+        for text in (u'[Windows]\r\nMaximized=1', u'[Windows]\r\nA=1\r\n[Partitions]'):
+            during, after = self._add_and_restore(text)
+            self.assertTrue(during.endswith(u'[Partitions]\r\nUsername=Colleague\r\n'))
+            self.assertEqual(after.rstrip(), text)
+
+    def test_no_line_section_kept_when_revit_used_it(self):
+        text = u'[Windows]\r\nMaximized=1\r\n'
+        key = u'WorksharingDisplayFrequency=5\r\n'
+        _, after = self._add_and_restore(text, meanwhile=lambda t: t + key)
+        self.assertEqual(after, text + u'[Partitions]\r\n' + key)
+
+    def test_no_line_never_removes_another_name(self):
+        self._write(u'[Partitions]\nUsername=Someone\n'.encode('utf-8'))
+        before = self._read()
+        self.assertFalse(R.restore_username(self.path, 'Colleague', '', R.ADDED_LINE))
+        self.assertFalse(R.restore_username(self.path, 'Someone', '', 'junk'))
+        self.assertEqual(self._read(), before)
+
+    def test_two_username_lines_raise(self):
         with self.assertRaises(ValueError):
             R.get_username_line(u'Username=a\r\nUsername=b\r\n')
         with self.assertRaises(ValueError):
