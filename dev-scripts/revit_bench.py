@@ -8,11 +8,15 @@ try a branch in Revit, put its commit on the bench, test, then put main back.
 
     py -3 dev-scripts/revit_bench.py status
     py -3 dev-scripts/revit_bench.py <branch>     # test that branch in Revit
+    py -3 dev-scripts/revit_bench.py origin/<branch>   # test GitHub's copy, not the local branch
     py -3 dev-scripts/revit_bench.py main         # back to normal
 
 A branch is placed as a detached checkout, because git does not allow the same
 branch to be checked out in two worktrees. The bench is never changed while it
 has tracked edits. Only committed work reaches the bench, so commit first.
+
+On a PC that cannot reach GitHub, a branch that another machine fetched into this
+repository in the last few hours is trusted, and its age is printed.
 """
 
 from __future__ import print_function
@@ -21,9 +25,11 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 DEFAULT_BRANCH = 'main'
 LIB_PATH = 'Bainona-EG.extension/lib'
+SYNC_MAX_AGE_HOURS = 12
 
 
 class BenchError(Exception):
@@ -65,33 +71,66 @@ def _is_ancestor(bench, older, newer):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode == 0
 
 
+def fetch(bench, branch):
+    """Fetch origin/<branch>; '' if it worked, else git's error."""
+    # Without --no-write-fetch-head a failed fetch empties FETCH_HEAD, which recent_sync() reads.
+    result = subprocess.run(['git', 'fetch', '--quiet', '--no-write-fetch-head', 'origin', branch], cwd=bench,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return '' if result.returncode == 0 else result.stderr.strip() or 'git fetch failed'
+
+
+def recent_sync(bench, branch, error):
+    """'synced 5 min ago' if the last fetch into the bench brought origin/<branch> as it is now, else ''.
+
+    `error` is why our own fetch failed: if GitHub answered that the branch is gone, no sync counts.
+    """
+    if "couldn't find remote ref" in error:
+        return ''
+    commit = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + branch], bench, check=False)
+    path = os.path.join(bench, git(['rev-parse', '--git-path', 'FETCH_HEAD'], bench))
+    if not commit or not os.path.isfile(path):
+        return ''
+    minutes = int((time.time() - os.path.getmtime(path)) / 60)
+    if minutes > SYNC_MAX_AGE_HOURS * 60:
+        return ''
+    with open(path) as handle:
+        if not any(line.startswith(commit) and "\tbranch '{0}' of ".format(branch) in line for line in handle):
+            return ''
+    return 'synced {0} min ago'.format(minutes) if minutes < 60 else 'synced {0} h ago'.format(minutes // 60)
+
+
 def resolve(bench, branch):
     """(commit, label, warning) to test.
 
     The local branch wins (worktrees share it, so unpushed commits are testable); the warning
-    says when the pushed branch holds commits the local one lacks. Without a local branch the
-    fetch must succeed, so a stale cached origin/<branch> is never tested by mistake.
+    says when the pushed branch holds commits the local one lacks. `origin/<branch>` asks for the
+    pushed copy. That copy needs a fetch that worked, here or in a recent sync, so a stale cached
+    origin/<branch> is never tested by mistake.
     """
-    local = git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch], bench, check=False)
-    fetched = subprocess.run(['git', 'fetch', '--quiet', 'origin', branch], cwd=bench,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    local = ''
+    if branch.startswith('origin/'):
+        branch = branch[len('origin/'):]
+    else:
+        local = git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch], bench, check=False)
+    error = fetch(bench, branch)
+    synced = recent_sync(bench, branch, error) if error else ''
     remote = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + branch], bench, check=False)
     if local:
         warning = ''
-        if fetched.returncode != 0:
+        if error and not synced:
             warning = 'could not fetch origin/{0}, so the local branch was not compared with GitHub'.format(branch)
         elif remote and remote != local and not _is_ancestor(bench, remote, local):
             warning = ('origin/{0} has commits the local branch does not (local {1}, origin {2}); '
-                       'pull them into the worktree if they belong in this test'.format(branch, local[:7], remote[:7]))
-        return local, branch, warning
-    if fetched.returncode != 0:
+                       'pull them into the worktree if they belong in this test, or test the GitHub copy:  '
+                       'py -3 dev-scripts/revit_bench.py origin/{0}'.format(branch, local[:7], remote[:7]))
+        return local, branch + (' (GitHub copy {0})'.format(synced) if synced else ''), warning
+    if error and not synced:
         if remote:
             raise BenchError('Could not fetch origin/{0} ({1}); refusing to test the possibly stale cached '
-                             'copy.'.format(branch, fetched.stderr.strip()))
-        raise BenchError('No local branch {0!r}, and fetching it from origin failed: {1}'.format(
-            branch, fetched.stderr.strip()))
+                             'copy. If this PC cannot reach GitHub, sync the repository first.'.format(branch, error))
+        raise BenchError('No local branch {0!r}, and fetching it from origin failed: {1}'.format(branch, error))
     if remote:
-        return remote, 'origin/' + branch, ''
+        return remote, 'origin/' + branch + (' ({0})'.format(synced) if synced else ''), ''
     raise BenchError('No branch named {0!r}, locally or on origin.'.format(branch))
 
 
@@ -156,7 +195,10 @@ def cmd_main(repo):
     if tracked_changes(bench):
         raise BenchError('The bench has uncommitted edits; sort them out first:\n' + tracked_changes(bench))
     previous = git(['rev-parse', 'HEAD'], bench)
-    git(['fetch', '--quiet', 'origin', DEFAULT_BRANCH], bench)
+    error = fetch(bench, DEFAULT_BRANCH)
+    synced = recent_sync(bench, DEFAULT_BRANCH, error) if error else ''
+    if error and not synced:
+        raise BenchError('Could not fetch origin/{0}: {1}'.format(DEFAULT_BRANCH, error))
     git(['switch', '--quiet', DEFAULT_BRANCH], bench)
     try:
         git(['merge', '--ff-only', '--quiet', 'origin/' + DEFAULT_BRANCH], bench)
@@ -165,7 +207,8 @@ def cmd_main(repo):
                    if lib_differs(bench, previous, 'HEAD') else '')
         raise BenchError('The bench is on local {0} but could NOT be updated to origin/{0} (local {0} has '
                          'commits GitHub does not): {1}{2}'.format(DEFAULT_BRANCH, ex, restart))
-    print('Revit bench is back on {0}: {1}'.format(DEFAULT_BRANCH, describe(bench)))
+    print('Revit bench is back on {0}{1}: {2}'.format(
+        DEFAULT_BRANCH, ' (GitHub copy {0})'.format(synced) if synced else '', describe(bench)))
     if lib_differs(bench, previous, 'HEAD'):
         print('Next: CLOSE REVIT COMPLETELY and reopen (shared lib/ differs from what was loaded).')
     else:
