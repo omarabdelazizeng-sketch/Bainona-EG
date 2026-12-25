@@ -8,6 +8,18 @@ description: Test a Bainona-EG change in Revit BEFORE it is merged — commit an
 Owner's rule (2026-12-02): **test first, merge after.** Applies in every chat and every
 account. Background and rules: the "Test BEFORE merge" section of `CLAUDE.md`.
 
+## 0. Review first (owner's rule, 2026-12-25)
+
+Before the Revit test and before anything is published, a reviewer that did not write the code reads
+the diff: the **second Claude account**, read-only. A finding fixed now costs minutes; the same finding
+from CodeRabbit costs another round of checks and another Revit test.
+
+- Commit on the branch, then run the `orchestrator` skill's `claude2_run.sh --mode ro` with a brief that
+  names the branch, `git diff origin/main...HEAD`, what the change must do, and what to look for: errors
+  that stop the bookkeeping around them, files not put back, IronPython 2.7 and WPF rules, untested paths.
+- Check each finding against the code. Fix the real ones, say why the others are not, then go on.
+- Second account signed out or out of usage: say so and use Codex read-only instead. Do not skip silently.
+
 ## 1. Commit, push, PR
 
 - Stage only this work's files by name (`git add -- <files>`), never `-A`; conventional
@@ -16,6 +28,8 @@ account. Background and rules: the "Test BEFORE merge" section of `CLAUDE.md`.
   Updates line in both `bundle.yaml` and `script.py` `__doc__`. Extension `VERSION.md` +
   `CHANGELOG.md` per `.claude/commands/pr.md`.
 - `python dev-scripts/run_checks.py` (or `py -3 …`) must pass.
+- **Office PC (GitHub blocked): publish with the Sync Bainona app** in the Remote Desktop window; it pushes,
+  opens the PR and merges. Elsewhere:
 - Push, `gh pr create` (Revit test boxes unchecked, "pending test in Revit"), bind it in
   the desktop app (ccd_pr `get_status` / `bind_pr`). CI `checks` and CodeRabbit run on it.
 

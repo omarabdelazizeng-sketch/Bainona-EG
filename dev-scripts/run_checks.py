@@ -7,6 +7,8 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -105,9 +107,17 @@ WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_shee
               'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1', 'test_data_link_find_wpf.ps1')
 
 
+# Checks run side by side: each one is its own process. The longest starts first,
+# so it does not end up running alone at the end.
+WORKERS = 4
+SLOWEST = 'test_render_all_xaml.ps1'
+
+
 def run_check(name, script_path, command=None):
+    """(passed, text to print). Prints nothing: checks run at the same time."""
     if command is None:
         command = [sys.executable, script_path]
+    started = time.time()
     try:
         result = subprocess.run(
             command,
@@ -116,19 +126,14 @@ def run_check(name, script_path, command=None):
             stderr=subprocess.STDOUT,
             universal_newlines=True)
     except OSError as ex:
-        print('FAIL {0}'.format(name))
-        print('  Could not start check: {0}'.format(ex))
-        return False
+        return False, 'FAIL {0}\n  Could not start check: {1}'.format(name, ex)
 
     if result.returncode == 0:
-        print('PASS {0}'.format(name))
-        return True
+        return True, 'PASS {0} ({1:.1f}s)'.format(name, time.time() - started)
 
-    print('FAIL {0} (exit {1})'.format(name, result.returncode))
+    text = 'FAIL {0} (exit {1})'.format(name, result.returncode)
     output = result.stdout.rstrip()
-    if output:
-        print(output)
-    return False
+    return False, text + '\n' + output if output else text
 
 
 def find_wpf_powershell():
@@ -168,14 +173,9 @@ def wpf_command(powershell, script_path):
 
 def main():
     print('Bainona-EG repository health')
-    passed = 0
-
-    for name, script_path in CHECKS:
-        if run_check(name, script_path):
-            passed += 1
-
-    failed = len(CHECKS) - passed
-    skipped = 0
+    started = time.time()
+    jobs = [(name, script_path, None) for name, script_path in CHECKS]
+    passed = failed = skipped = 0
     powershell = find_wpf_powershell()
     # CI sets BAINONA_REQUIRE_WPF=1: there a missing WPF must fail, not skip,
     # or the required `checks` status could pass without the render checks.
@@ -191,11 +191,18 @@ def main():
             skipped += 1
             continue
         script_path = os.path.join('dev-scripts', name)
-        if run_check(name, script_path, wpf_command(powershell, script_path)):
-            passed += 1
-        else:
-            failed += 1
+        jobs.append((name, script_path, wpf_command(powershell, script_path)))
 
+    jobs.sort(key=lambda job: job[0] != SLOWEST)      # stable: the rest keep their order
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for ok, text in pool.map(lambda job: run_check(*job), jobs):
+            print(text)
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+
+    print('Took {0:.0f}s'.format(time.time() - started))
     summary = 'Summary: {0} passed, {1} failed'.format(passed, failed)
     if skipped:
         summary += ', {0} skipped'.format(skipped)
