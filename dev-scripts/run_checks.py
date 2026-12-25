@@ -111,6 +111,7 @@ WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_shee
 # so it does not end up running alone at the end.
 WORKERS = 4
 SLOWEST = 'test_render_all_xaml.ps1'
+TIMED = ('test_family_health.py',)      # fails above a time limit, so it gets the machine to itself, last
 
 
 def run_check(name, script_path, command=None):
@@ -194,13 +195,16 @@ def main():
         jobs.append((name, script_path, wpf_command(powershell, script_path)))
 
     jobs.sort(key=lambda job: job[0] != SLOWEST)      # stable: the rest keep their order
-    with ThreadPoolExecutor(WORKERS) as pool:
-        for ok, text in pool.map(lambda job: run_check(*job), jobs):
-            print(text)
-            if ok:
-                passed += 1
-            else:
-                failed += 1
+    alone = [job for job in jobs if job[0] in TIMED]
+    together = [job for job in jobs if job[0] not in TIMED]
+    for workers, batch in ((WORKERS, together), (1, alone)):
+        with ThreadPoolExecutor(workers) as pool:
+            for ok, text in pool.map(lambda job: run_check(*job), batch):
+                print(text)
+                if ok:
+                    passed += 1
+                else:
+                    failed += 1
 
     print('Took {0:.0f}s'.format(time.time() - started))
     summary = 'Summary: {0} passed, {1} failed'.format(passed, failed)
