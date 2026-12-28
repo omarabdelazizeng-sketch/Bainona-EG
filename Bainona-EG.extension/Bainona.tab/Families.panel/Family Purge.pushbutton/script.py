@@ -21,8 +21,8 @@ families, line patterns ...). Nothing in the model changes while it scans.
     closed without saving.
   - Family files (.rfa) are opened, read, and closed without saving.
 A family locked by another user, changed in central, or open in the
-Family Editor is shown but never changed. Rebar shapes in a
-model show their size only: Revit does not allow loading them back.
+Family Editor is shown but never changed. Rebar shapes show their size
+only: Revit does not allow cleaning them.
 
 _____________________________________________________________________
 How-To:

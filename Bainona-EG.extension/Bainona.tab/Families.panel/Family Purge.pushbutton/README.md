@@ -39,8 +39,11 @@ real window, outside Revit; run it by hand after changing a grid).
   Reload Latest; only a newly opened local does. So a fresh local is opened right before the sync.
 - `EditFamily` hands back the user's own document when that family is open in the Family Editor.
 - `LoadFamily` refuses a **rebar shape** family ("This method can only be used with family documents"), and
-  deleting one also deletes its rebar shape. These rows show the size only. No other category in the
-  structural sample refuses the load.
+  deleting one also deletes its rebar shape. No other category in the structural sample refuses the load.
+  In a rebar shape `.rfa`, Revit lists the shape itself as unused; deleting it takes the whole family along
+  and Revit then **hangs** at the commit, and also at a plain rollback. So these rows show the size only, and
+  `roll_back_on_error` (clean and delete) rolls back on any error with `SetClearAfterRollback(True)` and
+  `SetForcedModalHandling(False)`.
 - Cleaning a **baluster** makes the railing rebuild its balusters with new ids, so the comparison fails and
   the clean is rolled back. The row is still offered as "Can be cleaned".
 - Rolling a load back does not give back what Revit borrowed for it.
@@ -62,5 +65,5 @@ real window, outside Revit; run it by hand after changing a grid).
 ## Limits
 
 Revit 2024 or newer. No cloud models. Nested families are removed when unused, but not cleaned inside.
-Files from another Revit version are listed by size only, because saving would upgrade them. Rebar shapes in a
-model are listed by size only too.
+Files from another Revit version are listed by size only, because saving would upgrade them. Rebar shapes are
+listed by size only too.

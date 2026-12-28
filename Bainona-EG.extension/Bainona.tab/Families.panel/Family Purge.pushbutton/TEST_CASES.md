@@ -15,7 +15,7 @@ Tool version under test: 1.0.0.1 (`pending test`). Use copies of models. `lib/` 
 - [ ] Stop keeps what was measured; the rest say "Not measured"
 - [ ] A second scan is much faster and gives the same sizes
 - [ ] Structural model: rebar shapes say "Rebar shape: size only", cannot be ticked, and are not counted as
-      cleanable or unused
+      cleanable or unused. The same for a rebar shape `.rfa` file, and the scan does not hang on it
 
 ### Clean inside, open model
 - [ ] Placements, type values, tags and dimensions unchanged; Undo brings the family back

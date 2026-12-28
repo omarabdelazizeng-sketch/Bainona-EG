@@ -15,12 +15,11 @@ import os
 from System.Collections.Generic import List
 from Autodesk.Revit.DB import (
     BuiltInParameter, Category, Dimension, Element, ElementId, Family, FamilyInstance, FamilySource, FamilySymbol,
-    FilteredElementCollector, IFamilyLoadOptions, IndependentTag, SaveAsOptions, StorageType,
-    Transaction)
+    FailureProcessingResult, FailureSeverity, FilteredElementCollector, IFailuresPreprocessor, IFamilyLoadOptions,
+    IndependentTag, SaveAsOptions, StorageType, Transaction)
 
 from bainona.family_health_collector import unused_element_ids
 from bainona.ids import id_int, make_id
-from bainona.links import LoggingFailuresPreprocessor
 from bainona.transactions import commit, safe_rollback
 
 MAX_PASSES = 5
@@ -50,6 +49,25 @@ class UnknownUnused(Exception):
 
 class ProtectedLost(Exception):
     """A clean removed a nested type that a Family Type parameter can choose."""
+
+
+class RollBackOnError(IFailuresPreprocessor):
+    """Any error rolls the transaction back. Warnings pass."""
+
+    def PreprocessFailures(self, fa):  # noqa: N802
+        if any(msg.GetSeverity() != FailureSeverity.Warning for msg in fa.GetFailureMessages()):
+            return FailureProcessingResult.ProceedWithRollBack
+        return FailureProcessingResult.Continue
+
+
+def roll_back_on_error(t):
+    """Call right after t.Start(). Left to Revit, an error in a file opened by code hangs Revit."""
+    opts = t.GetFailureHandlingOptions()
+    opts.SetFailuresPreprocessor(RollBackOnError())
+    # Without these two, rolling back after an error waits forever for a dialog nobody can see.
+    opts.SetClearAfterRollback(True)
+    opts.SetForcedModalHandling(False)
+    t.SetFailureHandlingOptions(opts)
 
 
 class KeepProjectValues(IFamilyLoadOptions):
@@ -127,9 +145,7 @@ def clean_family_doc(fam_doc):
     t = Transaction(fam_doc, 'Clean family -- Bainona-EG')
     try:
         t.Start()
-        opts = t.GetFailureHandlingOptions()
-        opts.SetFailuresPreprocessor(LoggingFailuresPreprocessor())
-        t.SetFailureHandlingOptions(opts)
+        roll_back_on_error(t)
         for _ in range(MAX_PASSES):
             ids = removable_ids(fam_doc, keep)
             if not ids:

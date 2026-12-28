@@ -47,6 +47,7 @@ NOT_MEASURED = u'Not measured'
 
 # Revit opens a rebar shape family but refuses to load it back, and deleting the family would also
 # delete its rebar shape. Of all the categories in the structural sample only this one does that.
+# In its .rfa file Revit lists the shape itself as unused, and deleting that empties the file.
 _REBAR_SHAPE_CAT = int(BuiltInCategory.OST_RebarShape)
 
 
@@ -628,6 +629,9 @@ def _scan_rfa(ctx, src):
             row.Category = cat.Name if cat is not None else u''
         except Exception:
             ctx.log(u'Types of **{0}** unknown:\n```\n{1}\n```'.format(name, traceback.format_exc()))
+        cat = fam_doc.OwnerFamily.FamilyCategory
+        if cat is not None and id_int(cat.Id) == _REBAR_SHAPE_CAT:
+            return mark_size_only(row, REBAR_SHAPE)
         ids = removable_ids(fam_doc)
         row.UnusedCount = len(ids)
         row.UnusedKinds = kinds_of(fam_doc, ids)

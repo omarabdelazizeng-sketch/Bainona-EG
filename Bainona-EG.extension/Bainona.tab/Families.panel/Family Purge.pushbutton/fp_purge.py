@@ -33,11 +33,11 @@ from bainona.family_purge_logic import (
 from bainona.family_thumbnail_logic import (
     backup_original_file, cleanup_revit_backups, list_revit_backups)
 from bainona.ids import id_int, is_invalid
-from bainona.links import LoggingFailuresPreprocessor
 from bainona.model_files import (
     base_name, first_line, is_server_path, open_paths, open_state, version_gate)
 from bainona.transactions import assimilate, commit, safe_rollback
-from fp_family import KeepProjectValues, clean_family_doc, differences, save_family_as, snapshot
+from fp_family import (
+    KeepProjectValues, clean_family_doc, differences, roll_back_on_error, save_family_as, snapshot)
 from fp_scan import find_open_document
 
 BACKUP_ROOT_NAME = u'Bainona Family Backups'
@@ -473,7 +473,7 @@ def _delete_family(ctx, doc, fam, own, listing):
     t = Transaction(doc, u'Delete unused family {0} -- Bainona-EG'.format(fam.Name))
     try:
         t.Start()
-        _log_failures(t)
+        roll_back_on_error(t)
         gone = set(id_int(i) for i in doc.Delete(fam.Id))
         # Listing was read BEFORE the delete: the deleted elements cannot be read now.
         extra = [i for i in gone - own if i in listing and listing[i] != _HELPER]
@@ -487,12 +487,6 @@ def _delete_family(ctx, doc, fam, own, listing):
     except Exception:
         _undo(ctx, doc, t, uid)
         raise
-
-
-def _log_failures(t):
-    opts = t.GetFailureHandlingOptions()
-    opts.SetFailuresPreprocessor(LoggingFailuresPreprocessor())
-    t.SetFailureHandlingOptions(opts)
 
 
 def _undo(ctx, doc, tx, old_uid):
