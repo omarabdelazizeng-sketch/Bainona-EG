@@ -258,6 +258,14 @@ class AfterACleanRun(unittest.TestCase):
         self.assertEqual(r.Status, u'Cleaned')
 
 
+class TotalAfterACleanRun(unittest.TestCase):
+
+    def test_total_uses_the_new_size_of_a_cleaned_family(self):
+        s = src()
+        rows = [row(s, name=u'a', size=5000000, SizeAfter=2000000), row(s, name=u'b', size=1000000)]
+        self.assertEqual(summary(rows)['total_bytes'], 3000000)
+
+
 class LosingTheTick(unittest.TestCase):
 
     def test_blocked_row_loses_its_tick_and_does_not_get_it_back(self):

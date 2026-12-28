@@ -354,7 +354,8 @@ def sort_rows(rows):
 def summary(rows):
     """Totals over the rows that still exist (deleted rows are left out)."""
     live = [r for r in rows if not r.Deleted]
-    total = sum(r.SizeBytes for r in live if r.SizeBytes is not None)
+    sizes = [r.SizeBytes if r.SizeAfter is None else r.SizeAfter for r in live]
+    total = sum(n for n in sizes if n is not None)
     cleanable = [r for r in live if r.CanClean]
     saves = sum(r.SavesBytes for r in cleanable if r.SavesBytes is not None)
     return {

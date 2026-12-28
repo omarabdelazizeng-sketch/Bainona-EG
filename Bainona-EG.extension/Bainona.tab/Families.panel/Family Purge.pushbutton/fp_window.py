@@ -50,9 +50,9 @@ CLEAN_TEXT = (u'Unused content inside each family is removed and the family is l
               u'Placed families and their values stay as they are. A family placed many times '
               u'can take several seconds. The original of every family is kept in the backup '
               u'folder first.')
-DELETE_TEXT = (u'These families are removed from the model. Revit is asked again right before '
-               u'each one, and a family that is now in use is kept. The original of every '
-               u'family is kept in the backup folder first.')
+DELETE_TEXT = (u'These families are removed from the model. Revit is asked again just before the '
+               u'deletion, and a family that is now in use is kept. The original of every family is '
+               u'kept in the backup folder first.')
 
 # Revit's own numbered backups (Door.0001.rfa) are never real families to scan.
 _REVIT_BACKUP = re.compile(r'\.\d{4}\.rfa$', re.IGNORECASE)
@@ -484,7 +484,7 @@ class FamilyPurgeWindow(OABaseWindow):
     def UIe_rows_selection(self, sender, e):
         row = self.UI_rows_grid.SelectedItem
         detail = getattr(row, 'DetailText', u'') if row is not None else u''
-        self.UI_detail_text.Text = detail or DETAIL_DEFAULT
+        self.UI_detail_text.Text = u'Unused inside: {0}'.format(detail) if detail else DETAIL_DEFAULT
 
     def UIe_btn_backups(self, sender, e):
         folder = self.state.get('backup_folder')

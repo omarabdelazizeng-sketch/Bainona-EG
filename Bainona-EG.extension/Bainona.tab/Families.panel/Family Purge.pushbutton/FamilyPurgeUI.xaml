@@ -305,8 +305,8 @@
                           IsReadOnly="True" SelectionMode="Single" RowHeight="30" CanUserSortColumns="False">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" ElementStyle="{StaticResource FpCellText}"/>
-                        <DataGridTextColumn Header="Families" Binding="{Binding CountText}" Width="160" ElementStyle="{StaticResource FpNumCell}"/>
-                        <DataGridTextColumn Header="Saves" Binding="{Binding SaveText}" Width="200" ElementStyle="{StaticResource FpNumCell}"/>
+                        <DataGridTextColumn Header="Families" Binding="{Binding CountText}" Width="170" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="What happens to the file" Binding="{Binding SaveText}" Width="290" ElementStyle="{StaticResource FpCellText}"/>
                     </DataGrid.Columns>
                 </DataGrid>
                 <CheckBox x:Name="UI_chk_ack" Grid.Row="3" Margin="20,0,20,12" Visibility="Collapsed"
