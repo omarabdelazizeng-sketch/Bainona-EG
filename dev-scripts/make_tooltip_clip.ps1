@@ -125,7 +125,7 @@ try {
                 'target' {
                     # "button" | [x, y] | {"in": window, "control": name} | {"in": window, "at": [x, y]}
                     $t = $q.Value; $step.HasTarget = $true
-                    if ($t -is [string] -and $t -eq 'button') { $step.Target = New-Object Windows.Point(104, 24) }
+                    if ($t -is [string] -and $t -eq 'button') { $step.Target = New-Object Windows.Point(132, 24) }
                     elseif ($t -is [array]) { $step.Target = New-Object Windows.Point($t[0], $t[1]) }
                     else {
                         $w = $clip.Items | Where-Object { $_.Id -eq $t.in }

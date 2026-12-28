@@ -13,7 +13,7 @@ TAB = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab')
 SCENES = os.path.join(ROOT, 'dev-scripts', 'tooltip_clips', 'scenes')
 BUNDLES = ('.pushbutton', '.smartbutton', '.pulldown', '.splitbutton', '.splitpushbutton')
 MAX_BYTES = 250 * 1024
-MAX_CAPTION = 45
+MAX_CAPTION = 34
 
 
 def boxes(data):

@@ -12,14 +12,16 @@ here is our own; no file of IMM-Tools is copied.
 **The clip**
 - Name `tooltip.mp4`, in the button's own folder. 640 x 400, no sound, 6 to 12 seconds, **at most 250 KB** (every office
   PC downloads it). `test_tooltip_clips.py` checks this on every PR.
+- **Revit shows the clip at about half size (330 pixels wide).** Judge it at that size: what must be read is the caption;
+  the window only has to be recognised.
 - One clip = the tool's main path, once: click the button, 2 or 3 actions, the result. Options and special cases belong in
   the docs site.
 - First caption `1. Click <button>`. Then numbered actions, starting with a verb: `2. Tick what to number`. The last
   caption is the result, without a number, held about 1.5 s: `The doors are numbered in order`.
-- A caption is at most 45 characters, simple English, the same words as the tool's window.
+- A caption is at most 34 characters, simple English, the same words as the tool's window.
 - End on the changed model or sheet, not on the open window.
-- The window is the tool's real `.xaml`, never a redrawn copy. Make it large enough to read (`w` 700 or more for a wide
-  window) and move it, instead of shrinking it to fit.
+- The window is the tool's real `.xaml`, never a redrawn copy. Show it at 0.8 of its size or larger (`w` 900 for a
+  window 1120 wide) and move it to the part the step is about, instead of shrinking it to fit.
 - **Made-up data only.** No project, client, person or server names, and no screenshot of a real model: the repo is public.
 - Colours by name from `lib/themes/OAColors.Light.xaml`; fonts from `lib/fonts`. The maker does both.
 
@@ -38,7 +40,8 @@ here is our own; no file of IMM-Tools is copied.
 Nothing to install: Windows draws it (WPF) and encodes it (its own H.264 encoder).
 
 1. Copy `dev-scripts/tooltip_clips/scenes/renumber.json` to `<tool>.json` and change it.
-2. Look at the sheet, one picture with the end of every step. Repeat until it reads well without explanation:
+2. Look at the sheet, one picture with the end of every step. View it at half size. Repeat until it reads well without
+   explanation:
    `powershell -NoProfile -STA -File dev-scripts/make_tooltip_clip.ps1 -Scene <tool> -Sheet .scratch/sheet.png`
 3. Make the clip, which goes straight into the button's folder:
    `powershell -NoProfile -STA -File dev-scripts/make_tooltip_clip.ps1 -Scene <tool>`
@@ -56,7 +59,7 @@ Nothing to install: Windows draws it (WPF) and encodes it (its own H.264 encoder
 }
 ```
 
-**Items** are drawn in this order, later ones on top. The free area is x 0-640, y 44-356. Every item has an `id`; it is
+**Items** are drawn in this order, later ones on top. The free area is x 0-640, y 44-340. Every item has an `id`; it is
 hidden until a step shows it, unless `"visible": true`.
 
 | `type` | Words |

@@ -40,7 +40,7 @@ namespace Bainona.Clips
     public class Clip
     {
         public const int Width = 640, Height = 400, Fps = 25;
-        public const double Fade = 0.22, ClickTime = 0.35, Strip = 44, Bar = 44;
+        public const double Fade = 0.22, ClickTime = 0.35, Strip = 44, Bar = 60;   // Revit shows the clip at half size: keep text large
 
         public string Label = "";
         public BitmapSource Icon;
@@ -152,36 +152,36 @@ namespace Bainona.Clips
                 // the ribbon strip: tab name, icon, button name
                 c.DrawRectangle(B("BgPage"), null, new Rect(0, 0, Width, Strip));
                 c.DrawRectangle(B("BorderLight"), null, new Rect(0, Strip - 1, Width, 1));
-                FormattedText tab = T("Bainona", 15, "BrandNavyLight", true, null);
-                c.DrawText(tab, new Point(14, 12));
-                c.DrawRectangle(B("BrandNavyLight"), null, new Rect(14, 34, tab.Width, 2));
-                if (Icon != null) c.DrawImage(Icon, new Rect(90, 10, 24, 24));
-                c.DrawText(T(Label, 15, "TextPrimary", false, null), new Point(121, 12));
+                FormattedText tab = T("Bainona", 21, "BrandNavyLight", true, null);
+                c.DrawText(tab, new Point(14, 7));
+                c.DrawRectangle(B("BrandNavyLight"), null, new Rect(14, 37, tab.Width, 3));
+                if (Icon != null) c.DrawImage(Icon, new Rect(116, 6, 32, 32));
+                c.DrawText(T(Label, 21, "TextPrimary", false, null), new Point(156, 7));
 
                 // the caption bar
                 c.DrawRectangle(B("CaptionBar"), null, new Rect(0, Height - Bar, Width, Bar));
                 c.DrawRectangle(B("BrandNavyLight"), null, new Rect(0, Height - Bar, Width, 2));
                 bool same = index > 0 && Steps[index - 1].Caption == s.Caption;
                 c.PushOpacity(same ? 1 : Math.Min(1, local / Fade));
-                FormattedText cap = T(s.Caption, 17, "TextOnNavy", true, null);
+                FormattedText cap = T(s.Caption, 27, "TextOnNavy", true, null);
                 if (cap.Width > Width - 32) throw new Exception("Caption too wide: " + s.Caption);
-                c.DrawText(cap, new Point((Width - cap.Width) / 2, Height - Bar + 11));
+                c.DrawText(cap, new Point((Width - cap.Width) / 2, Height - Bar + 12));
                 c.Pop();
 
                 double ring = local - move;
                 if (s.Click && ring >= 0 && ring < 0.45)
                 {
                     double k = ring / 0.45;
-                    c.DrawEllipse(null, new Pen(B("BrandNavyLight", 1 - k), 2.5), at, 5 + 15 * k, 5 + 15 * k);
+                    c.DrawEllipse(null, new Pen(B("BrandNavyLight", 1 - k), 4), at, 8 + 22 * k, 8 + 22 * k);
                 }
-                c.PushTransform(new TranslateTransform(at.X, at.Y));
+                c.PushTransform(new TranslateTransform(at.X, at.Y)); c.PushTransform(new ScaleTransform(1.6, 1.6));
                 c.DrawGeometry(B("BgInput"), new Pen(B("TextPrimary"), 1.3), Arrow);
-                c.Pop();
+                c.Pop(); c.Pop();
                 if (s.Key != "")
                 {
-                    FormattedText key = T(s.Key, 12, "TextOnNavy", true, null);
-                    c.DrawRoundedRectangle(B("CaptionBar"), null, new Rect(at.X + 16, at.Y + 14, key.Width + 14, 21), 3, 3);
-                    c.DrawText(key, new Point(at.X + 23, at.Y + 16));
+                    FormattedText key = T(s.Key, 20, "TextOnNavy", true, null);
+                    c.DrawRoundedRectangle(B("CaptionBar"), null, new Rect(at.X + 24, at.Y + 22, key.Width + 16, 32), 3, 3);
+                    c.DrawText(key, new Point(at.X + 32, at.Y + 24));
                 }
             }
             return v;

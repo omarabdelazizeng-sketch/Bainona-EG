@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [1.63.0]
-### Added (tooltip clips; the Renumber clip is not yet seen in Revit)
+### Added (tooltip clips; the Renumber clip was seen playing in Revit 2024)
 - **Tooltip clip maker** `dev-scripts/make_tooltip_clip.ps1`: draws the short clip that pyRevit plays when the mouse rests
   on a button, from a small scene file and the tool's real window with made-up data. Nothing to install. The idea and
   look come from IMM-Tools by Islam Abohadia (MIT); the maker is our own.
