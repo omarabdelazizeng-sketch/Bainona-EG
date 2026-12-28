@@ -45,8 +45,7 @@ the author's own plugin, so the next version overwrites local changes. Send chan
 - **Short tooltips.** They carry no How-To or version, unlike Bainona's other tools: the author asked for that. Both
   are below. `validate.py` accepts it, because neither the tooltip nor the script has a version.
 - **Clips.** Four buttons have a `tooltip.mp4` that pyRevit plays in the tooltip: 640 x 400, 0.6 MB in all, drawn, no
-  real model. Bainona keeps its tutorial videos out of git. To do the same here, delete the four files; the buttons work
-  without them.
+  real model. Rules for clips in all tools: `docs/tooltip-clips.md`.
 - **Status: tested in Revit 2024 on 28.12.2026** on a small one-user model; Settings is still `pending test`.
   Not tested yet: sync, a second user, Revit 2025 / 2027. See `TEST_CASES.md` for what to check in Revit.
 
