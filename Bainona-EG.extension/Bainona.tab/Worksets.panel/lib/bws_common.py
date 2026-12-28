@@ -12,6 +12,7 @@ import json
 import datetime
 
 from System import AppDomain
+from System.IO import File
 
 LIB_DIR = os.path.dirname(os.path.abspath(__file__))
 PANEL_DIR = os.path.dirname(LIB_DIR)
@@ -171,8 +172,9 @@ def _write_json(path, data):
         with open(tmp, 'w') as f:
             json.dump(data, f, indent=1, sort_keys=True)
         if os.path.exists(path):
-            os.remove(path)
-        os.rename(tmp, path)
+            File.Replace(tmp, path, None)   # one step: a crash never loses the old file
+        else:
+            os.rename(tmp, path)
         return True
     except Exception:
         return False

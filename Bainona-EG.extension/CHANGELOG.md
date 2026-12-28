@@ -13,7 +13,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     the first 5 times. Columns fit their content, and greyed-out buttons say why.
   - **Tooltips** are short and, except for Settings, play a small clip. Versions, How-To and history moved to the
     panel's `README.md`.
-  - Fixed here: the tip's timer stops when the window closes.
+  - Fixed here: the workset picked for **Move to workset** stays picked when the page reloads (it fell back to
+    "Recommended"); the tip's timer stops when the window closes; personal settings are replaced in one step, so an
+    interrupted save cannot lose the Live Watcher on / off choice.
   - Tested on a small one-user model. Settings is still `pending test`; sync and a second user are not tested yet.
   - Needs a full Revit restart (the panel's own `lib/` changed).
 

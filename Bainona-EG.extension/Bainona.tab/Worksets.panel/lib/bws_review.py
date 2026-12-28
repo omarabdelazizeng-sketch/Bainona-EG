@@ -528,8 +528,11 @@ class ReviewPage(object):
                 items.append(WsItem(w.Name, totals.get(wid, 0), bad, ok))
             self.rvWs.ItemsSource = items
             self.rvWs.SelectedIndex = self.rv_ws_ids.index(self.rv_ws) if self.rv_ws in self.rv_ws_ids else -1
+            kept = self._rv_move_ws()   # read before the ids below change
             self.rv_move_ids = [w for w in self.rv_ws_ids if w != self.rv_ws and w != ALL_WS]
             pick = self.rv_move_pick
+            if pick is None and kept in self.rv_move_ids:
+                pick = names[kept]      # a reload must not change where Move sends the elements
             self.rv_move_pick = None
             self._rv_fill_move_list([names[w] for w in self.rv_move_ids], pick)
         finally:
@@ -868,7 +871,8 @@ class ReviewPage(object):
     # one move button: Recommended, or the workset picked in the list ---
     def _rv_fill_move_list(self, names, pick=None):
         """Recommended, then the worksets, then "+ New workset...".
-        Recommended is picked unless a workset was just made (pick)."""
+        Recommended is picked unless a workset was just made, or was
+        picked before this reload (pick)."""
         mono = self.FindResource('FontMono')
         items = []
         for i, text in enumerate([REC_LABEL] + names + [NEW_WS_LABEL]):
