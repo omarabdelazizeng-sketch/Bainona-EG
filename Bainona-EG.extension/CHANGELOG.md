@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.63.0]
+## [1.65.0]
 ### Added (pending test: Family Purge 1.0.0.1; `lib/` changed, restart Revit)
 - **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their
   real sizes. **Clean inside** removes unused content in each ticked family and loads it back; **Delete unused**
@@ -17,6 +17,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - **Relinquish All Mine:** its file checks moved to `lib/bainona/model_files.py`, shared with Family Purge. No change
   in behaviour intended.
+
+## [1.64.0]
+### Added (tooltip clips; the Renumber clip was seen playing in Revit 2024)
+- **Tooltip clip maker** `dev-scripts/make_tooltip_clip.ps1`: draws the short clip that pyRevit plays when the mouse rests
+  on a button, from a small scene file and the tool's real window with made-up data. Nothing to install. The idea and
+  look come from IMM-Tools by Islam Abohadia (MIT); the maker is our own.
+- **Rules** for clips on all buttons: `docs/tooltip-clips.md`. `test_tooltip_clips.py` checks size, length and scenes.
+- **Renumber** has the first clip made this way.
+- `render_xaml.ps1`: `-SetProps`, `-Bounds`, `-Scale`, `-Width` and `-Height`.
 
 ## [1.62.0]
 ### Changed (Worksets panel, tested in Revit 2024: Review 1.1.0.0; Live Watcher, Manage, Check 1.0.0.0)

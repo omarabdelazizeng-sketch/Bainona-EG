@@ -85,4 +85,5 @@ Print a summary:
 - Files created (with paths)
 - Which oa_utils helpers were used
 - What the user still needs to do manually (icons, Revit test, CHANGELOG)
+- That the tooltip clip comes after the first passed Revit test (`docs/tooltip-clips.md`); do not make it now
 - Reminder: run `python dev-scripts/validate.py` before committing
