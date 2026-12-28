@@ -7,6 +7,7 @@ the light and dark Bainona themes.
 - [ ] The Worksets panel shows Live Watcher, Manage, Review and Check, with Settings in the
       slide-out. Updating from the version of 15.12.2026: Quick Status is gone.
 - [ ] No error when Revit starts. Live Watcher is green (on) or red (off), matching the saved choice.
+- [ ] Hover a button: a short tooltip, then (except Settings) a clip that plays and starts again.
 - [ ] pyRevit Reload: the buttons still work, and a new element is moved only once.
 
 ## Live Watcher
@@ -36,8 +37,13 @@ the light and dark Bainona themes.
 ## Review and Check
 - [ ] Review opens the manager on its Review page: red rows first, then green.
 - [ ] Show opens a view with the element; pressed again, the next view.
-- [ ] Move to target, Approve and Revoke approval change the rows and the counts. A second user sees the approval
+- [ ] Move to workset on Recommended moves red elements to their recommended workset. With a workset picked, it moves
+      the selected elements there and approves them.
+- [ ] Approve and Revoke approval change the rows and the counts. A second user sees the approval
       after both sync.
+- [ ] The tip above the list shows on its own the first 5 times, plays 3 times and fades. Skip, Don't show again and ? work.
+- [ ] Long names: the columns fit them, the window stays inside the screen, Show stays in view.
+- [ ] Hover a greyed-out button under the table: its tooltip says why it is off.
 - [ ] Grouping, collapsing a group and "Itemize every instance" work on a workset with thousands of elements.
 - [ ] Check shows a notice. Expanded, it lists the elements; Show and Transfer act on one line.
 - [ ] With no wrong elements, Check says so.
