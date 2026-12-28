@@ -28,7 +28,7 @@ from Autodesk.Revit.DB import (
 from bainona.family_health_collector import unused_element_ids
 from bainona.family_health_logic import is_purge_candidate
 from bainona.family_purge_logic import (
-    ACT_CLEAN, ACT_DELETE, KIND_OPEN, KIND_RFA, KIND_RVT, SAVE_BACKUP, SAVE_SYNC,
+    ACT_CLEAN, ACT_DELETE, ALREADY_CLEAN, KEPT, KIND_OPEN, KIND_RFA, KIND_RVT, SAVE_BACKUP, SAVE_SYNC,
     name_is_safe, refresh_row)
 from bainona.family_thumbnail_logic import (
     backup_original_file, cleanup_revit_backups, list_revit_backups)
@@ -53,6 +53,8 @@ ROLLBACK_CLOSED = (u'Not done: Revit could not undo a failed step, '
                    u'so the file was closed without saving')
 BORROWED = u'Not done: you have borrowed elements or worksets in this model. Sync and relinquish in your own local first'
 NOT_SYNCED = u'Not synced: {0}'
+IN_EDITOR = u'Not done: the family is open in the Family Editor: close it first'
+STILL_HELD = u' You hold it as borrowed now: sync, or relinquish it, when you are done'
 
 
 class Skip(Exception):
@@ -257,7 +259,7 @@ def _family_for(app, doc, row):
         raise Skip(u'Not done: Revit does not allow editing this family')
     _check_shared(doc, [fam.Id] + list(fam.GetFamilySymbolIds()))
     if _open_in_editor(app, fam.Name):
-        raise Skip(u'Not done: the family is open in the Family Editor: close it first')
+        raise Skip(IN_EDITOR)
     return fam
 
 
@@ -288,16 +290,28 @@ def _open_in_editor(app, name):
     return False
 
 
+def _edit_copy(ctx, doc, fam):
+    """EditFamily, but never a document the user has open: Revit hands THAT one back, and saving
+    or closing it would lose the user's edits. _open_in_editor() only knows the title."""
+    before = list(ctx.app.Documents)
+    fam_doc = doc.EditFamily(fam)
+    if _was_open(fam_doc, before):
+        raise Skip(IN_EDITOR)
+    return fam_doc
+
+
 def _backup_family(ctx, doc, fam, source):
     """Save a copy of the project's family. Raises Skip when that fails."""
     try:
         path = ctx.backup_path(source, _safe(fam.Name) + u'.rfa')
-        fam_doc = doc.EditFamily(fam)
+        fam_doc = _edit_copy(ctx, doc, fam)
         try:
             # This document now carries the backup's name: never load it.
             save_family_as(fam_doc, path)
         finally:
             _close(ctx, fam_doc)
+    except Skip:
+        raise
     except Exception as ex:
         ctx.trace(u'Backup of {0} failed'.format(fam.Name))
         raise Skip(u'Not done: the backup failed ({0})'.format(first_line(ex)))
@@ -310,10 +324,10 @@ def _clean_one(ctx, doc, source, row):
     fam = _family_for(ctx.app, doc, row)
     _backup_family(ctx, doc, fam, source)
     temp = os.path.join(TEMP_ROOT, uuid.uuid4().hex[:12])
-    fam_doc = doc.EditFamily(fam)     # fresh: carries the family's own name
+    fam_doc = _edit_copy(ctx, doc, fam)     # fresh: carries the family's own name
     try:
         if clean_family_doc(fam_doc) == 0:
-            return _upd(u'Already clean', True, UnusedCount=0, UnusedKinds={})
+            return _upd(ALREADY_CLEAN, True, UnusedCount=0, UnusedKinds={})
         new_fam = _load_back(ctx, doc, fam, fam_doc)
         size = _measure(ctx, fam_doc, temp, row.Name)
     finally:
@@ -382,7 +396,7 @@ class _DeleteState(object):
     """Asked once per model: what Revit calls unused, and what the collectors list."""
 
     def __init__(self, doc):
-        self.refusal = _closed_worksets(doc)
+        self.refusal = _closed_worksets(doc) or _behind_central(doc)
         self.unused = None if self.refusal else unused_element_ids(doc)
         if not self.refusal and self.unused is None:
             self.refusal = u'Not done: Revit could not say what is unused in this model'
@@ -413,6 +427,28 @@ def _closed_worksets(doc):
     return None
 
 
+def _behind_central(doc):
+    """Someone may have placed the family since the last sync, and this model cannot know."""
+    if not doc.IsWorkshared or doc.IsDetached:
+        return None
+    try:
+        if doc.HasAllChangesFromCentral():
+            return None
+    except Exception as ex:
+        return u'Not done: central could not be checked for newer changes ({0})'.format(first_line(ex))
+    return u'Not done: central has newer changes: use Reload Latest, then scan again'
+
+
+def _in_use(doc, fam, unused):
+    """Why Revit would miss this family, or None."""
+    type_ids = list(fam.GetFamilySymbolIds())
+    if is_purge_candidate(id_int(fam.Id), [id_int(i) for i in type_ids], unused) is not True:
+        return u'Revit does not list it as unused'
+    if any(_placed(doc, i) for i in type_ids):
+        return u'the family is placed in the model'
+    return None
+
+
 def _placed(doc, type_id):
     return FilteredElementCollector(doc).WherePasses(
         FamilyInstanceFilter(doc, type_id)).GetElementCount() > 0
@@ -420,12 +456,10 @@ def _placed(doc, type_id):
 
 def _delete_one(ctx, doc, source, row, state):
     fam = _family_for(ctx.app, doc, row)
-    type_ids = list(fam.GetFamilySymbolIds())
-    own = set(id_int(i) for i in [fam.Id] + type_ids)
-    if is_purge_candidate(id_int(fam.Id), [id_int(i) for i in type_ids], state.unused) is not True:
-        raise Skip(u'Kept: Revit does not list it as unused')
-    if any(_placed(doc, i) for i in type_ids):
-        raise Skip(u'Kept: the family is placed in the model')
+    own = set(id_int(i) for i in [fam.Id] + list(fam.GetFamilySymbolIds()))
+    reason = _in_use(doc, fam, state.unused)
+    if reason:
+        raise Skip(KEPT.format(reason))
     _backup_family(ctx, doc, fam, source)
     listing = state.listing(doc)
     gone = _delete_family(ctx, doc, fam, own, listing)
@@ -444,7 +478,7 @@ def _delete_family(ctx, doc, fam, own, listing):
         # Listing was read BEFORE the delete: the deleted elements cannot be read now.
         extra = [i for i in gone - own if i in listing and listing[i] != _HELPER]
         if extra:
-            raise Skip(u'Kept: Revit would also delete {0} other elements'.format(len(extra)))
+            raise Skip(KEPT.format(u'Revit would also delete {0} other elements'.format(len(extra))))
         doc.Regenerate()
         if doc.GetElement(uid) is not None:
             raise Skip(u'Not done: the family was still in the model after the delete')
@@ -482,13 +516,35 @@ def _run_open(ctx, source, group):
         return _fail_all(group, u'Not done: the model is no longer open')
     if doc.IsLinked or doc.IsFamilyDocument:
         return _fail_all(group, u'Not done: this is not an open project model')
+    held = _held_families(doc, group)
+
+    def deliver(row, upd):
+        # Undoing a step does not give back what Revit borrowed for it. Relinquishing here would
+        # release the user's other elements too, so only say it.
+        if not upd['_changed'] and row not in held and row in _held_families(doc, [row]):
+            upd['Outcome'] += STILL_HELD
+        _apply(row, upd)
+
     try:
-        _work(ctx, doc, source, group, _apply)
+        _work(ctx, doc, source, group, deliver)
     except RollbackFailed as ex:
         _apply(ex.row, _upd(ROLLBACK_OPEN))
         ctx.message = ROLLBACK_OPEN
         ctx.log(u'**{0}** Model: {1}'.format(ROLLBACK_OPEN, source.Name))
         raise _Abort()
+
+
+def _held_families(doc, rows):
+    """The rows whose family this user has borrowed."""
+    if not doc.IsWorkshared:
+        return []
+    found = []
+    for row in rows:
+        fam = doc.GetElement(row.Uid) if row.Uid else None
+        if fam is not None and (WorksharingUtils.GetCheckoutStatus(doc, fam.Id)
+                                == CheckoutStatus.OwnedByCurrentUser):
+            found.append(row)
+    return found
 
 
 # =============================================================================
@@ -547,11 +603,11 @@ def _run_synced(ctx, source, group):
         _purge_and_sync(ctx, doc, source, group, ours)
     finally:
         if ours:
-            held = _give_back(ctx, doc, source)
+            held = _still_held(ctx, doc, source)
         _close(ctx, doc)
         _remove_folder(ctx, folder)
         if held:
-            _give_back_fresh(ctx, source, held | ours)
+            _give_back(ctx, source, held | ours)
 
 
 def _purge_and_sync(ctx, doc, source, group, ours):
@@ -571,12 +627,44 @@ def _purge_and_sync(ctx, doc, source, group, ours):
         return _fail_all(group, ROLLBACK_CLOSED)
     if not _changed(pending):
         return _apply_pending(pending)
+    reason = _why_not_sync(ctx, doc, source, ours, pending)
+    if reason:
+        return _fail_all(group, reason)
     try:
         doc.SynchronizeWithCentral(TransactWithCentralOptions(), _sync_options())
     except Exception as ex:
         ctx.trace(u'Sync of {0} failed'.format(source.Name))
         return _fail_all(group, NOT_SYNCED.format(first_line(ex)))
     _apply_pending(pending)
+
+
+def _why_not_sync(ctx, doc, source, ours, pending):
+    """Look at central once more, through a second fresh local, right before the sync.
+
+    The first local cannot tell: Revit does not show it what the same user borrowed in another
+    session since it was opened, not even after Reload Latest, and the sync would release that
+    too. A family someone placed meanwhile is just as invisible to it.
+    """
+    fresh, folder, error = _new_local(ctx, source.Path)
+    if fresh is None:
+        return NOT_SYNCED.format(u'central could not be checked ({0})'.format(error))
+    try:
+        if _borrowed(ctx.app, fresh) - _borrowed(ctx.app, doc) - ours:
+            return BORROWED
+        deleted = [row for row, upd in pending if upd.get('Deleted')]
+        unused = unused_element_ids(fresh) if deleted else None
+        for row in deleted:
+            fam = fresh.GetElement(row.Uid)
+            if isinstance(fam, Family) and _in_use(fresh, fam, unused):
+                return NOT_SYNCED.format(
+                    u'"{0}" came into use while this ran. Scan again'.format(row.Name))
+    except Exception as ex:
+        ctx.trace(u'Checking {0} before the sync failed'.format(source.Name))
+        return NOT_SYNCED.format(u'central could not be checked ({0})'.format(first_line(ex)))
+    finally:
+        _close(ctx, fresh)
+        _remove_folder(ctx, folder)
+    return None
 
 
 def _family_parts(doc, group):
@@ -637,7 +725,7 @@ def _borrowed(app, doc):
 
 
 def _relinquish_options():
-    # Everything: _purge_and_sync goes on only when the user held nothing before.
+    # Everything, because Revit cannot release single elements. See _why_not_sync and _give_back.
     return RelinquishOptions(True)
 
 
@@ -651,23 +739,19 @@ def _sync_options():
     return sync
 
 
-def _give_back(ctx, doc, source):
-    """Relinquish what this local still holds. Returns what stayed borrowed."""
-    held = set([('?', 0)])
+def _still_held(ctx, doc, source):
+    """What this local borrowed and did not give back: empty after a sync that worked."""
     try:
-        held = _borrowed(ctx.app, doc)
-        if held:
-            WorksharingUtils.RelinquishOwnership(doc, _relinquish_options(), TransactWithCentralOptions())
-            held = _borrowed(ctx.app, doc)
+        return _borrowed(ctx.app, doc)
     except Exception:
-        ctx.trace(u'Relinquish in {0} failed'.format(source.Name))
-    return held
+        ctx.trace(u'Checking borrowed elements in {0} failed'.format(source.Name))
+        return set([('?', 0)])
 
 
-def _give_back_fresh(ctx, source, held):
-    """Revit refuses to relinquish in a local with changes that were never synced, so do it
-    from a new local. Only when nothing beyond `held` is borrowed: anything else was
-    borrowed by the user in the meantime."""
+def _give_back(ctx, source, held):
+    """Relinquish from a new local. Revit refuses it in a local with changes that were never
+    synced, and only a new local shows what the user borrowed elsewhere in the meantime:
+    then nothing is released, because Revit would release all of it."""
     doc, folder, _ = _new_local(ctx, source.Path)
     left = True
     if doc is not None:
@@ -725,7 +809,7 @@ def _clean_rfa(ctx, source):
         if not doc.IsFamilyDocument:
             raise Skip(u'Not done: this is not a family file')
         if clean_family_doc(doc) == 0:
-            return _upd(u'Already clean', True, UnusedCount=0, UnusedKinds={})
+            return _upd(ALREADY_CLEAN, True, UnusedCount=0, UnusedKinds={})
         opts = SaveOptions()
         opts.Compact = True
         doc.Save(opts)

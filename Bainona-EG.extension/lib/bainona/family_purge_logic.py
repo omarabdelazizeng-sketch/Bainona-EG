@@ -44,6 +44,10 @@ SAVE_SYNC = 'sync'      # synced to central
 ACT_CLEAN = 'clean'
 ACT_DELETE = 'delete'
 
+# Outcomes that changed nothing and are no failure either.
+ALREADY_CLEAN = u'Already clean'
+KEPT = u'Kept: {0}'
+
 CHIP_ALL = 'all'
 CHIP_CLEAN = 'clean'
 CHIP_UNUSED = 'unused'
@@ -280,6 +284,8 @@ def refresh_row(row):
     # Sizes
     if row.SizeAfter is not None:
         row.SavesBytes = None      # cleaned in this run: nothing left to offer
+    elif row.UnusedCount == 0:
+        row.SavesBytes = 0         # a run found nothing to remove: the scan's estimate is out of date
     elif row.SizeBytes is not None and row.SizeClean is not None:
         row.SavesBytes = max(0, row.SizeBytes - row.SizeClean)
     else:
@@ -316,7 +322,10 @@ def refresh_row(row):
     # Status: first match wins
     if row.Outcome:
         row.Status = row.Outcome
-        row.StatusKind = STATUS_KIND_OK if row.OutcomeOk else STATUS_KIND_ERROR
+        if row.OutcomeOk:
+            row.StatusKind = STATUS_KIND_OK
+        else:
+            row.StatusKind = STATUS_KIND_MUTED if _was_kept(row) else STATUS_KIND_ERROR
     elif row.Block:
         row.Status = row.Block
         row.StatusKind = STATUS_KIND_MUTED
@@ -333,9 +342,13 @@ def refresh_row(row):
         row.Status = u'Not measured'       # a size without a clean size proves nothing
         row.StatusKind = STATUS_KIND_MUTED
     else:
-        row.Status = u'Already clean'
+        row.Status = ALREADY_CLEAN
         row.StatusKind = STATUS_KIND_OK
     return row
+
+
+def _was_kept(row):
+    return row.Outcome.startswith(KEPT.format(u''))
 
 
 # -----------------------------------------------------------------------------
@@ -471,14 +484,19 @@ def needs_ack(lines):
 def run_summary(rows, action):
     """Counts and one sentence for the rows a run was asked to act on.
 
-    done = outcome ok, failed = outcome not ok, skipped = no outcome (never reached).
+    done = changed, unchanged = nothing to clean, kept = in use after all,
+    failed = any other outcome that is not ok, skipped = no outcome (never reached).
     saved_bytes: clean = SizeBytes - SizeAfter, delete = SizeBytes, over done rows.
     """
-    done = failed = skipped = 0
+    done = unchanged = kept = failed = skipped = 0
     saved = 0
     for r in rows:
         if not r.Outcome:
             skipped += 1
+        elif r.Outcome == ALREADY_CLEAN:
+            unchanged += 1
+        elif _was_kept(r):
+            kept += 1
         elif r.OutcomeOk:
             done += 1
             if r.SizeBytes is not None:
@@ -491,6 +509,10 @@ def run_summary(rows, action):
             failed += 1
     word = u'cleaned' if action == ACT_CLEAN else u'deleted'
     parts = [u'{0} {1}'.format(_plural(done, u'family', u'families'), word)]
+    if unchanged:
+        parts.append(u'{0} already clean'.format(unchanged))
+    if kept:
+        parts.append(u'{0} kept'.format(kept))
     if failed:
         parts.append(u'{0} failed'.format(failed))
     if skipped:
@@ -499,6 +521,8 @@ def run_summary(rows, action):
         parts.append(u'saved {0}'.format(format_size(saved)))
     return {
         'done': done,
+        'unchanged': unchanged,
+        'kept': kept,
         'failed': failed,
         'skipped': skipped,
         'saved_bytes': saved,

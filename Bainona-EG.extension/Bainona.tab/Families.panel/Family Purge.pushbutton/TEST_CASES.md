@@ -22,11 +22,13 @@ Tool version under test: 1.0.0.0 (`pending test`). Use copies of models. `lib/` 
 
 ### Delete unused
 - [ ] Only unused families go; refused while a workset is closed
+- [ ] Refused in a local that is behind central, until Reload Latest
 
 ### Closed files
 - [ ] `.rvt` and `.rfa`: the backup exists, the file is smaller and opens cleanly
 - [ ] Test central: synced, nothing left borrowed
-- [ ] A central in which you hold elements is skipped with that reason
+- [ ] A central in which you hold elements is skipped with that reason, also when you borrow them in a second
+      Revit while the tool runs; they stay borrowed
 - [ ] A family borrowed by someone else and a file from an older Revit are skipped with a reason
 
 ### Relinquish All Mine (its file checks moved to a shared module)

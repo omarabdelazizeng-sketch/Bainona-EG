@@ -27,7 +27,7 @@ from bainona.family_purge_logic import (
     kinds_text, name_is_safe, format_size, elapsed_text, cache_key, load_cache,
     save_cache, default_cache_path, make_cache_entry,
     KIND_OPEN, KIND_RVT, KIND_RFA, SAVE_NONE, SAVE_BACKUP, SAVE_SYNC,
-    ACT_CLEAN, ACT_DELETE, CHIP_ALL, CHIP_CLEAN, CHIP_UNUSED, MIN_SAVING_BYTES,
+    ACT_CLEAN, ACT_DELETE, ALREADY_CLEAN, KEPT, CHIP_ALL, CHIP_CLEAN, CHIP_UNUSED, MIN_SAVING_BYTES,
 )
 
 DASH = u'\u2013'
@@ -496,6 +496,26 @@ class ConfirmAndRunSummary(unittest.TestCase):
         got = run_summary([failed], ACT_CLEAN)
         self.assertEqual((got['done'], got['saved_bytes']), (0, 0))
         self.assertEqual(got['text'], u'0 families cleaned, 1 failed')
+
+    def test_run_summary_separates_unchanged_and_kept_from_failed(self):
+        s = src()
+        rows = [row(s, name=u'a', Outcome=u'Cleaned', OutcomeOk=True, SizeAfter=400000),
+                row(s, name=u'b', Outcome=ALREADY_CLEAN, OutcomeOk=True, unused=0),
+                row(s, name=u'c', Outcome=KEPT.format(u'in use'), OutcomeOk=False),
+                row(s, name=u'd', Outcome=u'Failed: x', OutcomeOk=False)]
+        got = run_summary(rows, ACT_CLEAN)
+        self.assertEqual((got['done'], got['unchanged'], got['kept'], got['failed']), (1, 1, 1, 1))
+        self.assertEqual(got['text'],
+                         u'1 family cleaned, 1 already clean, 1 kept, 1 failed, saved 585.9 KB')
+        self.assertEqual([r.StatusKind for r in rows], ['ok', 'ok', 'muted', 'error'])
+
+    def test_already_clean_offers_nothing_more(self):
+        r = row(src(), IsSelected=True)
+        self.assertTrue(r.CanClean)
+        r.Outcome, r.OutcomeOk, r.UnusedCount = ALREADY_CLEAN, True, 0
+        refresh_row(r)
+        self.assertFalse(r.CanTick or r.IsSelected)
+        self.assertEqual(r.SavesText, DASH)
 
     def test_kinds_text(self):
         self.assertEqual(kinds_text({u'materials': 22, u'nested families': 6}),

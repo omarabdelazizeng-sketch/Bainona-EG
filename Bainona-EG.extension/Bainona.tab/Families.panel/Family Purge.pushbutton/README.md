@@ -34,6 +34,11 @@ real window, outside Revit; run it by hand after changing a grid).
   family workset. "Edited by" is left out of the comparison and worksets are compared by name.
 - `RelinquishOwnership` throws in a local that has changes which were never synced. After a failed sync the
   elements are released through a second, fresh local, where the family still has its OLD id.
+- Relinquishing, at a sync or alone, releases **everything** the user holds in that central, also what
+  was borrowed in another Revit session. A local never sees those other elements, not even after
+  Reload Latest; only a newly opened local does. So a fresh local is opened right before the sync.
+- `EditFamily` hands back the user's own document when that family is open in the Family Editor.
+- Rolling a load back does not give back what Revit borrowed for it.
 
 ## Safety rules
 
@@ -44,7 +49,10 @@ real window, outside Revit; run it by hand after changing a grid).
 - Delete: only what Revit itself lists as unused, checked again at the moment of deleting, and never while
   a workset is closed.
 - Open models are changed, never saved. Closed central: fresh local, sync, relinquish.
-- A central in which you already hold elements is skipped: the sync would release them.
+- A central in which you already hold elements is skipped: the sync would release them. It is checked
+  at the start and again right before the sync.
+- Delete is refused in an open local that is behind central, and a closed central is not synced when a
+  deleted family came into use meanwhile.
 
 ## Limits
 

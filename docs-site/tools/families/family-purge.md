@@ -56,6 +56,8 @@ everything again.
 ## Notes & limits
 
 - Families locked by someone else, or open in the Family Editor, are skipped with the reason.
-- Delete unused needs all worksets open.
-- A central file in which you already hold elements is skipped. Sync and relinquish there first.
+- Delete unused needs all worksets open. In your own local, use Reload Latest first when central has newer
+  changes.
+- A central file in which you already hold elements is skipped. Sync and relinquish there first. Do not work
+  in that model from another Revit while the tool runs.
 - Cloud models are not supported. Files from another Revit version are listed by size only.

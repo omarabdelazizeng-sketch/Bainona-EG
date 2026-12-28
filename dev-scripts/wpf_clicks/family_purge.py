@@ -195,6 +195,23 @@ def buttons():
     return w
 
 
+def confirm_page():
+    w, g, rows = fresh()
+    click(w, box(w, g, rows[0]))
+    click(w, box(w, g, rows[1]))
+    w._open_confirm(ACT_CLEAN)
+    check('confirm page: no note when every ticked row is on screen', u'hidden' in w.UI_confirm_text.Text, False)
+    w.UIe_btn_back(None, None)
+    w.UI_txt_search.Text = u'Doors'
+    w._on_search_tick(None, None)
+    settle(w)
+    w._open_confirm(ACT_CLEAN)
+    hidden = len([r for r in rows if r.IsSelected and r not in w._shown])
+    check('confirm page: says how many ticked rows the filter hides',
+          (hidden > 0, u'{0} of the 2 ticked families'.format(hidden) in w.UI_confirm_text.Text), (True, True))
+    return w
+
+
 def files_page():
     sources = [Source('s%d' % i, u'File %d.rvt' % i, KIND_RVT, save_how=SAVE_SYNC, can_scan=i != 2) for i in range(6)]
     for s in sources:
@@ -210,6 +227,6 @@ def files_page():
 
 
 for fn in (plain_click, shift_boxes, highlighted_rows, ctrl_rows, box_then_names, edge_of_the_cell, after_sort_filter_scroll,
-           anchor_gone, buttons, files_page):
+           anchor_gone, buttons, confirm_page, files_page):
     case(fn)
 print('{0} failed, {1} simulated clicks had to be sent again'.format(FAILED, len(LOST)))

@@ -500,7 +500,8 @@ class FamilyPurgeWindow(OABaseWindow):
             self.UI_btn_backups.Visibility = Visibility.Collapsed
             return
         try:
-            Process.Start(folder)
+            # explorer.exe by name: .NET 8 (Revit 2025+) does not open a bare folder path.
+            Process.Start('explorer.exe', u'"{0}"'.format(folder))
         except Exception as ex:
             self._alert(u'Could not open the backup folder:\n{0}'.format(ex))
 
@@ -554,6 +555,13 @@ class FamilyPurgeWindow(OABaseWindow):
             self.UI_confirm_text.Text = DELETE_TEXT
             show, hide = self.UI_btn_confirm_delete, self.UI_btn_confirm
             show.Content = u'Delete {0} {1}'.format(n, families)
+        # Ticks survive a filter, so say when the list on screen was not the whole list.
+        shown = set(id(r) for r in self._shown)
+        hidden = len([r for r in rows if id(r) not in shown])
+        if hidden:
+            self.UI_confirm_text.Text += (
+                u' Note: {0} of the {1} ticked {2} {3} hidden by the current search or filter.'.format(
+                    hidden, n, families, u'is' if hidden == 1 else u'are'))
         show.Visibility = Visibility.Visible
         hide.Visibility = Visibility.Collapsed
 
