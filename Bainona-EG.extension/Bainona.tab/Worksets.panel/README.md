@@ -47,13 +47,14 @@ the author's own plugin, so the next version overwrites local changes. Send chan
 - **Clips.** Four buttons have a `tooltip.mp4` that pyRevit plays in the tooltip: 640 x 400, 0.6 MB in all, drawn, no
   real model. Bainona keeps its tutorial videos out of git. To do the same here, delete the four files; the buttons work
   without them.
-- **Status: pending test.** See `TEST_CASES.md` for what to check in Revit.
+- **Status: tested in Revit 2024 on 28.12.2026** on a small one-user model; Settings is still `pending test`.
+  Not tested yet: sync, a second user, Revit 2025 / 2027. See `TEST_CASES.md` for what to check in Revit.
 
 ## The buttons
 
 ### Live Watcher
 
-1.0.0.0 (25.12.2026, pending test)
+1.0.0.0 (25.12.2026, tested 28.12.2026)
 
 1. Open Workset Manager and give your workset filters a workset.
 2. Leave the watcher on and model as usual.
@@ -65,15 +66,15 @@ the author's own plugin, so the next version overwrites local changes. Send chan
 
 Changes:
 
-- 25.12.2026, pending test: Short tooltip with a video clip.
-- 17.12.2026, pending test: Filters, claims and approvals are shared with the author's own plugin. Data from earlier test versions is not read.
-- 17.12.2026, pending test: Type-change notices show the old and new workset. Rules can use family type parameters and Shared Site.
-- 16.12.2026, pending test: Reports elements on the wrong workset after open and sync. Follows type changes.
-- 15.12.2026, 1.0.0.0: Initial release, pending test.
+- 25.12.2026, 1.0.0.0: Short tooltip with a video clip.
+- 17.12.2026, 1.0.0.0: Filters, claims and approvals are shared with the author's own plugin. Data from earlier test versions is not read.
+- 17.12.2026, 1.0.0.0: Type-change notices show the old and new workset. Rules can use family type parameters and Shared Site.
+- 16.12.2026, 1.0.0.0: Reports elements on the wrong workset after open and sync. Follows type changes.
+- 15.12.2026, 1.0.0.0: Initial release.
 
 ### Manage
 
-1.0.0.0 (25.12.2026, pending test)
+1.0.0.0 (25.12.2026, tested 28.12.2026)
 
 1. Worksets page: select a workset, then use the buttons on the right.
 2. By category page: pick a workset for a family or type, then Apply.
@@ -87,15 +88,15 @@ Changes:
 
 Changes:
 
-- 25.12.2026, pending test: Short tooltip with a video clip.
-- 17.12.2026, pending test: Filters, claims and approvals are shared with the author's own plugin. Data from earlier test versions is not read.
-- 17.12.2026, pending test: Rules offer every type parameter and the Shared Site of links. Tooltips show on greyed-out buttons. Button renamed to Manage.
-- 16.12.2026, pending test: Stays open while you work. New pages: By category, Review. Filters can match exact types. Replaces Quick Status.
-- 15.12.2026, 1.0.0.0: Initial release, pending test.
+- 25.12.2026, 1.0.0.0: Short tooltip with a video clip.
+- 17.12.2026, 1.0.0.0: Filters, claims and approvals are shared with the author's own plugin. Data from earlier test versions is not read.
+- 17.12.2026, 1.0.0.0: Rules offer every type parameter and the Shared Site of links. Tooltips show on greyed-out buttons. Button renamed to Manage.
+- 16.12.2026, 1.0.0.0: Stays open while you work. New pages: By category, Review. Filters can match exact types. Replaces Quick Status.
+- 15.12.2026, 1.0.0.0: Initial release.
 
 ### Review
 
-1.0.0.0 (25.12.2026, pending test)
+1.1.0.0 (25.12.2026, tested 28.12.2026)
 
 1. Pick a workset, or All worksets, at the top left.
 2. Show finds an element in a view. Press it again for the next view.
@@ -106,15 +107,15 @@ Changes:
 
 Changes:
 
-- 25.12.2026, pending test: Short tooltip with a video clip.
-- 25.12.2026, pending test: One Move to workset button; Recommended is the default in its list. An animated tip shows it the first 5 times.
-- 25.12.2026, pending test: Columns fit their content; the window grows once if they need more room. Greyed-out buttons say why.
-- 17.12.2026, pending test: Uses the new filter rules. Button renamed to Review.
-- 16.12.2026, 1.0.0.0: Initial release, pending test.
+- 25.12.2026, 1.1.0.0: Short tooltip with a video clip.
+- 25.12.2026, 1.1.0.0: One Move to workset button; Recommended is the default in its list. An animated tip shows it the first 5 times.
+- 25.12.2026, 1.1.0.0: Columns fit their content; the window grows once if they need more room. Greyed-out buttons say why.
+- 17.12.2026, 1.0.0.0: Uses the new filter rules. Button renamed to Review.
+- 16.12.2026, 1.0.0.0: Initial release.
 
 ### Check
 
-1.0.0.0 (25.12.2026, pending test)
+1.0.0.0 (25.12.2026, tested 28.12.2026)
 
 1. Click the button; a notice shows the result.
 2. Expand the notice to show or transfer each element.
@@ -124,9 +125,9 @@ Changes:
 
 Changes:
 
-- 25.12.2026, pending test: Short tooltip with a video clip.
-- 17.12.2026, pending test: Uses the new filter rules. Button renamed to Check.
-- 16.12.2026, 1.0.0.0: Initial release, pending test.
+- 25.12.2026, 1.0.0.0: Short tooltip with a video clip.
+- 17.12.2026, 1.0.0.0: Uses the new filter rules. Button renamed to Check.
+- 16.12.2026, 1.0.0.0: Initial release.
 
 ### Settings
 

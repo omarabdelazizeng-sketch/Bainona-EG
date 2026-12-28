@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Review, 1.0.0.0, 25.12.2026 -- ported tool, generated from its own source; see the panel README
+# Review, 1.1.0.0, 25.12.2026 -- ported tool, generated from its own source; see the panel README
 # Author: Islam Abohadia
 
 __title__  = 'Review'

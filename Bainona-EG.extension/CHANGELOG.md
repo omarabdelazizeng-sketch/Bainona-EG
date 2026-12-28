@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [1.62.0]
-### Changed (pending test: Worksets panel, tools stay at 1.0.0.0)
+### Changed (Worksets panel, tested in Revit 2024: Review 1.1.0.0; Live Watcher, Manage, Check 1.0.0.0)
 - **Worksets panel**, the author's update of 25.12.2026 (Islam Abohadia), merged with the 1.61.0 review fixes, which
   the office server copy does not have:
   - **Review**: one **Move to workset** button; "Recommended" is the default in its list. A short animated tip shows it
@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **Tooltips** are short and, except for Settings, play a small clip. Versions, How-To and history moved to the
     panel's `README.md`.
   - Fixed here: the tip's timer stops when the window closes.
+  - Tested on a small one-user model. Settings is still `pending test`; sync and a second user are not tested yet.
   - Needs a full Revit restart (the panel's own `lib/` changed).
 
 ## [1.61.2]
