@@ -541,7 +541,7 @@ def _run_synced(ctx, source, group):
     doc, folder, error = _new_local(ctx, source.Path)
     if doc is None:
         return _fail_all(group, u'Not done: no local copy could be opened ({0})'.format(error))
-    ours = []           # filled once nothing was borrowed before we started
+    ours = set()        # what this run may borrow; empty = nothing was touched
     held = set()
     try:
         _purge_and_sync(ctx, doc, source, group, ours)
@@ -551,7 +551,7 @@ def _run_synced(ctx, source, group):
         _close(ctx, doc)
         _remove_folder(ctx, folder)
         if held:
-            _give_back_fresh(ctx, source, held)
+            _give_back_fresh(ctx, source, held | ours)
 
 
 def _purge_and_sync(ctx, doc, source, group, ours):
@@ -562,7 +562,7 @@ def _purge_and_sync(ctx, doc, source, group, ours):
         borrowed = True
     if borrowed:
         return _fail_all(group, BORROWED)
-    ours.append(True)
+    ours.update(_family_parts(doc, group))
     pending = []
     try:
         _work(ctx, doc, source, group, lambda r, u: pending.append((r, u)))
@@ -577,6 +577,20 @@ def _purge_and_sync(ctx, doc, source, group, ours):
         ctx.trace(u'Sync of {0} failed'.format(source.Name))
         return _fail_all(group, NOT_SYNCED.format(first_line(ex)))
     _apply_pending(pending)
+
+
+def _family_parts(doc, group):
+    """The ticked families as they are in central, like _borrowed(). A load replaces the
+    family by a new one, so after a failed sync only these ids name what is still held."""
+    found = set()
+    for row in group:
+        fam = doc.GetElement(row.Uid) if row.Uid else None
+        if not isinstance(fam, Family):
+            continue
+        found.add(('w', fam.WorksetId.IntegerValue))   # workset id
+        for eid in [fam.Id] + list(fam.GetFamilySymbolIds()):
+            found.add(('e', id_int(eid)))
+    return found
 
 
 def _new_local(ctx, path):
@@ -651,9 +665,9 @@ def _give_back(ctx, doc, source):
 
 
 def _give_back_fresh(ctx, source, held):
-    """Revit does not release elements that were changed in a local and never synced, so
-    release them from a new local. Only when nothing beyond `held` is borrowed: anything
-    else was borrowed by the user in the meantime."""
+    """Revit refuses to relinquish in a local with changes that were never synced, so do it
+    from a new local. Only when nothing beyond `held` is borrowed: anything else was
+    borrowed by the user in the meantime."""
     doc, folder, _ = _new_local(ctx, source.Path)
     left = True
     if doc is not None:

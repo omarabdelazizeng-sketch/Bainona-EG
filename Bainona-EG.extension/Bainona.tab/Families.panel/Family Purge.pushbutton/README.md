@@ -32,8 +32,8 @@ real window, outside Revit; run it by hand after changing a grid).
 - An empty family is still about 45 KB, so a saving under 100 KB is shown as "Already clean".
 - In a workshared model the checkout itself changes "Edited by", and a loaded family gets a new
   family workset. "Edited by" is left out of the comparison and worksets are compared by name.
-- Revit does not release elements that were changed in a local and never synced. After a failed or
-  cancelled run they are released through a second, fresh local.
+- `RelinquishOwnership` throws in a local that has changes which were never synced. After a failed sync the
+  elements are released through a second, fresh local, where the family still has its OLD id.
 
 ## Safety rules
 
