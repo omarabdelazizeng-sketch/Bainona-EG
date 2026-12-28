@@ -50,7 +50,7 @@ everything again.
 | **Can be cleaned** | Cleaning would save at least 100 KB |
 | **Already clean** | Nothing worth removing inside |
 | **Unused in model** | Revit lists the family as unused |
-| **Rebar shape: size only** | Revit does not allow cleaning or safely deleting a rebar shape family |
+| **Rebar shape: size only** | Revit does not allow cleaning or safely deleting a rebar shape inside a model |
 | **Cannot be opened** | Revit does not allow editing this family |
 | **Not measured** | The scan was stopped, or the size could not be read |
 

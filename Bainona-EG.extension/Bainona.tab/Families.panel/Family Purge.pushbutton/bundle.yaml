@@ -14,8 +14,8 @@ tooltip: >
       closed without saving.
     - Family files (.rfa) are opened, read, and closed without saving.
   A family locked by another user, changed in central, or open in the
-  Family Editor is shown but never changed. Rebar shapes show their size
-  only: Revit does not allow cleaning them.
+  Family Editor is shown but never changed. Rebar shapes in a
+  model show their size only: Revit does not allow loading them back.
 
   How-To:
   1. Click the button. The open models are listed, the active one ticked.

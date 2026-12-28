@@ -43,6 +43,7 @@ LOCKED = u'Locked by {0}'
 CHANGED_IN_CENTRAL = u'Changed in central: reload latest first'
 IN_FAMILY_EDITOR = u'Open in the Family Editor'
 REBAR_SHAPE = u'Rebar shape: size only'
+NOT_MEASURED = u'Not measured'
 
 # Revit opens a rebar shape family but refuses to load it back, and deleting the family would also
 # delete its rebar shape. Of all the categories in the structural sample only this one does that.
@@ -530,8 +531,12 @@ def _family_row(ctx, src, doc, fam, index, total, placed_by_type, unused, unknow
         row.IsUnused = None
     else:
         row.IsUnused = is_purge_candidate(fam_id, sym_ids, unused)
-    if size_only and row.Block != IN_FAMILY_EDITOR:
-        mark_size_only(row, REBAR_SHAPE)
+    if size_only:
+        if row.Block == IN_FAMILY_EDITOR:
+            reason = IN_FAMILY_EDITOR
+        else:
+            reason = REBAR_SHAPE if row.SizeBytes is not None else NOT_MEASURED
+        mark_size_only(row, reason)
     return row, wrote
 
 
