@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.62.0]
+### Changed (pending test: Worksets panel, tools stay at 1.0.0.0)
+- **Worksets panel**, the author's update of 25.12.2026 (Islam Abohadia), merged with the 1.61.0 review fixes, which
+  the office server copy does not have:
+  - **Review**: one **Move to workset** button; "Recommended" is the default in its list. A short animated tip shows it
+    the first 5 times. Columns fit their content, and greyed-out buttons say why.
+  - **Tooltips** are short and, except for Settings, play a small clip. Versions, How-To and history moved to the
+    panel's `README.md`.
+  - Needs a full Revit restart (the panel's own `lib/` changed).
+
 ## [1.61.2]
 ### Changed (repository checks and workflow, nothing to test in Revit)
 - **Checks:** `run_checks.py` runs four checks at a time and the window render test six windows at a time. Same 95
