@@ -23,6 +23,7 @@ Tool version under test: 1.0.0.1 (`pending test`). Use copies of models. `lib/` 
 - [ ] The model is not saved by the tool
 
 ### Delete unused
+- [ ] An unused family in an open model is deleted; Undo brings it back
 - [ ] Only unused families go; refused while a workset is closed
 - [ ] Refused in a local that is behind central, until Reload Latest
 

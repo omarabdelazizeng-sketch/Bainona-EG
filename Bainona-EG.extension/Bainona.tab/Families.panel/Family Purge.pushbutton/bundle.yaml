@@ -29,7 +29,7 @@ tooltip: >
   6. Read the result line. "Open backup folder" shows the originals.
 
   Last Updates:
-  - [28.12.2026] pending test -- Rebar shapes show their size only: Revit refuses to load them back, so the tool offered cleaning that always failed.
+  - [28.12.2026] pending test -- Rebar shapes show their size only: Revit refuses to load them back, and a rebar shape .rfa made the scan hang. Any Revit error in a clean or delete now rolls it back without a dialog.
   - [28.12.2026] pending test -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
   tested and working in Revit, v a fix confirmed working, b a failed attempt.

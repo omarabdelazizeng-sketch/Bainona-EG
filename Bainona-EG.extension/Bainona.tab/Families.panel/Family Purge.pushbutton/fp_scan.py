@@ -621,6 +621,7 @@ def _scan_rfa(ctx, src):
         return row
 
     second = None
+    cat = None
     try:
         try:
             row.Types = fam_doc.FamilyManager.Types.Size
@@ -629,7 +630,6 @@ def _scan_rfa(ctx, src):
             row.Category = cat.Name if cat is not None else u''
         except Exception:
             ctx.log(u'Types of **{0}** unknown:\n```\n{1}\n```'.format(name, traceback.format_exc()))
-        cat = fam_doc.OwnerFamily.FamilyCategory
         if cat is not None and id_int(cat.Id) == _REBAR_SHAPE_CAT:
             return mark_size_only(row, REBAR_SHAPE)
         ids = removable_ids(fam_doc)
