@@ -54,6 +54,9 @@ My Tool.pushbutton/
 └── icon.png
 ```
 
+Both types: add `tooltip.mp4`, a short clip that plays in the tooltip, after the first Revit test has passed. Rules and the
+maker: [tooltip-clips.md](tooltip-clips.md).
+
 ---
 
 ## 4. script.py boilerplate
@@ -265,6 +268,7 @@ tool. Rule of three: extract on the third copy, not the second.
 
 - [ ] All items in this tool's `TEST_CASES.md` ticked
 - [ ] Tool version is `x.c.v.b` (see `CLAUDE.md` > Versioning), the same string in `__doc__` AND `bundle.yaml`; a new tool is `1.0.0.0` with a `pending test` Last Updates line until its first Revit run passes
+- [ ] `tooltip.mp4` made and seen playing in Revit (`docs/tooltip-clips.md`), unless the button has no workflow
 - [ ] `CHANGELOG.md` entry under `[Unreleased]` (the extension-wide version, bumped by `/pr`)
 - [ ] Any new shared helper added to `bainona/*.py`, not copy-pasted
 - [ ] PyRevit reload done in a clean Revit session — button appears, no Python errors
