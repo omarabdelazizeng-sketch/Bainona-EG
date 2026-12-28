@@ -38,6 +38,11 @@ real window, outside Revit; run it by hand after changing a grid).
   was borrowed in another Revit session. A local never sees those other elements, not even after
   Reload Latest; only a newly opened local does. So a fresh local is opened right before the sync.
 - `EditFamily` hands back the user's own document when that family is open in the Family Editor.
+- `LoadFamily` refuses a **rebar shape** family ("This method can only be used with family documents"), and
+  deleting one also deletes its rebar shape. These rows show the size only. No other category in the
+  structural sample refuses the load.
+- Cleaning a **baluster** makes the railing rebuild its balusters with new ids, so the comparison fails and
+  the clean is rolled back. The row is still offered as "Can be cleaned".
 - Rolling a load back does not give back what Revit borrowed for it.
 
 ## Safety rules
@@ -57,4 +62,5 @@ real window, outside Revit; run it by hand after changing a grid).
 ## Limits
 
 Revit 2024 or newer. No cloud models. Nested families are removed when unused, but not cleaned inside.
-Files from another Revit version are listed by size only, because saving would upgrade them.
+Files from another Revit version are listed by size only, because saving would upgrade them. Rebar shapes in a
+model are listed by size only too.

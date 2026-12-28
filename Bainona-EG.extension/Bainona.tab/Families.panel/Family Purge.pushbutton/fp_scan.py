@@ -19,13 +19,13 @@ import traceback
 import uuid
 
 from Autodesk.Revit.DB import (
-    BasicFileInfo, CheckoutStatus, DetachFromCentralOption, Family, FamilyInstance,
+    BasicFileInfo, BuiltInCategory, CheckoutStatus, DetachFromCentralOption, Family, FamilyInstance,
     FilteredElementCollector, FilteredWorksetCollector, ModelPathUtils, ModelUpdatesStatus,
     OpenOptions, WorksetConfiguration, WorksetConfigurationOption, WorksetKind, WorksharingUtils)
 
 from bainona.family_purge_logic import (
     KIND_OPEN, KIND_RVT, KIND_RFA, SAVE_NONE, SAVE_BACKUP, SAVE_SYNC,
-    Source, FamilyRow, refresh_row, sort_rows,
+    Source, FamilyRow, mark_size_only, refresh_row, sort_rows,
     cache_key, make_cache_entry, load_cache, save_cache, default_cache_path)
 from bainona.model_files import (
     open_paths, open_state, is_server_path, is_cloud_path, first_line, base_name)
@@ -42,6 +42,11 @@ OPEN_STATUS = u'Open: stays open, not saved'
 LOCKED = u'Locked by {0}'
 CHANGED_IN_CENTRAL = u'Changed in central: reload latest first'
 IN_FAMILY_EDITOR = u'Open in the Family Editor'
+REBAR_SHAPE = u'Rebar shape: size only'
+
+# Revit opens a rebar shape family but refuses to load it back, and deleting the family would also
+# delete its rebar shape. Of all the categories in the structural sample only this one does that.
+_REBAR_SHAPE_CAT = int(BuiltInCategory.OST_RebarShape)
 
 
 # =============================================================================
@@ -491,6 +496,7 @@ def _family_row(ctx, src, doc, fam, index, total, placed_by_type, unused, unknow
                     types=len(sym_ids), placed=sum(placed_by_type.get(s, 0) for s in sym_ids))
     row.FamilyId = fam_id
     row.Editable = bool(fam.IsEditable) and not bool(fam.IsInPlace)
+    size_only = cat is not None and id_int(cat.Id) == _REBAR_SHAPE_CAT
 
     if attached:
         try:
@@ -512,9 +518,9 @@ def _family_row(ctx, src, doc, fam, index, total, placed_by_type, unused, unknow
             row.UnusedCount = entry.get('unused')
             row.UnusedKinds = dict(entry.get('kinds') or {})
         else:
-            _measure(ctx, doc, fam, row, editor_docs)
-            if (key and row.SizeBytes is not None and row.SizeClean is not None
-                    and row.UnusedCount is not None):
+            _measure(ctx, doc, fam, row, editor_docs, size_only)
+            if key and row.SizeBytes is not None and (
+                    size_only or (row.SizeClean is not None and row.UnusedCount is not None)):
                 ctx.cache[key] = make_cache_entry(row.SizeBytes, row.SizeClean,
                                                   row.UnusedCount, row.UnusedKinds)
                 wrote = True
@@ -524,10 +530,12 @@ def _family_row(ctx, src, doc, fam, index, total, placed_by_type, unused, unknow
         row.IsUnused = None
     else:
         row.IsUnused = is_purge_candidate(fam_id, sym_ids, unused)
+    if size_only and row.Block != IN_FAMILY_EDITOR:
+        mark_size_only(row, REBAR_SHAPE)
     return row, wrote
 
 
-def _measure(ctx, doc, fam, row, editor_docs):
+def _measure(ctx, doc, fam, row, editor_docs, size_only=False):
     """Sizes of a throwaway copy, before and after a trial clean. Never touches the project."""
     try:
         fam_doc = doc.EditFamily(fam)
@@ -549,9 +557,10 @@ def _measure(ctx, doc, fam, row, editor_docs):
     try:
         ids = None
         try:
-            ids = removable_ids(fam_doc)
-            row.UnusedCount = len(ids)
-            row.UnusedKinds = kinds_of(fam_doc, ids)
+            if not size_only:
+                ids = removable_ids(fam_doc)
+                row.UnusedCount = len(ids)
+                row.UnusedKinds = kinds_of(fam_doc, ids)
         except Exception:
             ctx.log(u'Unused content of **{0}** unknown:\n```\n{1}\n```'.format(
                 row.Name, traceback.format_exc()))

@@ -347,6 +347,16 @@ def refresh_row(row):
     return row
 
 
+def mark_size_only(row, reason):
+    """The size is all this row can show: neither action works on the family, so offer none."""
+    row.Block = _text(reason)
+    row.SizeClean = None
+    row.UnusedCount = None
+    row.UnusedKinds = {}
+    row.IsUnused = None
+    return refresh_row(row)
+
+
 def _was_kept(row):
     return row.Outcome.startswith(KEPT.format(u''))
 

@@ -1,6 +1,6 @@
 # TEST_CASES: Family Purge
 
-Tool version under test: 1.0.0.0 (`pending test`). Use copies of models. `lib/` changed, so restart Revit.
+Tool version under test: 1.0.0.1 (`pending test`). Use copies of models. `lib/` changed, so restart Revit.
 
 ### Ticking (both grids)
 - [ ] One click on a tick box ticks it, the next click unticks it, and the button number follows
@@ -14,6 +14,8 @@ Tool version under test: 1.0.0.0 (`pending test`). Use copies of models. `lib/` 
 - [ ] Sizes match a manual Save As of three families
 - [ ] Stop keeps what was measured; the rest say "Not measured"
 - [ ] A second scan is much faster and gives the same sizes
+- [ ] Structural model: rebar shapes say "Rebar shape: size only", cannot be ticked, and are not counted as
+      cleanable or unused
 
 ### Clean inside, open model
 - [ ] Placements, type values, tags and dimensions unchanged; Undo brings the family back

@@ -4,7 +4,7 @@
 
 __title__  = 'Family Purge'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0.0.0
+__doc__ = """Version = 1.0.0.1
 Date    = 28.12.2026
 
 _____________________________________________________________________
@@ -21,7 +21,8 @@ families, line patterns ...). Nothing in the model changes while it scans.
     closed without saving.
   - Family files (.rfa) are opened, read, and closed without saving.
 A family locked by another user, changed in central, or open in the
-Family Editor is shown but never changed.
+Family Editor is shown but never changed. Rebar shapes show their size
+only: Revit does not allow cleaning them.
 
 _____________________________________________________________________
 How-To:
@@ -38,6 +39,7 @@ How-To:
 
 _____________________________________________________________________
 Last Updates:
+- [28.12.2026] pending test -- Rebar shapes show their size only: Revit refuses to load them back, so the tool offered cleaning that always failed.
 - [28.12.2026] pending test -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
@@ -58,7 +60,7 @@ from fp_window import FamilyPurgeWindow
 from fp_progress import FamilyPurgeProgress
 import fp_purge
 
-TOOL_VERSION = '1.0.0.0'
+TOOL_VERSION = '1.0.0.1'
 
 output = pyscript.get_output()
 uiapp = __revit__   # noqa: F821

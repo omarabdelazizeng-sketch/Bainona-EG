@@ -24,7 +24,7 @@ from bainona import family_purge_logic as P
 from bainona.family_purge_logic import (
     Source, FamilyRow, refresh_row, is_worth_it, sort_rows, summary, categories,
     sources_of, filter_rows, rows_for, footer, confirm_lines, needs_ack, run_summary,
-    kinds_text, name_is_safe, format_size, elapsed_text, cache_key, load_cache,
+    mark_size_only, kinds_text, name_is_safe, format_size, elapsed_text, cache_key, load_cache,
     save_cache, default_cache_path, make_cache_entry,
     KIND_OPEN, KIND_RVT, KIND_RFA, SAVE_NONE, SAVE_BACKUP, SAVE_SYNC,
     ACT_CLEAN, ACT_DELETE, ALREADY_CLEAN, KEPT, CHIP_ALL, CHIP_CLEAN, CHIP_UNUSED, MIN_SAVING_BYTES,
@@ -223,6 +223,20 @@ class CanCleanCanDelete(unittest.TestCase):
         ]
         for label, r in cases:
             self.assertFalse(r.CanDelete, label)
+
+    def test_size_only_row_offers_and_counts_nothing(self):
+        r = row(src(), is_unused=True)
+        r.IsSelected = True
+        self.assertTrue(r.CanClean and r.CanDelete)
+        size = r.SizeText
+        mark_size_only(r, u'Rebar shape: size only')
+        self.assertEqual((r.Status, r.StatusKind), (u'Rebar shape: size only', 'muted'))
+        self.assertFalse(r.CanTick or r.CanClean or r.CanDelete or r.IsSelected)
+        self.assertEqual((r.SizeText, r.SavesText, r.DetailText), (size, DASH, u''))
+        s = summary([r])
+        self.assertEqual((s['families'], s['cleanable'], s['saves_bytes'], s['unused']), (1, 0, 0, 0))
+        self.assertGreater(s['total_bytes'], 0)
+        self.assertEqual(filter_rows([r], chip=CHIP_CLEAN) + filter_rows([r], chip=CHIP_UNUSED), [])
 
     def test_delete_does_not_need_editable_or_safe_name_or_size(self):
         r = row(src(), is_unused=True, Editable=False, name=u'a/b', size=None,
