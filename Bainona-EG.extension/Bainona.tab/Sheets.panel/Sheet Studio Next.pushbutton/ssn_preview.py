@@ -52,7 +52,7 @@ class PreviewChangesDialog(OABaseWindow):
         self._tick_delegate = RoutedEventHandler(self.UIe_row_tick)
         grid.AddHandler(ToggleButton.ClickEvent, self._tick_delegate)
         enable_range_tick(grid, is_ticked=lambda row: row.IsSelected, set_ticked=self._set_ticks,
-                          can_tick=lambda row: row.CanSelect, after=self._update)
+                          can_tick=lambda row: row.CanSelect, after=self._update, tick_column=0)
         kinds = [row.Kind for row in self._rows]
         self.UI_pill_changes.Text = counted(kinds.count('change'), 'change')
         self.UI_pill_confirm.Text = u'{0} to confirm'.format(kinds.count('confirm'))

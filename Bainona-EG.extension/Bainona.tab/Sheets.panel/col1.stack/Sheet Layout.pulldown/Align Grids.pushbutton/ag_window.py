@@ -64,7 +64,7 @@ class OA_AlignGridsWindow(OABaseWindow):
         self._rebuild_collection()
         self.UI_views_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_views_grid, lambda row: row.IsSelected,
-                          self._set_view_ticks)
+                          self._set_view_ticks, tick_column=0)
 
         self._setup_filter_combo()
         self._setup_reference_combo()

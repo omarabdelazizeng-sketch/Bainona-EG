@@ -14,7 +14,6 @@ import wpf
 from System import TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows.Controls import ComboBox
-from System.Windows.Input import Keyboard, ModifierKeys
 from System.Windows.Threading import DispatcherTimer
 
 from bainona.wpf import OABaseWindow
@@ -63,7 +62,7 @@ class OA_RoomViewsWindow(OABaseWindow):
         self.result_action, self.result_payload = None, None
         self._rooms, self._phases, self._levels = rooms, phases, levels
         self._plans, self._types, self._templates = plans, types, templates
-        self._existing, self._hosts, self._anchor = existing, [], None
+        self._existing, self._hosts = existing, []
         self._host_choices = {}
         self._callout_restored = False
         self._filter_pending = False
@@ -75,7 +74,7 @@ class OA_RoomViewsWindow(OABaseWindow):
         super(OA_RoomViewsWindow, self).__init__()
         self.UI_rooms.ItemsSource = self._collection
         enable_range_tick(self.UI_rooms, lambda row: row.IsSelected,
-                          self._set_room_ticks, can_tick=lambda row: row.CanSelect)
+                          self._set_room_ticks, can_tick=lambda row: row.CanSelect, tick_column=0)
         self.UI_phase.ItemsSource = phases
         self.UI_phase.SelectedItem = next((p for p in phases if p.key == phase_id), phases[-1] if phases else None)
         self.UI_level.ItemsSource = ['All levels'] + [l.label for l in levels]
@@ -131,7 +130,6 @@ class OA_RoomViewsWindow(OABaseWindow):
             if query and query not in (row.Number + ' ' + row.Name).lower():
                 continue
             self._collection.Add(row)
-        self._anchor = None
         self._update_hosts()
         self._update()
 
@@ -264,24 +262,9 @@ class OA_RoomViewsWindow(OABaseWindow):
         self._update_hosts()
         self._update()
 
-    def _tick_rows(self, clicked, value):
-        visible = list(self.UI_rooms.Items)  # actual display/sort order
-        if clicked not in visible:
-            return
-        index = visible.index(clicked)
-        modifiers = Keyboard.Modifiers
-        if modifiers & ModifierKeys.Shift and self._anchor in visible:
-            start = visible.index(self._anchor)
-            targets = visible[min(start, index):max(start, index) + 1]
-        elif modifiers & ModifierKeys.Control and clicked in list(self.UI_rooms.SelectedItems):
-            targets = list(self.UI_rooms.SelectedItems)
-        else:
-            targets = [clicked]
-        self._anchor = clicked
-        self._set_room_ticks(targets, value)
-
     def UIe_tick(self, sender, event):
-        self._tick_rows(sender.DataContext, bool(sender.IsChecked))
+        # Mouse clicks, ranges included, are handled by grid_ticks (tick_column).
+        self._set_room_ticks([sender.DataContext], bool(sender.IsChecked))
 
     def UIe_grid_key(self, sender, event):
         # Space, editor guards and selection restoration belong to grid_ticks.

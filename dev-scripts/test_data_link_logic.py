@@ -194,15 +194,6 @@ class CategoryTickTests(unittest.TestCase):
         self.assertEqual(categories, original)
         self.assertEqual(L.category_tree([]), [])
 
-    def test_tick_range_in_current_order_and_missing_anchor(self):
-        ids = [u'9223372036854775807', u'2', u'9000000000', u'3']
-        self.assertEqual(L.tick_range(ids, ids[2], ids[0]), ids[:3])
-        self.assertEqual(L.tick_range(ids, ids[0], ids[2]), ids[:3])
-        self.assertEqual(L.tick_range(ids, ids[1], ids[1]), [ids[1]])
-        self.assertEqual(L.tick_range(ids, 'filtered-out', ids[3]), [ids[3]])
-        self.assertEqual(L.tick_range(ids, ids[0], 'gone'), ['gone'])
-        self.assertEqual(L.tick_range([], None, ids[0]), [ids[0]])
-
 
 class CapabilityStatusTests(unittest.TestCase):
     def setUp(self):

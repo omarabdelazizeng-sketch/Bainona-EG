@@ -204,12 +204,14 @@ class OA_BatchSPImportWindow(OABaseWindow):
         self.UI_cats_grid.ItemsSource     = self._cat_collection
         self.UI_groups_list.ItemsSource   = self._groups_collection
         enable_range_tick(self.UI_projects_grid, lambda item: item.IsSelected,
-                          self._set_project_ticks)
+                          self._set_project_ticks, tick_column=0)
         enable_range_tick(self.UI_params_grid,
                           lambda item: getattr(item, self._param_tick_property()),
-                          self._set_param_ticks)
+                          self._set_param_ticks,
+                          tick_column=tuple(c for c in self.UI_params_grid.Columns
+                                            if c.Header in ('Select', 'Vary')))
         enable_range_tick(self.UI_cats_grid, lambda item: item.IsSelected,
-                          self._set_category_ticks)
+                          self._set_category_ticks, tick_column=0)
 
         self._populate_group_combo()
         self._rebuild_cats_collection()

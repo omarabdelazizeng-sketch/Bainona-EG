@@ -101,9 +101,9 @@ class ProjectParamsWindow(OABaseWindow):
         self._refresh()
         self.UIe_sp_filter(None, None)
         enable_range_tick(self.UI_grid, lambda item: item.Checked,
-                          self._set_parameter_ticks)
+                          self._set_parameter_ticks, tick_column=0)
         enable_range_tick(self.UI_definitions, lambda item: item.Checked,
-                          self._set_definition_ticks, can_tick=lambda item: item.CanEdit)
+                          self._set_definition_ticks, can_tick=lambda item: item.CanEdit, tick_column=0)
         self.UIe_new_binding(None, None)
         self._preview()
         self._message(self.session['status'])

@@ -260,14 +260,6 @@ def category_tree(categories, query=u'', hide_unchecked=False, checked_ids=()):
             if groups[kind]]
 
 
-def tick_range(ordered_ids, anchor_id, clicked_id):
-    ordered_ids = list(ordered_ids)
-    if anchor_id not in ordered_ids or clicked_id not in ordered_ids:
-        return [clicked_id]
-    start, end = sorted((ordered_ids.index(anchor_id), ordered_ids.index(clicked_id)))
-    return ordered_ids[start:end + 1]
-
-
 def capabilities(rows, view):
     """Eligibility of ticked rows, never active-view geometry inference.
 

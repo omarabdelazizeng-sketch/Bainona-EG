@@ -33,7 +33,7 @@ from System.Windows.Controls import (DataGridLength, Border, Button, CheckBox, C
                                     DataGridTextColumn, DataGridTemplateColumn)
 from System.Windows.Controls.Primitives import ToggleButton
 from System.Windows.Data import Binding
-from System.Windows.Input import Key, Keyboard, ModifierKeys
+from System.Windows.Input import Key
 from System.Windows.Markup import XamlReader
 from System.Windows.Media import SolidColorBrush, Color
 from System.Windows.Threading import DispatcherTimer
@@ -142,7 +142,7 @@ class HideInViewsWindow(OABaseWindow):
 
         self.UI_views_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_views_grid, lambda item: item.IsSelected,
-                          self._set_view_ticks)
+                          self._set_view_ticks, tick_column=0)
         self._rebuild_collection()
 
     def _rebuild_collection(self):
@@ -520,7 +520,7 @@ class SmartFilterWindow(OABaseWindow):
         self._used_columns = []
         self._table = None
         self._display = {}
-        self._anchor, self._sort = None, None
+        self._sort = None
         self._descending = False
         self._busy = self._pending = self._unresolved = False
         self._message = u''
@@ -575,9 +575,9 @@ class SmartFilterWindow(OABaseWindow):
         self.UI_containers_grid.ItemsSource = self._containers_collection
         self.UI_contains_elements_grid.ItemsSource = self._contains_elements_collection
         enable_range_tick(self.UI_containers_grid, lambda item: item.IsTicked,
-                          self._set_container_ticks)
+                          self._set_container_ticks, tick_column=0)
         enable_range_tick(self.UI_contains_elements_grid, lambda item: item.Ticked,
-                          self._set_contains_element_ticks)
+                          self._set_contains_element_ticks, tick_column=0)
 
         self._init_rules_container()
         self._list_saved_rulesets()
@@ -876,7 +876,8 @@ class SmartFilterWindow(OABaseWindow):
         self.UI_elements_grid.ItemsSource = self._table.DefaultView
         if not getattr(self, '_range_tick_wired', False):
             enable_range_tick(self.UI_elements_grid, lambda item: bool(item['Ticked']),
-                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']))
+                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']),
+                              tick_column=0, key=lambda item: item['Key'])
             self._range_tick_wired = True
         self.UI_empty.Visibility = Visibility.Collapsed if visible_rows else Visibility.Visible
 
@@ -1192,13 +1193,8 @@ class SmartFilterWindow(OABaseWindow):
         if uid not in self._row_by_id:
             return
 
-        modifiers = Keyboard.Modifiers
-        use_range = bool(modifiers & (ModifierKeys.Shift | ModifierKeys.Control))
-        visible_uids = [r['unique_id'] for r in getattr(self, '_visible_rows', []) if r.get('unique_id')]
-        targets = dl_logic.tick_range(visible_uids, self._anchor, uid) if use_range else [uid]
-
-        self._tick(targets, uid not in self._ticked)
-        self._anchor = uid
+        # Mouse clicks, ranges included, are handled by grid_ticks (tick_column).
+        self._tick([uid], uid not in self._ticked)
         args.Handled = True
 
     def UIe_header_tick_clicked(self, sender, args):

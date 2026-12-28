@@ -532,7 +532,7 @@ class OA_RenumberWindow(OABaseWindow):
         self.UI_preview_grid.ItemsSource = dt.DefaultView
         if not getattr(self, '_preview_ticks_wired', False):
             enable_range_tick(self.UI_preview_grid, lambda row: bool(row['is_ticked']),
-                              self._set_preview_ticks)
+                              self._set_preview_ticks, tick_column=0)
             self._preview_ticks_wired = True
 
         if hasattr(self, 'UI_check_all'):

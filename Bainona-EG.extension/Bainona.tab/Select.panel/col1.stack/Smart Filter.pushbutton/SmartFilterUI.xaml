@@ -166,7 +166,7 @@
                                 <TextBlock x:Name="UI_empty" Text="Tick categories on the left, build rules and click Run filter" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
                             </Grid>
                             <!-- Hint -->
-                            <TextBlock Grid.Row="4" Text="Ctrl / Shift to tick a range · Header tick affects visible rows" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,8,0,0"/>
+                            <TextBlock Grid.Row="4" Text="Shift-click a box to tick a range · Header tick affects visible rows" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,8,0,0"/>
                         </Grid>
                     </Grid>
                 </TabItem>

@@ -92,7 +92,7 @@ class OA_LinkManagerWindow(OABaseWindow):
         self._rebuild_collection()
         self.UI_links_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_links_grid, lambda item: item.IsSelected,
-                          self._set_link_ticks)
+                          self._set_link_ticks, tick_column=0)
 
         self._refresh_status_label()
         self._setup_workset_combo()

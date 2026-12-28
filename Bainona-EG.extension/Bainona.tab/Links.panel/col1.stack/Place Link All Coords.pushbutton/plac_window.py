@@ -71,7 +71,7 @@ class OA_PlaceLinkAllCoordsWindow(OABaseWindow):
         self._site_collection = ObservableCollection[SiteLocationData]()
         self.UI_sites_grid.ItemsSource = self._site_collection
         enable_range_tick(self.UI_sites_grid, lambda item: item.IsSelected,
-                          self._set_site_ticks)
+                          self._set_site_ticks, tick_column=0)
 
         self._load_link_types()
 

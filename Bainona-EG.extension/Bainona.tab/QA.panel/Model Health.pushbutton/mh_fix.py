@@ -49,7 +49,7 @@ class FixConfirmWindow(OABaseWindow):
             self.UI_items.Columns[3].Header = u'Count'
             self.UI_tick_buttons.Visibility = Visibility.Collapsed
         else:
-            enable_range_tick(self.UI_items, lambda r: r.Checked, self._set_ticked, after=self._update)
+            enable_range_tick(self.UI_items, lambda r: r.Checked, self._set_ticked, after=self._update, tick_column=0)
         if any(i.Sub is not None for i in plan.items):
             self.UI_items.Columns[1].Visibility = Visibility.Collapsed
             self.UI_items.Columns[2].Header = u'Fix'

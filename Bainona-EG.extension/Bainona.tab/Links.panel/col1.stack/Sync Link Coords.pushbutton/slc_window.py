@@ -201,7 +201,7 @@ class OA_SyncLinkCoordsWindow(OABaseWindow):
         self._instance_collection = ObservableCollection[LinkInstanceData]()
         self.UI_instances_grid.ItemsSource = self._instance_collection
         enable_range_tick(self.UI_instances_grid, lambda item: item.IsSelected,
-                          self._set_instance_ticks)
+                          self._set_instance_ticks, tick_column=0)
 
         self._top_sources = []
         self._nested_scan = None        # (placements, notes), filled on first tick

@@ -79,7 +79,7 @@ class OA_SheetToolWindow(OABaseWindow):
         self._rebuild_collection()
         self.UI_sheets_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_sheets_grid, lambda row: row.IsSelected,
-                          self._set_sheet_ticks)
+                          self._set_sheet_ticks, tick_column=0)
 
         self._setup_reference_combo()
         self._setup_tool()

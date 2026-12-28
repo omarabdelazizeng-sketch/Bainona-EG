@@ -22,6 +22,8 @@ from System.Windows import (
     Visibility,
 )
 from System.Windows.Data import ListCollectionView, PropertyGroupDescription
+from System.Windows.Controls import CheckBox
+from System.Windows.Media import VisualTreeHelper
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
 
@@ -456,7 +458,7 @@ class OA_ClashResultsWindow(OABaseWindow):
             PropertyGroupDescription('CategoryPair'))
         self.UI_results_grid.ItemsSource = self._view
         enable_range_tick(self.UI_results_grid, lambda item: item.IsSelected,
-                          self._set_clash_ticks)
+                          self._set_clash_ticks, tick_column=0)
         self._refresh_count()
 
     # =========================================================================
@@ -483,7 +485,16 @@ class OA_ClashResultsWindow(OABaseWindow):
     def _set_clash_ticks(self, items, value):
         for item in items:
             item.IsSelected = value
-        self._rebuild_collection()
+        # A refill would open every group the user has collapsed: repaint the boxes only.
+        pending = [self.UI_results_grid]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, CheckBox):
+                bound = node.GetBindingExpression(CheckBox.IsCheckedProperty)
+                if bound is not None:       # a group's master box has no binding
+                    bound.UpdateTarget()
+            for i in range(VisualTreeHelper.GetChildrenCount(node)):
+                pending.append(VisualTreeHelper.GetChild(node, i))
         self._refresh_count()
 
     def UIe_btn_select_all(self, sender, e):

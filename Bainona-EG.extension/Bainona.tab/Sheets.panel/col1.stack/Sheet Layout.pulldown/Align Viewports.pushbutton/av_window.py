@@ -108,7 +108,7 @@ class OA_AlignViewportsWindow(OABaseWindow):
         self._collection = ObservableCollection[TargetSheetRow]()
         self.UI_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_grid, lambda row: row.IsSelected,
-                          self._set_view_ticks, can_tick=lambda row: row.IsEligible)
+                          self._set_view_ticks, can_tick=lambda row: row.IsEligible, tick_column=0)
 
         # Initialize UI controls
         self._init_reference_combos()

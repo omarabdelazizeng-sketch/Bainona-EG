@@ -9,7 +9,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import (Visibility, Thickness, DragDrop, DataObject,
                             DragDropEffects, SystemParameters)
 from System.Windows.Controls import (TreeViewItem, ComboBox, DockPanel, Dock,
-                                    DataGridRow, DataGridEditingUnit, CheckBox)
+                                    DataGridCell, DataGridRow, DataGridEditingUnit, CheckBox)
 from System.Windows.Input import MouseButtonState
 from System.Windows.Media import VisualTreeHelper, Visual
 from System.Windows.Threading import DispatcherTimer
@@ -129,7 +129,7 @@ class OA_FolderTreeWindow(OABaseWindow):
         self._ready = True
         self._refresh_tree()
         enable_range_tick(self.UI_folder_files_grid, lambda row: row.IsSelected,
-                          self._set_folder_file_ticks)
+                          self._set_folder_file_ticks, tick_column=0)
 
     def _refresh_tree(self):
         self._ready = False
@@ -284,8 +284,9 @@ class OA_FolderTreeWindow(OABaseWindow):
         self._drag_start = None
         node = e.OriginalSource
         while isinstance(node, Visual) and node is not sender:
-            if isinstance(node, CheckBox):
-                return
+            if isinstance(node, CheckBox) or (isinstance(node, DataGridCell)
+                                              and node.Column is sender.Columns[0]):
+                return      # a tick, not the start of a drag
             if isinstance(node, DataGridRow):
                 self._drag_start = e.GetPosition(sender)
                 return
