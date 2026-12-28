@@ -83,6 +83,8 @@ def recent_sync(bench, branch, error):
     """'synced 5 min ago' if the last fetch into the bench brought origin/<branch> as it is now, else ''.
 
     `error` is why our own fetch failed: if GitHub answered that the branch is gone, no sync counts.
+    The age is that of the whole FETCH_HEAD file, so sync with a plain fetch: `git fetch --append` keeps
+    old lines and makes them look new.
     """
     if "couldn't find remote ref" in error:
         return ''
@@ -123,7 +125,8 @@ def resolve(bench, branch):
             warning = ('origin/{0} has commits the local branch does not (local {1}, origin {2}); '
                        'pull them into the worktree if they belong in this test, or test the GitHub copy:  '
                        'py -3 dev-scripts/revit_bench.py origin/{0}'.format(branch, local[:7], remote[:7]))
-        return local, branch + (' (GitHub copy {0})'.format(synced) if synced else ''), warning
+        note = ' (local branch, compared with the GitHub copy {0})'.format(synced) if synced else ''
+        return local, branch + note, warning
     if error and not synced:
         if remote:
             raise BenchError('Could not fetch origin/{0} ({1}); refusing to test the possibly stale cached '

@@ -89,7 +89,7 @@ def check_offline(root, bench, worktree, good_url):
     out = quiet(rb.cmd_branch, worktree, 'feature/x')
     assert head(bench) == head(worktree)
     assert 'could not fetch' not in out and 'revit_bench.py origin/feature/x' in out, out
-    assert 'synced' in out, 'say how old the GitHub copy is that the local branch was compared with'
+    assert 'local branch, compared with the GitHub copy synced' in out, 'the local commit is on the bench: ' + out
     quiet(rb.cmd_branch, worktree, 'origin/feature/x')
     assert head(bench) == github, 'origin/<branch> should test the GitHub copy'
     # main is updated from the sync too, and says so.
