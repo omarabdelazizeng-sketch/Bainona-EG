@@ -332,6 +332,19 @@ class TestRevisionsRevitActions(unittest.TestCase):
         doc.elements[doc.next_id] = r
         return r
 
+    def test_collect_revisions_numbered_per_sheet(self):
+        # Revit raises on RevisionNumber when numbering is per sheet (R3).
+        class PerSheetRevision(FakeRevision):
+            @property
+            def RevisionNumber(self):
+                raise RuntimeError('Revisions are numbered per sheet')
+
+            @RevisionNumber.setter
+            def RevisionNumber(self, value):
+                pass
+        self.doc.elements[1] = PerSheetRevision(1, 4, '', 'First', '2026-01-01', False)
+        self.assertEqual([r['number'] for r in collect_revisions(self.doc)], ['Seq 4'])
+
     def test_collect_revisions(self):
         r1 = FakeRevision(1, 1, '01', 'First', '2026-01-01', True)
         r2 = FakeRevision(2, 2, '02', 'Second', '2026-02-01', False)

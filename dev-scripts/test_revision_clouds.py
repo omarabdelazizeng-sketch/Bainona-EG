@@ -147,6 +147,9 @@ class TestRevisionCloudsLogic(unittest.TestCase):
         self.assertEqual(len(filtered_both), 5)
 
         # Non-matching revision
+        # No revision ticked must never mean every cloud (R1, deleted 3 of 3 in Revit).
+        self.assertEqual(filter_clouds(clouds, revision_ids=[]), [])
+        self.assertEqual(len(filter_clouds(clouds, revision_ids=None)), len(clouds))
         filtered_none = filter_clouds(clouds, revision_ids=[999])
         self.assertEqual(len(filtered_none), 0)
 
@@ -577,6 +580,12 @@ class TestRevitCloudOperations(unittest.TestCase):
         self.assertEqual([id_int(i) for i in s1.GetAdditionalRevisionIds()], [10])
         self.assertEqual([id_int(i) for i in s1.GetAllRevisionIds()], [10])
         self.assertTrue(any(u'kept' in d for d in report['details']))
+
+    def test_remove_with_no_revision_ticked_deletes_nothing(self):
+        doc = self._build_mock_model()
+        report = remove_revision_clouds(doc, {'revision_ids': [], 'where': 'all', 'delete_tags': True})
+        self.assertEqual(report['deleted_clouds'], 0)
+        self.assertEqual(len(doc._deleted_ids), 0)
 
     def test_remove_without_keep_drops_revision_from_sheet(self):
         doc = self._build_mock_model()

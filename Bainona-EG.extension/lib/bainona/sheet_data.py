@@ -21,8 +21,13 @@ CHOOSER_BUILTINS = ('SHEET_ISSUE_DATE', 'SHEET_APPROVED_BY', 'SHEET_DESIGNED_BY'
                     'SHEET_CURRENT_REVISION_ISSUED_BY', 'SHEET_COLLECTION')
 
 
-def _chooser_builtin_ids():
-    return set(int(getattr(DB.BuiltInParameter, name)) for name in CHOOSER_BUILTINS
+# The old Sheet Studio shows these as fixed columns of its own. The new one asks
+# for them as ordinary (editable) parameter columns: collect_snapshot(extra_builtins=...).
+SHEET_FIELD_BUILTINS = ('SHEET_DRAWN_BY', 'SHEET_CHECKED_BY', 'SHEET_SCHEDULED')
+
+
+def _chooser_builtin_ids(extra=()):
+    return set(int(getattr(DB.BuiltInParameter, name)) for name in tuple(CHOOSER_BUILTINS) + tuple(extra)
                if hasattr(DB.BuiltInParameter, name))
 
 
@@ -58,7 +63,7 @@ def is_yesno(param):
                 and definition.ParameterType == legacy.YesNo)
 
 
-def list_sheet_parameters(doc, sheets):
+def list_sheet_parameters(doc, sheets, extra_builtins=()):
     """Definition descriptors for the chooser, including mixed read-only flags.
 
     `doc` is deliberately not retained. Duplicate labels are disambiguated by id.
@@ -67,7 +72,7 @@ def list_sheet_parameters(doc, sheets):
     """
     by_key = {}
     keys_by_id = {}
-    allowed = _chooser_builtin_ids()
+    allowed = _chooser_builtin_ids(extra_builtins)
     for sheet in sheets:
         for p in sheet.Parameters:
             pid = id_int(p.Id)
@@ -300,7 +305,7 @@ def collect_sheet_rows(doc, extra_param_names=()):
     return rows
 
 
-def collect_snapshot(doc, selected_columns=(), group_by=''):
+def collect_snapshot(doc, selected_columns=(), group_by='', extra_builtins=()):
     """Definitions once without formatting; values only for visible extra fields.
 
     The separately supplied modal loader closes over Document but returns only
@@ -309,7 +314,7 @@ def collect_snapshot(doc, selected_columns=(), group_by=''):
     start = time.time()
     last_timings.clear()
     sheets = list(DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet))
-    specs = list_sheet_parameters(doc, sheets)
+    specs = list_sheet_parameters(doc, sheets, extra_builtins)
     last_timings['definitions_ms'] = (time.time()-start)*1000
     has_collections = hasattr(DB, 'SheetCollection') and hasattr(DB.ViewSheet, 'SheetCollectionId')
     valid = set(p['key'] for p in specs)

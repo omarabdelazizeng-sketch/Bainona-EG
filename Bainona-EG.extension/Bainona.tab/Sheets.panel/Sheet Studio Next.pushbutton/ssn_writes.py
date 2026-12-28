@@ -1,10 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Revit-side Sheet Studio actions. Call only from the ExternalEvent Execute."""
-from bainona.transactions import commit, assimilate, safe_rollback
-from bainona.ids import make_id, id_int
-from bainona.sheet_studio_logic import counted
+"""Sheet Studio toolbar writes: New sheet, Duplicate, Delete. Call ONLY from Execute.
 
-ACTIONS = ('new_sheets', 'duplicate', 'rename', 'delete')
+Rename is not here: it goes through ssn_apply like every other number edit, so
+there is one renumber path. Each action is one TransactionGroup = one undo step
+with one SubTransaction per sheet, so one refused sheet never undoes another.
+
+run() returns {'summary', 'details', 'new_ids'}; details name every sheet that
+was skipped and everything that was not copied.
+"""
+from Autodesk.Revit import DB
+
+from bainona.ids import id_int, make_id
+from bainona.sheet_actions_logic import plan_new
+from bainona.sheet_studio_logic import counted
+from bainona.transactions import commit, assimilate, safe_rollback
+from ssn_apply import _fresh_rows, _pending, _reason, _start, _unresolved_handles
+
+ACTIONS = ('new_sheets', 'duplicate', 'delete')
 
 try:
     text_type = unicode
@@ -12,243 +24,126 @@ except NameError:
     text_type = str
 
 
-def _sheet(doc, sid, DB):
-    element = doc.GetElement(make_id(int(sid)))
-    return element if isinstance(element, DB.ViewSheet) else None
+def has_collections():
+    return hasattr(DB, 'SheetCollection') and hasattr(DB.ViewSheet, 'SheetCollectionId')
 
 
-def _all_numbers(doc, DB):
-    return set(text_type(sheet.SheetNumber) for sheet in
-               DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet).ToElements())
+def new_report():
+    return {'done': [], 'skipped': [], 'details': [], 'new_ids': [], 'summary': u''}
 
 
-def _row_tx(doc, label, operation, failures):
-    from Autodesk.Revit.DB import SubTransaction
-    sub = SubTransaction(doc)
+def skip(report, label, reason):
+    report['skipped'].append((label, reason))
+    report['details'].append(u'{0}: skipped, {1}'.format(label, reason))
+
+
+def step(doc, report, label, operation):
+    """One sheet in its own SubTransaction. Returns the result, or None when it was skipped."""
+    sub = DB.SubTransaction(doc)
     try:
         sub.Start()
         result = operation()
         commit(sub, label)
+        report['done'].append(result)
         return result
     except Exception as ex:
         safe_rollback(sub)
-        failures.append(text_type(ex))
+        skip(report, label, text_type(ex))
         return None
 
 
-def _run_group(doc, title, operation):
-    from Autodesk.Revit.DB import Transaction, TransactionGroup
-    group = TransactionGroup(doc, title)
-    transaction = None
-    group_started = False
+def run_group(doc, title, report, operation):
+    """Run operation() in one Transaction inside one group; keep it only if a sheet changed."""
+    messages = []
+    tx = None
+    group = DB.TransactionGroup(doc, title)
+    if group.Start() != DB.TransactionStatus.Started:
+        raise RuntimeError(u'Revit did not start "{0}"'.format(title))
     try:
-        group.Start()
-        group_started = True
-        transaction = Transaction(doc, title)
-        transaction.Start()
-        message = operation()
-        if not message:
-            safe_rollback(transaction)
-            transaction = None
+        tx = _start(doc, title, messages)
+        operation()
+        if report['done']:
+            commit(tx)
+            assimilate(group)
+        else:
+            safe_rollback(tx)
             safe_rollback(group)
-            raise ValueError('No sheets could be changed. Refresh and check the selected rows.')
-        commit(transaction, title)
-        transaction = None
-        assimilate(group, title)
-        group_started = False
-        return message
-    except Exception:
-        if transaction is not None:
-            safe_rollback(transaction)
-        if group_started:
-            safe_rollback(group)
-        raise
+    except Exception as ex:
+        if _pending(ex):
+            _unresolved_handles.extend([group, tx])
+            raise
+        if tx is not None:
+            safe_rollback(tx)
+        safe_rollback(group)
+        raise RuntimeError(u'nothing was changed. ' + _reason(ex, messages))
 
 
-def _write_parameter(sheet, built_in, value):
-    from Autodesk.Revit.DB import BuiltInParameter
-    parameter = sheet.get_Parameter(getattr(BuiltInParameter, built_in))
-    if parameter is None or parameter.IsReadOnly:
-        raise ValueError('{0} is unavailable or read-only'.format(built_in))
-    if not parameter.Set(value):
-        raise ValueError('{0} rejected the value'.format(built_in))
+def finish(report, verb, noun='sheet'):
+    """Footer text: what was done, what was skipped and the first reason."""
+    parts = [u'{0} {1}'.format(verb, counted(len(report['done']), noun)) if report['done']
+             else u'No sheets {0}'.format(verb.lower())]
+    if report['skipped']:
+        parts.append(u'{0} skipped ({1}: {2})'.format(len(report['skipped']), *report['skipped'][0]))
+    report['summary'] = u' · '.join(parts)
+    return report
 
 
-def _new_sheets(doc, request, DB):
-    _, count, start_number, name, type_id = request
-    numbers = _all_numbers(doc, DB)
-    created, failures = [], []
+def set_number_and_name(doc, sheet, number, name, collection_id=-1):
+    """Collection first: the number only has to be unique inside it."""
+    if has_collections() and collection_id not in (None, -1):
+        sheet.SheetCollectionId = make_id(collection_id)
+    sheet.SheetNumber = number
+    if name is not None:
+        sheet.Name = name
+    if sheet.SheetNumber != number:
+        raise ValueError(u'number read-back differs')
+
+
+def _new_sheets(doc, request):
+    unused, count, start, name, type_id = request
+    report = new_report()
+    if not 1 <= int(count) <= 200:
+        raise ValueError('The count must be from 1 to 200.')
+    tb_id = DB.ElementId.InvalidElementId
+    if type_id is not None:
+        tb_id = make_id(int(type_id))
+        typ = doc.GetElement(tb_id)
+        if (not isinstance(typ, DB.FamilySymbol) or typ.Category is None
+                or id_int(typ.Category.Id) != int(DB.BuiltInCategory.OST_TitleBlocks)):
+            raise ValueError('The chosen title block type no longer exists. Refresh and try again.')
+    collections = has_collections()
+    planned = plan_new(start, count, name, _fresh_rows(doc, collections), collections)
+
+    def create(item):
+        sheet = DB.ViewSheet.Create(doc, tb_id)
+        # A blank name keeps Revit's own default ("Unnamed").
+        set_number_and_name(doc, sheet, item['number'], item['name'] or None)
+        return id_int(sheet.Id)
+
     def operation():
-        for offset in range(int(count)):
-            number = _increment(start_number, offset)
-            def create_one(number=number):
-                tb_id = DB.ElementId.InvalidElementId if type_id is None else make_id(int(type_id))
-                if type_id is not None:
-                    title_type = doc.GetElement(tb_id)
-                    if title_type is None or title_type.Category is None or id_int(title_type.Category.Id) != int(DB.BuiltInCategory.OST_TitleBlocks):
-                        raise ValueError('The chosen title block type no longer exists.')
-                sheet = DB.ViewSheet.Create(doc, tb_id)
-                _write_parameter(sheet, 'SHEET_NUMBER', number)
-                _write_parameter(sheet, 'SHEET_NAME', name or u'')
-                if sheet.SheetNumber != number:
-                    raise ValueError('Sheet number read-back did not match.')
-                numbers.add(number)
-                return sheet
-            result = _row_tx(doc, 'Create sheet ' + number, create_one, failures)
-            if result is not None:
-                created.append(result)
-        if not created:
-            raise ValueError(u'No new sheets were created; {0} failed. {1}'.format(
-                len(failures), u'; '.join(failures[:3]) or u'Check the title block and requested numbers.'))
-        return u'Created {0}; {1} failed'.format(counted(len(created), 'sheet'), len(failures))
-    message = _run_group(doc, 'Sheet Studio: New sheets', operation)
-    return message + (u' · ' + u'; '.join(failures[:3]) if failures else u'')
-
-
-def _increment(value, offset):
-    import re
-    value = text_type(value or u'')
-    match = re.match(u'^(.*?)([0-9]+)$', value)
-    if match:
-        return u'{0}{1:0{2}d}'.format(match.group(1), int(match.group(2)) + offset, len(match.group(2)))
-    return u'{0}{1}'.format(value, offset)
-
-
-def _duplicate(doc, request, DB):
-    import bec_sheet_engine
-    _, source_ids, copies, mode, suffix = request
-    if mode not in ('empty', 'views', 'detailing') or not 1 <= int(copies) <= 10:
-        raise ValueError('Duplicate options are invalid.')
-    numbers = _all_numbers(doc, DB)
-    created, failures, missing = [], [], []
-    option = {'views': DB.ViewDuplicateOption.Duplicate,
-              'detailing': DB.ViewDuplicateOption.WithDetailing}.get(mode)
-    def operation():
-        for sid in source_ids:
-            source = _sheet(doc, sid, DB)
-            if source is None:
-                missing.append(sid)
+        for item in planned:
+            label = u'Sheet {0}'.format(item['number'])
+            if item['reason']:
+                skip(report, label, item['reason'])
                 continue
-            for index in range(int(copies)):
-                previous_numbers = set(numbers)
-                def duplicate_one(source=source, sid=sid, copy_index=index):
-                    if source.IsPlaceholder:
-                        target = DB.ViewSheet.CreatePlaceholder(doc)
-                        desired = text_type(source.SheetNumber) + text_type(suffix)
-                        if copy_index:
-                            desired += u'-{0}'.format(copy_index + 1)
-                        if desired in numbers:
-                            raise ValueError('Duplicate number already exists: {0}'.format(desired))
-                        _write_parameter(target, 'SHEET_NUMBER', desired)
-                        _write_parameter(target, 'SHEET_NAME', text_type(source.Name))
-                        if hasattr(source, 'SheetCollectionId') and id_int(source.SheetCollectionId) not in (None, -1):
-                            target.SheetCollectionId = source.SheetCollectionId
-                        numbers.add(desired)
-                        return target
-                    opts = {'duplicate_views': False, 'keep_legends': mode != 'empty',
-                            'keep_schedules': mode != 'empty', 'copy_revisions': True,
-                            'copy_tb_params': False}
-                    target, errors = bec_sheet_engine.duplicate_sheet(doc, source, opts, numbers)
-                    if errors:
-                        raise ValueError('; '.join(text_type(e) for e in errors))
-                    desired = text_type(source.SheetNumber) + text_type(suffix)
-                    if copy_index:
-                        desired += u'-{0}'.format(copy_index + 1)
-                    if desired in numbers:
-                        raise ValueError('Duplicate number already exists: {0}'.format(desired))
-                    _write_parameter(target, 'SHEET_NUMBER', desired)
-                    numbers.add(desired)
-                    if hasattr(source, 'SheetCollectionId') and id_int(source.SheetCollectionId) not in (None, -1):
-                        target.SheetCollectionId = source.SheetCollectionId
-                    if mode != 'empty':
-                        for viewport_id in source.GetAllViewports():
-                            viewport = doc.GetElement(viewport_id)
-                            view = doc.GetElement(viewport.ViewId) if viewport is not None else None
-                            if view is None or view.ViewType == DB.ViewType.Legend:
-                                continue
-                            if not view.CanViewBeDuplicated(option):
-                                raise ValueError('View "{0}" cannot be duplicated in this mode.'.format(view.Name))
-                            duplicate_id = view.Duplicate(option)
-                            DB.Viewport.Create(doc, target.Id, duplicate_id, viewport.GetBoxCenter())
-                    return target
-                result = _row_tx(doc, 'Duplicate sheet {0}'.format(sid), duplicate_one, failures)
-                if result is not None:
-                    created.append(result)
-                else:
-                    numbers.clear()
-                    numbers.update(previous_numbers)
-        if not created:
-            detail = failures[:3] + [u'Sheet id {0} no longer exists'.format(sid) for sid in missing[:3]]
-            raise ValueError(u'No sheets were duplicated; {0}.'.format(
-                u'; '.join(detail) or u'check the duplicate options and source sheets'))
-        return u'Duplicated {0}; {1} failed; {2} missing'.format(
-            counted(len(created), 'sheet'), len(failures), len(missing))
-    message = _run_group(doc, 'Sheet Studio: Duplicate sheets', operation)
-    detail = failures + ([u'Sheet id {0} no longer exists'.format(sid) for sid in missing])
-    return message + (u' · ' + u'; '.join(detail[:3]) if detail else u'')
+            new_id = step(doc, report, label, lambda item=item: create(item))
+            if new_id is not None:
+                report['new_ids'].append(new_id)
+    run_group(doc, 'Sheet Studio: New sheets', report, operation)
+    return finish(report, u'Created')
 
 
-def _rename(doc, request, DB):
-    _, field, edits = request
-    parameter_key = 'SHEET_NUMBER' if field == 'number' else 'SHEET_NAME'
-    failures, missing, changed = [], [], []
-    def operation():
-        for sid, value in edits:
-            sheet = _sheet(doc, sid, DB)
-            if sheet is None:
-                missing.append(sid)
-                continue
-            def rename_one(sheet=sheet, value=value):
-                _write_parameter(sheet, parameter_key, text_type(value).strip())
-                return sheet
-            result = _row_tx(doc, 'Rename sheet {0}'.format(sid), rename_one, failures)
-            if result is not None:
-                changed.append(sid)
-        if not changed:
-            detail = failures[:3] + [u'Sheet id {0} no longer exists'.format(sid) for sid in missing[:3]]
-            raise ValueError(u'No sheets were renamed; {0}.'.format(
-                u'; '.join(detail) or u'refresh and check the selected rows'))
-        return u'Renamed {0}; {1} failed; {2} missing'.format(
-            counted(len(changed), 'sheet'), len(failures), len(missing))
-    message = _run_group(doc, 'Sheet Studio: Rename sheets', operation)
-    detail = failures + ([u'Sheet id {0} no longer exists'.format(sid) for sid in missing])
-    return message + (u' · ' + u'; '.join(detail[:3]) if detail else u'')
-
-
-def _delete(doc, request, DB):
-    _, sheet_ids = request
-    failures, missing, deleted = [], [], []
-    def operation():
-        for sid in sheet_ids:
-            sheet = _sheet(doc, sid, DB)
-            if sheet is None:
-                missing.append(sid)
-                continue
-            result = _row_tx(doc, 'Delete sheet {0}'.format(sid),
-                             lambda sheet=sheet: doc.Delete(sheet.Id), failures)
-            if result is not None:
-                deleted.append(sid)
-        if not deleted:
-            detail = failures[:3] + [u'Sheet id {0} no longer exists'.format(sid) for sid in missing[:3]]
-            raise ValueError(u'No sheets were deleted; {0}.'.format(
-                u'; '.join(detail) or u'refresh and check the selected rows'))
-        return u'Deleted {0}; {1} failed; {2} missing'.format(
-            counted(len(deleted), 'sheet'), len(failures), len(missing))
-    message = _run_group(doc, 'Sheet Studio: Delete sheets', operation)
-    detail = failures + ([u'Sheet id {0} no longer exists'.format(sid) for sid in missing])
-    return message + (u' · ' + u'; '.join(detail[:3]) if detail else u'')
-
-
-def run(doc, request):
-    """Apply one action request from Execute and return a footer message."""
-    if not request or request[0] not in ACTIONS:
+def run(uidoc, request):
+    """Apply one toolbar request (plain values only) and return its report."""
+    action = request[0] if request else None
+    if action not in ACTIONS:
         raise ValueError('Unknown Sheet Studio action request.')
-    from Autodesk.Revit import DB
-    action = request[0]
+    if uidoc.Document.IsReadOnly:
+        raise ValueError('The model is read-only.')
     if action == 'new_sheets':
-        return _new_sheets(doc, request, DB)
+        return _new_sheets(uidoc.Document, request)
     if action == 'duplicate':
-        return _duplicate(doc, request, DB)
-    if action == 'rename':
-        return _rename(doc, request, DB)
-    return _delete(doc, request, DB)
+        import ssn_duplicate
+        return ssn_duplicate.duplicate(uidoc.Document, request)
+    import ssn_delete
+    return ssn_delete.delete(uidoc, request)

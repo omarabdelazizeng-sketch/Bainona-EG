@@ -400,10 +400,17 @@ def collect_revisions(doc):
     revs = list(DB.FilteredElementCollector(doc).OfClass(DB.Revision).ToElements())
     out = []
     for r in revs:
+        sequence = getattr(r, 'SequenceNumber', 0)
+        try:
+            number = getattr(r, 'RevisionNumber', '')
+        except Exception:
+            # InvalidOperationException when revisions are numbered per sheet: there is
+            # no project-wide number. Same text as sheet_data.collect_revisions.
+            number = 'Seq {0}'.format(sequence)
         out.append({
             'id': id_int(r.Id),
-            'sequence': getattr(r, 'SequenceNumber', 0),
-            'number': getattr(r, 'RevisionNumber', ''),
+            'sequence': sequence,
+            'number': number,
             'description': getattr(r, 'Description', '') or '',
             'date': getattr(r, 'RevisionDate', '') or '',
             'issued': bool(getattr(r, 'Issued', False)),
