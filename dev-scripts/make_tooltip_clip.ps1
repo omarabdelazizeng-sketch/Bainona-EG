@@ -89,8 +89,8 @@ try {
             $png = Join-Path $temp "$($entry.id).png"; $where = Join-Path $temp "$($entry.id).bounds.json"
             $a = @{ Xaml = (Join-Path $button $p.xaml); Out = $png; Bounds = $where; Scale = 2 }
             if ($p.theme) { $a.Theme = $p.theme }
-            if ($p.width) { $a.MaxWidth = $p.width }
-            if ($p.height) { $a.MaxHeight = $p.height }
+            if ($p.width) { $a.Width = $p.width }
+            if ($p.height) { $a.Height = $p.height }
             if ($null -ne $p.tab) { $a.Tab = $p.tab }
             foreach ($pair in @(@('data', 'SampleData'), @('props', 'SetProps'))) {
                 if (-not $p[$pair[0]]) { continue }

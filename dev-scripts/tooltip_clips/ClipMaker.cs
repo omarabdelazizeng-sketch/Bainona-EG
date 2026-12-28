@@ -117,10 +117,20 @@ namespace Bainona.Clips
         }
         int index;
 
+        // Show and hide what the current step asks for, once.
+        void ApplyStep(double t)
+        {
+            if (applied >= index) return;
+            foreach (string n in Steps[index].Hide) Find(n).Turn(false, t);
+            foreach (string n in Steps[index].Show) Find(n).Turn(true, t);
+            applied = index;
+        }
+
         public Visual Frame(double t)
         {
             while (index < Steps.Count - 1 && t >= stepStart + Steps[index].Length - 1e-9)
             {
+                ApplyStep(t);      // a step can end between two frames, before its change was drawn
                 if (Steps[index].HasTarget) from = Steps[index].Target;
                 stepStart += Steps[index].Length; index++;
             }
@@ -134,12 +144,7 @@ namespace Bainona.Clips
                 at = new Point(from.X + (s.Target.X - from.X) * k, from.Y + (s.Target.Y - from.Y) * k);
             }
             double change = move + (s.Click ? 0.12 : 0);
-            if (applied < index && local >= change - 1e-9)
-            {
-                foreach (string n in s.Hide) Find(n).Turn(false, t);
-                foreach (string n in s.Show) Find(n).Turn(true, t);
-                applied = index;
-            }
+            if (local >= change - 1e-9) ApplyStep(t);
 
             DrawingVisual v = new DrawingVisual();
             TextOptions.SetTextFormattingMode(v, TextFormattingMode.Ideal);
@@ -196,6 +201,7 @@ namespace Bainona.Clips
         static void SavePng(BitmapSource b, string path)
         {
             PngBitmapEncoder e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (FileStream f = File.Create(path)) e.Save(f);
         }
 

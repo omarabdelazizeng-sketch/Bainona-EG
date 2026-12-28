@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   look come from IMM-Tools by Islam Abohadia (MIT); the maker is our own.
 - **Rules** for clips on all buttons: `docs/tooltip-clips.md`. `test_tooltip_clips.py` checks size, length and scenes.
 - **Renumber** has the first clip made this way.
-- `render_xaml.ps1`: `-SetProps`, `-Bounds` and `-Scale`.
+- `render_xaml.ps1`: `-SetProps`, `-Bounds`, `-Scale`, `-Width` and `-Height`.
 
 ## [1.62.0]
 ### Changed (Worksets panel, tested in Revit 2024: Review 1.1.0.0; Live Watcher, Manage, Check 1.0.0.0)

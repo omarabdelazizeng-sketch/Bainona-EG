@@ -26,7 +26,8 @@
   sample data: {"UI_status": {"Text": "3 selected"}, "UI_x": {"Visibility": "Collapsed"}}.
   Optional -Bounds <out.json> writes where every named, visible control landed:
   {"UI_btn_ok": [x, y, width, height]}, in window pixels. -Scale 2 draws a
-  sharper picture. The tooltip clips use these three (docs/tooltip-clips.md).
+  sharper picture. -Width / -Height open the window at that size (its own
+  minimum still applies). The tooltip clips use these (docs/tooltip-clips.md).
 
 .EXAMPLE
   powershell -NoProfile -STA -File dev-scripts/render_xaml.ps1 `
@@ -44,7 +45,9 @@ param(
     [int]$Tab,
     [string]$SetProps,
     [string]$Bounds,
-    [double]$Scale = 1
+    [double]$Scale = 1,
+    [double]$Width,
+    [double]$Height
 )
 
 $ErrorActionPreference = 'Stop'
@@ -196,6 +199,8 @@ $win.WindowStartupLocation = 'Manual'
 $win.Left = -30000; $win.Top = -30000
 $win.ShowInTaskbar = $false
 $win.ShowActivated = $false
+if ($Width) { $win.Width = $Width; $MaxWidth = [Math]::Max($MaxWidth, $Width) }
+if ($Height) { $win.Height = $Height; $MaxHeight = [Math]::Max($MaxHeight, $Height) }
 if ($win.Width -gt $MaxWidth -or [double]::IsNaN($win.Width)) { $win.Width = [Math]::Min($MaxWidth, 1400) }
 if ($win.Height -gt $MaxHeight -or [double]::IsNaN($win.Height)) { $win.Height = [Math]::Min($MaxHeight, 800) }
 $win.Show()
@@ -211,7 +216,7 @@ $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap(
     [int]($w * $Scale), [int]($h * $Scale), (96 * $Scale), (96 * $Scale), [Windows.Media.PixelFormats]::Pbgra32)
 if ($Bounds) {
     $places = [ordered]@{}
-    foreach ($node in (Get-Descendants $target)) {
+    foreach ($node in (@($target) + @(Get-Descendants $target))) {
         if ($node -isnot [Windows.FrameworkElement] -or -not $node.Name -or -not $node.IsVisible) { continue }
         try { $at = $node.TransformToAncestor($target).Transform((New-Object Windows.Point(0, 0))) } catch { continue }
         $places[$node.Name] = @([Math]::Round($at.X, 1), [Math]::Round($at.Y, 1),
