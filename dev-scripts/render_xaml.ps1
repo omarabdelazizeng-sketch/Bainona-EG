@@ -48,6 +48,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# render_data_link_*.ps1 and render_model_cleanup.ps1 run this text without its param block
+if (-not $Scale) { $Scale = 1 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
 
 $repo = Split-Path -Parent $PSScriptRoot
