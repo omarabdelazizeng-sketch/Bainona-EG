@@ -306,6 +306,10 @@ class ManagerWindow(FiltersPage, ReviewPage, ByCatPage, ui.ToolWindow):
             return
         if args.Key != Key.Escape:
             return
+        if self.rvTip.Visibility == VISIBLE and self._page() == 4:
+            args.Handled = True
+            self._rv_tip_hide()
+            return
         if self.rvNewWs.Visibility == VISIBLE:
             args.Handled = True
             self._rv_new_ws_hide()
@@ -552,6 +556,7 @@ class ManagerWindow(FiltersPage, ReviewPage, ByCatPage, ui.ToolWindow):
         self._closed = True
         try:
             self.rv_timer.Stop()
+            self.rv_tip_stepper.Stop()   # the Review tip may still be playing
         except Exception:
             pass
         try:
