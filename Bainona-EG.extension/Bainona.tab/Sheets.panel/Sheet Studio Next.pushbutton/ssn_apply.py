@@ -277,7 +277,7 @@ def apply_edits(doc, edits):
     has_collections = hasattr(DB, 'SheetCollection') and hasattr(DB.ViewSheet, 'SheetCollectionId')
     naming = [{'id': sid, 'key': field, 'value': value}
               for sid in sheets for field, value in by_sheet[sid] if field in ('number', 'name')]
-    errors = validate_sheet_edits(_fresh_rows(doc, has_collections), naming, has_collections)
+    errors = validate_sheet_edits(_fresh_rows(doc, has_collections), naming, has_collections, block_hidden=True)
     renumber = [(sid, text_type(value).strip()) for sid in sorted(sheets)
                 for field, value in by_sheet[sid] if field == 'number']
     number_errors = [(sid, reason) for (sid, key), reason in errors.items() if key == 'number']

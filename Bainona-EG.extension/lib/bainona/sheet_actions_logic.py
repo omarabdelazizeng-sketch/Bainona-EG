@@ -33,10 +33,11 @@ def increment_number(value, offset=1):
     return u'{0}{1}'.format(value, offset)
 
 
-def _with_reasons(planned, existing_rows, has_collections):
+def _with_reasons(planned, existing_rows, has_collections, check_names=True):
     validate_planned_rows(planned, existing_rows, has_collections)
     for item in planned:
-        item['reason'] = u' '.join(_text(p) for p in item.pop('problems'))
+        item['reason'] = u' '.join(_text(p) for p in item.pop('problems')
+                                   if check_names or not p.startswith('Sheet name'))
     return planned
 
 
@@ -59,7 +60,8 @@ def plan_duplicates(rows, copies, suffix, existing_rows, has_collections):
             number = _text(row.get('number')) + _text(suffix) + (u'-{0}'.format(index + 1) if index else u'')
             planned.append({'source_id': row['id'], 'number': number.strip(), 'name': _text(row.get('name')),
                             'collection_id': row.get('collection_id', -1)})
-    return _with_reasons(planned, existing_rows, has_collections)
+    # The name is the source's own: an odd legacy name must not stop the copy.
+    return _with_reasons(planned, existing_rows, has_collections, check_names=False)
 
 
 def plan_rename(rows, all_rows, has_collections, field, mode, options, unticked=()):
@@ -103,7 +105,7 @@ def plan_rename(rows, all_rows, has_collections, field, mode, options, unticked=
         else:
             edits.append({'id': item['id'], 'key': field, 'value': new})
         by_id[item['id']] = entry
-    errors = validate_sheet_edits(all_rows, edits, has_collections)
+    errors = validate_sheet_edits(all_rows, edits, has_collections, block_hidden=True)
     for edit in edits:
         reason = errors.get((edit['id'], field))
         if reason:

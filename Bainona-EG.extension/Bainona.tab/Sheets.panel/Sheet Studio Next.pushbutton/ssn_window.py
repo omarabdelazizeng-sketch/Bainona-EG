@@ -568,7 +568,7 @@ class SheetStudioWindow(OABaseWindow):
         """Duplicate numbers, empty numbers, forbidden and hidden characters block Apply."""
         edits = [{'id': sid, 'key': field, 'value': value}
                  for (sid, field), value in self._staged.items() if field in ('number', 'name')]
-        problems = validate_sheet_edits(self._all_data, edits, self._has_collections)
+        problems = validate_sheet_edits(self._all_data, edits, self._has_collections, block_hidden=True)
         self._problems = dict((key, reason) for key, reason in problems.items() if key in self._staged)
         self._paint_all()
         self._update_buttons()

@@ -352,7 +352,8 @@ def preference_path(name):
     return os.path.join(root, 'Bainona', 'sheet_studio', name + '.json')
 
 
-def validate_sheet_edits(rows, edits, has_collections=False, number_key='number', name_key='name'):
+def validate_sheet_edits(rows, edits, has_collections=False, number_key='number', name_key='name',
+                         block_hidden=False):
     """Return {(sheet id, parameter key): message} for detached staged edits.
 
     All final numbers participate, including unticked sheets and placeholders.
@@ -361,6 +362,8 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
     Existing raw text (notably legacy U+001F numbers) is never normalised away.
     Staged whitespace cleanup matches Sheet Manager's writer; invalid raw
     control characters are checked BEFORE stripping so they cannot disappear.
+    block_hidden also refuses invisible format characters (Sheet Studio rebuild);
+    the old tool and the Excel import only warn about them.
     """
     # Keep token machinery off the first-paint path when there are no edits.
     edits = list(edits)
@@ -385,7 +388,7 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
         if key in (number_key, name_key):
             error = revit_name_error(edit.get('value'), allow_blank=key == name_key,
                                     field='Sheet number' if key == number_key else 'Sheet name')
-            hidden = hidden_characters(edit.get('value'))
+            hidden = hidden_characters(edit.get('value')) if block_hidden else None
             if not error and hidden:
                 error = u'{0} contains hidden characters: {1}'.format(
                     'Sheet number' if key == number_key else 'Sheet name',

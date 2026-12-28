@@ -212,6 +212,10 @@ class SheetStudioEditingTests(unittest.TestCase):
             used = set(re.findall(r'self\.(UI_\w+)', read(os.path.join(BUTTON, code))))
             self.assertEqual(sorted(used - known), [], code)
 
+    def test_rename_preview_never_enters_edit_mode(self):
+        # Items.Refresh() raises while a row is in edit mode; ticking refreshes on every click.
+        self.assertRegex(read(os.path.join(BUTTON, 'RenameNextUI.xaml')), r'x:Name="UI_preview"[^>]*IsReadOnly="True"')
+
     def test_toolbar_writers_are_safe(self):
         writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
                                      ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))

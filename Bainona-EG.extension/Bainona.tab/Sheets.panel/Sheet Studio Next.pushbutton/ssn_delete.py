@@ -86,8 +86,10 @@ def _delete_views(doc, approved, all_views, report):
         elif _is_placed(doc, vid):
             reason = u'it is still on a sheet'
         else:
-            reason = _blocked_reason(doc, [view] + list(
-                DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType()))
+            # Dependents include the view's marker, which lives in another view.
+            others = [doc.GetElement(i) for i in view.GetDependentElements(None)]
+            others.extend(DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+            reason = _blocked_reason(doc, [view] + [element for element in others if element is not None])
         if reason:
             report['kept'].append(u'View {0}: kept, {1}'.format(_name(view) if view else vid, reason))
         else:

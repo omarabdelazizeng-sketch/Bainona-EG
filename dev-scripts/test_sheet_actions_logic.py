@@ -46,6 +46,12 @@ class DuplicateTests(unittest.TestCase):
         source = row(1, u'A-101')
         self.assertTrue(A.plan_duplicates([source], 1, u'', [source], False)[0]['reason'])
 
+    def test_odd_source_name_does_not_stop_the_copy(self):
+        source = row(1, u'A-101', u'Plan\u200b')
+        plan = A.plan_duplicates([source], 1, u'-c', [source], False)[0]
+        self.assertEqual((plan['reason'], plan['name']), (u'', u'Plan\u200b'))
+        self.assertIn('number', A.plan_duplicates([source], 1, u'\u200b', [source], False)[0]['reason'])
+
     def test_checked_inside_the_source_collection(self):
         rows = [row(1, u'101', collection=5), row(2, u'101-copy', collection=6)]
         self.assertEqual(A.plan_duplicates(rows[:1], 1, u'-copy', rows, True)[0]['reason'], u'')
@@ -143,8 +149,10 @@ class DeleteEffectTests(unittest.TestCase):
 class SharedLogicTests(unittest.TestCase):
     def test_hidden_character_blocks_number_and_name(self):
         rows = [row(1, u'A-101'), row(2, u'A-102')]
-        errors = validate_sheet_edits(rows, [{'id': 1, 'key': 'number', 'value': u'A-102\u200b'},
-                                             {'id': 2, 'key': 'name', 'value': u'x\u202e'}])
+        edits = [{'id': 1, 'key': 'number', 'value': u'A-102\u200b'}, {'id': 2, 'key': 'name', 'value': u'x\u202e'}]
+        # The frozen old tool and the Excel import keep their behaviour (warning only).
+        self.assertEqual(validate_sheet_edits(rows, edits), {})
+        errors = validate_sheet_edits(rows, edits, block_hidden=True)
         self.assertEqual(set(errors), {(1, 'number'), (2, 'name')})
         self.assertIn('U+200B', errors[(1, 'number')])
 
