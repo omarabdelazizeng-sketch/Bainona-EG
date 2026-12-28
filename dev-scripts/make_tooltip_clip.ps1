@@ -65,6 +65,7 @@ $clip.Fonts['mono'] = New-Object Windows.Media.FontFamily($fontDir, './#JetBrain
 # --- the things on screen ------------------------------------------------------
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("bainona_clip_{0}" -f $PID)
 New-Item -ItemType Directory -Path $temp | Out-Null
+$words = 'id type text x y w h x2 y2 size thickness radius opacity fill stroke font align bold visible shadow'.Split(' ')
 $raw = @{}; $places = @{}; $scales = @{}
 try {
     foreach ($entry in $data.items) {
@@ -81,7 +82,7 @@ try {
         foreach ($k in $p.Keys) {
             if (@('like', 'xaml', 'data', 'props', 'width', 'height', 'tab', 'theme', 'file') -contains $k) { continue }
             $name = $k.Substring(0, 1).ToUpper() + $k.Substring(1)
-            if (-not [Bainona.Clips.Item].GetField($name)) { throw "Item '$($entry.id)': unknown word '$k'" }
+            if ($words -notcontains $k) { throw "Item '$($entry.id)': unknown word '$k'" }
             $item.$name = $p[$k]
         }
         if ($item.Type -eq 'window') {
@@ -150,7 +151,10 @@ try {
     } else {
         if (-not $Out) { $Out = Join-Path $button 'tooltip.mp4' }
         $Out = [IO.Path]::GetFullPath($Out)
-        $clip.Encode($Out, $Quality)
+        # to the temp folder first: a failed run must not damage the clip in the button's folder
+        $made = Join-Path $temp 'tooltip.mp4'
+        $clip.Encode($made, $Quality)
+        Copy-Item $made $Out -Force
         Write-Output ("CLIP {0} ({1:0.0} s, {2:0} KB)" -f $Out, $clip.Seconds, ((Get-Item $Out).Length / 1KB))
     }
 } finally {

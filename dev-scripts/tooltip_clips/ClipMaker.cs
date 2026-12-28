@@ -111,8 +111,8 @@ namespace Bainona.Clips
         public void Reset()
         {
             byId = new Dictionary<string, Item>();
-            foreach (Item i in Items) { byId[i.Id] = i; i.From = i.To = i.Visible ? 1 : 0; i.Start = -10; }
-            foreach (Step s in Steps) { foreach (string n in s.Show) Find(n); foreach (string n in s.Hide) Find(n); }
+            foreach (Item i in Items) { if (byId.ContainsKey(i.Id)) throw new Exception("Two items are called '" + i.Id + "'"); byId[i.Id] = i; i.From = i.To = i.Visible ? 1 : 0; i.Start = -10; }
+            foreach (Step s in Steps) { if (s.Length < 1.0 / Fps) throw new Exception("Step '" + s.Caption + "' takes no time: set hold"); foreach (string n in s.Show) Find(n); foreach (string n in s.Hide) Find(n); }
             applied = -1; stepStart = 0; from = Cursor; index = 0;
         }
         int index;
@@ -130,7 +130,7 @@ namespace Bainona.Clips
             Point at = from;
             if (s.HasTarget)
             {
-                double k = Math.Min(1, local / move); k = k * k * (3 - 2 * k);
+                double k = move > 0 ? Math.Min(1, local / move) : 1; k = k * k * (3 - 2 * k);
                 at = new Point(from.X + (s.Target.X - from.X) * k, from.Y + (s.Target.Y - from.Y) * k);
             }
             double change = move + (s.Click ? 0.12 : 0);

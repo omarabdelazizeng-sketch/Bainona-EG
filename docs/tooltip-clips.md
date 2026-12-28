@@ -31,7 +31,7 @@ here is our own; no file of IMM-Tools is copied.
 - A new tool gets its clip when its first Revit test has passed, not before: the window still changes until then.
 - A change to a window or a workflow that the clip shows: make the clip again in the same PR.
 - No clip for a button without a workflow (Theme, View Logs, a settings toggle).
-- A clip changes no tool version and needs no Last Updates line. In Revit, check once that it plays: pyRevit **Reload**,
+- A clip changes no tool version and needs no Last Updates line. In Revit, check once that it plays: pyRevit **Reload** (it keeps showing the old clip until then),
   then rest the mouse on the button until the tooltip opens fully.
 - Tutorial videos are something else: long, real Revit footage, never in this repo (`docs/docs-site-notes.md`).
 
@@ -64,12 +64,13 @@ hidden until a step shows it, unless `"visible": true`.
 
 | `type` | Words |
 |---|---|
-| `window` | `xaml` (file in the button's folder), `x`, `y`, `w` (width in the clip); `width`, `height` (window size, not below its own minimum), `tab`, `data`, `props` |
+| `window` | `xaml` (file in the button's folder), `x`, `y`, `w` (width in the clip); `width`, `height` (window size, not below its own minimum), `tab`, `theme` (`dark`), `data`, `props` |
 | `rect`, `ellipse` | `x`, `y`, `w`, `h`, `fill`, `stroke`, `thickness`, `radius` |
 | `line` | `x`, `y`, `x2`, `y2`, `stroke`, `thickness` |
 | `text` | `text`, `x`, `y`, `size`, `bold`, `font` (`body`, `heading`, `mono`), `align`, `fill` |
 | `image` | `file` (in the button's folder), `x`, `y`, `w`, `h` |
 
+- All types also take `opacity` (0 to 1) and `shadow` (`true`; windows always have one).
 - `"like": "<id>"` starts from an earlier item; write only what differs. Use it for the next state of a window.
 - `data` fills lists and grids by control name, with the property names the `.xaml` binds to.
 - `props` sets properties of named controls: `{"UI_prefix": {"Text": "DR"}, "UI_empty_msg": {"Visibility": "Collapsed"}}`.
