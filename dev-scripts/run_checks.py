@@ -99,6 +99,7 @@ CHECKS = (
     ('test_workset_rules.py', os.path.join('dev-scripts', 'test_workset_rules.py')),
     ('test_family_library.py', os.path.join('dev-scripts', 'test_family_library.py')),
     ('test_family_health.py', os.path.join('dev-scripts', 'test_family_health.py')),
+    ('test_family_purge.py', os.path.join('dev-scripts', 'test_family_purge.py')),
     ('test_family_thumbnail.py', os.path.join('dev-scripts', 'test_family_thumbnail.py')),
     ('test_relinquish_other_user.py', os.path.join('dev-scripts', 'test_relinquish_other_user.py')),
     ('test_relinquish_files.py', os.path.join('dev-scripts', 'test_relinquish_files.py')),
