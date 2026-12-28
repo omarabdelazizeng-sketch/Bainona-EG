@@ -121,3 +121,21 @@ def cell(window, grid, item, column):
 def box(window, grid, item):
     for b in walk(cell(window, grid, item, 0), CheckBox):
         return b
+
+
+def picture(window, path):
+    """Save what the window shows as a PNG, for the docs."""
+    from System.IO import FileMode, FileStream
+    from System.Windows.Media import PixelFormats
+    from System.Windows.Media.Imaging import BitmapFrame, PngBitmapEncoder, RenderTargetBitmap
+    settle(window)
+    root = window.Content
+    image = RenderTargetBitmap(int(root.ActualWidth), int(root.ActualHeight), 96, 96, PixelFormats.Pbgra32)
+    image.Render(root)
+    encoder = PngBitmapEncoder()
+    encoder.Frames.Add(BitmapFrame.Create(image))
+    stream = FileStream(path, FileMode.Create)
+    try:
+        encoder.Save(stream)
+    finally:
+        stream.Close()

@@ -163,6 +163,8 @@ def save_family_as(fam_doc, path):
 # =============================================================================
 # "Edited by" is filled in by the checkout itself, so in a workshared model it always changes.
 _NOT_CONTENT = frozenset([int(BuiltInParameter.EDITED_BY)])
+# A loaded family gets a new family workset with a new number, so worksets are compared by name.
+_WORKSET = int(BuiltInParameter.ELEM_PARTITION_PARAM)
 
 
 def _values(element):
@@ -171,7 +173,9 @@ def _values(element):
         if id_int(p.Id) in _NOT_CONTENT:
             continue
         kind = p.StorageType
-        if kind == StorageType.Double:
+        if id_int(p.Id) == _WORKSET:
+            value = p.AsValueString()
+        elif kind == StorageType.Double:
             value = round(p.AsDouble(), 9)
         elif kind == StorageType.Integer:
             value = p.AsInteger()
