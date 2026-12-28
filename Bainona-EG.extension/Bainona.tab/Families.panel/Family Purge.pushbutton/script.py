@@ -19,7 +19,7 @@ families, line patterns ...). Nothing in the model changes while it scans.
   - Open models stay open and are not saved.
   - Closed models are opened detached with all worksets open, read, and
     closed without saving.
-  - Family files (.rfa) are measured from a copy in a temp folder.
+  - Family files (.rfa) are opened, read, and closed without saving.
 A family locked by another user, changed in central, or open in the
 Family Editor is shown but never changed.
 
