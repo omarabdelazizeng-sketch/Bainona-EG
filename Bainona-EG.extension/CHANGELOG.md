@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     the first 5 times. Columns fit their content, and greyed-out buttons say why.
   - **Tooltips** are short and, except for Settings, play a small clip. Versions, How-To and history moved to the
     panel's `README.md`.
+  - Fixed here: the tip's timer stops when the window closes.
   - Needs a full Revit restart (the panel's own `lib/` changed).
 
 ## [1.61.2]

@@ -556,6 +556,7 @@ class ManagerWindow(FiltersPage, ReviewPage, ByCatPage, ui.ToolWindow):
         self._closed = True
         try:
             self.rv_timer.Stop()
+            self.rv_tip_stepper.Stop()   # the Review tip may still be playing
         except Exception:
             pass
         try:
