@@ -22,6 +22,11 @@
   which still fills DataGrids not named in the JSON (including hidden tabs).
   Optional -Tab <int> selects that index on every TabControl named UI_tabs*.
   Without -Tab, each TabControl keeps the selection defined in its XAML.
+  Optional -SetProps <path.json> sets properties of named controls after the
+  sample data: {"UI_status": {"Text": "3 selected"}, "UI_x": {"Visibility": "Collapsed"}}.
+  Optional -Bounds <out.json> writes where every named, visible control landed:
+  {"UI_btn_ok": [x, y, width, height]}, in window pixels. -Scale 2 draws a
+  sharper picture. The tooltip clips use these three (docs/tooltip-clips.md).
 
 .EXAMPLE
   powershell -NoProfile -STA -File dev-scripts/render_xaml.ps1 `
@@ -36,7 +41,10 @@ param(
     [int]$MaxWidth = 1600,
     [int]$MaxHeight = 1000,
     [string]$SampleData,
-    [int]$Tab
+    [int]$Tab,
+    [string]$SetProps,
+    [string]$Bounds,
+    [double]$Scale = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -168,6 +176,19 @@ if ($SampleRows -gt 0) {
     }
 }
 
+if ($SetProps) {
+    $wanted = [IO.File]::ReadAllText((Resolve-Path $SetProps).Path) | ConvertFrom-Json
+    foreach ($entry in $wanted.PSObject.Properties) {
+        $control = $win.FindName($entry.Name)
+        if ($null -eq $control) { Write-Output ("NO-CONTROL {0}" -f $entry.Name); exit 3 }
+        foreach ($p in $entry.Value.PSObject.Properties) {
+            # "Items": ["a", "b"] fills a combo box or list
+            if ($p.Name -eq 'Items') { $control.Items.Clear(); foreach ($v in $p.Value) { [void]$control.Items.Add($v) } }
+            else { $control.($p.Name) = $p.Value }
+        }
+    }
+}
+
 # --- show off-screen, render, close --------------------------------------------
 $win.WindowStartupLocation = 'Manual'
 $win.Left = -30000; $win.Top = -30000
@@ -184,7 +205,18 @@ $frame = New-Object Windows.Threading.DispatcherFrame
 
 $target = $win.Content
 $w = [int][Math]::Ceiling($target.ActualWidth); $h = [int][Math]::Ceiling($target.ActualHeight)
-$bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+$bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap(
+    [int]($w * $Scale), [int]($h * $Scale), (96 * $Scale), (96 * $Scale), [Windows.Media.PixelFormats]::Pbgra32)
+if ($Bounds) {
+    $places = [ordered]@{}
+    foreach ($node in (Get-Descendants $target)) {
+        if ($node -isnot [Windows.FrameworkElement] -or -not $node.Name -or -not $node.IsVisible) { continue }
+        try { $at = $node.TransformToAncestor($target).Transform((New-Object Windows.Point(0, 0))) } catch { continue }
+        $places[$node.Name] = @([Math]::Round($at.X, 1), [Math]::Round($at.Y, 1),
+                                [Math]::Round($node.ActualWidth, 1), [Math]::Round($node.ActualHeight, 1))
+    }
+    [IO.File]::WriteAllText([IO.Path]::GetFullPath($Bounds), ($places | ConvertTo-Json))
+}
 $visual = New-Object Windows.Media.DrawingVisual
 $ctx = $visual.RenderOpen()
 $bg = $win.Background
