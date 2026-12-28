@@ -14,7 +14,7 @@ import os
 
 from System.Collections.Generic import List
 from Autodesk.Revit.DB import (
-    Category, Dimension, Element, ElementId, Family, FamilyInstance, FamilySource, FamilySymbol,
+    BuiltInParameter, Category, Dimension, Element, ElementId, Family, FamilyInstance, FamilySource, FamilySymbol,
     FilteredElementCollector, IFamilyLoadOptions, IndependentTag, SaveAsOptions, StorageType,
     Transaction)
 
@@ -161,9 +161,15 @@ def save_family_as(fam_doc, path):
 # =============================================================================
 # DID THE PROJECT SURVIVE?
 # =============================================================================
+# "Edited by" is filled in by the checkout itself, so in a workshared model it always changes.
+_NOT_CONTENT = frozenset([int(BuiltInParameter.EDITED_BY)])
+
+
 def _values(element):
     found = {}
     for p in element.Parameters:
+        if id_int(p.Id) in _NOT_CONTENT:
+            continue
         kind = p.StorageType
         if kind == StorageType.Double:
             value = round(p.AsDouble(), 9)
@@ -196,7 +202,7 @@ def snapshot(doc, family):
     types = {}
     for i in type_ids:
         e = doc.GetElement(make_id(i))
-        types[i] = (Element.Name.GetValue(e), _values(e))
+        types[i] = (Element.Name.__get__(e), _values(e))
     wanted = set(type_ids)
     placed = {}
     for e in FilteredElementCollector(doc).OfClass(FamilyInstance):
@@ -217,6 +223,19 @@ def snapshot(doc, family):
     return {'name': family.Name, 'types': types, 'placed': placed, 'sample': sample, 'totals': totals}
 
 
+def _first_change(before, after):
+    """' (element 12, parameter -34)' of the first difference, so a report can be traced."""
+    for i in sorted(before):
+        if before[i] == after.get(i):
+            continue
+        old, new = before[i][1], after.get(i, (None, {}))[1]
+        for pid in sorted(set(old) | set(new)):
+            if old.get(pid) != new.get(pid):
+                return u' (element {0}, parameter {1})'.format(i, pid)
+        return u' (element {0})'.format(i)
+    return u''
+
+
 def differences(before, after):
     """[] when nothing changed, else short texts for the report. New warnings count as a change."""
     out = []
@@ -225,11 +244,12 @@ def differences(before, after):
     if set(before['types']) != set(after['types']):
         out.append(u'the list of types changed')
     elif before['types'] != after['types']:
-        out.append(u'values of a type changed')
+        out.append(u'values of a type changed' + _first_change(before['types'], after['types']))
     if before['placed'] != after['placed']:
         out.append(u'placed families changed')
     elif before['sample'] != after['sample']:
-        out.append(u'position or values of a placed family changed')
+        out.append(u'position or values of a placed family changed'
+                   + _first_change(before['sample'], after['sample']))
     for what in sorted(before['totals']):
         a, b = before['totals'][what], after['totals'][what]
         if (b > a) if what == u'warnings' else (a != b):

@@ -1,0 +1,37 @@
+title: "Family\nPurge"
+tooltip: >
+  Version = 1.0.0.0
+  Date    = 28.12.2026
+
+  Find the families that make models and family files heavy, then clean
+  them inside or delete the unused ones.
+
+  The scan measures every family on a throwaway copy: its size now, and
+  its size after removing the unused content inside it (materials, nested
+  families, line patterns ...). Nothing in the model changes while it scans.
+    - Open models stay open and are not saved.
+    - Closed models are opened detached with all worksets open, read, and
+      closed without saving.
+    - Family files (.rfa) are measured from a copy in a temp folder.
+  A family locked by another user, changed in central, or open in the
+  Family Editor is shown but never changed.
+
+  How-To:
+  1. Click the button. The open models are listed, the active one ticked.
+  2. Click "Add files..." or "Add folder..." to include closed models or
+     family files.
+  3. Click Scan and wait. "Stop after this family" keeps what was measured.
+  4. Sort by Size or Saves, filter with the chips, and tick families.
+     Shift-click a tick box to tick a range; click the tick box of a
+     highlighted row to tick every highlighted row; Space does the same.
+  5. Click Clean inside or Delete unused and confirm the list.
+  6. Read the result line. "Open backup folder" shows the originals.
+
+  Last Updates:
+  - [28.12.2026] pending test -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
+  Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
+  tested and working in Revit, v a fix confirmed working, b a failed attempt.
+  Only a Revit-confirmed outcome moves the number.
+
+author: Omar Abdelaziz
+min_revit_ver: 2024

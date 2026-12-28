@@ -150,9 +150,13 @@ class StatusOrder(unittest.TestCase):
 
         r.Block = u''
         refresh_row(r)
+        self.assertEqual((r.Status, r.StatusKind), (u'Unused, cannot be opened', 'muted'))
+
+        r.Editable = True
+        refresh_row(r)
         self.assertEqual((r.Status, r.StatusKind), (u'Unused in model', 'warn'))
 
-        r.IsUnused = False
+        r.IsUnused, r.Editable = False, False
         refresh_row(r)
         self.assertEqual((r.Status, r.StatusKind), (u'Can be cleaned', 'accent'))
 
@@ -168,6 +172,15 @@ class StatusOrder(unittest.TestCase):
         r.SizeBytes = 1000000
         refresh_row(r)
         self.assertEqual((r.Status, r.StatusKind), (u'Already clean', 'ok'))
+
+    def test_size_without_a_clean_size_is_not_called_clean(self):
+        r = row(src(), clean=None, unused=None)
+        self.assertEqual((r.Status, r.CanClean), (u'Not measured', False))
+
+    def test_unused_family_that_cannot_be_opened_is_not_offered(self):
+        # No backup can be made of it, so it is never deleted.
+        r = row(src(), size=None, clean=None, unused=None, is_unused=True, Editable=False)
+        self.assertEqual((r.Status, r.CanDelete, r.CanTick), (u'Unused, cannot be opened', False, False))
 
     def test_unused_wins_over_can_be_cleaned(self):
         r = row(src(), is_unused=True)
@@ -220,8 +233,8 @@ class CanCleanCanDelete(unittest.TestCase):
         for label, r in cases:
             self.assertFalse(r.CanDelete, label)
 
-    def test_delete_does_not_need_editable_or_safe_name_or_size(self):
-        r = row(src(), is_unused=True, Editable=False, name=u'a/b', size=None,
+    def test_delete_does_not_need_a_safe_name_or_size(self):
+        r = row(src(), is_unused=True, name=u'a/b', size=None,
                 clean=None, unused=None)
         self.assertTrue(r.CanDelete)
         self.assertFalse(r.CanClean)

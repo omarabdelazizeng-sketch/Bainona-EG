@@ -307,7 +307,7 @@ def refresh_row(row):
         and row.UnusedCount is not None and row.UnusedCount > 0
         and worth and name_is_safe(row.Name))
     row.CanDelete = bool(
-        src.CanPurge and src.Kind != KIND_RFA and not row.Block and not row.Deleted
+        src.CanPurge and row.Editable and src.Kind != KIND_RFA and not row.Block and not row.Deleted
         and row.IsUnused is True)
     row.CanTick = row.CanClean or row.CanDelete
     if not row.CanTick:
@@ -320,6 +320,9 @@ def refresh_row(row):
     elif row.Block:
         row.Status = row.Block
         row.StatusKind = STATUS_KIND_MUTED
+    elif row.IsUnused is True and not row.Editable:
+        row.Status = u'Unused, cannot be opened'       # no backup possible, so never deleted
+        row.StatusKind = STATUS_KIND_MUTED
     elif row.IsUnused is True:
         row.Status = u'Unused in model'
         row.StatusKind = STATUS_KIND_WARN
@@ -329,8 +332,8 @@ def refresh_row(row):
     elif not row.Editable:
         row.Status = u'Cannot be opened'
         row.StatusKind = STATUS_KIND_MUTED
-    elif row.SizeBytes is None:
-        row.Status = u'Not measured'
+    elif row.SizeBytes is None or (row.SizeClean is None and row.SizeAfter is None):
+        row.Status = u'Not measured'       # a size without a clean size proves nothing
         row.StatusKind = STATUS_KIND_MUTED
     else:
         row.Status = u'Already clean'

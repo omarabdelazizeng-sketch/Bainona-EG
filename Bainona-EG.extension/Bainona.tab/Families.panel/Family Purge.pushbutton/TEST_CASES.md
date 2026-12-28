@@ -1,0 +1,33 @@
+# TEST_CASES: Family Purge
+
+Tool version under test: 1.0.0.0 (`pending test`). Use copies of models. `lib/` changed, so restart Revit.
+
+### Ticking (both grids)
+- [ ] One click on a tick box ticks it, the next click unticks it, and the button number follows
+- [ ] Shift-click on a second tick box ticks everything between; locked rows stay unticked
+- [ ] Untick one, Shift-click another: everything between is unticked
+- [ ] Highlight rows with Shift or Ctrl, click one of their tick boxes: all highlighted rows follow
+- [ ] Space ticks and unticks the highlighted rows, several times in a row
+- [ ] The same after sorting, filtering and scrolling
+
+### Scan
+- [ ] Sizes match a manual Save As of three families
+- [ ] Stop keeps what was measured; the rest say "Not measured"
+- [ ] A second scan is much faster and gives the same sizes
+
+### Clean inside, open model
+- [ ] Placements, type values, tags and dimensions unchanged; Undo brings the family back
+- [ ] A family with a Family Type parameter keeps all its choices
+- [ ] The model is not saved by the tool
+
+### Delete unused
+- [ ] Only unused families go; refused while a workset is closed
+
+### Closed files
+- [ ] `.rvt` and `.rfa`: the backup exists, the file is smaller and opens cleanly
+- [ ] Test central: synced, nothing left borrowed
+- [ ] A central in which you hold elements is skipped with that reason
+- [ ] A family borrowed by someone else and a file from an older Revit are skipped with a reason
+
+### Relinquish All Mine (its file checks moved to a shared module)
+- [ ] File statuses are the same as before

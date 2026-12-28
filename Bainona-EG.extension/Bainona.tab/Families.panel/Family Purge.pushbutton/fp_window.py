@@ -12,6 +12,12 @@ import clr
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
+# ListSortDirection lives in System.ComponentModel.TypeConverter on .NET 8 (Revit 2025+).
+for _asm in ('System.ComponentModel.TypeConverter', 'System'):
+    try:
+        clr.AddReference(_asm)
+    except Exception:
+        continue    # the other one has it on this .NET version
 
 from pyrevit import script as _pyrevit_paths  # noqa: F401  Must precede wpf.
 import wpf
@@ -143,12 +149,14 @@ class FamilyPurgeWindow(OABaseWindow):
         self._source_col = ObservableCollection[object]()
         self.UI_sources_grid.ItemsSource = self._source_col
         enable_range_tick(self.UI_sources_grid, is_ticked=lambda s: s.IsSelected,
-                          set_ticked=self._set_source_ticks, can_tick=lambda s: s.CanScan)
+                          set_ticked=self._set_source_ticks, can_tick=lambda s: s.CanScan,
+                          tick_column=self.UI_sources_grid.Columns[0])
 
         self._row_col = ObservableCollection[object]()
         self.UI_rows_grid.ItemsSource = self._row_col
         enable_range_tick(self.UI_rows_grid, is_ticked=lambda r: r.IsSelected,
-                          set_ticked=self._set_row_ticks, can_tick=lambda r: r.CanTick)
+                          set_ticked=self._set_row_ticks, can_tick=lambda r: r.CanTick,
+                          tick_column=self.UI_rows_grid.Columns[0])
 
         self._confirm_col = ObservableCollection[object]()
         self.UI_confirm_grid.ItemsSource = self._confirm_col

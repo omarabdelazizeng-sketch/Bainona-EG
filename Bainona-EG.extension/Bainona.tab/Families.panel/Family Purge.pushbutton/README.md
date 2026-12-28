@@ -1,0 +1,51 @@
+# Family Purge
+
+Lists every family of open models, closed models or family files with its real size, then
+cleans the ticked families inside or deletes the unused ones.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `script.py` | The loop: window, then Revit work, then window. No Revit work inside `ShowDialog()` |
+| `fp_window.py`, `FamilyPurgeUI.xaml` | Three pages: files, results, confirm |
+| `fp_progress.py`, `FamilyPurgeProgressUI.xaml` | Progress and Stop |
+| `fp_scan.py` | Reads: sources, placements, sizes. Never saves a model |
+| `fp_purge.py` | Writes: clean, delete, backup, save, sync, relinquish |
+| `fp_family.py` | Clean one family document; compare a model before and after the load |
+| `lib/bainona/family_purge_logic.py` | Rows, statuses, filters, totals, size memory. No Revit |
+| `lib/bainona/model_files.py` | File identity and version checks, shared with Relinquish All Mine |
+
+Tests: `dev-scripts/test_family_purge.py` (logic, in CI) and
+`dev-scripts/wpf_clicks/run.ps1 -Test dev-scripts/wpf_clicks/family_purge.py` (real clicks on the
+real window, outside Revit; run it by hand after changing a grid).
+
+## Facts proved in Revit 2024.2, do not "simplify" them away
+
+- `LoadFamily` gives the family a **new id and UniqueId**; its types and instances keep theirs. The new
+  family is found by name and category.
+- The load works inside a `TransactionGroup`, and rolling the group back brings the old family back.
+  `EditFamily` must be called before the group starts.
+- A family document that was saved under another name loads back under that name, so the backup copy and
+  the copy that is loaded are two separate `EditFamily` calls.
+- One pass of "unused" is not enough: removing one item can make another one unused.
+- An empty family is still about 45 KB, so a saving under 100 KB is shown as "Already clean".
+- In a workshared model the checkout itself changes "Edited by". It is left out of the comparison.
+- Revit does not release elements that were changed in a local and never synced. After a failed or
+  cancelled run they are released through a second, fresh local.
+
+## Safety rules
+
+- Every family is saved to `Documents\Bainona Family Backups\<time>` before it is changed or deleted.
+  Closed files that are saved in place are copied there first.
+- A cleaned family stays only when types, type values, placements, dimensions, tags and warnings are the
+  same as before. Otherwise the load is rolled back.
+- Delete: only what Revit itself lists as unused, checked again at the moment of deleting, and never while
+  a workset is closed.
+- Open models are changed, never saved. Closed central: fresh local, sync, relinquish.
+- A central in which you already hold elements is skipped: the sync would release them.
+
+## Limits
+
+Revit 2024 or newer. No cloud models. Nested families are removed when unused, but not cleaned inside.
+Files from another Revit version are listed by size only, because saving would upgrade them.

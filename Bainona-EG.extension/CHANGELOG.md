@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.62.0]
+### Added (pending test: Family Purge 1.0.0.0; `lib/` changed, restart Revit)
+- **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their
+  real sizes. **Clean inside** removes unused content in each ticked family and loads it back; **Delete unused**
+  removes families Revit lists as unused. Originals are kept in `Documents\Bainona Family Backups`. Open models are
+  not saved; closed ones are saved after a backup copy, or synced when workshared.
+- **Tick grids:** `enable_range_tick` has a new option, `tick_column`. Shift-click on a tick box ticks the range, and
+  a click on a highlighted row's tick box changes every highlighted row. Only Family Purge uses it so far.
+- **Checks:** `dev-scripts/wpf_clicks` runs a tool window outside Revit and clicks it for real.
+### Changed
+- **Relinquish All Mine:** its file checks moved to `lib/bainona/model_files.py`, shared with Family Purge. No change
+  in behaviour intended.
+
 ## [1.61.2]
 ### Changed (repository checks and workflow, nothing to test in Revit)
 - **Checks:** `run_checks.py` runs four checks at a time and the window render test six windows at a time. Same 95
