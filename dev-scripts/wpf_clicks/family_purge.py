@@ -6,7 +6,7 @@ import traceback
 
 sys.path.insert(0, os.path.join(REPO, 'Bainona-EG.extension', 'Bainona.tab', 'Families.panel',  # noqa: F821
                                 'Family Purge.pushbutton'))
-from clicker import LOST, box, cell, click, settle, space, walk
+from clicker import LOST, NoKeyboard, box, cell, click, settle, space, walk
 from System.Windows import WindowStartupLocation
 from System.Windows.Controls.Primitives import DataGridColumnHeader
 from bainona.family_purge_logic import (FamilyRow, KIND_OPEN, KIND_RVT, SAVE_SYNC, Source, refresh_row,
@@ -63,7 +63,14 @@ def fresh():
 
 def case(fn):
     try:
-        w = fn()
+        for attempt in range(4):
+            try:
+                w = fn()
+                break
+            except NoKeyboard:
+                print('----  {0}: another program took the keyboard, running it again'.format(fn.__name__))
+        else:
+            raise RuntimeError('other programs took the keyboard four times')
         w.Close()
     except Exception:
         check(fn.__name__ + ' ran', traceback.format_exc(), '')
@@ -114,11 +121,11 @@ def ctrl_rows():
     click(w, cell(w, g, rows[1], 1))
     click(w, cell(w, g, rows[5], 1), ctrl=True)
     click(w, cell(w, g, rows[7], 1), ctrl=True)
-    space(w, g)
+    space(w)
     check('Ctrl-click rows, then Space', (ticked(rows), painted(w, g, rows)), ([1, 5, 7], [1, 5, 7]))
-    space(w, g)
+    space(w)
     check('Space again unticks them', (ticked(rows), painted(w, g, rows)), ([], []))
-    space(w, g)
+    space(w)
     check('and a third Space still works', ticked(rows), [1, 5, 7])
     return w
 
@@ -128,10 +135,10 @@ def box_then_names():
     click(w, box(w, g, rows[2]))
     click(w, cell(w, g, rows[6], 1), shift=True)
     check('click a box, Shift-click a name: the highlight starts at that box', g.SelectedItems.Count, 5)
-    space(w, g)
+    space(w)
     check('Space then ticks the highlighted rows', ticked(rows), [2, 4, 5, 6])
     click(w, box(w, g, rows[9]))
-    space(w, g)
+    space(w)
     check('Space right after a box click changes that row only', ticked(rows), [2, 4, 5, 6])
     check('the detail line follows a box click', w.UI_rows_grid.SelectedItem is rows[9], True)
     return w

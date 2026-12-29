@@ -56,6 +56,7 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
+- [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [27.11.2026] 1.2.1.0 -- FIX. (1) Progress shown in the output window instead of
   pyRevit's title-bar bar, which froze at "0 of N" / "Cancelling..." and never

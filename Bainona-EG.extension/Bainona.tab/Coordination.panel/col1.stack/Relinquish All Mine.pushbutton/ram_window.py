@@ -78,7 +78,8 @@ class RelinquishAllMineWindow(OABaseWindow):
         self._collection = ObservableCollection[CentralRow]()
         self.UI_files_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_files_grid, lambda item: item.IsSelected,
-                          self._set_file_ticks, can_tick=lambda item: item.CanTick)
+                          self._set_file_ticks, can_tick=lambda item: item.CanTick,
+                          tick_column=0)
 
         self.UI_user_label.Text = u'Revit {0}{1}User: {2}'.format(
             app.VersionNumber, DOT, app.Username)

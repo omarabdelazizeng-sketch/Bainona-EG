@@ -219,7 +219,8 @@ class SheetStudioWindow(OABaseWindow):
         # Right-click on a column header opens the column menu (wired here, not in XAML).
         grid.PreviewMouseRightButtonUp += self.UIe_grid_right_click
         enable_range_tick(grid, is_ticked=lambda row: row.IsSelected,
-                          set_ticked=self._set_ticks, after=self._update_status)
+                          set_ticked=self._set_ticks, after=self._update_status,
+                          tick_column=0)
         self._fixed_columns['Number'].SortDirection = ListSortDirection.Ascending
         self._apply_fixed_visibility()
 

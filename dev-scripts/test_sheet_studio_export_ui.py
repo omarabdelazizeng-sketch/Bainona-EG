@@ -620,87 +620,37 @@ class ShiftRangeTickTests(unittest.TestCase):
                 data['unsuitable'] = True
             self.rows.append(ExportRow(data, selected=False))
         self.ui._export_rows = list(self.rows)
-        # Sorted + filtered view: k1 and k5 hidden, order differs from rows.
-        self.view([4, 3, 0, 2])
 
-    def view(self, order):
-        self.ui.UI_export_grid.Items[:] = [self.rows[i] for i in order]
-
-    def click(self, index, checked=True, shift=False):
-        namespace['Keyboard'].Modifiers = self.SHIFT if shift else 0
+    def click(self, index, checked=True):
         self.ui.UIe_export_tick(NS(DataContext=self.rows[index], IsChecked=checked), None)
 
     def ticked(self):
         return sorted(row.Key for row in self.rows if row.IsSelected)
 
-    def test_range_follows_visible_order_not_row_order(self):
-        self.view([5, 3, 1, 4, 0])
-        self.rows[3].data['unsuitable'] = False
-        self.click(5)
-        self.click(4, shift=True)  # view order 5,3,1,4 -> k0 stays out
-        self.assertEqual(self.ticked(), ['k1', 'k3', 'k4', 'k5'])
-        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 1)
-
-    def test_range_unticks_and_anchor_moves(self):
-        self.view([0, 1, 3, 4])
-        self.rows[3].data['unsuitable'] = False
-        self.ui._set_export_file_ticks(self.rows, True, refresh=False)
-        self.click(0, checked=False)
-        self.assertEqual(self.ui._export_last_tick, 'k0')
-        self.click(4, checked=False, shift=True)
-        self.assertEqual(self.ticked(), ['k2', 'k5'])  # hidden rows untouched
-        self.assertEqual(self.ui._export_last_tick, 'k4')
-
+    # Which rows a Shift-click covers is grid_ticks' job: test_grid_ticks.py and, with real
+    # clicks on this grid, wpf_clicks/all_grids.py. Here: what a tick stores for the export.
     def test_schedule_row_in_range_updates_file_ticks_and_unchecked(self):
         self.ui._export_file_ticks = {'a|schedules': False}
         self.ui._export_unchecked = {'k2', 'a|schedules'}
-        self.view([0, 2, 4])
-        self.click(0)
-        self.click(4, shift=True)
+        picked = [self.rows[i] for i in (0, 2, 4)]
+        self.ui._set_export_file_ticks(picked, True)
         self.assertEqual(self.ticked(), ['k0', 'k2', 'k4'])
         self.assertEqual(self.ui._export_file_ticks, {'a|schedules': True, 'b|schedules': True})
         self.assertNotIn('k2', self.ui._export_unchecked)
         self.assertNotIn('a|schedules', self.ui._export_unchecked)
-        self.click(0, checked=False)
-        self.click(4, checked=False, shift=True)
+        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 1)
+        self.ui._set_export_file_ticks(picked, False)
         self.assertEqual(self.ticked(), [])
         self.assertEqual(self.ui._export_file_ticks, {'a|schedules': False, 'b|schedules': False})
         self.assertIn('k2', self.ui._export_unchecked)
 
-    def test_unsuitable_row_skipped_unless_clicked(self):
-        self.click(0)
-        self.click(4, shift=True)  # view 4,3,0,2: k3 is unsuitable
-        self.assertEqual(self.ticked(), ['k0', 'k4'])
-        self.click(3, shift=True)  # clicked row itself is never skipped
-        self.assertIn('k3', self.ticked())
-
-    def test_missing_anchor_ticks_only_clicked_row(self):
-        self.ui._export_last_tick = 'k1'  # filtered out of the view
-        self.click(4, shift=True)
-        self.assertEqual(self.ticked(), ['k4'])
-        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
-
-    def test_failed_commit_still_ticks_without_refresh(self):
-        self.ui.UI_export_grid.commit_result = False
-        self.click(4)
-        self.click(0, shift=True)
-        self.assertEqual(self.ticked(), ['k0', 'k4'])  # k3 unsuitable
-        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
-
-    def test_commit_runs_cell_then_row_before_refresh(self):
-        self.click(4)
-        self.click(2, shift=True)
-        self.assertEqual([c[0] for c in self.ui.UI_export_grid.commits], ['Cell', 'Row'])
-        self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 1)
-
     def test_single_click_keeps_no_refresh_and_no_commit(self):
         self.click(4)
+        self.assertEqual(self.ticked(), ['k4'])
         self.assertEqual(self.ui.UI_export_grid.commits, [])
         self.assertEqual(self.ui.UI_export_grid.Items.refreshes, 0)
-        self.assertEqual(self.ui._export_last_tick, 'k4')
 
     def test_recycled_container_without_row_is_ignored(self):
-        namespace['Keyboard'].Modifiers = self.SHIFT
         self.ui.UIe_export_tick(NS(DataContext=None, IsChecked=True), None)
         self.ui.UIe_export_tick(NS(DataContext=object(), IsChecked=True), None)
         self.assertEqual(self.ticked(), [])

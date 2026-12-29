@@ -205,7 +205,8 @@ class RenameDialog(_ActionDialog):
         self._ready = False
         self.UI_field.SelectedIndex = 0
         self.UI_mode.SelectedIndex = 0
-        enable_range_tick(self.UI_preview, lambda row: row.IsTicked, self._set_ticks)
+        enable_range_tick(self.UI_preview, lambda row: row.IsTicked, self._set_ticks,
+                          tick_column=0)
         self._ready = True
         self._refresh()
 

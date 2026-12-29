@@ -46,6 +46,7 @@ Notes:
 
 _____________________________________________________________________
 Last Updates:
+- [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number. "pending test" marks a

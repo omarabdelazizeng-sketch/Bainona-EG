@@ -149,7 +149,7 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._library_rows = ObservableCollection[LibraryRow]()
         self.UI_grid_library.ItemsSource = self._library_rows
         enable_range_tick(self.UI_grid_library, lambda row: row.IsSelected,
-                          self._set_library_ticks)
+                          self._set_library_ticks, tick_column=0)
 
         # Populate settings into controls
         last_export = self._settings.get('last_export_folder', '')
@@ -186,7 +186,7 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._health_rows = ObservableCollection[HealthRow]()
         self.UI_grid_health.ItemsSource = self._health_rows
         enable_range_tick(self.UI_grid_health, lambda row: row.IsSelected,
-                          self._set_health_ticks)
+                          self._set_health_ticks, tick_column=0)
 
         # Collect and evaluate health families
         self._init_health_data()
@@ -197,7 +197,7 @@ class OA_FamilyLibraryWindow(OABaseWindow):
         self._thumbnail_rows = ObservableCollection[ThumbnailRow]()
         self.UI_grid_thumb.ItemsSource = self._thumbnail_rows
         enable_range_tick(self.UI_grid_thumb, lambda row: row.IsSelected,
-                          self._set_thumbnail_ticks)
+                          self._set_thumbnail_ticks, tick_column=0)
 
         thumb_src = self._thumb_settings.get('source_folder', '')
         if thumb_src:

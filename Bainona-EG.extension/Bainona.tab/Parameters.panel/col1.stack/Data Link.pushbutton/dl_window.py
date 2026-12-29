@@ -60,7 +60,7 @@ class DataLinkWindow(OABaseWindow):
         self._columns, self._visible = [], []
         self._filters, self._view, self._row_by_id = {}, {}, {}
         self._table, self._display = None, {}
-        self._anchor, self._sort = None, None
+        self._sort = None
         self._descending = False
         self._busy = self._pending = False
         self._unresolved = handler.unresolved
@@ -314,7 +314,8 @@ class DataLinkWindow(OABaseWindow):
         self.UI_elements_grid.ItemsSource = [self._display[row['_ui_key']] for row in self._visible]
         if not getattr(self, '_range_tick_wired', False):
             enable_range_tick(self.UI_elements_grid, lambda item: bool(item['Ticked']),
-                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']))
+                              self._set_element_ticks, can_tick=lambda item: bool(item['CanTick']),
+                              tick_column=0, key=lambda item: item['Key'])
             self._range_tick_wired = True
         self.UI_empty.Visibility = Visibility.Collapsed if self._visible else Visibility.Visible
         self.UI_empty.Text = (u'Choose a regular schedule on the left, then Load rows.' if self._schedule_mode else
@@ -527,12 +528,8 @@ class DataLinkWindow(OABaseWindow):
         uid = box.DataContext['Key']
         if uid not in self._row_by_id or self._row_by_id[uid].get('error'):
             return
-        modifiers = Keyboard.Modifiers
-        use_range = bool(modifiers & (ModifierKeys.Shift | ModifierKeys.Control))
-        ids = [logic.row_key(row) for row in self._visible if logic.row_key(row) and not row.get('error')]
-        targets = logic.tick_range(ids, self._anchor, uid) if use_range else [uid]
-        self._tick(targets, uid not in self._ticked)
-        self._anchor = uid
+        # Mouse clicks, ranges included, are handled by grid_ticks (tick_column).
+        self._tick([uid], uid not in self._ticked)
         args.Handled = True
 
     def _set_element_ticks(self, items, value):
@@ -640,7 +637,7 @@ class DataLinkWindow(OABaseWindow):
             self._scope, self._mode, self._checked, self._columns = self._element_state or ('model', 'instances', set(), [])
         self._spatial_layout()
         self._filters.clear()
-        self._sort, self._anchor = None, None
+        self._sort = None
         self._ticked.clear()
         self._specs = []
         self._set_rows([])
@@ -777,7 +774,7 @@ class DataLinkWindow(OABaseWindow):
         self._schedule_info = None
         self._specs, self._columns = [], []
         self._filters.clear()
-        self._sort, self._anchor = None, None
+        self._sort = None
         self._ticked.clear()
         self._set_rows([])
         self._schedule_summary()

@@ -12,6 +12,7 @@
   powershell -NoProfile -STA -File dev-scripts/wpf_clicks/run.ps1 -Test dev-scripts/wpf_clicks/family_purge.py
 #>
 param([Parameter(Mandatory = $true)][string]$Test,
+      [string]$Repo = '',      # another checkout, to compare with; this one if left out
       [string]$Engine = "$env:APPDATA\pyRevit-Master\bin\netfx\engines\IPY2712PR")
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Engine)) { Write-Output 'SKIPPED: pyRevit IronPython engine not found'; exit 0 }
@@ -29,7 +30,8 @@ if (-not (Test-Path "$lib\os.py")) {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $lib)
     Remove-Item $zip
 }
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $Repo) { $Repo = Join-Path $PSScriptRoot '..\..' }
+$repo = (Resolve-Path $Repo).Path
 $opts = New-Object 'System.Collections.Generic.Dictionary[string,object]'
 $opts['FullFrames'] = $true
 $py = [IronPython.Hosting.Python]::CreateEngine($opts)

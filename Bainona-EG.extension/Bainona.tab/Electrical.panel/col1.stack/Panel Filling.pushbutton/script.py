@@ -33,6 +33,7 @@ How-To:
 
 _____________________________________________________________________
 Last Updates:
+- [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
 - [15.12.2026] pending test - ported from the BEC extension (Panel Filling), Bainona theme, unit-safe writes, Revit 2026 ids; a value Revit cannot clear is kept and named in the preview
 """
 

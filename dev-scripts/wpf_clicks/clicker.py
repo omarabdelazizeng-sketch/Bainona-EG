@@ -88,17 +88,30 @@ def click(window, element, shift=False, ctrl=False, at=None):
         raise RuntimeError('click arrived {0} times'.format(len(arrived)))
 
 
-def space(window, fallback):
+class NoKeyboard(Exception):
+    """Another program took the keyboard from this test window: run the case again."""
+
+
+def space(window):
     """Space where the keyboard focus is, as a user would press it."""
-    target = Keyboard.FocusedElement or fallback
+    if Keyboard.FocusedElement is None:
+        # Two different things: the tool left the focus nowhere (a real fault: a user's key
+        # goes nowhere either), or Windows took it from the whole window because another
+        # program came to the front (nothing to do with the tool; seen in about 1 of 200 runs).
+        if not _USER32.GetFocus():
+            raise NoKeyboard()
+        raise AssertionError('the keyboard focus was left nowhere, so Space does nothing')
+    taken = False
     for routed in (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent,
                    Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent):
+        if taken and routed in (Keyboard.KeyDownEvent, Keyboard.KeyUpEvent):
+            continue        # WPF sends no KeyDown after a handled PreviewKeyDown
         args = KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
                             System.Environment.TickCount, Key.Space)
         args.RoutedEvent = routed
         InputManager.Current.ProcessInput(args)
+        taken = args.Handled
     settle(window)
-    return target
 
 
 def walk(node, kind):

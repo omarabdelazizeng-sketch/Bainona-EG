@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.65.1]
+### Fixed (pending test: tick boxes in 28 tools; `lib/` changed, restart Revit)
+- **Tick grids:** the tick boxes of every Bainona grid now work like Family Purge's. One click ticks a box.
+  Shift-click on a second box ticks everything between, in the order on screen. A click on a box in highlighted rows
+  changes all of them and keeps the highlight. Protected rows are skipped, and the list keeps its scroll place.
+- Data Link, Smart Filter, Room Views and Sheet Studio (old) no longer have click rules of their own.
+- **Builder Work Manager:** ticking no longer opens the groups you closed.
+### Added
+- `dev-scripts/wpf_clicks/all_grids.py` clicks every tick grid with the tool's own window code, outside Revit.
+
 ## [1.65.0]
 ### Added (Family Purge 1.1.0.0, tested in Revit 2024 and 2025; `lib/` changed, restart Revit)
 - **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their

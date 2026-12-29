@@ -495,7 +495,7 @@ class OA_IdsFailuresWindow(OABaseWindow):
         self._collection = ObservableCollection[IdsFailureItem]()
         self.UI_failures_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_failures_grid, lambda row: row.IsSelected,
-                          self._set_failure_ticks, can_tick=lambda row: row.IsFound)
+                          self._set_failure_ticks, can_tick=lambda row: row.IsFound, tick_column=0)
 
         self._refresh_grid()
         self._ready = True

@@ -378,7 +378,7 @@ class OA_PanelBridgeWindow(OABaseWindow):
         self.UI_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_grid, lambda item: item.IsSelected,
                           self._set_panel_ticks,
-                          can_tick=lambda item: item.IsTickable)
+                          can_tick=lambda item: item.IsTickable, tick_column=0)
 
         self.UI_title.Text = u'Panel Load Bridge  ·  Feed {0}'.format(
             smdb_choice.Name)

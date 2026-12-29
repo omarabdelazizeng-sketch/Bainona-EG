@@ -9,7 +9,7 @@ tooltip: |
   How-To:
   1. Type in Search sheets, or open a filter section on the left (Sets, Sheet Collection, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
   2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. The choice is remembered.
-  3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
+  3. Tick sheets: click a box, or Shift+click another box to tick everything between. Highlight rows with Shift or Ctrl, then click one of their boxes or press Space to change them all.
   4. Toolbar: New sheet, Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). They are disabled while edits are waiting: apply or discard them first.
   5. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
   6. Several rows: select them, then edit one cell - the value goes to every selected row. Ctrl+D copies the first selected row's value down. Esc cancels the cell edit.
@@ -19,6 +19,7 @@ tooltip: |
   The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
 
   Last Updates:
+  - [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
   - [02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
   - [02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
 author: Omar Abdelaziz

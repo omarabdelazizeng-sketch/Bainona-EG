@@ -71,7 +71,7 @@ class PanelFillingWindow(OABaseWindow):
         enable_range_tick(self.UI_circuit_grid,
                           is_ticked=lambda row: row.IsSelected,
                           set_ticked=self._set_ticks,
-                          can_tick=lambda row: row.CanSelect,
+                          can_tick=lambda row: row.CanSelect, tick_column=0,
                           after=self._update_status)
 
         keys = list(panels.keys())

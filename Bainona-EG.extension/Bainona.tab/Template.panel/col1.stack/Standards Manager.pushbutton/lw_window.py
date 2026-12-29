@@ -75,7 +75,7 @@ class OA_LineWeightsWindow(OABaseWindow):
         self._collection = ObservableCollection[TargetRow]()
         self.UI_grid.ItemsSource = self._collection
         enable_range_tick(self.UI_grid, lambda row: row.IsSelected,
-                          self._set_target_ticks)
+                          self._set_target_ticks, tick_column=0)
 
         self.standard_items = [
             CheckItem(item.key, item.label, item.default_checked)

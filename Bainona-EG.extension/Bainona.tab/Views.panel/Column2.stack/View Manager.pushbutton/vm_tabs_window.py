@@ -94,7 +94,7 @@ class ViewManagerTabsMixin(object):
         self._dt_templates = _table('Templates', templates, cols)
         self.UI_templates_grid.ItemsSource = self._dt_templates.DefaultView
         enable_range_tick(self.UI_templates_grid, lambda row: bool(row['Checked']),
-                          self._set_template_ticks)
+                          self._set_template_ticks, tick_column=0)
         self._get_column(self.UI_templates_grid, 'Detail level').ItemsSource = list(DETAIL_LEVEL_MAP.values())
         self._get_column(self.UI_templates_grid, 'Discipline').ItemsSource = list(DISCIPLINE_MAP.values())
         self.UI_template_type.ItemsSource = ['All types'] + sorted(set(r['Type'] for r in templates))
@@ -120,7 +120,8 @@ class ViewManagerTabsMixin(object):
         self._dt_ranges = _table('Ranges', ranges, range_cols)
         self.UI_ranges_grid.ItemsSource = self._dt_ranges.DefaultView
         enable_range_tick(self.UI_ranges_grid, lambda row: bool(row['Checked']),
-                          self._set_range_ticks, can_tick=lambda row: not text_type(row['Controlled']))
+                          self._set_range_ticks, can_tick=lambda row: not text_type(row['Controlled']),
+                          tick_column=0)
         level_names = list(api.special_levels()) + sorted(self._levels, key=lambda k: self._levels[k][1])
         for plane in PLANES:
             self._get_column(self.UI_ranges_grid, plane + ' level').ItemsSource = level_names
@@ -146,7 +147,8 @@ class ViewManagerTabsMixin(object):
                         ('Checked', bool), ('Compatible', bool), ('Reason', str), ('Preview', str)])
         self.UI_transfer_targets.ItemsSource = self._dt_targets.DefaultView
         enable_range_tick(self.UI_transfer_targets, lambda row: bool(row['Checked']),
-                          self._set_transfer_ticks, can_tick=lambda row: bool(row['Compatible']))
+                          self._set_transfer_ticks, can_tick=lambda row: bool(row['Compatible']),
+                          tick_column=0)
         self._filter_timer = DispatcherTimer()
         self._filter_timer.Interval = TimeSpan.FromMilliseconds(250)
         self._filter_timer.Tick += self._filter_tick

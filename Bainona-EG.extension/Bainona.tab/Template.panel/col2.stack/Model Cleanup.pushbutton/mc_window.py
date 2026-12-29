@@ -58,7 +58,7 @@ class ModelCleanupWindow(OABaseWindow):
         self._busy = False
         self._refresh_grid()
         enable_range_tick(self.UI_items, lambda row: row.Ticked,
-                          self._set_item_ticks, can_tick=lambda row: row.CanTick)
+                          self._set_item_ticks, can_tick=lambda row: row.CanTick, tick_column=0)
 
     def _save_state(self):
         self.session_state = dict(group=self._group, search=text_type(self.UI_search.Text),

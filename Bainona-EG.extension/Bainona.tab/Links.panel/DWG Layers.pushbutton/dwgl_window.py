@@ -265,7 +265,7 @@ class OA_ViewPickerWindow(OABaseWindow):
         self._views_collection = ObservableCollection[ViewDisplayItem]()
         self.UI_views_grid.ItemsSource = self._views_collection
         enable_range_tick(self.UI_views_grid, lambda item: item.IsSelected,
-                          self._set_view_ticks, can_tick=lambda item: item.CanSelect)
+                          self._set_view_ticks, can_tick=lambda item: item.CanSelect, tick_column=0)
 
         # Populate view types combo
         types = sorted(list(set(v.view_type for v in self._all_views)))
@@ -356,7 +356,7 @@ class OA_DwgLayersWindow(OABaseWindow):
         self._layer_collection = ObservableCollection[LayerDisplayItem]()
         self.UI_layers_grid.ItemsSource = self._layer_collection
         enable_range_tick(self.UI_layers_grid, lambda item: item.IsSelected,
-                          self._set_layer_ticks)
+                          self._set_layer_ticks, tick_column=0)
 
         # Scope DWG list + grid to the target views, then build both
         self._update_target_views_summary()

@@ -20,6 +20,7 @@ tooltip: |
   After an IFC + IDS check in Export, use Failing elements... to select or isolate non-compliant elements in a new 3D view.
 
   Last Updates:
+  - [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
   - [30.11.2026] 1.4.1.0 -- Export: only folders that receive a file are created; empty folders from the run and the ~stg- folder are removed.
   - [30.11.2026] 1.4.0.0 -- Export settings: one card per format, shown only while that format is ticked.
   - [30.11.2026] 1.3.0.0 -- A fresh launch starts with nothing ticked and no old export results; settings, profile and filters are kept.

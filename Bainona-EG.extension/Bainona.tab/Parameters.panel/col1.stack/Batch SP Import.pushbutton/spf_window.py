@@ -175,7 +175,9 @@ class OA_SPFileEditorWindow(OABaseWindow):
         self.UI_params_grid.ItemsSource = self._param_collection
         enable_range_tick(self.UI_params_grid,
                           lambda item: getattr(item, self._param_tick_property()),
-                          self._set_param_ticks)
+                          self._set_param_ticks,
+                          tick_column=(0,) + tuple(c for c in self.UI_params_grid.Columns
+                                                   if c.Header in ('Visible', 'Modifiable')))
 
         # Pre-populate initial file or app shared parameter file
         target_file = None

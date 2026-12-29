@@ -91,7 +91,8 @@ class MergePurgeWindow(OABaseWindow):
         self._busy = False
         self._refresh()
         enable_range_tick(self.UI_styles, lambda row: row.Purge,
-                          self._set_purge_ticks, can_tick=lambda row: row.CanPurge)
+                          self._set_purge_ticks, can_tick=lambda row: row.CanPurge,
+                          tick_column=5)
 
     def _reset_confirm(self):
         self._armed = None

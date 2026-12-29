@@ -106,7 +106,9 @@ class OA_ViewsFromLevelsWindow(OABaseWindow):
         self._dt_disciplines = dt
         self.UI_disciplines_grid.ItemsSource = dt.DefaultView
         enable_range_tick(self.UI_disciplines_grid, lambda row: bool(row[self._discipline_tick_key()]),
-                          self._set_discipline_ticks)
+                          self._set_discipline_ticks,
+                          tick_column=tuple(self._DT_KEYS.index(k) for k in
+                                            ('Enabled', 'FloorPlan', 'CeilingPlan')))
 
         template_names = [NO_TEMPLATE_LABEL] + sorted(self._template_dict.keys())
         col_fp = self._get_column(self.UI_disciplines_grid, 'FP Template')

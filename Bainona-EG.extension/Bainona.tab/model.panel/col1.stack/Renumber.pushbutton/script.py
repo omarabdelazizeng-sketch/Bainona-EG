@@ -14,6 +14,7 @@ How-To:
 5. Preview and click Apply.
 
 Last Updates:
+- [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- First build: number elements by pick order, line, path or sort with live preview
 """

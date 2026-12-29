@@ -45,7 +45,7 @@
                 <StackPanel Grid.Row="3" Margin="0,8" Orientation="Horizontal">
                     <Button Content="Tick visible" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_all"/>
                     <Button Content="Clear phase" Height="30" Margin="8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_none"/>
-                    <TextBlock Text="Ctrl: selected rows • Shift: range" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                    <TextBlock Text="Shift-click a box: range • Highlighted rows tick together" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
                 </StackPanel>
                 <DockPanel Grid.Row="4">
                     <TextBlock DockPanel.Dock="Top" Text="HOST PLAN PER LEVEL / selected phase" Style="{DynamicResource OASectionHeading}" Margin="0,4,0,8"/>

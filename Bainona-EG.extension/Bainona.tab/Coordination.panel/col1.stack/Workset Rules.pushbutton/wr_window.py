@@ -160,7 +160,7 @@ class OA_WorksetRulesWindow(OABaseWindow):
         self._rules = ObservableCollection[RuleRow]()
         self.UI_rules_grid.ItemsSource = self._rules
         enable_range_tick(self.UI_rules_grid, lambda item: item.IsEnabled,
-                          self._set_rule_ticks)
+                          self._set_rule_ticks, tick_column=0)
 
         self._preview_items = ObservableCollection[PreviewRow]()
         self.UI_preview_grid.ItemsSource = self._preview_items

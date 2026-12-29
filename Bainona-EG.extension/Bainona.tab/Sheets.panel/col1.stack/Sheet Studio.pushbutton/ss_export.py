@@ -70,11 +70,11 @@ class ExportMixin(object):
         self._export_rebuilding = False
         self._export_editing = False
         self._export_rows = []
-        self._export_last_tick = None
         self._export_view_last_tick = None
         self.UI_export_grid.ItemsSource = ObservableCollection[Object]()
         enable_range_tick(self.UI_export_grid, lambda row: row.IsSelected,
-                          self._set_export_file_ticks)
+                          self._set_export_file_ticks, tick_column=0, key=lambda row: row.Key,
+                          skip_in_range=lambda row: bool(row.data.get('unsuitable')))
         self._export_sources = []
         self._export_previous_rows = {}
         state = self.session_state.setdefault('export', {})
@@ -925,32 +925,8 @@ class ExportMixin(object):
         clicked = sender.DataContext
         if not hasattr(clicked, 'Key') or not hasattr(clicked, 'data'):
             return  # recycled container without a row
-        value = bool(sender.IsChecked)
-        shift = bool(Keyboard.Modifiers & ModifierKeys.Shift)
-        if not shift:
-            self._export_last_tick = clicked.Key
-            self._set_export_file_ticks([clicked], value, refresh=False)
-            return
-        # Header sorting reorders grid.Items, not ItemsSource: use Items.
-        visible = [row for row in self.UI_export_grid.Items
-                   if hasattr(row, 'Key') and hasattr(row, 'data')]
-        by_key = dict((row.Key, row) for row in visible)
-        blocked = [row.Key for row in visible if row.data.get('unsuitable')]
-        keys = range_ticks([row.Key for row in visible], self._export_last_tick,
-                           clicked.Key, True, blocked)
-        self._export_last_tick = clicked.Key
-        rows = [by_key[key] for key in keys if key in by_key]
-        if clicked.Key not in by_key:
-            rows = [clicked]
-        if len(rows) <= 1:
-            self._set_export_file_ticks(rows, value, refresh=False)
-            return
-        # Items.Refresh() throws mid-edit, so commit first; if a commit is
-        # refused keep the ticks but skip the repaint.
-        grid = self.UI_export_grid
-        committed = (grid.CommitEdit(DataGridEditingUnit.Cell, True)
-                     and grid.CommitEdit(DataGridEditingUnit.Row, True))
-        self._set_export_file_ticks(rows, value, refresh=bool(committed))
+        # Mouse clicks, ranges included, are handled by grid_ticks (tick_column).
+        self._set_export_file_ticks([clicked], bool(sender.IsChecked), refresh=False)
 
     def UIe_export_select(self, sender, e):
         rows = list(self.UI_export_grid.ItemsSource)

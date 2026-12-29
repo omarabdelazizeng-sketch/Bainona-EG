@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
 sys.path.insert(0, LIB)
-from bainona.grid_ticks import enable_range_tick, next_tick_state, rows_for_click
+from bainona.grid_ticks import enable_range_tick, next_tick_state, rows_for_click, click_value
 
 
 class TickStateTests(unittest.TestCase):
@@ -51,19 +51,34 @@ class RowsForClickTests(unittest.TestCase):
     rows = ['a', 'b', 'c', 'd', 'e']
 
     def test_plain_click(self):
-        self.assertEqual(rows_for_click(self.rows, ['a'], 'c', 'a', False), (['c'], None))
+        self.assertEqual(rows_for_click(self.rows, ['a'], 'c', 'a', False), (['c'], False))
 
-    def test_shift_both_directions_copies_the_last_box(self):
-        self.assertEqual(rows_for_click(self.rows, [], 'd', 'b', True), (['b', 'c', 'd'], 'b'))
-        self.assertEqual(rows_for_click(self.rows, [], 'b', 'd', True), (['b', 'c', 'd'], 'd'))
+    def test_shift_both_directions(self):
+        self.assertEqual(rows_for_click(self.rows, [], 'd', 'b', True), (['b', 'c', 'd'], True))
+        self.assertEqual(rows_for_click(self.rows, [], 'b', 'd', True), (['b', 'c', 'd'], True))
 
     def test_shift_without_a_usable_start(self):
-        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', None, True), (['c'], None))
-        self.assertEqual(rows_for_click(self.rows, [], 'c', 'gone', True), (['c'], None))
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', None, True), (['c'], False))
+        self.assertEqual(rows_for_click(self.rows, [], 'c', 'gone', True), (['c'], False))
 
     def test_highlighted_rows(self):
-        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', 'e', False), (['a', 'c'], None))
-        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'd', 'e', False), (['d'], None))
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', 'e', False), (['a', 'c'], False))
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'd', 'e', False), (['d'], False))
+
+
+class ClickValueTests(unittest.TestCase):
+    def test_no_range_flips_the_clicked_row(self):
+        self.assertIs(click_value([True, False], True), False)
+        self.assertIs(click_value([True, False], False), True)
+
+    def test_range_copies_the_last_box(self):
+        self.assertIs(click_value([True, False, False], False, True), True)
+        self.assertIs(click_value([False, True, True], True, False), False)
+        self.assertIs(click_value([True, False, True], True, True), True)
+
+    def test_range_that_would_change_nothing_does_the_opposite(self):
+        self.assertIs(click_value([False, False], False, False), True)   # after Untick all
+        self.assertIs(click_value([True, True], True, True), False)
 
 
 class Visual(object):
@@ -91,6 +106,15 @@ class DataGridCell(Visual):
     def __init__(self, parent=None, editing=False):
         super(DataGridCell, self).__init__(parent)
         self.IsEditing = editing
+
+
+class ScrollViewer(Visual):
+    def __init__(self, offset):
+        super(ScrollViewer, self).__init__()
+        self.VerticalOffset = offset
+
+    def ScrollToVerticalOffset(self, offset):
+        self.VerticalOffset = offset
 
 
 class CellInfo(object):
@@ -127,6 +151,7 @@ class Grid(Visual):
         self.IsKeyboardFocusWithin = True
         self.IsEnabled = True
         self.IsVisible = True
+        self.can_commit = True
         self.PreviewKeyDown = Event()
         self.deferred = []
         self.Dispatcher = types.SimpleNamespace(
@@ -139,6 +164,12 @@ class Grid(Visual):
 
     def Focus(self):
         self.IsKeyboardFocusWithin = True
+
+    def SelectAll(self):
+        self.SelectedItems = NetList(self.Items)
+
+    def CommitEdit(self, unit, exit_edit):
+        return self.can_commit
 
     def refresh(self):
         self.SelectedItems[:] = []
@@ -173,6 +204,8 @@ class RangeTickTests(unittest.TestCase):
             'System.Windows.Controls': {
                 'ComboBox': ComboBox, 'DataGridCell': DataGridCell,
                 'DataGridCellInfo': CellInfo,
+                'ScrollViewer': ScrollViewer,
+                'DataGridEditingUnit': types.SimpleNamespace(Cell='Cell', Row='Row'),
                 'DataGridSelectionMode': types.SimpleNamespace(Extended='Extended'),
                 'DataGridSelectionUnit': types.SimpleNamespace(
                     Cell='Cell', FullRow='FullRow', CellOrRowHeader='CellOrRowHeader')},
@@ -324,6 +357,26 @@ class RangeTickTests(unittest.TestCase):
         grid.IsEnabled = True
         self.keyboard.Modifiers = 4
         self.assertTrue(self.press(grid).Handled)
+
+    def test_refill_keeps_the_scroll_place(self):
+        grid = Grid([Row()])
+        viewer = ScrollViewer(25)
+        grid.children.append(viewer)
+
+        def refill(items, value):
+            viewer.VerticalOffset = 0       # what Clear + Add can do
+            for row in items:
+                row.ticked = value
+        self.wire(grid, setter=refill)
+        self.press(grid)
+        self.assertEqual(viewer.VerticalOffset, 25)
+
+    def test_edit_that_cannot_be_committed_is_left_alone(self):
+        grid = Grid([Row()])
+        grid.can_commit = False
+        self.wire(grid)
+        self.assertFalse(self.press(grid).Handled)
+        self.assertFalse(self.calls)
 
     def test_failure_logged_and_selection_restored(self):
         rows = [Row()]

@@ -53,7 +53,7 @@ from ss_export import ExportMixin
 from bainona.sheet_studio_logic import (natural_sort_key, search_matches, filter_matches,
                                         normalise_state, save_json, preference_path,
                                         visible_text, hidden_characters, hidden_character_tip,
-                                        fit_geometry, tick_range, validate_sheet_edits,
+                                        fit_geometry, validate_sheet_edits,
                                         clipboard_column_values, counted)
 
 HERE = os.path.dirname(__file__)
@@ -383,7 +383,6 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         self._pref_error = ''
         self._ui_error = ''
         self._owner_handle = owner_handle
-        self._last_tick = {}
         self._built_grids = set([GRID_NAMES[0]])
         self._restored_grids = set()
         ticks = self.session_state['ticks'] if self.session_state['document_key'] == snapshot['document_key'] else {}
@@ -412,7 +411,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             self._collections[name] = collection
             getattr(self, name).ItemsSource = collection
         enable_range_tick(self.UI_sheets_grid, lambda row: row.IsSelected,
-                          self._set_sheet_ticks)
+                          self._set_sheet_ticks, tick_column=0)
         self._group_options = [(p['key'], p['label']) for p in self._specs]
         if snapshot['has_collections']:
             self._group_options.insert(0, ('collection', 'Sheet Collection'))
@@ -838,7 +837,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             if path in ('Number', 'Name'):
                 col.CellStyle = self._cell_style(self._edit_keys[path.lower()])
             grid.Columns.Add(col)
-        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks)
+        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks, tick_column=0)
 
     def _apply_columns(self, names=('UI_sheets_grid', 'UI_placeholders_grid')):
         for grid_name in names:
@@ -929,7 +928,7 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
             col.CellTemplate = template
 
             grid.Columns.Insert(grid.Columns.Count - 1, col)
-        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks)
+        enable_range_tick(grid, lambda row: row.IsSelected, self._set_sheet_ticks, tick_column=0)
 
     def _assign_sort_keys(self):
         for name in GRID_NAMES:
@@ -1115,15 +1114,8 @@ class OA_SheetStudioWindow(ExportMixin, OABaseWindow):
         if not isinstance(sender, CheckBox):
             sender = e.OriginalSource
         if isinstance(sender, CheckBox) and isinstance(sender.DataContext, SheetRow) and sender.IsHitTestVisible:
-            grid = next((g for g in self._ancestors(sender) if getattr(g, 'Name', '') in GRID_NAMES), None)
-            row = sender.DataContext
-            ids = [r.Id for r in self._collections[grid.Name]] if grid else [row.Id]
-            chosen = tick_range(ids, self._last_tick.get(grid.Name), row.Id) if grid and Keyboard.Modifiers & ModifierKeys.Shift else [row.Id]
-            for item in self._rows:
-                if item.Id in chosen:
-                    self._set_tick(item, bool(sender.IsChecked))
-            if grid:
-                self._last_tick[grid.Name] = row.Id
+            # Mouse clicks, ranges included, are handled by grid_ticks (tick_column).
+            self._set_tick(sender.DataContext, bool(sender.IsChecked))
             self._refresh_ticks()
         self._update_status()
 
