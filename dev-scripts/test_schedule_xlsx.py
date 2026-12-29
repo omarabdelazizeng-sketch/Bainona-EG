@@ -330,6 +330,13 @@ class ScheduleXlsxTests(unittest.TestCase):
         # Column widths: 0.20, 0.15
         self.assertEqual(grid['column_widths_ft'], [0.20, 0.15])
 
+    def test_column_widths_come_from_the_body(self):
+        """The title section has one column; its width must not decide the whole sheet."""
+        table = FakeTableData({'Header': FakeTableSectionData([['Doors']], column_widths=[0.9]),
+                               'Body': FakeTableSectionData([['A', 'B'], ['1', '2']], column_widths=[0.1, 0.2])})
+        grid = read_schedule(None, FakeViewSchedule(table_data=table))
+        self.assertEqual(grid['column_widths_ft'], [0.1, 0.2])
+
     def test_excluded_schedule_types(self):
         # Revision schedule excluded
         rev_sched = FakeViewSchedule(name='Revision Schedule', is_revision=True)

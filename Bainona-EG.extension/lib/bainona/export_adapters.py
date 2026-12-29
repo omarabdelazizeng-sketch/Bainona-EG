@@ -72,7 +72,17 @@ def _ensure_dgn_seed(doc, opts, job, DB):
         opts.SeedName = seed
 
 
-def export_dgn(doc, job, staging_dir, DB):
+def _undo_temporary(tx, name):
+    """Undo the transaction some formats need, and stop the run if Revit has not finished."""
+    from bainona.transactions import is_pending, safe_rollback
+    safe_rollback(tx)
+    if is_pending(tx):
+        from bainona.sheet_export import ExportPendingError
+        raise ExportPendingError(u'Revit is still undoing the temporary change made for {0}. '
+                                 u'Answer its message first.'.format(name))
+
+
+def export_dgn(doc, job, staging_dir, DB, final_dir=None):
     """Export sheets or views to DGN format.
 
     Parameters
@@ -102,8 +112,7 @@ def export_dgn(doc, job, staging_dir, DB):
             opts = DB.DGNExportOptions()
             note = "Predefined DGN setup '{0}' not found; fell back to default DGNExportOptions.".format(setup_name)
     else:
-        opts = DB.DGNExportOptions()
-        note = "No DGN setup specified; fell back to default DGNExportOptions."
+        opts = DB.DGNExportOptions()  # No setup chosen: Revit's default, nothing to report.
 
     _ensure_dgn_seed(doc, opts, job, DB)
     if note:
@@ -117,7 +126,8 @@ def export_dgn(doc, job, staging_dir, DB):
         from bainona.sheet_export import get_placed_view_labels, longest_companion_path
         labels = get_placed_view_labels(doc, job, DB)
         if labels:
-            longest = longest_companion_path(staging_dir, job.primary_stem, labels)
+            longest = max(longest_companion_path(staging_dir, job.primary_stem, labels),
+                          longest_companion_path(final_dir or staging_dir, job.primary_stem, labels))
             if longest > 259:
                 raise RuntimeError(
                     "Xref file names would exceed the Windows 260-character path limit "
@@ -181,13 +191,12 @@ def export_dwf(doc, job, staging_dir, DB):
     # Revit refuses DWF export from a read-only document state ("requires that
     # document is modifiable", seen live): export inside a transaction that is
     # always rolled back, like IFC.
-    from bainona.transactions import safe_rollback
     tx = DB.Transaction(doc, 'Export DWF')
     tx.Start()
     try:
         res = doc.Export(staging_dir, job.primary_stem, view_set, opts)
     finally:
-        safe_rollback(tx)
+        _undo_temporary(tx, u'DWF')
     return res
 
 
@@ -348,7 +357,6 @@ def export_ifc(doc, job, staging_dir, DB):
     bool
     """
     from bainona.sheet_export import ExportFatalError
-    from bainona.transactions import safe_rollback
 
     if getattr(doc, 'IsModifiable', False):
         raise ExportFatalError("Cannot export IFC: document already has an open transaction (doc.IsModifiable is True).")
@@ -387,7 +395,7 @@ def export_ifc(doc, job, staging_dir, DB):
 
         res = doc.Export(staging_dir, job.primary_stem, opts)
     finally:
-        safe_rollback(tx)
+        _undo_temporary(tx, u'IFC')
 
     return True if res is None else res
 

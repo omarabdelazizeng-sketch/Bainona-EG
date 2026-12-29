@@ -11,7 +11,7 @@ import os
 import re
 
 from bainona.name_tokens import build_token_values, render_tokens
-from bainona.path_planner import plan_export_files, sanitize_stem
+from bainona.path_planner import format_extension, plan_export_files, sanitize_stem
 from bainona.sheet_studio_logic import counted
 from bainona.folder_tree import (FolderTreeProfile, resolve_folder_for_source,
                                  folder_assignment, get_folders_to_create)
@@ -159,7 +159,13 @@ def _token_row(source, specs, now, context_tokens=None):
     return row
 
 
-def _override(overrides, source, fmt):
+def _without_extension(value, extension):
+    """A typed file name may carry its extension; the plan adds it again."""
+    value = _text(value).strip()
+    return value[:-len(extension)] if value.lower().endswith(extension) else value
+
+
+def _override(overrides, source, fmt, extension):
     key = source_key(source, fmt)
     value = (overrides or {}).get(key)
     if value is None:
@@ -168,11 +174,7 @@ def _override(overrides, source, fmt):
         value = value.get('stem')
     if value is None:
         return None
-    value = _text(value).strip()
-    extension = '.' + fmt
-    if value.lower().endswith(extension):
-        value = value[:-len(extension)]
-    return value
+    return _without_extension(value, extension)
 
 
 def _plan_rows(rows, root, existing_policy):
@@ -187,7 +189,8 @@ def _plan_rows(rows, root, existing_policy):
     for row in rows:
         items.append({'row': {'id': row['source_id'],
                               'token_values': {'__export_stem__': row['stem']}},
-                      'format': row['format'], 'name_template': '{__export_stem__}',
+                      'format': row['format'], 'extension': row.get('extension'),
+                      'name_template': '{__export_stem__}',
                       'folder': row['folder']})
     # The baseline deliberately ignores existing-file policy: two intended files
     # may not become an accidental single file merely because it already exists.
@@ -229,8 +232,11 @@ def _plan_rows(rows, root, existing_policy):
 def build_export_rows(sources, formats, name_template, folder_by_format, root,
                       overrides=None, token_specs=None, existing_policy='overwrite',
                       select_sources=True, folder_tree=None, subfolder_per_format=True,
-                      context_tokens=None):
+                      context_tokens=None, format_options=None):
     """Build source x checked-format rows using shared tokens and path planner.
+
+    ``format_options`` ({format: options}) decides the real extension, e.g. JPEG
+    images are ".jpg": existing files are then looked up under the right name.
 
     ``sources`` is the currently visible source list. An optional ``ticked``
     boolean carries the source ticks. Overrides use ``UniqueId|format`` keys.
@@ -251,7 +257,8 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
         for fmt in selected_formats:
             unsuitable = not is_format_supported(source, fmt)
             errors = []
-            override = _override(overrides, source, fmt)
+            extension = format_extension(fmt, options=(format_options or {}).get(fmt))
+            override = _override(overrides, source, fmt, extension)
             try:
                 raw = override if override is not None else render_export_name(
                     name_template, token_row, index=source_index)
@@ -274,7 +281,7 @@ def build_export_rows(sources, formats, name_template, folder_by_format, root,
                          'unique_id': _text(source.get('unique_id', source['id'])),
                          'member_ids': [int(source['id'])], 'format': fmt,
                          'number': _text(source.get('number')),
-                         'name': _text(source.get('name')), 'stem': stem,
+                         'name': _text(source.get('name')), 'stem': stem, 'extension': extension,
                          'folder': folder, 'folder_template': template, 'folder_rule': rule,
                          'paper': _text(source.get('size', source.get('paper', ''))),
                          'orientation': _text(source.get('orientation', '')),
@@ -377,7 +384,7 @@ def group_pdf_rows(rows, sources, mode='per_sheet', group_parameter='', root='',
 
 
 def group_schedules_rows(rows, root='', existing_policy='overwrite', folder_by_format=None,
-                         model_title='', now=None):
+                         model_title='', now=None, overrides=None):
     """Combine the resolved schedule selection, with one workbook per folder."""
     sched_rows = [r for r in rows if r.get('format') == 'schedules' and not r.get('unsuitable')]
     other_rows = [r for r in rows if r.get('format') != 'schedules' or r.get('unsuitable')]
@@ -419,6 +426,12 @@ def group_schedules_rows(rows, root='', existing_policy='overwrite', folder_by_f
     output = [groups[key] for key in order]
     for row in output:
         row['name'] = u'Schedules ({0})'.format(len(row['member_ids']))
+        typed = (overrides or {}).get(row['key'])
+        if isinstance(typed, dict):
+            typed = typed.get('stem')
+        if typed is not None:
+            row['stem'] = sanitize_stem(_without_extension(typed, '.xlsx'))
+            row['override'] = True
     planned = _plan_rows(output, root, existing_policy)
     return other_rows + planned
 

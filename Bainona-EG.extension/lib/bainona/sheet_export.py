@@ -167,6 +167,11 @@ class ExportFatalError(Exception):
     pass
 
 
+class ExportPendingError(ExportFatalError):
+    """A temporary transaction is still Pending: no further Revit work may start."""
+    pass
+
+
 def _autocad_post_process(job, records, final_dir, should_cancel, progress):
     """Run the optional AutoCAD clean-up for one exported DWG job.
 
@@ -292,13 +297,15 @@ def _ids_post_process(job, records, final_dir, should_cancel, progress, runtime=
             'ids_path': ids_path,
         }
 
-    report_written = False
+    report_written, report_error = False, u''
     try:
         from bainona.ids_check import write_ids_report
         write_ids_report(check_res, report_path)
         report_written = os.path.isfile(report_path)
-    except Exception:
-        report_written = False
+    except Exception as ex:
+        # The IFC and its check are fine; only the workbook could not be saved.
+        report_error = u"IDS report not saved, '{0}' may be open in another program ({1})".format(
+            report_filename, _text(ex))
 
     summary_note = summarize(check_res)
     # specifications ride along in memory for "Failing elements…"; save_manifest
@@ -316,7 +323,7 @@ def _ids_post_process(job, records, final_dir, should_cancel, progress, runtime=
         relative_path=rel_path,
         fmt='xlsx',
         state=STATE_EXPORTED if report_written else STATE_FAILED,
-        reason=summary_note,
+        reason=summary_note if report_written else (report_error or u'IDS report not saved'),
         attempt_id=primary.get('attempt_id', ''),
         size_bytes=os.path.getsize(report_path) if report_written else None,
     )
@@ -1091,6 +1098,14 @@ def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
 REMINDER_DIALOGS = ('not_saved_recently', 'changes_not_saved', 'not_synchronized', 'save_reminder')
 
 
+def decimal_symbol(doc, DB):
+    """'.' or ',' as the project's units show numbers; '.' when it cannot be read."""
+    try:
+        return ',' if doc.GetUnits().DecimalSymbol == DB.DecimalSymbol.Comma else '.'
+    except Exception:
+        return '.'
+
+
 def is_reminder_dialog(dialog_id):
     text = _text(dialog_id).lower().replace(' ', '_')
     return any(word in text for word in REMINDER_DIALOGS)
@@ -1299,7 +1314,7 @@ class RevitExportAdapter(object):
                     res = self.doc.Export(staging_dir, job.primary_stem, element_ids, opts)
                 elif fmt == 'dgn':
                     from bainona.export_adapters import export_dgn
-                    res = export_dgn(self.doc, job, staging_dir, DB)
+                    res = export_dgn(self.doc, job, staging_dir, DB, getattr(self, 'final_dir', None))
                 elif fmt == 'dwf':
                     from bainona.export_adapters import export_dwf
                     res = export_dwf(self.doc, job, staging_dir, DB)
@@ -1322,7 +1337,7 @@ class RevitExportAdapter(object):
                     if not grids:
                         raise RuntimeError("No schedules found or readable for job '{0}'.".format(job.primary_stem))
                     target_path = os.path.join(staging_dir, job.primary_stem + '.xlsx')
-                    write_schedules_workbook(grids, target_path)
+                    write_schedules_workbook(grids, target_path, decimal_symbol=decimal_symbol(self.doc, DB))
                     res = True
                 else:
                     raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
@@ -1332,15 +1347,18 @@ class RevitExportAdapter(object):
                         self.uiapp.DialogBoxShowing -= dialog_handler
                     except Exception:
                         pass
+        except ExportFatalError as ex:
+            self.pending = isinstance(ex, ExportPendingError)  # The caller must not touch Revit again.
+            raise  # Ends the whole run; a dialog text must not hide it.
         except Exception:
             if captured_dialogs:
                 first_msg = _text(captured_dialogs[0]).strip()[:200]
-                raise RuntimeError("Revit asked: {0}".format(first_msg))
+                raise RuntimeError(u"Revit asked: {0}".format(first_msg))
             raise
 
         if captured_dialogs:
             first_msg = _text(captured_dialogs[0]).strip()[:200]
-            raise RuntimeError("Revit asked: {0}".format(first_msg))
+            raise RuntimeError(u"Revit asked: {0}".format(first_msg))
 
         after_files = set(os.listdir(staging_dir))
         new_files = [os.path.join(staging_dir, f) for f in after_files if f not in before_files]

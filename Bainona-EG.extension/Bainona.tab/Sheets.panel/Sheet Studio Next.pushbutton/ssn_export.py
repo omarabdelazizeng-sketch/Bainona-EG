@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Sheet Studio -- Export page (PDF and DWG).
+"""Sheet Studio -- Export page.
 
 A UserControl inside the Sheet Studio window. It never touches the Revit API:
 it plans files from the window's detached sheet rows (ssn_export_plan) and hands
 one JSON request to the window; ssn_export_run does the export.
 
-Ticks are shared with the Sheets page. Saved profiles are the same files the
-earlier tool uses; settings this page does not show are kept as they are.
+Two kinds of source: sheets (ticks shared with the Sheets page) and views and
+schedules (their own list, ssn_export_views). Skipped files and typed names are
+kept per kind. Saved profiles are the same files the earlier tool uses; settings
+this page does not show are kept as they are.
 """
 import copy
+import json
 import os
 import time
 
@@ -19,16 +22,19 @@ clr.AddReference('PresentationFramework')
 clr.AddReference('System.Windows.Forms')
 from System import Action, TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
-from System.Windows import (Visibility, HorizontalAlignment, FontWeights, MessageBox, MessageBoxButton,
-                            MessageBoxImage, MessageBoxResult)
-from System.Windows.Controls import CheckBox, DataGridEditAction, DataGridEditingUnit, Separator, UserControl
-from System.Windows.Controls.Primitives import PlacementMode
-from System.Windows.Forms import DialogResult, FolderBrowserDialog
+from System.Windows import (Visibility, HorizontalAlignment, FontWeights, GridLength, GridUnitType, MessageBox,
+                            MessageBoxButton, MessageBoxImage, MessageBoxResult)
+from System.Windows.Controls import (CheckBox, DataGridEditAction, DataGridEditingUnit, Separator, TextChangedEventHandler,
+                                     UserControl)
+from System.Windows.Controls.Primitives import PlacementMode, TextBoxBase
+from System.Windows.Forms import DialogResult, FolderBrowserDialog, OpenFileDialog
 from System.Windows.Threading import DispatcherTimer
 
 from bainona import export_profiles as profiles
 from bainona.export_queue import resolve_root, source_key
 from bainona.grid_ticks import enable_range_tick
+from bainona.ids_check import DEFAULT_RUNTIME_PATH
+from bainona.issue_register import (issue_folder_name, regenerate_register, PENDING_MARKER_NAME, REGISTER_DIR_NAME)
 from bainona.sheet_studio_logic import counted
 from bainona.wpf import OABaseWindow
 import ssn_export_plan as plan
@@ -48,9 +54,19 @@ PROCESSING = (('Vector', u'Vector'), ('Raster', u'Raster'))
 QUALITY = (('Low', u'Low (72 DPI)'), ('Medium', u'Medium (150 DPI)'), ('High', u'High (300 DPI)'),
            ('Presentation', u'Presentation (600 DPI)'))
 POLICIES = (('overwrite', u'Overwrite'), ('skip', u'Skip existing'), ('suffix', u'Keep both, add (2)'))
+DWF_QUALITY = (('Low', u'Low'), ('Medium', u'Medium'), ('High', u'High'))
+IMAGE_TYPES = (('PNG', u'PNG'), ('JPEG', u'JPEG'), ('TIFF', u'TIFF'))
+IMAGE_SIZES = (('DPI_150', u'150 DPI'), ('DPI_300', u'300 DPI'), ('DPI_600', u'600 DPI'))
+NWC_COORDINATES = (('Shared', u'Shared'), ('Internal', u'Project internal'))
+IFC_VERSIONS = (('IFC4', u'IFC4'), ('IFC2x3 CV2', u'IFC2x3 Coordination View 2.0'))
+PURPOSES = [u'Tender', u'Construction', u'Information', u'Coordination', u'For approval']
+FORMAT_BOXES = plan.PAGE_FORMATS  # UI_format_<name> and UI_card_<name> for each.
 HIDE_OPTIONS = ('hide_crop_boundaries', 'hide_scope_boxes', 'hide_reference_plane', 'hide_unreferenced_view_tags')
-FIXED_TOKENS = (u'Sheet Number', u'Sheet Name', u'Current Revision', u'Revision Date', u'Project Number',
-                u'Project Name', u'yyyy', u'MM', u'dd', u'#')
+COMMON_TOKENS = (u'Project Number', u'Project Name', u'yyyy', u'MM', u'dd', u'#')
+KIND_TOKENS = {'sheets': (u'Sheet Number', u'Sheet Name', u'Current Revision', u'Revision Date'),
+               'views': (u'View Name', u'View Type', u'Sheet Number')}
+ISSUE_TOKENS = (u'Purpose', u'Issued to', u'Issue Id')
+WORDS = {'sheets': 'sheet', 'views': 'view'}
 RESULT_TEXT = {'exported': (u'Exported', 'good'), 'failed': (u'Failed', 'bad'), 'skipped': (u'Skipped', '')}
 PLAN_TEXT = {'Ready': (u'Ready', ''), 'Skipped': (u'Exists, will skip', ''), 'Duplicate name': (u'Duplicate name', 'bad'),
              'Too long': (u'Path too long', 'bad'), 'Failed': (u'Check name', 'bad')}
@@ -62,15 +78,15 @@ class FileRow(object):
     def __init__(self, data):
         self.show(data, None)
 
-    def show(self, data, result):
+    def show(self, data, result, word='sheet'):
         self.data = data
         self.Key = data['key']
         self.IsSelected = bool(data.get('is_selected'))
         self.Number = data.get('number', u'')
         members = len(data.get('member_ids', ()))
-        self.Name = (u'{0} ({1})'.format(data.get('name', u''), counted(members, 'sheet'))
+        self.Name = (u'{0} ({1})'.format(data.get('name', u''), counted(members, word))
                      if self.Key.startswith('group:') else data.get('name', u''))
-        self.Format = data['format'].upper()
+        self.Format = data['extension'][1:].upper()
         self.Stem = data.get('stem', u'')
         self.FileName = data.get('filename', u'')
         self.FullPath = data.get('full_path', u'')
@@ -84,7 +100,7 @@ class FileRow(object):
                 self.FileName = os.path.basename(result['full_path'])
             if result.get('companions'):
                 self.Status += u' +{0}'.format(result['companions'])
-                tip = (tip + u'\n' if tip else u'') + u'{0} beside it'.format(counted(result['companions'], 'linked file'))
+                tip = (tip + u'\n' if tip else u'') + u'{0} beside it'.format(result['companion_text'])
         else:
             self.Status, self.Kind = PLAN_TEXT.get(data.get('status'), (data.get('status') or u'', ''))
             tip = data.get('problem') or u''
@@ -100,13 +116,17 @@ class ExportPage(UserControl):
         self.handler = window.handler
         self._data, self._specs = {}, []
         self._rows = []
-        self._skipped, self._overrides = set(), {}
+        self.kind = 'sheets'
+        self._picker = None  # The list of views, made when it is first shown.
+        self._skips, self._names = {'sheets': set(), 'views': set()}, {'sheets': {}, 'views': {}}
+        self._ids_checks = []
+        self._ids_ready = os.path.isfile(DEFAULT_RUNTIME_PATH)
         self._results, self._result_members = {}, {}
         self._asked = set()  # Parameters already requested from Revit; never ask in a loop.
         self._editing = False
         self._note = u''  # Shown when the sheets have been read again (a read clears the footer).
         self._autocad = None
-        self._group_keys, self._setup_names = [], []
+        self._group_keys, self._setup_names, self._dgn_names = [], [], []
         wpf.LoadComponent(self, os.path.join(HERE, 'ExportPageUI.xaml'))
 
         self._collection = ObservableCollection[FileRow]()
@@ -123,8 +143,14 @@ class ExportPage(UserControl):
         self._timer.Tick += self.UIe_rebuild_tick
 
         for combo, choices in ((self.UI_pdf_colour, COLOURS), (self.UI_pdf_processing, PROCESSING),
-                               (self.UI_pdf_quality, QUALITY), (self.UI_policy, POLICIES)):
+                               (self.UI_pdf_quality, QUALITY), (self.UI_policy, POLICIES),
+                               (self.UI_dwf_quality, DWF_QUALITY), (self.UI_image_type, IMAGE_TYPES),
+                               (self.UI_image_resolution, IMAGE_SIZES), (self.UI_nwc_coordinates, NWC_COORDINATES),
+                               (self.UI_ifc_version, IFC_VERSIONS)):
             combo.ItemsSource = [label for unused, label in choices]
+        self.UI_issue_purpose.ItemsSource = PURPOSES
+        # An editable list: typing and choosing both end up as text.
+        self.UI_issue_purpose.AddHandler(TextBoxBase.TextChangedEvent, TextChangedEventHandler(self.UIe_setting))
         self._profile, self._saved, message = profiles.load_last_profile()
         self._settings = copy.deepcopy(self._saved)
         self._fill_profiles()
@@ -143,7 +169,23 @@ class ExportPage(UserControl):
         self._specs = list(data.get('parameters', []))
         self._fill_choices()
         self._ask_for_values()
+        if self.kind == 'views':
+            self._ask_for_views()
         self._schedule()
+
+    def _ask_for_views(self, settled=None):
+        self.window.submit_read('export_views', settled=settled)
+
+    def on_views(self, views):
+        if self._picker is not None:
+            self._picker.show(plan.place_views(views, self._sheet_data()))
+            self._schedule()
+
+    def on_views_ticked(self):
+        self._schedule()
+
+    def on_error(self):
+        self._note = u''  # The list was not refreshed, so do not say so later.
 
     def take_note(self):
         note, self._note = self._note, u''
@@ -153,6 +195,8 @@ class ExportPage(UserControl):
         self._schedule()
 
     def on_shown(self):
+        if self.kind == 'views':
+            self._ask_for_views(settled=u'')  # Views may have been added or renamed meanwhile.
         self._schedule()
         self.update_controls()
 
@@ -162,11 +206,12 @@ class ExportPage(UserControl):
         self.UI_btn_refresh.IsEnabled = window.UI_btn_refresh.IsEnabled
         chosen = [row.data for row in self._rows if row.IsSelected]
         files = len(chosen)
-        sheets = len(set(mid for row in chosen for mid in row['member_ids']))
-        window.UI_export_count.Text = (u'{0} from {1}'.format(counted(files, 'file'), counted(sheets, 'sheet'))
+        sources = len(set(mid for row in chosen for mid in row.get('issue_sheets') or row['member_ids']))
+        window.UI_export_count.Text = (u'{0} from {1}'.format(counted(files, 'file'), counted(sources, WORDS[self.kind]))
                                        if files else u'No files to export')
-        reason = plan.block_reason([row.data for row in self._rows], self._settings.get('root', u''),
-                                   self._settings.get('formats', []))
+        if self.kind == 'views' and window.on_export_page():
+            window.UI_status.Text = u'{0} ticked'.format(counted(len(self._ticked_ids()), 'view'))
+        reason = self._block_reason([row.data for row in self._rows])
         if not reason and not window._idle():
             reason = u'Wait for Revit'
         window.UI_btn_export.Content = u'Export {0}'.format(counted(files, 'file')) if files else u'Export'
@@ -176,7 +221,15 @@ class ExportPage(UserControl):
     def wanted_params(self):
         return plan.needed_params(self._settings, self._specs)
 
+    def _block_reason(self, rows):
+        return plan.block_reason(rows, self._settings.get('root', u''), self._formats(), self.kind, self._settings,
+                                 self._ids_ready)
+
     def on_result(self, data):
+        checks = data.get('ids') or []
+        if checks:
+            self._ids_checks = checks
+            self._show_ids()
         self._results = dict(data.get('results') or {})
         self._result_members = dict((row.Key, tuple(row.data['member_ids'])) for row in self._rows)
         self._schedule()
@@ -186,6 +239,80 @@ class ExportPage(UserControl):
         self._timer.Tick -= self.UIe_rebuild_tick
         self._header_tick.Click -= self.UIe_tick_all
         self.UI_files_grid.ItemsSource = None
+        if self._picker is not None:
+            self._picker.dispose()
+
+    # ================================================================ sources
+    @_ui_guard('Sheets or views')
+    def UIe_source(self, sender, args):
+        kind = 'views' if self.UI_source_views.IsChecked else 'sheets'
+        if kind == self.kind:
+            return
+        self._commit_cell()
+        self.kind = kind
+        self._forget_results()  # 'All sheets' and 'all views' are different files.
+        views = kind == 'views'
+        if views and self._picker is None:
+            from ssn_export_views import ViewPicker
+            self._picker = ViewPicker(self)
+            self.UI_views_host.Child = self._picker
+        self.UI_row_views.Height = GridLength(1, GridUnitType.Star) if views else GridLength(0)
+        self.UI_row_views.MinHeight = 140 if views else 0
+        self.UI_row_splitter.Height = GridLength(12 if views else 0)
+        for part in (self.UI_views_host, self.UI_views_splitter):
+            part.Visibility = Visibility.Visible if views else Visibility.Collapsed
+        self._filling = True
+        try:
+            self._show_kind()
+        finally:
+            self._filling = False
+        if views:
+            self._ask_for_views(settled=u'')
+        else:
+            self.window._update_status()
+        self._schedule()
+        self.update_controls()
+
+    def _show_kind(self):
+        """The few controls that read differently for sheets and for views."""
+        views = self.kind == 'views'
+        self.UI_pattern.Text = self._settings['name_templates'][self.kind]
+        self.UI_pdf_per_sheet.Content = u'One file per view' if views else u'One file per sheet'
+        self.UI_pdf_combined.Content = u'One file for all views' if views else u'One file for all sheets'
+        self.UI_pdf_grouped.Content = u'One file per view type' if views else u'One file per group'
+        self.UI_schedules_note.Text = (
+            u'The ticked schedules go into one workbook, one tab each.' if views else
+            u'The schedules placed on the ticked sheets go into one workbook, one tab each.')
+        self._show_cards()
+
+    def _sheet_data(self):
+        return [row.data for row in self.window._rows]
+
+    def _sources(self):
+        """What the file list is made from: the sheets shown on the Sheets page, or every view."""
+        if self.kind == 'views':
+            return self._picker.views() if self._picker is not None else []
+        return [row.data for row in self.window._visible]
+
+    def _ticked_ids(self):
+        if self.kind == 'views':
+            return self._picker.ticked_ids() if self._picker is not None else set()
+        return set(row.Id for row in self.window._ticked())
+
+    def _set_ticked_ids(self, after, before):
+        window = self.window
+        if self.kind == 'views':
+            self._picker.set_ticked_ids(after)
+            return
+        by_id = window._row_by_id
+        window._set_ticks([by_id[sid] for sid in after - before if sid in by_id], True)
+        window._set_ticks([by_id[sid] for sid in before - after if sid in by_id], False)
+
+    def _unavailable(self):
+        return () if self._data.get('nwc_available', True) else ('nwc',)
+
+    def _formats(self):
+        return plan.active_formats(self._settings, self._unavailable())
 
     # ================================================================ settings
     @staticmethod
@@ -197,8 +324,8 @@ class ExportPage(UserControl):
         """Settings -> controls. Callers hold self._filling."""
         settings = self._settings
         pdf, dwg = settings['pdf_options'], settings['dwg_options']
-        self.UI_format_pdf.IsChecked = 'pdf' in settings['formats']
-        self.UI_format_dwg.IsChecked = 'dwg' in settings['formats']
+        for name in FORMAT_BOXES:
+            getattr(self, 'UI_format_' + name).IsChecked = name in settings['formats']
         self.UI_pdf_per_sheet.IsChecked = pdf['mode'] == 'per_sheet'
         self.UI_pdf_combined.IsChecked = pdf['mode'] == 'combined'
         self.UI_pdf_grouped.IsChecked = pdf['mode'] == 'grouped'
@@ -210,13 +337,38 @@ class ExportPage(UserControl):
         self.UI_dwg_xrefs.IsChecked = dwg['export_xrefs']
         self.UI_dwg_frames.IsChecked = dwg['clean_viewport_frames']
         self.UI_dwg_outside.IsChecked = dwg['clean_outside_titleblock']
-        self.UI_pattern.Text = settings['name_templates']['sheets']
+        self.UI_dgn_xrefs.IsChecked = settings['dgn_options']['export_xrefs']
+        self.UI_dwf_quality.SelectedIndex = self._index(DWF_QUALITY, settings['dwf_options']['dwf_image_quality'])
+        self.UI_dwf_data.IsChecked = settings['dwf_options']['export_object_data']
+        self.UI_image_type.SelectedIndex = self._index(IMAGE_TYPES, settings['image_options']['image_type'])
+        self.UI_image_resolution.SelectedIndex = self._index(IMAGE_SIZES, settings['image_options']['image_resolution'])
+        self.UI_nwc_coordinates.SelectedIndex = self._index(NWC_COORDINATES, settings['nwc_options']['coordinates'])
+        self.UI_nwc_links.IsChecked = settings['nwc_options']['export_links']
+        ifc, issue = settings['ifc_options'], settings['issue_options']
+        self.UI_ifc_version.SelectedIndex = self._index(IFC_VERSIONS, ifc['ifc_version'])
+        self.UI_ifc_quantities.IsChecked = ifc['export_base_quantities']
+        self.UI_ifc_ids.IsChecked = ifc['ids_check']
+        self.UI_ids_path.Text = ifc['ids_path']
+        self.UI_issue_record.IsChecked = issue['record']
+        self.UI_issue_purpose.Text = issue['purpose']
+        self.UI_issue_to.Text = issue['issued_to']
+        self.UI_report_csv.IsChecked = settings['report_csv']
         self.UI_root.Text = settings['root']
         self.UI_subfolder.IsChecked = settings['subfolder_per_format']
         self.UI_policy.SelectedIndex = self._index(POLICIES, settings['existing_policy'])
         self.UI_open_folder.IsChecked = settings['open_folder']
         self._fill_choices()
-        self._show_cards()
+        self._show_kind()
+
+    def _fill_setups(self, combo, saved, names):
+        """A setup list with '<Revit default>' first. Returns the value behind each line."""
+        values, labels = [u''] + list(names), [REVIT_DEFAULT] + list(names)
+        if saved not in values:
+            values.append(saved)
+            labels.append(saved + (MISSING if self._data else u''))
+        combo.ItemsSource = labels
+        combo.SelectedIndex = values.index(saved)
+        return values
 
     def _fill_choices(self):
         """The two lists that depend on the model. A saved choice this model lacks stays, marked."""
@@ -230,25 +382,54 @@ class ExportPage(UserControl):
             self._group_keys = [key for key, unused in choices]
             self.UI_pdf_group.ItemsSource = [label for unused, label in choices]
             self.UI_pdf_group.SelectedIndex = self._group_keys.index(group)
-            setup = self._settings['dwg_options']['dwg_setup_name']
-            names = list(self._data.get('dwg_setups') or [])
-            labels = [REVIT_DEFAULT] + names
-            self._setup_names = [u''] + names
-            if setup not in self._setup_names:
-                self._setup_names.append(setup)
-                labels.append(setup + (MISSING if self._data else u''))
-            self.UI_dwg_setup.ItemsSource = labels
-            self.UI_dwg_setup.SelectedIndex = self._setup_names.index(setup)
+            self._setup_names = self._fill_setups(
+                self.UI_dwg_setup, self._settings['dwg_options']['dwg_setup_name'], self._data.get('dwg_setups') or [])
+            self._dgn_names = self._fill_setups(
+                self.UI_dgn_setup, self._settings['dgn_options']['dgn_setup_name'], self._data.get('dgn_setups') or [])
         finally:
             self._filling = was
 
     def _show_cards(self):
         def shown(value):
             return Visibility.Visible if value else Visibility.Collapsed
-        formats = self._settings['formats']
-        self.UI_card_pdf.Visibility = shown('pdf' in formats)
-        self.UI_card_dwg.Visibility = shown('dwg' in formats)
-        self.UI_pdf_group_row.Visibility = shown(self._settings['pdf_options']['mode'] == 'grouped')
+        formats, ifc = self._formats(), self._settings['ifc_options']
+        for name in FORMAT_BOXES:
+            getattr(self, 'UI_card_' + name).Visibility = shown(name in formats)
+        self.UI_pdf_group_row.Visibility = shown(self._settings['pdf_options']['mode'] == 'grouped'
+                                                 and self.kind == 'sheets')
+        self.UI_ids_row.Visibility = shown(ifc['ids_check'] and self._ids_ready)
+        self.UI_ids_note.Visibility = shown(ifc['ids_check'] and not self._ids_ready)
+        self.UI_issue_fields.Visibility = shown(self._settings['issue_options']['record'])
+        available = 'nwc' not in self._unavailable()
+        self.UI_format_nwc.IsEnabled = available or 'nwc' in self._settings['formats']
+
+    def _show_ids(self):
+        """The result of the last IDS check, until the next one."""
+        failures = sum(len(check['failures']) for check in self._ids_checks)
+        self.UI_ids_summary.Text = u'\n'.join(u'{0}: {1}'.format(check['file'], check['summary'])
+                                              for check in self._ids_checks)
+        self.UI_btn_failures.IsEnabled = bool(failures)
+        self.UI_ids_result.Visibility = Visibility.Visible if self._ids_checks else Visibility.Collapsed
+
+    @_ui_guard('Failing elements')
+    def UIe_failures(self, sender, args):
+        if not self.window._idle():
+            self._set_message(u'Revit is busy — try again in a moment')
+            return
+        failures = [failure for check in self._ids_checks for failure in check['failures']]
+        self.window.submit_read('ids_match', json.dumps(failures, ensure_ascii=False), settled=u'')
+
+    def on_ids_matched(self, failures):
+        # This runs inside the Revit event: open the dialog after it has ended.
+        self.Dispatcher.BeginInvoke(Action(lambda: self._open_failures(failures)))
+
+    @_ui_guard('Failing elements')
+    def _open_failures(self, failures):
+        from ssn_export_dialogs import IdsFailuresDialog
+        dialog = IdsFailuresDialog(failures, self.window)
+        dialog.ShowDialog()
+        if dialog.result_action:
+            self.window.submit_read(dialog.result_action, dialog.result_ids)
 
     def _show_autocad(self):
         """The clean-up needs a full AutoCAD on this PC; without one the options are off, not hidden."""
@@ -273,13 +454,28 @@ class ExportPage(UserControl):
                'raster_quality': QUALITY[max(0, self.UI_pdf_quality.SelectedIndex)][0]}
         for name in HIDE_OPTIONS:
             pdf[name] = bool(getattr(self, 'UI_' + name).IsChecked)
-        return {'formats': [fmt for fmt, box in (('pdf', self.UI_format_pdf), ('dwg', self.UI_format_dwg)) if box.IsChecked],
+        return {'formats': [name for name in FORMAT_BOXES if getattr(self, 'UI_format_' + name).IsChecked],
                 'pdf_options': pdf,
                 'dwg_options': {'dwg_setup_name': self._setup_names[max(0, self.UI_dwg_setup.SelectedIndex)],
                                 'export_xrefs': bool(self.UI_dwg_xrefs.IsChecked),
                                 'clean_viewport_frames': bool(self.UI_dwg_frames.IsChecked),
                                 'clean_outside_titleblock': bool(self.UI_dwg_outside.IsChecked)},
-                'name_template': self.UI_pattern.Text, 'root': self.UI_root.Text.strip(),
+                'dgn_options': {'dgn_setup_name': self._dgn_names[max(0, self.UI_dgn_setup.SelectedIndex)],
+                                'export_xrefs': bool(self.UI_dgn_xrefs.IsChecked)},
+                'dwf_options': {'dwf_image_quality': DWF_QUALITY[max(0, self.UI_dwf_quality.SelectedIndex)][0],
+                                'export_object_data': bool(self.UI_dwf_data.IsChecked)},
+                'image_options': {'image_type': IMAGE_TYPES[max(0, self.UI_image_type.SelectedIndex)][0],
+                                  'image_resolution': IMAGE_SIZES[max(0, self.UI_image_resolution.SelectedIndex)][0]},
+                'nwc_options': {'coordinates': NWC_COORDINATES[max(0, self.UI_nwc_coordinates.SelectedIndex)][0],
+                                'export_links': bool(self.UI_nwc_links.IsChecked)},
+                'ifc_options': {'ifc_version': IFC_VERSIONS[max(0, self.UI_ifc_version.SelectedIndex)][0],
+                                'export_base_quantities': bool(self.UI_ifc_quantities.IsChecked),
+                                'ids_check': bool(self.UI_ifc_ids.IsChecked), 'ids_path': self.UI_ids_path.Text.strip()},
+                'issue_options': {'record': bool(self.UI_issue_record.IsChecked),
+                                  'purpose': self.UI_issue_purpose.Text.strip(), 'issued_to': self.UI_issue_to.Text.strip()},
+                'report_csv': bool(self.UI_report_csv.IsChecked),
+                'view_template' if self.kind == 'views' else 'name_template': self.UI_pattern.Text,
+                'root': self.UI_root.Text.strip(),
                 'subfolder_per_format': bool(self.UI_subfolder.IsChecked),
                 'existing_policy': POLICIES[max(0, self.UI_policy.SelectedIndex)][0],
                 'open_folder': bool(self.UI_open_folder.IsChecked)}
@@ -288,7 +484,10 @@ class ExportPage(UserControl):
     def UIe_setting(self, sender, args):
         if self._filling:
             return
-        self._settings = plan.overlay_settings(self._settings, self._read_controls(), self._saved['formats'])
+        self._change(self._read_controls())
+
+    def _change(self, values):
+        self._settings = plan.overlay_settings(self._settings, values, self._saved['formats'])
         self._forget_results()
         self._show_cards()
         self._show_profile_state()
@@ -310,16 +509,60 @@ class ExportPage(UserControl):
         finally:
             dialog.Dispose()
 
+    @_ui_guard('Browse')
+    def UIe_browse_ids(self, sender, args):
+        dialog = OpenFileDialog()
+        try:
+            dialog.Title = 'IDS file to check the IFC against'
+            dialog.Filter = 'IDS files (*.ids;*.xml)|*.ids;*.xml'
+            if os.path.isfile(self.UI_ids_path.Text):
+                dialog.InitialDirectory = os.path.dirname(self.UI_ids_path.Text)
+            if dialog.ShowDialog() == DialogResult.OK:
+                self.UI_ids_path.Text = dialog.FileName
+        finally:
+            dialog.Dispose()
+
+    @_ui_guard('Folders')
+    def UIe_folders(self, sender, args):
+        from ssn_export_dialogs import FolderDialog
+        self._commit_cell()
+        if self._missing_values():
+            self._set_message(u'The values used in the names are being read. Try again in a moment.')
+            self.window.load()
+            return
+        context, sources = self._context(), self._sources()
+        tables = [] if self.kind == 'views' else plan.schedule_sources(sources, self._ticked_ids(),
+                                                                       self._data.get('schedules'))
+        dialog = FolderDialog(self.window, self._settings['folder_tree'], self._planned(),
+                              plan.folder_sources(sources + tables, self._specs, context), self._target_root(), context,
+                              self._settings['subfolder_per_format'])
+        dialog.ShowDialog()
+        if dialog.result_tree is not None:
+            self._change({'folder_tree': dialog.result_tree})
+
+    @_ui_guard('Update register')
+    def UIe_update_register(self, sender, args):
+        report = regenerate_register(resolve_root(self._settings['root']))
+        notes = list(report.get('warnings') or [])
+        if report.get('status') == 'update_pending':
+            notes.insert(0, u'The register is still in use. Close Issue Register.xlsx and try again.')
+        self._set_message(u' · '.join(notes) or u'Issue register updated')
+        self._show_issue()
+
     @_ui_guard('Insert value')
     def UIe_token_menu(self, sender, args):
         window = self.window
         menu = window._new_menu()
-        for name in FIXED_TOKENS:
+        fixed = KIND_TOKENS[self.kind] + COMMON_TOKENS
+        if self._settings['issue_options']['record']:
+            fixed += ISSUE_TOKENS
+        specs = self._specs if self.kind == 'sheets' else []
+        for name in fixed:
             label = {u'#': u'Counter (#)', u'yyyy': u'Year (yyyy)', u'MM': u'Month (MM)', u'dd': u'Day (dd)'}.get(name, name)
             menu.Items.Add(window._menu_item(label, self.UIe_token, tag=name))
-        if self._specs:
+        if specs:
             menu.Items.Add(Separator())
-        for spec in self._specs:
+        for spec in specs:
             menu.Items.Add(window._menu_item(spec['label'], self.UIe_token, tag=spec['label']))
         window._open_menu(menu, self.UI_btn_token, PlacementMode.Bottom)
 
@@ -353,9 +596,6 @@ class ExportPage(UserControl):
         self.UI_profile_title.Text = u'Profile · unsaved changes' if dirty else u'Profile'
         self.UI_btn_profile_save.IsEnabled = dirty
         self.UI_btn_profile_delete.IsEnabled = self._profile != profiles.OFFICE_DEFAULT
-        note = plan.missing_note(self._settings)
-        self.UI_profile_note.Text = note
-        self.UI_profile_note.Visibility = Visibility.Visible if note else Visibility.Collapsed
 
     def _open_profile(self, name):
         self._saved, message = profiles.load_profile(name)
@@ -436,17 +676,37 @@ class ExportPage(UserControl):
 
     def _context(self):
         context = dict(self._data.get('project_tokens') or {})
+        issue = self._settings['issue_options']
+        record = issue['record']
         context.update({'yyyy': time.strftime('%Y'), 'MM': time.strftime('%m'), 'dd': time.strftime('%d'),
-                        'Purpose': u'', 'Issue Id': u'', 'Issued to': u''})
+                        'Purpose': issue['purpose'] if record else u'', 'Issued to': issue['issued_to'] if record else u'',
+                        'Issue Id': plan.ISSUE_ID if record else u''})
         return context
+
+    def _issue_folder(self):
+        """The folder the next issue gets, with a stand-in for its number; '' when none is recorded."""
+        issue = self._settings['issue_options']
+        return issue_folder_name(time.strftime('%Y-%m-%d'), issue['purpose'], plan.ISSUE_ID) if issue['record'] else u''
+
+    def _target_root(self):
+        root, folder = resolve_root(self._settings['root']), self._issue_folder()
+        return os.path.join(root, folder) if root and folder else root
+
+    def _show_issue(self):
+        issue = self._settings['issue_options']['record']
+        root = resolve_root(self._settings['root'])
+        self.UI_issue_note.Text = (u'Files go to a new folder: {0}. The issue is added to Issue Register.xlsx in the '
+                                   u'export folder.'.format(self._issue_folder())) if issue else u''
+        behind = issue and root and os.path.isfile(os.path.join(root, REGISTER_DIR_NAME, PENDING_MARKER_NAME))
+        self.UI_register_pending.Visibility = Visibility.Visible if behind else Visibility.Collapsed
 
     def _planned(self):
         """Fresh rows from the sheets shown now. Never reuse an older list for an export."""
-        window = self.window
-        ticked = set(row.Id for row in window._ticked())
-        self._skipped = plan.prune_skipped(self._skipped, [row.data for row in window._rows], ticked)
-        return plan.build_rows([row.data for row in window._visible], self._settings, self._settings['root'],
-                               ticked, self._skipped, self._overrides, self._specs, self._context())
+        kind, ticked, sources = self.kind, self._ticked_ids(), self._sources()
+        self._skips[kind] = plan.prune_skipped(self._skips[kind], sources if kind == 'views' else self._sheet_data(), ticked)
+        return plan.build_rows(sources, self._settings, self._settings['root'], ticked, self._skips[kind],
+                               self._names[kind], self._specs if kind == 'sheets' else [], self._context(), kind,
+                               self._data.get('schedules'), self.handler.title, self._issue_folder(), self._unavailable())
 
     def _rebuild(self):
         rows = self._planned()
@@ -457,7 +717,7 @@ class ExportPage(UserControl):
             if result is not None and self._result_members.get(data['key']) != tuple(data['member_ids']):
                 result = None  # A combined PDF whose sheets changed since the run.
             row = kept.get(data['key']) or FileRow(data)
-            row.show(data, result)
+            row.show(data, result, WORDS[self.kind])
             fresh.append(row)
         same = [row.Key for row in fresh] == [row.Key for row in self._rows]
         self._rows = fresh
@@ -471,32 +731,47 @@ class ExportPage(UserControl):
         self._ask_for_values()
         self.update_controls()
 
+    def _empty_text(self, sources, chosen):
+        """Why the file list is empty."""
+        formats, views = self._formats(), self.kind == 'views'
+        if not formats:
+            return u'Tick a format on the right.'
+        if not views and not set(formats) - set(plan.MODEL_FORMATS):
+            return u'{0} files come from 3D views: choose Views and schedules above.'.format(
+                u' and '.join(fmt.upper() for fmt in formats))
+        if views:
+            return (u'Tick views or schedules in the list above.' if not chosen
+                    else u'The ticked views make no file in the ticked formats.')
+        if not sources:
+            return u'No sheets to show. Check the search and the filters.'
+        if chosen and 'pdf' not in formats:
+            return u'The ticked sheets have no schedules to write to Excel.'
+        return u'Tick sheets on the Sheets page: their files are listed here.'
+
     def _show_list_state(self):
-        window = self.window
-        shown = set(row.Id for row in window._visible)
-        hidden = sum(1 for row in window._ticked() if row.Id not in shown)
+        sources, chosen = self._sources(), self._ticked_ids()
+        shown = set(source['id'] for source in sources)
+        hidden = len(chosen - shown)
         ticked = sum(1 for row in self._rows if row.IsSelected)
-        joined = self._settings['pdf_options']['mode'] != 'per_sheet' and 'pdf' in self._settings['formats']
-        left_out = sum(1 for row in window._visible if row.IsSelected
-                       and source_key(row.data, 'pdf') in self._skipped) if joined else 0
+        joined = self._settings['pdf_options']['mode'] != 'per_sheet' and 'pdf' in self._formats()
+        left_out = sum(1 for source in sources if source['id'] in chosen
+                       and source_key(source, 'pdf') in self._skips[self.kind]) if joined else 0
+        word = WORDS[self.kind]
         if hidden:
             note = u'{0} hidden by filters will not be exported.'.format(counted(hidden, 'ticked sheet'))
         elif left_out:
             note = (u'{0} left out of the PDF: its PDF was unticked here before. '
-                    u'Untick and tick the sheet to add it.'.format(counted(left_out, 'ticked sheet')))
-        elif self._rows and not ticked:
+                    u'Untick and tick the {1} to add it.'.format(counted(left_out, 'ticked ' + word), word))
+        elif self._rows and not ticked and self.kind == 'sheets':
             note = u'Tick the files to export. Ticks are shared with the Sheets page.'
         else:
             note = u''
         self.UI_list_note.Text = note
-        if self._rows:
-            empty = u''
-        elif not self._settings['formats'] or not set(plan.PAGE_FORMATS) & set(self._settings['formats']):
-            empty = u'Tick PDF or DWG on the right.'
-        elif not window._visible:
-            empty = u'No sheets to show. Check the search and the filters.'
-        else:
-            empty = u'Tick sheets on the Sheets page: they go into one PDF here.'
+        self._show_issue()
+        note = plan.left_out_note(self._settings, self.kind, sources, chosen, self._unavailable())
+        self.UI_formats_note.Text = note
+        self.UI_formats_note.Visibility = Visibility.Visible if note else Visibility.Collapsed
+        empty = u'' if self._rows else self._empty_text(sources, chosen)
         self.UI_empty.Text = empty
         self.UI_empty.Visibility = Visibility.Visible if empty else Visibility.Collapsed
         self._header_tick.IsChecked = False if not ticked else True if ticked == len(self._rows) else None
@@ -518,19 +793,17 @@ class ExportPage(UserControl):
         self._commit_cell()  # The grid cannot be refreshed while a file name is being typed.
         if self._editing:
             return
-        window = self.window
-        formats = [fmt for fmt in self._settings['formats'] if fmt in plan.PAGE_FORMATS]
-        joined = () if self._settings['pdf_options']['mode'] == 'per_sheet' else ('pdf',)
-        before = set(row.Id for row in window._ticked())
-        after, self._skipped = plan.set_file_ticks([row.data for row in rows], value, before, self._skipped,
-                                                   formats, joined)
+        joined = ('schedules',) if self._settings['pdf_options']['mode'] == 'per_sheet' else ('pdf', 'schedules')
+        by_id = dict((source['id'], source) for source in self._sources())
+        before = self._ticked_ids()
+        after, self._skips[self.kind] = plan.set_file_ticks(
+            [row.data for row in rows], value, before, self._skips[self.kind], self._formats(), joined,
+            supported=lambda sid, fmt: sid in by_id and plan.makes_file(by_id[sid], fmt))
         for row in rows:
             row.IsSelected = bool(value)
-        by_id = window._row_by_id
-        window._set_ticks([by_id[sid] for sid in after - before if sid in by_id], True)
-        window._set_ticks([by_id[sid] for sid in before - after if sid in by_id], False)
+        self._set_ticked_ids(after, before)
         self.UI_files_grid.Items.Refresh()
-        window._update_status()
+        self.window._update_status()
 
     @_ui_guard('Tick all files')
     def UIe_tick_all(self, sender, args):
@@ -564,9 +837,9 @@ class ExportPage(UserControl):
         if text == row.Stem:
             return
         if text:
-            self._overrides[row.Key] = text
+            self._names[self.kind][row.Key] = text
         else:
-            self._overrides.pop(row.Key, None)
+            self._names[self.kind].pop(row.Key, None)
         self._forget_results()
         self._schedule()
 
@@ -579,7 +852,7 @@ class ExportPage(UserControl):
         window = self.window
         menu = window._new_menu()
         menu.Items.Add(window._menu_item(u'Use the pattern again', self.UIe_use_pattern,
-                                         enabled=any(row.Key in self._overrides for row in rows)))
+                                         enabled=any(row.Key in self._names[self.kind] for row in rows)))
         menu.Items.Add(window._menu_item(u'Open file', self.UIe_open_file, tag=rows[0].FullPath,
                                          enabled=len(rows) == 1 and os.path.isfile(rows[0].FullPath)))
         window._open_menu(menu, self.UI_files_grid, PlacementMode.MousePoint)
@@ -587,7 +860,7 @@ class ExportPage(UserControl):
     @_ui_guard('File name')
     def UIe_use_pattern(self, sender, args):
         for row in self.UI_files_grid.SelectedItems:
-            self._overrides.pop(row.Key, None)
+            self._names[self.kind].pop(row.Key, None)
         self._forget_results()
         self._schedule()
 
@@ -618,11 +891,12 @@ class ExportPage(UserControl):
         self._forget_results()
         self._rebuild()  # The files are planned from what is ticked right now.
         rows = [row.data for row in self._rows]
-        reason = plan.block_reason(rows, self._settings['root'], self._settings['formats'])
+        reason = self._block_reason(rows)
         if reason:
             self._set_message(reason)
             return
-        window.submit_export(plan.payload(rows, self._settings, self._settings['root'], self._profile))
+        window.submit_export(plan.payload(rows, self._settings, self._settings['root'], self._profile, self.kind,
+                                          self._sheet_data(), self._ids_ready))
 
 
 class ProfileNameDialog(OABaseWindow):

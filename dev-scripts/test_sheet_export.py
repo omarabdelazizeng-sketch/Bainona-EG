@@ -25,6 +25,7 @@ from bainona.path_planner import (
     POLICY_SKIP,
     POLICY_SUFFIX,
 )
+from bainona import sheet_export  # noqa: E402
 from bainona.sheet_export import (
     run_export,
     longest_companion_path,
@@ -1033,6 +1034,65 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
             self.assertEqual(len(uiapp.DialogBoxShowing.handlers), 0)
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
+
+    def test_a_fatal_error_is_not_hidden_and_marks_pending(self):
+        self._install_revit_mocks()
+
+        class Doc(object):
+            IsModifiable = IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+            def Export(self, *args):
+                raise sheet_export.ExportPendingError('Revit is still undoing')
+
+        adapter = RevitExportAdapter(Doc())
+        folder = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(sheet_export.ExportPendingError):
+                adapter.export(ExportJob('dwg', [101], 'A-101'), folder)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertTrue(adapter.pending)
+
+    def test_decimal_symbol_follows_the_project(self):
+        class Units(object):
+            DecimalSymbol = 'comma'
+
+        class Doc(object):
+            def GetUnits(self):
+                return Units()
+
+        class DB(object):
+            class DecimalSymbol(object):
+                Comma = 'comma'
+
+        self.assertEqual(sheet_export.decimal_symbol(Doc(), DB), ',')
+        Units.DecimalSymbol = 'dot'
+        self.assertEqual(sheet_export.decimal_symbol(Doc(), DB), '.')
+        self.assertEqual(sheet_export.decimal_symbol(object(), DB), '.')
+
+    def test_a_locked_ids_report_says_so_and_keeps_the_check(self):
+        from bainona import ids_check
+        kept = ids_check.run_check, ids_check.write_ids_report
+
+        def locked(result, path):
+            raise IOError('in use')
+
+        ids_check.run_check = lambda **unused: {'ok': True, 'specifications': [{'name': 'S', 'status': 'pass'}]}
+        ids_check.write_ids_report = locked
+        folder = tempfile.mkdtemp()
+        try:
+            primary = {'is_primary': True, 'filename': 'm.ifc', 'stem': 'm', 'state': 'exported'}
+            job = ExportJob('ifc', [5], 'm', '', {'ids_check': True, 'ids_path': 'r.ids'})
+            report = sheet_export._ids_post_process(job, [primary], folder, None, lambda name: None)
+        finally:
+            ids_check.run_check, ids_check.write_ids_report = kept
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertEqual(report['state'], 'failed')
+        self.assertIn('open in another program', report['reason'])
+        self.assertIn('IDS: 1 passed', primary['reason'])
 
     def test_adapter_dwg_xref_precheck_raises_when_path_exceeds_259(self):
         db = self._install_revit_mocks()

@@ -209,6 +209,7 @@ class SheetStudioWindow(OABaseWindow):
         self._refresh_due = False
         self._export_page = None  # Created the first time the Export page is opened.
         self._export_locked = self._search_waiting = False
+        self._settled = u''  # The footer message of the last finished action.
         self._export_data = None
         wpf.LoadComponent(self, os.path.join(HERE, 'SheetStudioNextUI.xaml'))
         OABaseWindow.__init__(self)
@@ -276,11 +277,24 @@ class SheetStudioWindow(OABaseWindow):
             self._unresolved = data['unresolved']
         elif kind == 'load':
             note = self._apply_snapshot(data)
-            self._set_message(((data.get('message') or u'') + note).strip(u' ·'))
+            self._settled = ((data.get('message') or u'') + note).strip(u' ·')
+            self._set_message(self._settled)
+        elif kind == 'export_views':
+            self._set_message(self._settled)  # Not this read's news: keep what the last action said.
+            if self._export_page is not None:
+                self._export_page.on_views(data['views'])
+        elif kind == 'ids_matched':
+            self._set_message(u'')
+            if self._export_page is not None:
+                self._export_page.on_ids_matched(data['failures'])
+        elif kind == 'note':
+            self._settled = data['message']
+            self._set_message(self._settled)
         elif kind == 'export_lock':
             self._set_export_lock(data['locked'])
         elif kind == 'exported':
-            self._set_message(data['summary'])
+            self._settled = data['summary']
+            self._set_message(self._settled)
             if self._export_page is not None:
                 self._export_page.on_result(data)
         elif kind == 'model_changed':
@@ -290,7 +304,7 @@ class SheetStudioWindow(OABaseWindow):
             self.UI_loading.Visibility = Visibility.Collapsed
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
             if self._export_page is not None:
-                self._export_page.take_note()  # The list was not refreshed, so do not say so later.
+                self._export_page.on_error()
             self._set_message(data['message'])
         self._update_controls()
 
@@ -337,6 +351,12 @@ class SheetStudioWindow(OABaseWindow):
     def UIe_export(self, sender, args):
         if self._export_page is not None:
             self._export_page.start_export()
+
+    def submit_read(self, action, argument=None, settled=None):
+        """Export page reads (views, IDS elements). ``settled``: the footer text to go back to."""
+        if settled is not None:
+            self._settled = settled
+        self.handler.submit((action, argument))
 
     def submit_export(self, payload):
         """``payload`` is JSON text: the request queue accepts plain values only."""

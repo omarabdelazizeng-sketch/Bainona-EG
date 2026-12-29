@@ -15,6 +15,7 @@ from System.Windows.Interop import WindowInteropHelper
 from System.Windows.Threading import (DispatcherPriority, Dispatcher, DispatcherFrame,
                                       DispatcherOperationCallback)
 import time
+from bainona.path_planner import format_extension
 from bainona.wpf import OABaseWindow
 
 try:
@@ -45,8 +46,9 @@ class ProgressRow(object):
         self.JobId = job.job_id
         self.Number = str(index)
         self.Name = job.primary_stem
-        self.Format = job.format.upper()
-        self.FileName = job.primary_stem + '.' + job.format
+        extension = format_extension(job.format, options=job.options)
+        self.Format = extension[1:].upper()
+        self.FileName = job.primary_stem + extension
         self.Status = 'Queued'
         self.StatusIcon = u'\ue823'
         self.SizeTime = ''
@@ -108,14 +110,13 @@ class ExportProgressWindow(OABaseWindow):
         elapsed = event.get('elapsed_s')
         elapsed = elapsed if elapsed is not None else 0
         row = self._by_id.get(job_id)
+        name = row.FileName if row is not None else event.get('stem', '')
         if state == 'planned':
             self._job_started[job_id] = elapsed
-            self.UI_progress_headline.Text = u'Exporting {0} of {1} · {2}.{3}'.format(
-                index, total, event.get('stem', ''), event.get('format', ''))
+            self.UI_progress_headline.Text = u'Exporting {0} of {1} · {2}'.format(index, total, name)
         else:
             self._completed.add(job_id)
-            self.UI_progress_headline.Text = u'{0} {1} of {2} · {3}.{4}'.format(
-                state.capitalize(), index, total, event.get('stem', ''), event.get('format', ''))
+            self.UI_progress_headline.Text = u'{0} {1} of {2} · {3}'.format(state.capitalize(), index, total, name)
         if row is not None:
             row.Status = 'Exporting' if state == 'planned' else state.capitalize()
             row.StatusIcon = {'Exported': u'\ue73e', 'Failed': u'\ue711',

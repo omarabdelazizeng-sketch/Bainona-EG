@@ -110,6 +110,16 @@ class RecordIssueTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.test_root, ignore_errors=True)
 
+    def test_the_ids_failures_stay_out_of_the_issue_record(self):
+        manifest = create_manifest(user='omar', jobs=[], files=[])
+        manifest['files'] = [{'job_id': 'j', 'filename': 'a.ifc', 'is_primary': True, 'hash_sha256': 'h', 'state': 'exported',
+                              'ids_check': {'ok': True, 'specifications': [{'name': 'S', 'failures': [{'global_id': 'g'}] * 9}]}}]
+        issue = new_issue(self.test_root, 'Tender', '', 'omar', 'M', 'k')
+        with open(record_issue(issue, manifest, []), 'rb') as stream:
+            text = stream.read().decode('utf-8')
+        self.assertNotIn('global_id', text)
+        self.assertEqual(len(manifest['files'][0]['ids_check']['specifications'][0]['failures']), 9)  # Still in memory.
+
     def test_record_issue_immutable_second_write_refused(self):
         issue = new_issue(
             self.test_root, 'Tender', 'Contractor', 'omar', 'Model A', 'key-a')
@@ -279,6 +289,17 @@ class RegenerateRegisterTests(unittest.TestCase):
         self.assertEqual(m_row1[9], 'Civil')
         self.assertEqual(m_row1[12], '101')
         self.assertEqual(m_row1[13], 'uid-101')
+
+    def test_an_unreadable_issue_record_is_reported(self):
+        issue = new_issue(self.test_root, 'Review', 'Client', 'omar', 'Tower', 'k1')
+        record_issue(issue, create_manifest(user='omar', jobs=[], files=[]), [])
+        broken = os.path.join(self.test_root, REGISTER_DIR_NAME, 'issues', 'broken.json')
+        with open(broken, 'w') as stream:
+            stream.write('{half')
+        result = regenerate_register(self.test_root)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual(len(result['warnings']), 1)
+        self.assertIn('broken.json', result['warnings'][0])
 
     def test_excel_lock_simulation_and_recovery(self):
         issue = new_issue(self.test_root, 'Review', 'Client', 'omar', 'Tower', 'k1')

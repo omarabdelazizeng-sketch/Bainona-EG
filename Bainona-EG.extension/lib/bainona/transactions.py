@@ -85,6 +85,15 @@ def is_open(tx):
         return False
 
 
+def is_pending(tx):
+    """True while Revit still waits for its own failure processing: the change is
+    neither saved nor undone, and no further API work may start."""
+    try:
+        return tx.GetStatus() == TransactionStatus.Pending
+    except Exception:
+        return False
+
+
 def safe_rollback(tx):
     """Roll back only a still-open transaction; never raises.
     Returns True if a rollback was performed."""
