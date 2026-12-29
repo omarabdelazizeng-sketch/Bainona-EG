@@ -33,7 +33,7 @@ Bainona-EG.extension/
 │   ├── Coordination.panel/   Builder Work Manager · Relinquish All Mine · Workset Rules
 │   ├── Dev.panel/            About Bainona · Theme · Panels
 │   ├── Electrical.panel/     col1.stack: Panel Load Bridge (+ families/ carrier .rfa) · Panel Filling
-│   ├── Families.panel/       Family Reloader
+│   ├── Families.panel/       Family Purge · Family Reloader
 │   ├── Help.panel/           Report Bug · View Logs
 │   ├── Links.panel/          Link Manager (Site Audit inside) · Sync Link Coords · Link to All Sites · DWG Layers
 │   ├── model.panel/          RampBuilder · Tread Numbers · Renumber

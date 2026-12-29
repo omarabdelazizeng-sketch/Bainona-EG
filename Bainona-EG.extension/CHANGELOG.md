@@ -5,13 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.64.1]
+## [1.65.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.65.0]
+### Added (Family Purge 1.1.0.0, tested in Revit 2024 and 2025; `lib/` changed, restart Revit)
+- **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their
+  real sizes. **Clean inside** removes unused content in each ticked family and loads it back; **Delete unused**
+  removes families Revit lists as unused. Originals are kept in `Documents\Bainona Family Backups`. Open models are
+  not saved; closed ones are saved after a backup copy, or synced when workshared. Revit warnings never stop a scan;
+  they are listed after a clean or delete.
+- **Tick grids:** `enable_range_tick` has a new option, `tick_column`. Shift-click on a tick box ticks the range, and
+  a click on a highlighted row's tick box changes every highlighted row. Only Family Purge uses it so far.
+- **Checks:** `dev-scripts/wpf_clicks` runs a tool window outside Revit and clicks it for real.
+### Changed
+- **Relinquish All Mine:** its file checks moved to `lib/bainona/model_files.py`, shared with Family Purge. No change
+  in behaviour intended.
 
 ## [1.64.0]
 ### Added (tooltip clips; the Renumber clip was seen playing in Revit 2024)

@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
 sys.path.insert(0, LIB)
-from bainona.grid_ticks import enable_range_tick, next_tick_state
+from bainona.grid_ticks import enable_range_tick, next_tick_state, rows_for_click
 
 
 class TickStateTests(unittest.TestCase):
@@ -45,6 +45,25 @@ class TickStateTests(unittest.TestCase):
         with patch('builtins.__import__', side_effect=no_wpf):
             spec.loader.exec_module(module)
             self.assertIs(module.next_tick_state([False]), True)
+
+
+class RowsForClickTests(unittest.TestCase):
+    rows = ['a', 'b', 'c', 'd', 'e']
+
+    def test_plain_click(self):
+        self.assertEqual(rows_for_click(self.rows, ['a'], 'c', 'a', False), (['c'], None))
+
+    def test_shift_both_directions_copies_the_last_box(self):
+        self.assertEqual(rows_for_click(self.rows, [], 'd', 'b', True), (['b', 'c', 'd'], 'b'))
+        self.assertEqual(rows_for_click(self.rows, [], 'b', 'd', True), (['b', 'c', 'd'], 'd'))
+
+    def test_shift_without_a_usable_start(self):
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', None, True), (['c'], None))
+        self.assertEqual(rows_for_click(self.rows, [], 'c', 'gone', True), (['c'], None))
+
+    def test_highlighted_rows(self):
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'c', 'e', False), (['a', 'c'], None))
+        self.assertEqual(rows_for_click(self.rows, ['a', 'c'], 'd', 'e', False), (['d'], None))
 
 
 class Visual(object):
