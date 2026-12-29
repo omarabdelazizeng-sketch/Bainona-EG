@@ -644,6 +644,7 @@ class SheetStudioWindow(OABaseWindow):
         if editing is None or editor is None:
             return
         editing['editor'] = editor
+        self._update_buttons()  # Apply and Preview take the value being typed, also when it is the first edit.
         row, field = editing['row'], editing['field']
         if isinstance(editor, ComboBox):
             editor.ItemsSource = [t['label'] for t in self._tb_types]
@@ -681,6 +682,7 @@ class SheetStudioWindow(OABaseWindow):
         if isinstance(editor, ComboBox):
             index = editor.SelectedIndex
             if not 0 <= index < len(self._tb_types):
+                self.Dispatcher.BeginInvoke(Action(self._after_cancel))
                 return
             value = self._tb_types[index]['id']
         else:
@@ -701,6 +703,7 @@ class SheetStudioWindow(OABaseWindow):
     def _after_cancel(self):
         if self._refresh_due:
             self._refresh_view()
+        self._update_buttons()
 
     @_ui_guard('Edit')
     def UIe_grid_text(self, sender, args):
@@ -1142,6 +1145,7 @@ class SheetStudioWindow(OABaseWindow):
         staged = len(self._staged)
         blocked = len(set(self._problems) & set(self._staged))
         ticked = len(self._ticked())
+        typing = self._editing is not None  # Clicking a button commits the open cell first.
         labels = (None, u'Duplicate', u'Rename selected…', u'Delete', None)  # Same order as _write_buttons.
         for button, tip, label in zip(self._write_buttons, self._button_tips, labels):
             if label is not None:  # Acts on the ticked sheets: show the count, need at least one.
@@ -1153,9 +1157,10 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_blocked_count.Text = u'{0} blocked'.format(blocked)
         self.UI_blocked_count.Visibility = Visibility.Visible if blocked else Visibility.Collapsed
         self.UI_btn_discard.IsEnabled = bool(staged) and not self._sent
-        self.UI_btn_preview.IsEnabled = bool(staged)
-        self.UI_btn_apply.Content = u'Apply {0}'.format(counted(staged, 'change'))
-        self.UI_btn_apply.IsEnabled = bool(staged - blocked) and idle
+        self.UI_btn_preview.IsEnabled = bool(staged) or typing
+        self.UI_btn_apply.Content = (u'Apply changes' if typing and not staged
+                                     else u'Apply {0}'.format(counted(staged, 'change')))
+        self.UI_btn_apply.IsEnabled = (bool(staged - blocked) or typing) and idle
 
     @_ui_guard('Refresh')
     def UIe_refresh(self, sender, args):
