@@ -201,6 +201,10 @@ elements that DGN cannot hold.
 | A7 | Old | From Excel with an unknown title block name: shown as Ready, then created with no title block | Revit (sheet made with none), Code (name dropped) |
 | A16, A17, A19, A20, A21 | Old | Views column shows raw text; "One sheet per ticked view" does nothing; skipped rows undercounted; `{Level Elevation}` empty; wrong count in the number preview | Audit |
 
+**Fixed in 1.69.0** (Sheet Studio 1.9.0.0): all rows above in the new button. In the old button only A7 (shared `lib/`
+code). Changed from the plan: the writes are in the new `ssn_new_writes.py`, not in `new_sheets.create_sheets` /
+`convert_placeholders`, so New sheets and Duplicate copy a sheet with the same code.
+
 ### Phases 5 and 6 — Excel
 
 | ID | Tool | What happens | Proof |
