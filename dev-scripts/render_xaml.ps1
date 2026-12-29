@@ -83,6 +83,16 @@ try {
     exit 2
 }
 
+# A page (UserControl) is drawn inside a plain window, with its own names.
+if ($win -isnot [Windows.Window]) {
+    $page = $win
+    $win = New-Object Windows.Window
+    $win.Width = 1140; $win.Height = 1000
+    $win.SetResourceReference([Windows.Controls.Control]::BackgroundProperty, 'BgPage')
+    [Windows.NameScope]::SetNameScope($win, [Windows.NameScope]::GetNameScope($page))
+    $win.Content = $page
+}
+
 # --- theme, exactly as OABaseWindow applies it --------------------------------
 # PowerShell treats a ResourceDictionary as a hashtable, so "$d.Source = x"
 # would add a KEY named Source. Set the CLR property through reflection.
