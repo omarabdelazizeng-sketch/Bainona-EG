@@ -190,6 +190,10 @@ when its phase starts.
 | P6 | Both | A DWF / IFC transaction left Pending is not noticed | Audit |
 | E18, E19, E21, E22, E23, E24 | Both | Empty purpose tokens in folders; column widths; DGN xref count; empty issue folder left; profile shown as changed; unreadable issue skipped silently | E21 Code, rest Audit |
 
+**Fixed in 1.68.0** (Sheet Studio 1.8.0.0): all rows above in the new button. In the old button only the ones in shared
+`lib/` code: E7, E8, E14, P6, E19, E24. Found while testing and fixed in both: a DGN of a 3D view failed on Revit's question about
+elements that DGN cannot hold.
+
 ### Phase 4 — New sheets and placeholders
 
 | ID | Tool | What happens | Proof |
