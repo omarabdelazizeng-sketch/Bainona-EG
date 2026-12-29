@@ -119,7 +119,8 @@ def filter_clouds(clouds, revision_ids=None, where='all', sheet_numbers=None):
     clouds : iterable of dict
         Cloud rows built via make_cloud_row.
     revision_ids : iterable of int, optional
-        Only include clouds belonging to these revision IDs. None or empty matches all.
+        Only include clouds belonging to these revision IDs. None matches all;
+        an EMPTY list matches nothing (no revision ticked must never mean every cloud).
     where : str
         'all' / 'both' : all clouds
         'sheets' / 'only_on_sheets' / 'on_sheets' : owner view is a sheet
@@ -132,7 +133,7 @@ def filter_clouds(clouds, revision_ids=None, where='all', sheet_numbers=None):
     -------
     list of dict
     """
-    rev_filter = set(id_int(r) for r in revision_ids) if revision_ids else None
+    rev_filter = set(id_int(r) for r in revision_ids) if revision_ids is not None else None
     sheet_filter = set(text_type(s) for s in sheet_numbers) if sheet_numbers is not None else None
 
     where_clean = (where or 'all').lower()
@@ -370,7 +371,7 @@ def remove_revision_clouds(doc, payload):
     ----------
     doc : Autodesk.Revit.DB.Document
     payload : dict
-        - revision_ids : list of int (target revisions)
+        - revision_ids : list of int (target revisions); missing or None = all, empty = none
         - where : str ('all', 'sheets', 'views')
         - sheet_numbers : list of str, optional (selected sheet numbers)
         - delete_tags : bool (whether to delete attached revision tags, default True)
@@ -399,7 +400,8 @@ def remove_revision_clouds(doc, payload):
 
     delete_tags = bool(payload.get('delete_tags', True))
     keep_on_sheets = bool(payload.get('keep_on_sheets', True))
-    target_revision_ids = set(id_int(r) for r in payload.get('revision_ids', []))
+    revision_ids = payload.get('revision_ids')
+    target_revision_ids = None if revision_ids is None else set(id_int(r) for r in revision_ids)
     where_scope = payload.get('where', 'all')
     sheet_numbers = payload.get('sheet_numbers')
 
@@ -417,7 +419,7 @@ def remove_revision_clouds(doc, payload):
     else:
         candidates = filter_clouds(
             fresh_clouds,
-            revision_ids=target_revision_ids if target_revision_ids else None,
+            revision_ids=target_revision_ids,
             where=where_scope,
             sheet_numbers=sheet_numbers
         )

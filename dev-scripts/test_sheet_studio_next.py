@@ -22,7 +22,7 @@ BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
 OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
-VERSION = '1.5.0.0'
+VERSION = '1.6.0.0'
 PENDING = '[02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
 PENDING_EDITING = ('[02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
                    'multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; '
@@ -189,9 +189,9 @@ class SheetStudioEditingTests(unittest.TestCase):
         source = read(os.path.join(BUTTON, 'ssn_window.py'))
         self.assertNotRegex(source, r'(?m)^(import|from)\s+ssn_actions\b')
         for call in ('ssn_actions.new_sheets_request(self,', 'ssn_actions.duplicate_request(self,',
-                     'ssn_actions.rename_request(self,', 'ssn_actions.delete_request(self,'):
+                     'ssn_actions.rename_edits(self,', 'ssn_actions.delete_request(self,'):
             self.assertIn(call, source)
-        self.assertIn("self._submit_write(('apply',", source)
+        self.assertEqual(source.count("self._submit_write(('apply',"), 1)  # Rename uses it too.
         self.assertIn('validate_sheet_edits(self._all_data', source)
 
     def test_handler_dispatch(self):
@@ -199,8 +199,38 @@ class SheetStudioEditingTests(unittest.TestCase):
         self.assertNotRegex(source, r'(?m)^(import|from)\s+ssn_writes\b')
         self.assertIn("elif action == 'apply':", source)
         self.assertIn('action not in ssn_writes.ACTIONS', source)
-        self.assertIn('ssn_writes.run(doc, request[:-1])', source)
-        self.assertIn('self._load(doc, request[-1], message)', source)
+        self.assertIn('ssn_writes.run(uidoc, request[:-1])', source)
+        self.assertIn("result['new_ids'] = list(report['new_ids'])", source)
+
+    def test_every_control_used_in_code_exists_in_its_xaml(self):
+        files = {'ssn_window.py': ('SheetStudioNextUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml'),
+                 'ssn_actions.py': ('NewSheetsNextUI.xaml', 'DuplicateNextUI.xaml', 'RenameNextUI.xaml',
+                                    'DeleteNextUI.xaml'),
+                 'ssn_preview.py': ('PreviewChangesUI.xaml',)}
+        for code, xamls in files.items():
+            known = set(name for xaml in xamls for name in named(os.path.join(BUTTON, xaml)))
+            used = set(re.findall(r'self\.(UI_\w+)', read(os.path.join(BUTTON, code))))
+            self.assertEqual(sorted(used - known), [], code)
+
+    def test_rename_preview_never_enters_edit_mode(self):
+        # Items.Refresh() raises while a row is in edit mode; ticking refreshes on every click.
+        self.assertRegex(read(os.path.join(BUTTON, 'RenameNextUI.xaml')), r'x:Name="UI_preview"[^>]*IsReadOnly="True"')
+
+    def test_toolbar_writers_are_safe(self):
+        writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
+                                     ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))
+        self.assertIn("ACTIONS = ('new_sheets', 'duplicate', 'delete')", writes)
+        for source in (writes, duplicate, delete):
+            self.assertNotRegex(source, r'\.(Commit|Assimilate)\(\)')
+            self.assertNotIn('DeleteWarning', source)
+        for source in (duplicate, delete):
+            self.assertIn('_blocked_reason(doc,', source)
+        # The active view is left before the transaction opens.
+        self.assertLess(delete.index('switch_error = _switch_active('), delete.index('run_group(doc,'))
+        # Equal box centres moved the drawing by 2 ft; Create refused parts of a split schedule.
+        self.assertIn('SetBoxCenter(_aligned_center(', duplicate)
+        self.assertNotIn('ScheduleSheetInstance.Create', duplicate)
+        self.assertIn('revision.Issued', read(os.path.join(BUTTON, 'ssn_apply.py')))
 
     def test_writer_is_one_undo_step_with_read_back(self):
         source = read(os.path.join(BUTTON, 'ssn_apply.py'))

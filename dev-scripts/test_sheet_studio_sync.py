@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sheet Studio Excel-link diff and rename preview. No Revit, WPF or packages."""
+"""Sheet Studio Excel-link diff. No Revit, WPF or packages."""
 import os
 import sys
 import unittest
@@ -198,54 +198,6 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(d['new'][0]['collection'], u'ST')
         self.assertIn(u'AR / 101', d['problems'][0]['message'])
         self.assertEqual([m['id'] for m in d['missing']], [2])
-
-
-class RenameTests(unittest.TestCase):
-    ITEMS = [{'id': 1, 'number': u'A-101', 'name': u'Plan'},
-             {'id': 2, 'number': u'A-102', 'name': u'Section'}]
-
-    def run_preview(self, *args, **kwargs):
-        return [(r['new'], r['status']) for r in S.rename_preview(self.ITEMS, *args, **kwargs)]
-
-    def test_prefix_and_suffix(self):
-        self.assertEqual(self.run_preview('number', 'prefix', u'X'), [(u'XA-101', 'ok'), (u'XA-102', 'ok')])
-        self.assertEqual(self.run_preview('name', 'suffix', u' - L1'),
-                         [(u'Plan - L1', 'ok'), (u'Section - L1', 'ok')])
-
-    def test_replace_is_literal_case_sensitive_all_occurrences(self):
-        items = [{'id': 1, 'number': u'A.1.a.1', 'name': u'x'}]
-        out = S.rename_preview(items, 'number', 'replace', u'', find=u'.1', replace=u'-9')
-        self.assertEqual(out[0]['new'], u'A-9.a-9')
-        out = S.rename_preview(items, 'number', 'replace', u'', find=u'a', replace=u'B')
-        self.assertEqual(out[0]['new'], u'A.1.B.1')
-
-    def test_unchanged(self):
-        self.assertEqual(self.run_preview('name', 'replace', u'', find=u'zzz', replace=u'y'),
-                         [(u'Plan', 'unchanged'), (u'Section', 'unchanged')])
-
-    def test_set_to_same_number_is_duplicate_names_are_not(self):
-        self.assertEqual(self.run_preview('number', 'set', u'Z-1'), [(u'Z-1', 'duplicate'), (u'Z-1', 'duplicate')])
-        self.assertEqual(self.run_preview('name', 'set', u'Same'), [(u'Same', 'ok'), (u'Same', 'ok')])
-
-    def test_duplicate_with_other_numbers(self):
-        out = self.run_preview('number', 'replace', u'', find=u'101', replace=u'900', other_numbers=[u'A-900'])
-        self.assertEqual(out, [(u'A-900', 'duplicate'), (u'A-102', 'unchanged')])
-
-    def test_empty(self):
-        self.assertEqual(self.run_preview('name', 'set', u'  ')[0][1], 'empty')
-
-    def test_hidden(self):
-        self.assertEqual(self.run_preview('number', 'suffix', u'​')[0][1], 'hidden')
-
-    def test_invalid_revit_characters(self):
-        self.assertEqual(self.run_preview('number', 'prefix', u'[X]')[0][1], 'invalid')
-        self.assertEqual(self.run_preview('number', 'prefix', u'X/')[0][1], 'ok')
-
-    def test_bad_arguments(self):
-        with self.assertRaises(ValueError):
-            S.rename_preview(self.ITEMS, 'number', 'regex', u'x')
-        with self.assertRaises(ValueError):
-            S.rename_preview(self.ITEMS, 'title', 'set', u'x')
 
 
 class ReviewRegressionTests(unittest.TestCase):

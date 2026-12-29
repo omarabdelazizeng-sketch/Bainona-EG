@@ -168,7 +168,7 @@
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <Grid Margin="0,0,0,14">
-                            <TextBox x:Name="UI_search" Height="32" VerticalContentAlignment="Center" ToolTip="Search sheet number, name and shown parameter columns" TextChanged="UIe_search_changed"/>
+                            <TextBox x:Name="UI_search" Height="32" VerticalContentAlignment="Center" ToolTip="Search sheet number, name and shown parameter columns (Ctrl+F)" TextChanged="UIe_search_changed"/>
                             <TextBlock x:Name="UI_search_hint" Text="Search sheets" Foreground="{DynamicResource TextMuted}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0"/>
                         </Grid>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -191,6 +191,18 @@
                                         </StackPanel>
                                     </Expander.Header>
                                     <StackPanel x:Name="UI_filter_collection"/>
+                                </Expander>
+                                <Expander x:Name="UI_section_parameter" Style="{StaticResource SSN_FilterSection}" Expanded="UIe_section_toggled" Collapsed="UIe_section_toggled">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="UI_parameter_title" Text="Parameter" Style="{StaticResource SSN_SectionTitle}" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                                            <Border x:Name="UI_badge_parameter" Style="{StaticResource SSN_Badge}"><TextBlock x:Name="UI_badge_parameter_text" Style="{StaticResource SSN_BadgeText}"/></Border>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel>
+                                        <ComboBox x:Name="UI_parameter_choice" Height="28" Margin="0,0,0,8" ToolTip="Choose the sheet parameter to filter by" SelectionChanged="UIe_parameter_chosen"/>
+                                        <StackPanel x:Name="UI_filter_parameter"/>
+                                    </StackPanel>
                                 </Expander>
                                 <Expander x:Name="UI_section_revision" Style="{StaticResource SSN_FilterSection}" Expanded="UIe_section_toggled" Collapsed="UIe_section_toggled">
                                     <Expander.Header>
@@ -234,7 +246,7 @@
                         <StackPanel x:Name="UI_toolbar_actions" Orientation="Horizontal">
                             <Button x:Name="UI_btn_new" ToolTipService.ShowOnDisabled="True" Content="New sheet" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_new_sheets" ToolTip="Create new sheets"/>
                             <Button x:Name="UI_btn_duplicate" ToolTipService.ShowOnDisabled="True" Content="Duplicate" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_duplicate" ToolTip="Duplicate the ticked sheets"/>
-                            <Button x:Name="UI_btn_rename" ToolTipService.ShowOnDisabled="True" Content="Rename selected&#x2026;" MinWidth="140" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rename" ToolTip="Rename or renumber the ticked sheets (prefix, suffix, find and replace)"/>
+                            <Button x:Name="UI_btn_rename" ToolTipService.ShowOnDisabled="True" Content="Rename selected&#x2026;" MinWidth="140" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rename" ToolTip="Rename or renumber the ticked sheets (prefix, suffix, find and replace, counter, parameter values)"/>
                             <Button x:Name="UI_btn_delete" ToolTipService.ShowOnDisabled="True" Content="Delete" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_delete" ToolTip="Delete the ticked sheets"/>
                             <Border Width="1" Height="24" Margin="4,0,12,0" Background="{DynamicResource BorderMedium}" VerticalAlignment="Center"/>
                             <Button x:Name="UI_btn_sets" ToolTipService.ShowOnDisabled="True" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
@@ -294,7 +306,7 @@
                                         <TextBox Text="{Binding Name, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>
                                     </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Title block" Width="240" SortMemberPath="TitleBlock">
+                                <DataGridTemplateColumn Header="Title block" Width="220" SortMemberPath="TitleBlock">
                                     <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                         <Border Style="{StaticResource SSN_Cell}" Tag="{Binding TitleBlockState}" ToolTip="{Binding TitleBlockTip}">
                                             <DockPanel>
@@ -321,6 +333,16 @@
                                 <DataGridTemplateColumn Header="Current revision" Width="130" SortMemberPath="CurrentRevision" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                         <Border Style="{StaticResource SSN_Cell}" Tag="readonly" ToolTip="Read from Revit: the latest revision on this sheet"><TextBlock Text="{Binding CurrentRevision}" Style="{StaticResource SSN_CellLabel}"/></Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Revision date" Width="104" SortMemberPath="RevisionDate" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="readonly" ToolTip="Read from Revit: the date of the current revision"><TextBlock Text="{Binding RevisionDate}" Style="{StaticResource SSN_CellLabel}"/></Border>
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Views" Width="60" SortMemberPath="Views" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="readonly" ToolTip="Read from Revit: how many views are placed on this sheet"><TextBlock Text="{Binding Views}" Style="{StaticResource SSN_CellLabel}"/></Border>
                                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>

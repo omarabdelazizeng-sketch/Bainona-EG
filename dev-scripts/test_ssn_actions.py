@@ -1,5 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
-"""Offline structure and pure-helper checks for Sheet Studio action dialogs."""
+"""Offline structure checks for Sheet Studio action dialogs (planning: test_sheet_actions_logic.py)."""
 import ast
 import os
 import re
@@ -20,15 +20,6 @@ def _read(path):
     with open(path, 'r', encoding='utf-8') as stream:
         return stream.read()
 
-def _production_increment():
-    tree = ast.parse(_read(os.path.join(TOOL, 'ssn_actions.py')))
-    function = next(node for node in tree.body
-                    if isinstance(node, ast.FunctionDef) and node.name == 'increment_sheet_number')
-    module = ast.Module(body=[function], type_ignores=[])
-    namespace = {'text_type': str, 're': re}
-    exec(compile(module, 'ssn_actions.increment_sheet_number', 'exec'), namespace)
-    return namespace['increment_sheet_number']
-
 
 class SheetStudioActionTests(unittest.TestCase):
     def test_xaml_parses_and_handlers_exist(self):
@@ -43,13 +34,6 @@ class SheetStudioActionTests(unittest.TestCase):
             xaml = _read(path)
             for handler in EVENT_ATTRIBUTES.findall(xaml):
                 self.assertIn(handler, handlers, '{0} references missing {1}'.format(name, handler))
-
-    def test_increment_preserves_leading_zeroes(self):
-        increment = _production_increment()
-        self.assertEqual(increment('A-009'), 'A-010')
-        self.assertEqual(increment('A-009', 11), 'A-020')
-        self.assertEqual(increment('SHEET'), 'SHEET1')
-        self.assertEqual(increment(u'\u0634\u064a\u062a-002'), u'\u0634\u064a\u062a-003')
 
 
 if __name__ == '__main__':

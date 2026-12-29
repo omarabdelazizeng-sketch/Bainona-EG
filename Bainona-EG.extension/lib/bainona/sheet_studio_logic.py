@@ -74,8 +74,10 @@ def search_matches(row, query, shown_keys=()):
     return all(word in haystack for word in (query or '').lower().split())
 
 
-def filter_matches(row, filters, set_members, group_key):
-    """AND across groups; OR within each group. All identity uses sheet ids."""
+def filter_matches(row, filters, set_members, group_key, parameter_key=None):
+    """AND across groups; OR within each group. All identity uses sheet ids.
+
+    The 'parameter' group filters by any loaded parameter (parameter_key)."""
     for group, selected in (filters or {}).items():
         if not selected:
             continue
@@ -86,7 +88,7 @@ def filter_matches(row, filters, set_members, group_key):
             if 'hidden' in selected and not hidden_characters(row.get('number', '') + row.get('name', '')):
                 return False
         else:
-            field = {'group': group_key, 'revision': 'current_revision',
+            field = {'group': group_key, 'parameter': parameter_key, 'revision': 'current_revision',
                      'title_block': 'title_block'}.get(group)
             value = row.get('params', {}).get(field, row.get(field, '')) or u'(None)'
             if field and value not in selected:
@@ -350,7 +352,8 @@ def preference_path(name):
     return os.path.join(root, 'Bainona', 'sheet_studio', name + '.json')
 
 
-def validate_sheet_edits(rows, edits, has_collections=False, number_key='number', name_key='name'):
+def validate_sheet_edits(rows, edits, has_collections=False, number_key='number', name_key='name',
+                         block_hidden=False):
     """Return {(sheet id, parameter key): message} for detached staged edits.
 
     All final numbers participate, including unticked sheets and placeholders.
@@ -359,6 +362,8 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
     Existing raw text (notably legacy U+001F numbers) is never normalised away.
     Staged whitespace cleanup matches Sheet Manager's writer; invalid raw
     control characters are checked BEFORE stripping so they cannot disappear.
+    block_hidden also refuses invisible format characters (Sheet Studio rebuild);
+    the old tool and the Excel import only warn about them.
     """
     # Keep token machinery off the first-paint path when there are no edits.
     edits = list(edits)
@@ -383,6 +388,11 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
         if key in (number_key, name_key):
             error = revit_name_error(edit.get('value'), allow_blank=key == name_key,
                                     field='Sheet number' if key == number_key else 'Sheet name')
+            hidden = hidden_characters(edit.get('value')) if block_hidden else None
+            if not error and hidden:
+                error = u'{0} contains hidden characters: {1}'.format(
+                    'Sheet number' if key == number_key else 'Sheet name',
+                    u', '.join(u'U+{0:04X}'.format(ord(char)) for char in hidden))
             if error:
                 errors[(sid, key)] = error
     final_numbers = {}
@@ -408,6 +418,17 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
                     for other in ids if other != sid]
                 errors[(sid, number_key)] = u'Same number as {0}. {1}'.format(u'; '.join(others), detail)
     return errors
+
+
+def clipboard_column_text(values):
+    """One column of cells for Excel: quote tabs/line breaks/quotes, end every record.
+
+    Without the final line ending a last EMPTY cell could not be told apart from
+    the terminator of the row above it.
+    """
+    cells = [text_type(u'' if value is None else value) for value in values]
+    return u''.join((u'"' + cell.replace(u'"', u'""') + u'"' if any(c in cell for c in u'\r\n\t"') else cell)
+                    + u'\r\n' for cell in cells)
 
 
 def clipboard_column_values(value):
