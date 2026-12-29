@@ -1,33 +1,10 @@
 # -*- coding: utf-8 -*-
-# Settings -- ported tool, generated from its own source; see the panel README
+# Settings, 1.0.0.0, 25.12.2026 -- ported tool, generated from its own source; see the panel README
 # Author: Islam Abohadia
 
 __title__  = 'Settings'
 __author__ = 'Islam Abohadia'
-__doc__ = """Version = 1.0.0.0
-Date    = 17.12.2026
-_____________________________________________________________________
-Description:
-
-Your own workset settings: what happens when you place elements, which
-notices you see, and how the manager behaves.
-
-_____________________________________________________________________
-How-To:
-
-1. Change what you need and click Save.
-2. Restore defaults puts the original values back in the form.
-
-_____________________________________________________________________
-Notes:
-
-* Saved for this Windows user only, in the Bainona folder under AppData.
-
-_____________________________________________________________________
-Last Updates:
-- [17.12.2026] pending test -- Window no longer shows in the Windows taskbar.
-- [16.12.2026] pending test -- New options: live watcher, wrong-workset notice, show the highlighted element in Review.
-- [15.12.2026] 1.0.0.0 -- Initial release, pending test.
+__doc__ = """Your Workset Manager settings. Saved on this PC only.
 """
 
 import os

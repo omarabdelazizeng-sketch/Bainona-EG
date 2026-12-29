@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.63.0]
+## [1.65.0]
 ### Added (pending test: Sheet Studio, tool version stays 1.5.0.0)
 - **Sheets page completed.** Filter by any sheet parameter; Drawn By, Checked By, Appears In Sheet List, Revision date
   and Views columns; copy / paste a column (also from Excel), clear, fill down, right-click cell menu; Ctrl+F.
@@ -20,6 +20,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   click; issued revisions are never added or removed; new sheets are ticked and scrolled to.
 - **Remove Clouds (both Sheet Studio buttons use this code):** with no revision ticked it deleted every cloud; now it
   deletes nothing. Models that number revisions per sheet no longer stop the revision list from loading.
+
+## [1.64.0]
+### Added (tooltip clips; the Renumber clip was seen playing in Revit 2024)
+- **Tooltip clip maker** `dev-scripts/make_tooltip_clip.ps1`: draws the short clip that pyRevit plays when the mouse rests
+  on a button, from a small scene file and the tool's real window with made-up data. Nothing to install. The idea and
+  look come from IMM-Tools by Islam Abohadia (MIT); the maker is our own.
+- **Rules** for clips on all buttons: `docs/tooltip-clips.md`. `test_tooltip_clips.py` checks size, length and scenes.
+- **Renumber** has the first clip made this way.
+- `render_xaml.ps1`: `-SetProps`, `-Bounds`, `-Scale`, `-Width` and `-Height`.
+
+## [1.62.0]
+### Changed (Worksets panel, tested in Revit 2024: Review 1.1.0.0; Live Watcher, Manage, Check 1.0.0.0)
+- **Worksets panel**, the author's update of 25.12.2026 (Islam Abohadia), merged with the 1.61.0 review fixes, which
+  the office server copy does not have:
+  - **Review**: one **Move to workset** button; "Recommended" is the default in its list. A short animated tip shows it
+    the first 5 times. Columns fit their content, and greyed-out buttons say why.
+  - **Tooltips** are short and, except for Settings, play a small clip. Versions, How-To and history moved to the
+    panel's `README.md`.
+  - Fixed here: the workset picked for **Move to workset** stays picked when the page reloads (it fell back to
+    "Recommended"); the tip's timer stops when the window closes; personal settings are replaced in one step, so an
+    interrupted save cannot lose the Live Watcher on / off choice.
+  - Tested on a small one-user model. Settings is still `pending test`; sync and a second user are not tested yet.
+  - Needs a full Revit restart (the panel's own `lib/` changed).
 
 ## [1.61.2]
 ### Changed (repository checks and workflow, nothing to test in Revit)

@@ -772,7 +772,7 @@ class Watcher(object):
         if doc is None or not pairs:
             return
         moved, failed = audit.move(doc, pairs, 'Transfer to filter worksets')
-        text = u'{} moved to their target workset.'.format(_n(moved, 'element'))
+        text = u'{} moved to their recommended workset.'.format(_n(moved, 'element'))
         if failed:
             text += u' {} could not move: in a group, checked out by someone else, or pinned.'.format(
                 _n(failed, 'element'))

@@ -103,6 +103,7 @@ CHECKS = (
     ('test_family_thumbnail.py', os.path.join('dev-scripts', 'test_family_thumbnail.py')),
     ('test_relinquish_other_user.py', os.path.join('dev-scripts', 'test_relinquish_other_user.py')),
     ('test_relinquish_files.py', os.path.join('dev-scripts', 'test_relinquish_files.py')),
+    ('test_tooltip_clips.py', os.path.join('dev-scripts', 'test_tooltip_clips.py')),
 )
 WPF_CHECKS = ('test_chamfer_buttons.ps1', 'test_render_all_xaml.ps1', 'test_sheet_studio_wpf.ps1',
               'test_data_link_wpf.ps1', 'test_room_views_wpf.ps1', 'test_data_link_find_wpf.ps1')

@@ -10,6 +10,7 @@ patterns every change needs. Per-tool detail lives elsewhere and is read on dema
 | Ribbon panel visibility (Panels button) | `Bainona-EG.extension/Bainona.tab/Dev.panel/CLAUDE.md` |
 | Docs site and tutorial videos | `docs/docs-site-notes.md` |
 | Traps already paid for | `LESSONS_LEARNED.md` |
+| Tooltip clips (`tooltip.mp4`): rules and how to make one | `docs/tooltip-clips.md` |
 | Adding a tool | `docs/new-tool-checklist.md`, `/new-tool` |
 | Contributor workflow, review, CodeRabbit | `CONTRIBUTING.md`, `.coderabbit.yaml` |
 
@@ -86,6 +87,12 @@ Naming: `UIe_` event handler (`UIe_btn_reload`) · `UI_` named XAML control (`UI
   Example: `Template.panel/col1.stack/Renamer.pulldown/bundle.yaml`.
 - **A new `.panel` folder appears only after its name is added to `Bainona.tab/bundle.yaml`
   `layout:`.** Optionally tag it in `panel_prefs.DISCIPLINES` (see Dev.panel/CLAUDE.md).
+
+## Tooltip clip
+
+A tool with a workflow gets a `tooltip.mp4` (pyRevit plays it on hover) once its first Revit test has passed, and a new
+one in the same PR when its window or workflow changes. Make it with `dev-scripts/make_tooltip_clip.ps1`, made-up data
+only; rules: `docs/tooltip-clips.md`. Existing buttons get theirs when the owner asks.
 
 ## DataGrid Pattern
 
