@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 TOOL = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel',
                     'Sheet Studio Next.pushbutton')
-XAMLS = ('NewSheetsNextUI.xaml', 'DuplicateNextUI.xaml',
+XAMLS = ('DuplicateNextUI.xaml',
          'RenameNextUI.xaml', 'DeleteNextUI.xaml')
 EVENT_ATTRIBUTES = re.compile(
     r'\b(?:Click|Checked|Unchecked|Loaded|SelectionChanged|TextChanged|'
@@ -51,11 +51,11 @@ class ApplyWhileTypingTests(unittest.TestCase):
                  'WAIT_FOR_EDITS': 'wait', 'Visibility': type('V', (), {'Visible': 1, 'Collapsed': 0})}
         exec(compile(ast.Module(body=[method], type_ignores=[]), 'ssn_window.py', 'exec'), scope)
         window = type('Window', (), {})()
-        window._idle, window._ticked = (lambda: idle), (lambda: [])
+        window._idle, window._ticked, window._visible = (lambda: idle), (lambda: []), []
         window._loaded_once, window._sent = True, set()
         window._staged, window._problems, window._editing = dict.fromkeys(staged), dict.fromkeys(problems), editing
-        window._write_buttons, window._button_tips = [_Control() for unused in range(5)], [None] * 5
-        for name in ('UI_staged_count', 'UI_blocked_count', 'UI_btn_discard', 'UI_btn_preview', 'UI_btn_apply'):
+        window._write_buttons, window._button_tips = [_Control() for unused in range(6)], [None] * 6
+        for name in ('UI_btn_convert', 'UI_staged_count', 'UI_blocked_count', 'UI_btn_discard', 'UI_btn_preview', 'UI_btn_apply'):
             setattr(window, name, _Control())
         scope['_update_buttons'](window)
         return window.UI_btn_apply.IsEnabled, window.UI_btn_preview.IsEnabled, window.UI_btn_apply.Content

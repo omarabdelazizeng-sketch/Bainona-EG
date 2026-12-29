@@ -49,7 +49,7 @@ from bainona.sheet_sets import validate_set_name
 from bainona.sheet_studio_logic import (search_matches, filter_matches, hidden_characters,
                                         hidden_character_tip, visible_text, natural_sort_key,
                                         load_json, save_json, counted, validate_sheet_edits,
-                                        clipboard_column_text, clipboard_column_values)
+                                        clipboard_column_text, clipboard_column_values, SHEET, PLACEHOLDER)
 import ssn_session
 
 HERE = os.path.dirname(__file__)
@@ -57,7 +57,7 @@ TOOL = 'Sheet Studio'
 
 # Left-panel sections: (section suffix, filter group used by filter_matches).
 # 'group' + group key 'collection' is how filter_matches filters Sheet Collection.
-SECTIONS = (('sets', 'sets'), ('collection', 'group'), ('parameter', 'parameter'), ('revision', 'revision'),
+SECTIONS = (('kind', 'kind'), ('sets', 'sets'), ('collection', 'group'), ('parameter', 'parameter'), ('revision', 'revision'),
             ('title_block', 'title_block'), ('checks', 'checks'))
 GROUP_KEY = 'collection'
 # Fixed columns that can be hidden (Number and Name never can).
@@ -69,6 +69,8 @@ COLUMN_FIELDS = {'Number': 'number', 'Name': 'name', 'TitleBlock': 'title_block'
 FIELD_LABELS = {'number': u'Sheet number', 'name': u'Sheet name', 'title_block': u'Title block',
                 'revisions': u'Revisions on sheet'}
 WAIT_FOR_EDITS = u'Apply or discard edits first'
+NEW_SOURCES = (('blank', u'Blank sheets…'), ('template', u'From a template sheet…'), ('levels', u'One per level…'),
+               ('views', u'From views…'), ('excel', u'From an Excel list…'), None, ('placeholders', u'Placeholders…'))
 XMLNS = u'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
 # Parameter cell templates; {0} is the column slot (p0, p1, ...), never the raw key.
 TEXT_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SSN_Cell}}" '
@@ -82,6 +84,7 @@ YESNO_CELL = (u'<DataTemplate ' + XMLNS + u'><Border Style="{{DynamicResource SS
               u'<CheckBox Tag="{0}" IsChecked="{{Binding Cells[{0}].Flag, Mode=OneWay}}" '
               u'IsEnabled="{{Binding Cells[{0}].Enabled}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
               u'</Border></DataTemplate>')
+NO_BLOCK = u'(no title block)'
 YES_WORDS = (u'yes', u'1', u'true')
 NO_WORDS = (u'no', u'0', u'false')
 
@@ -154,13 +157,14 @@ class SheetRow(object):
         self.data = data
         self.Id = data['id']
         self.IsSelected = ticked
+        self.IsPlaceholder = bool(data.get('is_placeholder'))
         self.Number = self.Name = self.TitleBlock = self.Revisions = u''
         self.NumberState = self.NameState = self.TitleBlockState = self.RevisionsState = u''
         self.NumberTip = self.NameTip = self.TitleBlockTip = self.RevisionsTip = None
         self.HasHidden = False
         self.CurrentRevision = data.get('current_revision', u'')
         self.RevisionDate = data.get('revision_date', u'')
-        self.Views = text_type(data.get('views', 0))
+        self.Views = u'—' if self.IsPlaceholder else text_type(data.get('views', 0))
         self.Cells = Dictionary[String, Object]()
 
     def sort_value(self, key):
@@ -189,6 +193,8 @@ class SheetStudioWindow(OABaseWindow):
         self._sets_list, self._set_members = [], {}
         self._has_collections = False
         self._filters = dict((group, set()) for unused, group in SECTIONS)
+        self._filters['kind'].add(SHEET)  # Placeholders are shown on request.
+        self._levels, self._new_source = [], None
         self._sort_key, self._descending = 'Number', False
         self._saved_params, self._hidden_fixed, self._filter_param = read_column_prefs()
         self._building_filters = False
@@ -196,7 +202,7 @@ class SheetStudioWindow(OABaseWindow):
         self._param_columns = []
         self._param_slots = {}  # parameter key -> binding slot (p0, p1, ...)
         # Step 2 editing state (all detached values).
-        self._all_data = []  # every row dict, placeholders included (number checks)
+        self._all_data = []  # every row dict (number checks)
         self._row_by_id = {}
         self._edit_keys = {}
         self._tb_types, self._revisions, self._rev_by_id = [], [], {}
@@ -215,7 +221,7 @@ class SheetStudioWindow(OABaseWindow):
         OABaseWindow.__init__(self)
         self.UI_subtitle.Text = u'Sheets · {0}'.format(handler.title)
         self._write_buttons = (self.UI_btn_new, self.UI_btn_duplicate, self.UI_btn_rename,
-                               self.UI_btn_delete, self.UI_btn_sets)
+                               self.UI_btn_delete, self.UI_btn_sets, self.UI_btn_convert)
         self._button_tips = [b.ToolTip for b in self._write_buttons]
 
         grid = self.UI_sheets_grid
@@ -283,6 +289,11 @@ class SheetStudioWindow(OABaseWindow):
             self._set_message(self._settled)  # Not this read's news: keep what the last action said.
             if self._export_page is not None:
                 self._export_page.on_views(data['views'])
+        elif kind == 'new_views':
+            self._set_message(self._settled)
+            source, self._new_source = self._new_source, None
+            if source:  # Not from here: Revit is still waiting for this call to return.
+                self.Dispatcher.BeginInvoke(Action(lambda: self._open_new_sheets(source, data['views'])))
         elif kind == 'ids_matched':
             self._set_message(u'')
             if self._export_page is not None:
@@ -303,6 +314,7 @@ class SheetStudioWindow(OABaseWindow):
         elif kind == 'error':
             self.UI_loading.Visibility = Visibility.Collapsed
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
+            self._new_source = None
             if self._export_page is not None:
                 self._export_page.on_error()
             self._set_message(data['message'])
@@ -343,6 +355,9 @@ class SheetStudioWindow(OABaseWindow):
                             (self.UI_page_export, export), (self.UI_footer_export, export)):
             part.Visibility = Visibility.Visible if shown else Visibility.Collapsed
         self.UI_subtitle.Text = u'{0} · {1}'.format(u'Export' if export else u'Sheets', self.handler.title)
+        if len(self._rows) != len(self._sheet_rows()):
+            self._build_filters()  # Placeholders are not on the Export page.
+            self._refresh_rows()
         self._update_status()
         self.show_filters()
         if export:
@@ -376,8 +391,7 @@ class SheetStudioWindow(OABaseWindow):
         # After New sheet / Duplicate only the new sheets are ticked, ready for the next action.
         ticked = new_ids or set(row.Id for row in self._rows if row.IsSelected)
         self._all_data = list(data['rows'])
-        # Placeholders belong to the Placeholders page, not this grid.
-        self._rows = [SheetRow(r, r['id'] in ticked) for r in self._all_data if not r.get('is_placeholder')]
+        self._rows = [SheetRow(r, r['id'] in ticked) for r in self._all_data]
         self._row_by_id = dict((row.Id, row) for row in self._rows)
         self._parameters = list(data.get('parameters', []))
         self._by_key = dict((p['key'], p) for p in self._parameters)
@@ -392,6 +406,7 @@ class SheetStudioWindow(OABaseWindow):
         self._has_collections = bool(data.get('has_collections'))
         self._edit_keys = dict(data.get('edit_keys') or {})
         self._tb_types = list(data.get('title_block_types', []))
+        self._levels = list(data.get('levels', []))
         self._revisions = list(data.get('revisions', []))
         self._rev_by_id = dict((r['id'], r) for r in self._revisions)
         self._merge_apply_report(data.get('apply_report'))
@@ -416,8 +431,18 @@ class SheetStudioWindow(OABaseWindow):
         if not wanted:
             return u''
         note = u''
-        if not set(wanted) <= set(row.Id for row in self._visible):
+        hidden = lambda: not set(wanted) <= set(row.Id for row in self._visible)
+        kinds = set(self._kind(self._row_by_id[sid]) for sid in wanted)
+        if hidden() and self._filters['kind'] and not kinds <= self._filters['kind']:
+            self._filters['kind'].update(kinds)
+            self._build_filters()
+            self._refresh_rows()
+            note = u' · {0} are now shown'.format(u' and '.join(sorted(kinds)).lower())
+        if hidden():
             self._reset_filters()
+            self._filters['kind'].update(kinds)
+            self._build_filters()
+            self._refresh_rows()
             note = u' · filters cleared to show the new sheets'
         first = next(row for row in self._visible if row.Id in new_ids)
         self.UI_sheets_grid.SelectedItem = first
@@ -511,7 +536,8 @@ class SheetStudioWindow(OABaseWindow):
         blocks = data.get('title_blocks') or []
         row.TitleBlock = self._display(row, 'title_block')
         row.TitleBlockState = self._cell_state(sid, 'title_block', self._editable(row, 'title_block'))
-        default = (u'This sheet has no title block' if not blocks else
+        default = (u'A placeholder gets a title block when it is converted' if row.IsPlaceholder else
+                   u'This sheet has no title block' if not blocks else
                    u'{0} title blocks: {1}'.format(len(blocks), u'; '.join(b['label'] for b in blocks))
                    if len(blocks) > 1 else
                    u'Click again (or F2) to pick a title block type' if self._tb_types else
@@ -601,7 +627,7 @@ class SheetStudioWindow(OABaseWindow):
             if staged and key in self._staged:
                 return self._tb_label(self._staged[key]) + (u'  (all {0})'.format(len(blocks)) if len(blocks) > 1 else u'')
             if not blocks:
-                return u'(no title block)'
+                return u'—' if row.IsPlaceholder else NO_BLOCK
             if len(blocks) > 1:
                 return u'{0} title blocks'.format(len(blocks))
             return row.data.get('title_block', u'')
@@ -1001,22 +1027,44 @@ class SheetStudioWindow(OABaseWindow):
     # ================================================================ filters
     def _option_values(self):
         counts = dict((group, {}) for unused, group in SECTIONS)
-        for name, members in self._set_members.items():
-            counts['sets'][name] = sum(1 for row in self._rows if row.Id in members)
-        by_parameter = self._filter_param in self._loaded_params
         for row in self._rows:
+            counts['kind'][self._kind(row)] = counts['kind'].get(self._kind(row), 0) + 1
+        rows = self._of_shown_kind()
+        for name, members in self._set_members.items():
+            counts['sets'][name] = sum(1 for row in rows if row.Id in members)
+        by_parameter = self._filter_param in self._loaded_params
+        for row in rows:
             for group, value in (('group', row.data.get(GROUP_KEY) or u'(None)'),
                                  ('parameter', row.data['params'].get(self._filter_param) or u'(None)'),
                                  ('revision', row.CurrentRevision or u'(None)'),
-                                 ('title_block', row.TitleBlock or u'(None)')):
+                                 ('title_block', row.data.get('title_block') or u'(None)')):
                 if group != 'parameter' or by_parameter:
                     counts[group][value] = counts[group].get(value, 0) + 1
-        hidden = sum(1 for row in self._rows if row.HasHidden)
+        hidden = sum(1 for row in rows if row.HasHidden)
         if hidden:
             counts['checks']['hidden'] = hidden
         return counts
 
+    @staticmethod
+    def _kind(row):
+        return PLACEHOLDER if row.IsPlaceholder else SHEET
+
+    def _of_shown_kind(self):
+        """Rows the 'Sheets and placeholders' filter lets through; the Export page has sheets only."""
+        if self.on_export_page():
+            return self._sheet_rows()
+        kinds = self._filters['kind']
+        return [row for row in self._rows if not kinds or self._kind(row) in kinds]
+
+    def _sheet_rows(self):
+        return [row for row in self._rows if not row.IsPlaceholder]
+
     def _build_filters(self):
+        has_placeholders = any(row.IsPlaceholder for row in self._rows)
+        self.UI_section_kind.Visibility = (Visibility.Visible if has_placeholders and not self.on_export_page()
+                                           else Visibility.Collapsed)
+        if not has_placeholders:
+            self._filters['kind'] = set([SHEET])
         counts = self._option_values()
         self._build_parameter_choice()
         self.UI_section_collection.Visibility = Visibility.Visible if self._has_collections else Visibility.Collapsed
@@ -1032,8 +1080,9 @@ class SheetStudioWindow(OABaseWindow):
                 panel.Children.Add(self._muted_text(u'Choose a parameter above' if group == 'parameter'
                                                     else u'None in this model'))
                 continue
-            for value in sorted(values, key=natural_sort_key):
-                label = u'Hidden characters' if group == 'checks' else value
+            for value in sorted(values, key=natural_sort_key, reverse=group == 'kind'):
+                label = (u'Hidden characters' if group == 'checks' else
+                         NO_BLOCK if group == 'title_block' and value == u'(None)' else value)
                 panel.Children.Add(self._option(group, value, label, values[value]))
         self._update_badges()
 
@@ -1092,7 +1141,8 @@ class SheetStudioWindow(OABaseWindow):
         return dock
 
     def _filters_active(self):
-        return any(self._filters.values()) or bool(self.UI_search.Text.strip())
+        return bool(self.UI_search.Text.strip()) or any(
+            values for group, values in self._filters.items() if group != 'kind')
 
     def _update_badges(self):
         for section, group in SECTIONS:
@@ -1100,7 +1150,9 @@ class SheetStudioWindow(OABaseWindow):
             expander = getattr(self, 'UI_section_' + section)
             badge = getattr(self, 'UI_badge_' + section)
             getattr(self, 'UI_badge_{0}_text'.format(section)).Text = str(count)
-            badge.Visibility = Visibility.Visible if count and not expander.IsExpanded else Visibility.Collapsed
+            usual = group == 'kind' and self._filters[group] == set([SHEET])
+            badge.Visibility = (Visibility.Visible if count and not usual and not expander.IsExpanded
+                                else Visibility.Collapsed)
 
     @_ui_guard('Filter')
     def UIe_filter_clicked(self, sender, args):
@@ -1109,6 +1161,8 @@ class SheetStudioWindow(OABaseWindow):
             self._filters[group].add(value)
         else:
             self._filters[group].discard(value)
+        if group == 'kind':
+            self._build_filters()  # The other counts follow what is shown.
         self._update_badges()
         self._refresh_rows()
 
@@ -1122,8 +1176,9 @@ class SheetStudioWindow(OABaseWindow):
         self._reset_filters()
 
     def _reset_filters(self):
-        for values in self._filters.values():
-            values.clear()
+        for group, values in self._filters.items():
+            if group != 'kind':
+                values.clear()
         self.UI_search.Text = u''
         self._search_timer.Stop()
         self._build_filters()
@@ -1147,7 +1202,7 @@ class SheetStudioWindow(OABaseWindow):
         self._commit_active()  # Clearing the collection mid-edit throws.
         query = self.UI_search.Text
         shown = [k for k in self._shown_params if k in self._loaded_params]
-        visible = [row for row in self._rows
+        visible = [row for row in self._of_shown_kind()
                    if search_matches(row.data, query, shown)
                    and filter_matches(row.data, self._filters, self._set_members, GROUP_KEY, self._filter_param)]
         key = self._sort_key
@@ -1198,15 +1253,24 @@ class SheetStudioWindow(OABaseWindow):
     def _ticked(self):
         return [row for row in self._rows if row.IsSelected]
 
+    def _ticked_sheets(self):
+        """For Export and Sets: a placeholder cannot be printed."""
+        return [row for row in self._ticked() if not row.IsPlaceholder]
+
     def _update_status(self):
-        total, shown = len(self._rows), len(self._visible)
-        ticked = self._ticked()
+        export = self.on_export_page()
+        rows = self._of_shown_kind()
+        ticked = self._ticked_sheets() if export else self._ticked()
+        total, shown = len(rows), len(self._visible)
+        placeholders = sum(1 for row in rows if row.IsPlaceholder)
+        names = u' and '.join(counted(count, word) for count, word in (
+            (total - placeholders, 'sheet'), (placeholders, 'placeholder')) if count or word == 'sheet' and not total)
         visible_ids = set(row.Id for row in self._visible)
         hidden_ticked = sum(1 for row in ticked if row.Id not in visible_ids)
         if self._filters_active():
-            text = u'{0} of {1} shown'.format(shown, counted(total, 'sheet'))
+            text = u'{0} of {1} shown'.format(shown, names)
         else:
-            text = counted(total, 'sheet')
+            text = names
         text += u' · {0} ticked'.format(len(ticked))
         if hidden_ticked:
             text += u' ({0} hidden by filters)'.format(hidden_ticked)
@@ -1245,11 +1309,15 @@ class SheetStudioWindow(OABaseWindow):
         blocked = len(set(self._problems) & set(self._staged))
         ticked = len(self._ticked())
         typing = self._editing is not None  # Clicking a button commits the open cell first.
-        labels = (None, u'Duplicate', u'Rename selected…', u'Delete', None)  # Same order as _write_buttons.
-        for button, tip, label in zip(self._write_buttons, self._button_tips, labels):
-            if label is not None:  # Acts on the ticked sheets: show the count, need at least one.
-                button.Content = u'{0} ({1})'.format(label, ticked) if ticked else label
-            button.IsEnabled = idle and not staged and (ticked > 0 or label is None)
+        waiting = sum(1 for row in self._ticked() if row.IsPlaceholder)
+        self.UI_btn_convert.Visibility = (Visibility.Visible if waiting or any(row.IsPlaceholder for row in self._visible)
+                                          else Visibility.Collapsed)
+        labels = ((None, 1), (u'Duplicate', ticked), (u'Rename selected…', ticked), (u'Delete', ticked), (None, 1),
+                  (u'Convert…', waiting))  # Same order as _write_buttons.
+        for button, tip, (label, count) in zip(self._write_buttons, self._button_tips, labels):
+            if label is not None:  # Acts on the ticked rows: show the count, need at least one.
+                button.Content = u'{0} ({1})'.format(label, count) if count else label
+            button.IsEnabled = idle and not staged and count > 0
             button.ToolTip = WAIT_FOR_EDITS if staged else tip
         self.UI_staged_count.Text = (u'{0} waiting'.format(counted(staged, 'change')) if staged
                                      else u'No changes waiting')
@@ -1421,10 +1489,42 @@ class SheetStudioWindow(OABaseWindow):
     @_ui_guard('New sheet')
     def UIe_new_sheets(self, sender, args):
         if self._can_write():
-            import ssn_actions
-            request = ssn_actions.new_sheets_request(self, list(self._tb_types), self._all_data, self._has_collections)
-            if request:
-                self._submit_write(request)
+            menu = self._new_menu()
+            for entry in NEW_SOURCES:
+                menu.Items.Add(Separator() if entry is None else
+                               self._menu_item(entry[1], self.UIe_new_source, entry[0]))
+            self._open_menu(menu, self.UI_btn_new, PlacementMode.Bottom)
+
+    @_ui_guard('New sheet')
+    def UIe_new_source(self, sender, args):
+        if not self._can_write():
+            return
+        if sender.Tag in ('views', 'excel'):  # These need the views of the model first.
+            self._new_source = sender.Tag
+            self.submit_read('new_views')
+        else:
+            self._open_new_sheets(sender.Tag)
+
+    @_ui_guard('Convert placeholders')
+    def UIe_convert(self, sender, args):
+        chosen = [row.data for row in self._ticked_in_order() if row.IsPlaceholder]
+        if chosen and self._can_write():
+            self._open_new_sheets('convert', (), chosen)
+
+    @_ui_guard('New sheet')
+    def _open_new_sheets(self, source, views=(), placeholders=()):
+        if self.closed or not self._can_write():
+            return
+        import ssn_new_sheets
+        if views:
+            from ssn_export_plan import place_views
+            from ssn_export_views import type_name
+            views = ssn_new_sheets.view_choices(place_views(views, self._all_data), type_name)
+        request = ssn_new_sheets.ask(self, source, {
+            'rows': self._all_data, 'types': self._tb_types, 'levels': self._levels, 'views': views,
+            'has_collections': self._has_collections, 'placeholders': placeholders})
+        if request:
+            self._submit_write(request)
 
     @_ui_guard('Duplicate')
     def UIe_duplicate(self, sender, args):
@@ -1539,7 +1639,7 @@ class SheetStudioWindow(OABaseWindow):
     def UIe_sets_menu(self, sender, args):
         if not self._can_write():
             return
-        ticked = len(self._ticked())
+        ticked = len(self._ticked_sheets())
         has_sets = bool(self._sets_list)
         menu = self._new_menu()
         menu.Items.Add(self._menu_item(u'Create set from {0}…'.format(counted(ticked, 'ticked sheet')),
@@ -1557,7 +1657,7 @@ class SheetStudioWindow(OABaseWindow):
 
     @_ui_guard('Create set')
     def UIe_set_create(self, sender, args):
-        ticked = self._ticked()
+        ticked = self._ticked_sheets()
         if not ticked or not self._idle():
             return
         dialog = SaveSetDialog(len(ticked), [s['name'] for s in self._sets_list], self)
@@ -1579,7 +1679,7 @@ class SheetStudioWindow(OABaseWindow):
         self._pick_and_submit('delete', 'set_delete')
 
     def _pick_and_submit(self, mode, action):
-        ticked = self._ticked()
+        ticked = self._ticked_sheets()
         if not self._idle() or (mode != 'delete' and not ticked):
             return
         dialog = PickSetDialog(self._sets_list, mode, [row.Id for row in ticked], self)

@@ -74,6 +74,9 @@ def search_matches(row, query, shown_keys=()):
     return all(word in haystack for word in (query or '').lower().split())
 
 
+SHEET, PLACEHOLDER = u'Sheets', u'Placeholders'  # The 'kind' filter: the window applies it itself.
+
+
 def filter_matches(row, filters, set_members, group_key, parameter_key=None):
     """AND across groups; OR within each group. All identity uses sheet ids.
 

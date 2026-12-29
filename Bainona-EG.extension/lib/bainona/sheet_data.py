@@ -187,6 +187,8 @@ def collect_levels(doc):
                 'id': id_int(lvl.Id),
                 'name': _name(lvl),
                 'elevation': getattr(lvl, 'Elevation', 0.0),
+                # As Revit shows it, in the project's own units.
+                'elevation_text': param_value_string(_bip(lvl, 'LEVEL_ELEV')),
             })
     except Exception:
         pass

@@ -1,39 +1,152 @@
+<!-- New sheets and Convert placeholders (ssn_new_sheets.py). One window: the source decides which parts show. -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="New sheets" Width="560" Height="590" MinWidth="500" MinHeight="520"
+        Title="New sheets" Width="1100" Height="720" MinWidth="940" MinHeight="600"
         WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
         Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner"
         FontSize="12" UseLayoutRounding="True">
     <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="SNS_Text" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="SNS_Problem" TargetType="TextBlock" BasedOn="{StaticResource SNS_Text}">
+            <Style.Triggers><DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger></Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
-        <Grid><Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
             <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                     <Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
-                    <TextBlock Text="New sheets" Style="{DynamicResource OAWindowTitle}"/>
+                    <TextBlock x:Name="UI_title" Text="New sheets" Style="{DynamicResource OAWindowTitle}"/>
                 </StackPanel>
             </Grid>
-            <Grid Grid.Row="1" Margin="22,18,22,12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,8,12"><TextBlock Text="How many? (1–200)" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_count" Height="32" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
-                    <StackPanel Grid.Column="1" Margin="8,0,0,12"><TextBlock Text="Start number" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_start" Height="32" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
+            <Grid Grid.Row="1" Margin="20,16,20,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="400"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+                <!-- Left: what to make -->
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition x:Name="UI_row_list" Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+                    <!-- Levels or views to tick -->
+                    <Grid x:Name="UI_panel_list" Margin="0,0,0,14">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock x:Name="UI_list_count" DockPanel.Dock="Right" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="UI_list_title" Text="Levels" Style="{DynamicResource OASectionHeading}"/>
+                        </DockPanel>
+                        <Grid x:Name="UI_panel_search" Grid.Row="1" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,8,0">
+                                <TextBox x:Name="UI_search" Height="30" VerticalContentAlignment="Center" TextChanged="UIe_list_filter" ToolTip="Every word must be in the name or the type"/>
+                                <TextBlock x:Name="UI_search_hint" Text="Search views" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </Grid>
+                            <ComboBox x:Name="UI_type" Grid.Column="1" Height="30" SelectionChanged="UIe_list_filter" ToolTip="View type"/>
+                        </Grid>
+                        <DataGrid x:Name="UI_list" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                                  CanUserReorderColumns="False" IsReadOnly="True" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal" RowHeight="28" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <DataGrid.Columns>
+                                <!-- The header tick box is created in ssn_new_sheets. -->
+                                <DataGridTemplateColumn Width="38" CanUserResize="False" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource SNS_Text}"/>
+                                <DataGridTextColumn Header="Elevation" Binding="{Binding Detail}" Width="120" ElementStyle="{StaticResource SNS_Text}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="UI_list_empty" Grid.Row="2" Visibility="Collapsed" IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="280" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <StackPanel x:Name="UI_panel_each" Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+                            <RadioButton x:Name="UI_one_each" Content="One sheet for each view" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,0" Click="UIe_changed"/>
+                            <RadioButton x:Name="UI_all_in_one" Content="All on one sheet" Foreground="{DynamicResource TextPrimary}" Click="UIe_changed"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1">
+                        <!-- Excel list -->
+                        <StackPanel x:Name="UI_panel_excel" Margin="0,0,0,14">
+                            <TextBlock Text="Excel list" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBox x:Name="UI_path" Height="32" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <Button x:Name="UI_btn_browse" Grid.Column="1" Content="Choose&#x2026;" MinWidth="92" Height="32" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_browse"/>
+                            </Grid>
+                            <TextBlock x:Name="UI_excel_info" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,8,0,10" Text="Columns: Sheet Number, Sheet Name, Title Block (optional), Views (optional, separated by |). The file is only read."/>
+                            <Button x:Name="UI_btn_blank_list" Content="Save an empty list&#x2026;" HorizontalAlignment="Left" MinWidth="150" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_blank_list" ToolTip="Make an Excel file with the right columns to fill in"/>
+                        </StackPanel>
+
+                        <!-- Numbers and names -->
+                        <StackPanel x:Name="UI_panel_numbers">
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition x:Name="UI_col_count" Width="96"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                <StackPanel x:Name="UI_panel_count" Margin="0,0,10,0"><TextBlock Text="How many" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_count" Height="32" ToolTip="From 1 to 200" TextChanged="UIe_changed" VerticalContentAlignment="Center"/></StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,10,0"><TextBlock Text="First number" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_start" Height="32" TextChanged="UIe_changed" VerticalContentAlignment="Center"/></StackPanel>
+                                <StackPanel Grid.Column="2"><TextBlock Text="Step" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_step" Height="32" ToolTip="How much each number goes up, from 1 to 1000" TextChanged="UIe_changed" VerticalContentAlignment="Center"/></StackPanel>
+                            </Grid>
+                            <TextBlock Text="Sheet name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="UI_col_token" Width="140"/></Grid.ColumnDefinitions>
+                                <TextBox x:Name="UI_name" Height="32" TextChanged="UIe_changed" VerticalContentAlignment="Center"/>
+                                <ComboBox x:Name="UI_token" Grid.Column="1" Height="32" Margin="8,0,0,0" SelectionChanged="UIe_token" ToolTip="Put a value into the sheet name"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- What is on each sheet -->
+                        <StackPanel x:Name="UI_panel_layout">
+                            <TextBlock x:Name="UI_template_title" Text="Template sheet" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                            <ComboBox x:Name="UI_template" Height="32" Margin="0,0,0,12" SelectionChanged="UIe_template_changed" ToolTip="New sheets get its title blocks with their values, and what is ticked below"/>
+                            <StackPanel x:Name="UI_panel_copy" Margin="0,0,0,12">
+                                <StackPanel x:Name="UI_panel_mode">
+                                    <TextBlock Text="Its views" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                                    <ComboBox x:Name="UI_mode" Height="32" Margin="0,0,0,8"/>
+                                </StackPanel>
+                                <WrapPanel>
+                                    <CheckBox x:Name="UI_legends" Content="Legends" IsChecked="True" Margin="0,2,16,2"/>
+                                    <CheckBox x:Name="UI_schedules" Content="Schedules" IsChecked="True" Margin="0,2,16,2"/>
+                                    <CheckBox x:Name="UI_values" Content="Sheet values" IsChecked="True" Margin="0,2" ToolTip="Drawn By, dates and project parameters of the template sheet"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="UI_slots_note" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Views go where the template sheet has its views."/>
+                            </StackPanel>
+                            <TextBlock Text="Title block" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                            <ComboBox x:Name="UI_title_block" Height="32" SelectionChanged="UIe_changed"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UI_placeholder_note" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Text="A placeholder is a line in the sheet list with no drawing: it has no title block and no views. Convert it into a real sheet when you need it."/>
+                    </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,8,12"><TextBlock Text="Sheet name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_name" Height="32" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
-                    <StackPanel Grid.Column="1" Margin="8,0,0,12"><TextBlock Text="Title block" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><ComboBox x:Name="UI_title_block" Height="32"/></StackPanel>
+
+                <!-- Right: the sheets that will be made -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock x:Name="UI_rows_hint" DockPanel.Dock="Right" Text="Double-click a number or name to change it" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="UI_rows_title" Text="Sheets to create" Style="{DynamicResource OASectionHeading}"/>
+                    </DockPanel>
+                    <DataGrid x:Name="UI_rows" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+                              SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="30"
+                              EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" CellEditEnding="UIe_row_edited">
+                        <DataGrid.Columns>
+                            <!-- TwoWay: WPF makes a column with a OneWay binding read-only. -->
+                            <DataGridTextColumn Header="Number" Binding="{Binding Number, Mode=TwoWay}" Width="110" ElementStyle="{StaticResource SNS_Problem}"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=TwoWay}" Width="*" MinWidth="110" ElementStyle="{StaticResource SNS_Text}"/>
+                            <DataGridTextColumn Header="Title block" Binding="{Binding TitleBlock}" IsReadOnly="True" Width="130" ElementStyle="{StaticResource SNS_Text}"/>
+                            <DataGridTextColumn Header="Views" Binding="{Binding Views}" IsReadOnly="True" Width="110" ElementStyle="{StaticResource SNS_Text}"/>
+                            <DataGridTextColumn Header="Problem" Binding="{Binding Reason}" IsReadOnly="True" Width="150" ElementStyle="{StaticResource SNS_Problem}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="UI_rows_empty" Grid.Row="1" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}" FontSize="14" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="UI_error" Grid.Row="2" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
                 </Grid>
-                <TextBlock Grid.Row="2" Text="Number preview" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
-                <DataGrid x:Name="UI_preview" Grid.Row="3" Height="190" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}">
-                    <DataGrid.Columns>
-                    <DataGridTextColumn Header="Sheet number" Binding="{Binding Number}" IsReadOnly="True" Width="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/><Style.Triggers><DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                    <DataGridTextColumn Header="Problem" Binding="{Binding Reason}" IsReadOnly="True" Width="*"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/><Style.Triggers><DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock x:Name="UI_error" Grid.Row="4" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,7,0,0"/>
             </Grid>
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/><Button x:Name="UI_btn_create" Content="Create sheets" MinWidth="125" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_create" IsDefault="True"/></StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/>
+                    <Button x:Name="UI_btn_create" Content="Create sheets" MinWidth="150" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_create" IsDefault="True"/>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

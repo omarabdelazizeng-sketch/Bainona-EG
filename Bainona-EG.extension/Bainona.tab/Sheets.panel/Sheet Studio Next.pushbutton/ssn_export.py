@@ -287,18 +287,18 @@ class ExportPage(UserControl):
         self._show_cards()
 
     def _sheet_data(self):
-        return [row.data for row in self.window._rows]
+        return [row.data for row in self.window._sheet_rows()]
 
     def _sources(self):
         """What the file list is made from: the sheets shown on the Sheets page, or every view."""
         if self.kind == 'views':
             return self._picker.views() if self._picker is not None else []
-        return [row.data for row in self.window._visible]
+        return [row.data for row in self.window._visible if not row.IsPlaceholder]
 
     def _ticked_ids(self):
         if self.kind == 'views':
             return self._picker.ticked_ids() if self._picker is not None else set()
-        return set(row.Id for row in self.window._ticked())
+        return set(row.Id for row in self.window._ticked_sheets())
 
     def _set_ticked_ids(self, after, before):
         window = self.window
