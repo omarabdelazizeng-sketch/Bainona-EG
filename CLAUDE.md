@@ -103,15 +103,22 @@ no rebuild.
 
 **Every tick grid gets Shift-click + Space** (Extended selection; Space ticks all selected
 tickable rows if any is unticked, else unticks them; leave Space alone in editors and with
-Ctrl/Alt; skip disabled rows):
+Ctrl/Alt; skip disabled rows). `tick_column` makes the boxes themselves follow Shift and
+highlighted rows; without it a Shift-click changes one box only:
 
 ```python
 from bainona.grid_ticks import enable_range_tick
 self.UI_grid.ItemsSource = self._collection
 enable_range_tick(self.UI_grid, is_ticked=lambda row: row.IsSelected,
                   set_ticked=self._set_ticks, can_tick=lambda row: row.CanSelect,
-                  after=self._update_status)  # omit after if the setter updates status
+                  after=self._update_status,  # omit after if the setter updates status
+                  tick_column=0)              # index, column, or a tuple of them
 ```
+
+The box's own Click handler then does not run for these clicks, so the setter must do its work;
+write no Shift/Ctrl rules in the tool. Add the grid to `dev-scripts/wpf_clicks/all_grids_specs.py`
+and run it: `$env:ONLY='xx_window'; powershell -NoProfile -STA -File dev-scripts/wpf_clicks/run.ps1
+-Test dev-scripts/wpf_clicks/all_grids.py`.
 
 ## Shared Style System — "Field Atlas Blue" (light + dark)
 

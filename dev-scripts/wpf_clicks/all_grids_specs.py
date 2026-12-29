@@ -166,6 +166,12 @@ def _export_unsuitable(b):
     check('a range skips an unsuitable file', b.ticked('IsSelected'), [1, 2, 4, 5])
     click(b.window, b.box(3, 0))
     check('its own box still ticks it', b.ticked('IsSelected'), [1, 2, 3, 4, 5])
+    click(b.window, b.cell(2, 1))
+    click(b.window, b.cell(6, 1), shift=True)
+    space(b.window)
+    check('Space on a highlight leaves it alone', b.ticked('IsSelected'), [1, 2, 3, 4, 5, 6])
+    space(b.window)
+    check('Space unticks the others only', b.ticked('IsSelected'), [1, 3])
 
 
 def _next(b):

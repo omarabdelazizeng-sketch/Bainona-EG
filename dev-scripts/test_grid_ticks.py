@@ -165,6 +165,9 @@ class Grid(Visual):
     def Focus(self):
         self.IsKeyboardFocusWithin = True
 
+    def SelectAll(self):
+        self.SelectedItems = NetList(self.Items)
+
     def CommitEdit(self, unit, exit_edit):
         return self.can_commit
 

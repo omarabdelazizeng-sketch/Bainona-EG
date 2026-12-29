@@ -73,7 +73,7 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None,
     set_ticked or after must do what it did.
 
     key: item -> stable value, for grids whose row objects are replaced on a refresh.
-    skip_in_range: item -> True for a row that only a click on its own box may change.
+    skip_in_range: item -> True for a row that only its own box, or Space on it alone, may change.
     """
     from System import Action, Object
     from System.Windows.Threading import DispatcherPriority
@@ -155,6 +155,9 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None,
         available_ids = _ids(available)
         columns = _ids(grid.Columns)
         if grid.SelectionUnit != DataGridSelectionUnit.Cell:
+            if (len(rows) == len(available) and grid.SelectionUnit == DataGridSelectionUnit.FullRow
+                    and all(id(item) in available_ids for item in rows)):
+                grid.SelectAll()        # one by one, 3,000 rows take seconds
             selected = _ids(grid.SelectedItems)
             for item in rows:
                 if id(item) in available_ids and id(item) not in selected:
@@ -208,7 +211,8 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None,
                     or _has_cell_editor()):
                 return
             selected, rows, cells = _selection()
-            tickable = [item for item in selected if can_tick is None or can_tick(item)]
+            tickable = [item for item in selected if (can_tick is None or can_tick(item))
+                        and (len(selected) == 1 or skip_in_range is None or not skip_in_range(item))]
             value = next_tick_state(is_ticked(item) for item in tickable)
             if value is None:
                 return
@@ -306,8 +310,11 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None,
                 _select_like_the_grid(cell, e)
             elif grid.SelectionUnit == DataGridSelectionUnit.FullRow:
                 grid.SelectedItem = item
+            else:
+                grid.UnselectAllCells()
+                grid.SelectedCells.Add(current)
             if not inside:
-                keep_rows, keep_cells = list(grid.SelectedItems), []
+                _items, keep_rows, keep_cells = _selection()
             keep_place = _scroll_place()
             try:
                 set_ticked(rows, value)

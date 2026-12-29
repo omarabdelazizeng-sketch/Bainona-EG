@@ -22,6 +22,7 @@ tooltip: |
   How-To: To edit a shared parameter file without Revit model writes, click 'Edit SP file…' in the Parameters step.
 
   Last Updates:
+  - [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
   - [08.12.2026] 1.0.1.0 -- FIX (confirmed live, Revit 2023). An invalid shared-parameter file shows "Could not open" instead of stopping the tool; your SP-file setting is restored on every exit; an unreadable parameter binding is skipped with a warning; a mapping group keeps its categories when none of its rows is ticked.
   - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
   Versions are x.c.v.b -- x main (very major redesigns only), c a new feature

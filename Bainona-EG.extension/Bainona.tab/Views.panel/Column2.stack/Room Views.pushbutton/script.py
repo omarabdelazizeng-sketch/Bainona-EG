@@ -18,6 +18,7 @@ How-To:
 Templates can control scale, detail, phase and crop; conflicts are reported.
 
 Last Updates:
+- [29.12.2026] pending test -- Tick boxes: one click ticks; Shift-click on a box ticks every row from the last clicked box to this one, in the order on screen; a click on a box in highlighted rows changes them all and keeps the highlight.
 - [23.11.2026] pending test -- Default callout type: a Floor Plan type named Callout/Enlarged, else the host plan's own type, else the first Floor Plan type, Detail only as a last resort, all checked valid for the host plans; labels show the family, e.g. Callout (Floor Plan); a saved choice is kept only while valid; Create is blocked when the callout type is not valid for a host plan.
 - [22.11.2026] pending test -- Grid: Shift+click selects a range of rows, Space ticks/unticks the selected rows.
 - [21.11.2026] pending test -- First build

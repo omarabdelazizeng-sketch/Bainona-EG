@@ -329,6 +329,11 @@ def run_column(spec, column, name):
         check('Space unticks the highlight', b.ticked(name), [])
         space(b.window)
         check('Space ticks it again', b.ticked(name), want)
+    done = b.ticked(name)
+    click(b.window, b.box(9, column))
+    check('a box outside the highlight changes only its row', b.ticked(name), done + [9])
+    check('the highlight moves to that row', b.highlighted(), [9])
+    click(b.window, b.box(9, column))
     if b.blocked:
         done = b.ticked(name)
         click(b.window, b.cell(3, column))
