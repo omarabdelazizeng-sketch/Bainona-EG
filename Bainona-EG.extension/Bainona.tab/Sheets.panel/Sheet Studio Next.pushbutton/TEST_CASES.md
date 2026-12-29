@@ -4,7 +4,18 @@ Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
 ## Phase 2: Export page, PDF and DWG (1.7.0.0)
 
-Real-button run pending.
+Tested by Claude on 29.12.2026 in a fresh Revit 2024, on a copy of Revit's sample project (55 sheets, one named
+"Café Kitchen"). The live window was driven by code and Revit really wrote the files. Not clicked through by the owner.
+
+- **Passed from the ribbon button:** X1, X2 (Skip), X3 (one file for all), X4, X5, X7, X8, X9, X10. During X1 the window
+  was attacked 17 times (Refresh, Close, document switch): nothing got through.
+- **Passed in the same window loaded from the branch, not repeated from the button:** X2 (Keep both), X3 (per group), X6,
+  X11, X12, X13 (16 files, same names and sizes as the old button's export function).
+- **Found and fixed while testing:** sheet names with accents could stop the export; a "list was refreshed" message
+  vanished at once; choosing no DWG setup was reported as a problem on every file.
+- **Not tested anywhere:** real mouse and keyboard use, a real office model (the test copy kept stopping on Autodesk's
+  "Desktop Connector isn't installed" message while opening), Revit versions other than 2024, deleting content that is
+  really outside a title block (the sample has none), network folders.
 
 | ID | Do this | Expected |
 |---|---|---|
