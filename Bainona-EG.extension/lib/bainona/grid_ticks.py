@@ -4,6 +4,10 @@
 Wire enable_range_tick after ItemsSource is set. Supply the tool's tick getter,
 batch setter/refresh, and checkbox eligibility rule; selection survives refresh.
 WPF is loaded only when wiring a grid, so the decision logic imports offline.
+
+Pass tick_column to make the tick boxes themselves behave too. Without it a Shift-click
+on a box changes only that box, and clicking a box while several rows are highlighted
+changes one row and drops the highlight (proved with dev-scripts/wpf_clicks).
 """
 
 
@@ -17,13 +21,41 @@ def next_tick_state(states):
     return False if seen else None
 
 
-def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None):
+def rows_for_click(visible, selected, clicked, anchor, shift):
+    """(rows, value_from) for a click on a tick box; rows are in the order on screen.
+
+    Shift: from the last clicked box to this one, all taking the state of that LAST box, so
+    "untick one, Shift-click another" unticks the whole range. A highlighted row: every
+    highlighted row. Otherwise only the clicked row. value_from is the row whose state is
+    copied, or None for "the opposite of the clicked row". Rows are compared by identity.
+    """
+    def _index(item):
+        for i, candidate in enumerate(visible):
+            if candidate is item:
+                return i
+        return None
+
+    here = _index(clicked)
+    start = _index(anchor) if anchor is not None else None
+    if shift and here is not None and start is not None:
+        low, high = min(start, here), max(start, here)
+        return list(visible[low:high + 1]), anchor
+    if not shift and len(selected) > 1 and any(item is clicked for item in selected):
+        return list(selected), None
+    return [clicked], None
+
+
+def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None, tick_column=None):
     """Enable Extended selection and Space using the tool's own batch update.
 
     Cell selection units are preserved: distinct SelectedCells items form the
     range, and the original cells (including their columns) are restored too.
     set_ticked(items, value) must keep the row objects, even when rebuilding its
     collection. can_tick mirrors checkbox eligibility, not model editability.
+
+    tick_column: the DataGridColumn holding the tick boxes (FullRow selection grids). Its
+    whole cell then acts as the box, Shift-click ticks a range in the order on screen, and
+    a click on a highlighted row changes every highlighted row and keeps the highlight.
     """
     from System import Action, Object
     from System.Windows.Threading import DispatcherPriority
@@ -148,3 +180,60 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None):
             report_error('Space on selected grid rows', ex, None, 'Tick grids')
 
     grid.PreviewKeyDown += UIe_range_tick_key_down
+    if tick_column is None:
+        return
+
+    from System.Windows.Input import Mouse, MouseButton, MouseButtonEventArgs
+
+    last = {'item': None}
+
+    def _tick_cell(source):
+        for node in _ancestors(source):
+            if isinstance(node, DataGridCell):
+                return node if node.Column is tick_column else None
+            if node is grid:
+                return None
+        return None
+
+    def UIe_tick_mouse_down(sender, e):
+        if e.Handled or not grid.IsEnabled:
+            return
+        try:
+            cell = _tick_cell(e.OriginalSource)
+            item = cell.DataContext if cell is not None else None
+            if not _is_item(item):
+                return
+            shift = bool(Keyboard.Modifiers & ModifierKeys.Shift)
+            selected = [row for row in grid.SelectedItems if _is_item(row)]
+            visible = [row for row in grid.Items if _is_item(row)]
+            rows, value_from = rows_for_click(visible, selected, item, last['item'], shift)
+            rows = [row for row in rows if can_tick is None or can_tick(row)]
+            if not rows:
+                return                      # a row that cannot be ticked: only select it
+            value = bool(is_ticked(value_from)) if value_from is not None else not is_ticked(item)
+            # Own the click from here: the box must not also toggle by itself.
+            e.Handled = True
+            keep = selected
+            if shift:
+                grid.SelectedItem = item
+                keep = [item]
+            else:
+                # The grid's own row click, sent to the cell so the box stays out of it:
+                # a later Shift-click on a name then starts from this row.
+                native = MouseButtonEventArgs(Mouse.PrimaryDevice, e.Timestamp, MouseButton.Left)
+                native.RoutedEvent = Mouse.MouseDownEvent
+                cell.RaiseEvent(native)
+                if not (len(selected) > 1 and _contains(selected, item)):
+                    keep = [item]
+            current = DataGridCellInfo(item, tick_column)
+            try:
+                set_ticked(rows, value)
+                if after is not None:
+                    after()
+                last['item'] = item
+            finally:
+                _restore(keep, [], current, True)
+        except Exception as ex:
+            report_error('Click on a tick box', ex, None, 'Tick grids')
+
+    grid.PreviewMouseLeftButtonDown += UIe_tick_mouse_down

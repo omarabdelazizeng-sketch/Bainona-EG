@@ -144,6 +144,7 @@ nav:
       - Parameters:
           - Batch SP Import: tools/parameters/batch-sp-import.md
       - Families:
+          - Family Purge: tools/families/family-purge.md
           - Family Reloader: tools/families/family-reloader.md
       - Dev:
           - About Bainona: tools/dev/about-bainona.md
