@@ -21,6 +21,10 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 TOOL_DIR = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Coordination.panel',
                         'col1.stack', 'Relinquish All Mine.pushbutton')
+# ram_files imports bainona.model_files; pyRevit puts lib/ on sys.path, the test must too.
+LIB = os.path.join(ROOT, 'Bainona-EG.extension', 'lib')
+if LIB not in sys.path:
+    sys.path.insert(0, LIB)
 
 
 class _Info(object):

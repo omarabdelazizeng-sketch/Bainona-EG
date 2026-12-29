@@ -17,7 +17,7 @@ from bainona.ids import id_int
 from bainona.family_health_logic import make_family_health_row, is_purge_candidate
 
 
-def _unused_element_ids(doc):
+def unused_element_ids(doc):
     """One read-only Revit 2024+ purge query; None means unknown, not unused.
 
     Document.GetUnusedElements(ISet<ElementId>) -> ISet<ElementId>.
@@ -75,7 +75,7 @@ def collect_project_families_health(doc):
     # -------------------------------------------------------------------------
     # PASS 2: Collect all Family elements in the document
     # -------------------------------------------------------------------------
-    unused_ids = _unused_element_ids(doc)
+    unused_ids = unused_element_ids(doc)
     families = []
     skipped = []
     try:

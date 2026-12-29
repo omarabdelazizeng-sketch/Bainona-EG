@@ -2,10 +2,10 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
-## Phase 1: Sheets page (pending test)
+## Phase 1: Sheets page (1.6.0.0, confirmed by the owner 29.12.2026)
 
 The writes were run on a detached Revit 2024 copy and rolled back (28.12.2026), and the window was driven by code
-off-screen. Nobody has clicked through it yet. Not tested anywhere: Revit 2025+ Sheet Collections, a workshared model
+off-screen. The owner then confirmed it in Revit (29.12.2026). Not tested anywhere: Revit 2025+ Sheet Collections, a workshared model
 with elements borrowed by someone else, placeholders.
 
 | ID | Do this | Expected |

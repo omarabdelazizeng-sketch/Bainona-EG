@@ -349,6 +349,32 @@ Traps:
 
 ## Revit API — Transactions
 
+### Revit's OWN transactions show warnings your preprocessor never sees
+**Button:** Family Purge
+**Revit version:** 2024/2025
+
+`doc.EditFamily()` and `app.OpenDocumentFile()` run Revit's own transactions ("Edit Family", "Reload Linked
+Instances"). A mere warning in one of them (a family with odd constraints, a model whose links are missing) opens a
+window that waits for a click, so a long unattended run stops there. `IFailuresPreprocessor` belongs to your own
+`Transaction` and is not asked.
+
+Subscribe to `Application.FailuresProcessing` only while the work runs, record the text, then call
+`DeleteAllWarnings()`: see `QuietWarnings` in Family Purge's `fp_family.py`. This skips the window only. Revit still
+stores the warning (`GetWarnings()` went from 211 to 212). List what was skipped for the user, leave errors alone, and
+do not use it around shared-coordinates work (see "Never blanket-delete warnings" above).
+
+### `Delete(ids)` refuses the whole batch for one undeletable element
+**Button:** Family Purge
+
+`GetUnusedElements` also returns a few elements Revit will not delete. Filter with
+`DocumentValidation.CanDeleteElement(doc, id)` first.
+
+### Comparing a model before and after: volumes are measured again
+**Button:** Family Purge
+
+`HOST_VOLUME_COMPUTED` changed in the 7th digit at a plain family load. Compare measured volume and area with a
+relative tolerance, and everything else exactly.
+
 ### Two-transaction pattern for operations that touch separate documents
 When an operation touches both the host document and a linked document, split into
 **two sequential transactions** on the host document:
@@ -1460,3 +1486,24 @@ When checking who owns what afterwards, open with `OpenAllWorksets`: with
 `CloseAllWorksets` the elements on closed worksets are not loaded and a
 `FilteredElementCollector` reports nothing. Also give `pyrevit run` an absolute
 Windows path to the script: a relative one silently runs nothing.
+
+### Copying a sheet's views: line up the drawing, not the viewport box
+**Button:** Sheet Studio (Duplicate, 1.6.0.0)
+
+Giving the new viewport the same `GetBoxCenter()` puts a dependent or undetailed copy
+up to about 2 ft off, because its box has a different size (annotations missing, crop
+changed). Shift the centre so that the same model point lands on the same sheet point,
+and check with `GetProjectionToSheetTransform`.
+
+### Split schedules: copy the instances as elements
+**Button:** Sheet Studio (Duplicate, 1.6.0.0)
+
+`ScheduleSheetInstance.Create` with a segment index can refuse a split schedule
+("segmentIndex is not a valid segment index"). Copying the existing instances from sheet
+to sheet with `ElementTransformUtils.CopyElements` keeps every segment and its place.
+
+### An empty selection must never mean "all" in a delete
+**Buttons:** Sheet Studio, Sheet Studio (old) (Remove Clouds, 1.6.0.0)
+
+Remove Clouds treated an empty revision list like "no filter" and deleted every cloud.
+Keep the two apart: `None` = no filter, `[]` = nothing chosen = do nothing. Test both.

@@ -1,0 +1,327 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Family Purge" Width="1120" Height="720" MinWidth="900" MinHeight="560"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource BgPage}"
+        FontFamily="{DynamicResource FontBody}" FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Local styles only reference local styles with StaticResource: OAStyles is
+             merged after LoadComponent, so its keys must stay DynamicResource here. -->
+        <Style x:Key="FpCellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="FpNumCell" TargetType="TextBlock" BasedOn="{StaticResource FpCellText}">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Margin" Value="2,0,6,0"/>
+        </Style>
+        <Style x:Key="FpStatusCell" TargetType="TextBlock" BasedOn="{StaticResource FpCellText}">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusKind}" Value="accent">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandAccent}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKind}" Value="warn">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKind}" Value="ok">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKind}" Value="error">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKind}" Value="muted">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FpTileLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style x:Key="FpTileValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource FontHeading}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="FpFooter" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
+            <Setter Property="BorderThickness" Value="0,1,0,0"/>
+            <Setter Property="Padding" Value="20,12"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgPage}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ================= HEADER ================= -->
+            <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="UIe_header_drag">
+                <Grid Margin="20,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Image x:Name="UI_brand_logo" Height="26" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Grid.Column="1" Width="1" Height="26" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Grid.Column="2" Text="Family Purge" Style="{DynamicResource OAWindowTitle}"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize" ToolTip="Minimize"/>
+                        <Button x:Name="UI_btn_maximize" Content="&#x25A1;" Width="32" Height="32" FontSize="16" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_maximize" ToolTip="Maximize"/>
+                        <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close" ToolTip="Close"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ================= PAGE 1: CHOOSE FILES ================= -->
+            <Grid x:Name="UI_page_files" Grid.Row="1" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Margin="20,16,20,10" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"
+                           Text="Pick the models or families to scan. Nothing is changed by a scan."/>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="20,0,20,10">
+                    <Button Content="Add files..." Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_files"
+                            ToolTip="Pick project models (.rvt) or family files (.rfa)."/>
+                    <Button Content="Add folder..." Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_add_folder"
+                            ToolTip="Add every .rfa in a folder and its subfolders. Revit backups and _backup folders are skipped."/>
+                    <Button Content="Remove" Height="30" Margin="0,0,14,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_remove"
+                            ToolTip="Remove the highlighted rows from the list."/>
+                    <Border Width="1" Height="20" Margin="0,0,14,0" Background="{DynamicResource BorderLight}"/>
+                    <Button Content="Tick all" Height="30" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_tick_sources"/>
+                    <Button Content="Untick all" Height="30" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_untick_sources"/>
+                </StackPanel>
+                <DataGrid x:Name="UI_sources_grid" Grid.Row="2" Margin="20,0,20,10"
+                          AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          IsReadOnly="True" SelectionMode="Extended" RowHeight="32"
+                          EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Scan" Width="52" CanUserResize="False" CanUserReorder="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              IsEnabled="{Binding CanScan}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Click="UIe_source_tick"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="260" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Kind" Binding="{Binding KindText}" Width="110" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*" MinWidth="160" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="300" ElementStyle="{StaticResource FpCellText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Grid.Row="3" Margin="20,0,20,10" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" FontSize="11"
+                           Text="Revit is busy during the scan. You can stop it after any family."/>
+                <Border Grid.Row="4" Style="{StaticResource FpFooter}">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="UI_btn_to_results" Content="Back to results" Height="32" Margin="0,0,8,0" Visibility="Collapsed"
+                                    Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_to_results"/>
+                            <Button Content="Close" Width="90" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_close"/>
+                            <Button x:Name="UI_btn_scan" Content="Scan (0 files)" MinWidth="140" Height="32" IsEnabled="False"
+                                    Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_scan"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UI_files_status" Text="Add files to begin." VerticalAlignment="Center" Margin="0,0,16,0"
+                                   Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- ================= PAGE 2: RESULTS ================= -->
+            <Grid x:Name="UI_page_results" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Banner (outcome of the last run) -->
+                <Border x:Name="UI_banner" Grid.Row="0" Margin="20,14,20,0" Padding="14,10" Visibility="Collapsed"
+                        Background="{DynamicResource BgSelected}" BorderBrush="{DynamicResource BrandAccent}" BorderThickness="1">
+                    <DockPanel>
+                        <Button x:Name="UI_btn_backups" DockPanel.Dock="Right" Content="Open backup folder" Height="28" Margin="12,0,0,0"
+                                VerticalAlignment="Center" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_backups"/>
+                        <TextBlock x:Name="UI_banner_text" Text="" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Tiles -->
+                <UniformGrid Grid.Row="1" Columns="4" Margin="14,14,14,0">
+                    <Border Margin="6,0" Padding="14,10" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Families" Style="{StaticResource FpTileLabel}"/>
+                            <TextBlock x:Name="UI_tile_families" Text="0" Style="{StaticResource FpTileValue}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="6,0" Padding="14,10" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Total size" Style="{StaticResource FpTileLabel}"/>
+                            <TextBlock x:Name="UI_tile_size" Text="&#x2013;" Style="{StaticResource FpTileValue}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="6,0" Padding="14,10" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Can be cleaned" Style="{StaticResource FpTileLabel}"/>
+                            <TextBlock x:Name="UI_tile_clean" Text="0" Style="{StaticResource FpTileValue}" Foreground="{DynamicResource BrandAccent}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="6,0" Padding="14,10" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Unused in model" Style="{StaticResource FpTileLabel}"/>
+                            <TextBlock x:Name="UI_tile_unused" Text="0" Style="{StaticResource FpTileValue}" Foreground="{DynamicResource BrandCaution}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Toolbar -->
+                <DockPanel Grid.Row="2" Margin="20,12,20,8" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,2,0,0">
+                        <Button Content="Tick shown" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_tick_shown"
+                                ToolTip="Tick every row the filters show that can be cleaned or deleted."/>
+                        <Button Content="Untick all" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_untick_rows"
+                                ToolTip="Untick every row, shown or not."/>
+                    </StackPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Margin="0,2,14,2">
+                            <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondary}"/>
+                            <TextBox x:Name="UI_txt_search" Width="190" Height="28" TextChanged="UIe_search_changed"
+                                     ToolTip="Family name, category or file"/>
+                        </StackPanel>
+                        <ComboBox x:Name="UI_cmb_category" Width="170" Height="28" Margin="0,2,14,2" SelectionChanged="UIe_filter_changed"
+                                  ToolTip="Show one category"/>
+                        <StackPanel x:Name="UI_panel_source" Orientation="Horizontal" Margin="0,2,14,2">
+                            <ComboBox x:Name="UI_cmb_source" Width="190" Height="28" DisplayMemberPath="Label" SelectionChanged="UIe_filter_changed"
+                                      ToolTip="Show one file"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,2" VerticalAlignment="Center">
+                            <ToggleButton x:Name="UI_chip_all" Content="All" IsChecked="True" Style="{DynamicResource OAFilterChip}" Click="UIe_chip"/>
+                            <ToggleButton x:Name="UI_chip_clean" Content="Can be cleaned" Style="{DynamicResource OAFilterChip}" Click="UIe_chip"/>
+                            <ToggleButton x:Name="UI_chip_unused" Content="Unused in model" Style="{DynamicResource OAFilterChip}" Click="UIe_chip"/>
+                        </StackPanel>
+                    </WrapPanel>
+                </DockPanel>
+
+                <!-- Results grid -->
+                <DataGrid x:Name="UI_rows_grid" Grid.Row="3" Margin="20,0,20,8"
+                          AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="True" RowHeight="30"
+                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                          Sorting="UIe_rows_sorting" SelectionChanged="UIe_rows_selection">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="40" CanUserResize="False" CanUserReorder="False" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              IsEnabled="{Binding CanTick}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Click="UIe_row_tick"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Family" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="200" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Category" Binding="{Binding Category}" SortMemberPath="Category" Width="150" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn x:Name="UI_col_file" Header="File" Binding="{Binding FileName}" SortMemberPath="FileName" Width="170" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Types" Binding="{Binding TypesText}" SortMemberPath="Types" Width="64" ElementStyle="{StaticResource FpNumCell}"/>
+                        <DataGridTextColumn Header="Placed" Binding="{Binding PlacedText}" SortMemberPath="Placed" Width="70" ElementStyle="{StaticResource FpNumCell}"/>
+                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" SortMemberPath="SizeBytes" Width="130" ElementStyle="{StaticResource FpNumCell}"/>
+                        <DataGridTextColumn Header="Saves" Binding="{Binding SavesText}" SortMemberPath="SavesBytes" Width="80" ElementStyle="{StaticResource FpNumCell}"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" SortMemberPath="Status" Width="150" ElementStyle="{StaticResource FpStatusCell}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Detail strip -->
+                <Border Grid.Row="4" Margin="20,0,20,10" Padding="12,8" Background="{DynamicResource BgCard}"
+                        BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                    <TextBlock x:Name="UI_detail_text" Text="Select a family to see what is unused inside it." TextWrapping="Wrap"
+                               MaxHeight="48" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondary}"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </Border>
+
+                <Border Grid.Row="5" Style="{StaticResource FpFooter}">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Change files" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_change_files"/>
+                            <Button Content="Rescan all" Height="32" Margin="0,0,16,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_rescan"
+                                    ToolTip="Scan the same files again."/>
+                            <Button x:Name="UI_btn_delete" Content="Delete unused (0)" MinWidth="140" Height="32" Margin="0,0,8,0" IsEnabled="False"
+                                    Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_delete"
+                                    ToolTip="Remove the ticked families that are not used in their model."/>
+                            <Button x:Name="UI_btn_clean" Content="Clean inside (0)" MinWidth="140" Height="32" IsEnabled="False"
+                                    Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_clean"
+                                    ToolTip="Remove unused content inside the ticked families and load them back."/>
+                        </StackPanel>
+                        <TextBlock x:Name="UI_ticked_text" Text="0 ticked" VerticalAlignment="Center" Margin="0,0,16,0"
+                                   Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- ================= PAGE 3: CONFIRM ================= -->
+            <Grid x:Name="UI_page_confirm" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="UI_confirm_title" Margin="20,18,20,6" Text="Clean 0 families inside"
+                           Style="{DynamicResource OASectionHeading}" FontSize="16"/>
+                <TextBlock x:Name="UI_confirm_text" Grid.Row="1" Margin="20,0,20,12" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left"
+                           Foreground="{DynamicResource TextSecondary}" Text=""/>
+                <DataGrid x:Name="UI_confirm_grid" Grid.Row="2" Margin="20,0,20,10"
+                          AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          IsReadOnly="True" SelectionMode="Single" RowHeight="30" CanUserSortColumns="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="Families" Binding="{Binding CountText}" Width="170" ElementStyle="{StaticResource FpCellText}"/>
+                        <DataGridTextColumn Header="What happens to the file" Binding="{Binding SaveText}" Width="290" ElementStyle="{StaticResource FpCellText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <CheckBox x:Name="UI_chk_ack" Grid.Row="3" Margin="20,0,20,12" Visibility="Collapsed"
+                          Content="I understand this cannot be undone in Revit for files that are saved or synced."
+                          Foreground="{DynamicResource TextPrimary}" Click="UIe_ack_changed"/>
+                <Border Grid.Row="4" Style="{StaticResource FpFooter}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Back" Width="90" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_btn_back"/>
+                        <Button x:Name="UI_btn_confirm" Content="Clean" MinWidth="160" Height="32"
+                                Style="{DynamicResource BrandPrimaryButton}" Click="UIe_btn_confirm"/>
+                        <Button x:Name="UI_btn_confirm_delete" Content="Delete" MinWidth="160" Height="32" Visibility="Collapsed"
+                                Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_confirm"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

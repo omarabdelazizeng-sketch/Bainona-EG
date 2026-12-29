@@ -2,8 +2,8 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.5.0.0
-Date    = 28.12.2026
+__doc__ = """Version = 1.6.0.0
+Date    = 29.12.2026
 
 Sheets page in a window that stays open while you work in Revit.
 Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
@@ -24,8 +24,8 @@ How-To:
 The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
 
 Last Updates:
-- [28.12.2026] pending test -- Sheets page completed: parameter filter, Drawn By / Checked By / Appears In Sheet List, Revision date and Views columns, copy / paste / clear / fill of a column, Ctrl+F; Rename with sheet values and a counter; Duplicate with choices and all title block values; Delete shows and can delete the views left without a sheet
-- [28.12.2026] pending test -- Fixed: rename can shift numbers (A-101 to A-102 while A-102 moves on), same number allowed in another Sheet Collection, borrowed sheets are refused before Duplicate and Delete, a value still being typed is never lost, revisions on other selected sheets are never removed by accident
+- [29.12.2026] 1.6.0.0 -- Sheets page completed: parameter filter, Drawn By / Checked By / Appears In Sheet List, Revision date and Views columns, copy / paste / clear / fill of a column, Ctrl+F; Rename with sheet values and a counter; Duplicate with choices and all title block values; Delete shows and can delete the views left without a sheet
+- [29.12.2026] 1.6.0.0 -- Fixed: rename can shift numbers (A-101 to A-102 while A-102 moves on), same number allowed in another Sheet Collection, borrowed sheets are refused before Duplicate and Delete, a value still being typed is never lost, revisions on other selected sheets are never removed by accident
 - [02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets
 - [02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; toolbar New sheet / Duplicate / Rename selected / Delete
 """
@@ -40,7 +40,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.5.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.6.0.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent
