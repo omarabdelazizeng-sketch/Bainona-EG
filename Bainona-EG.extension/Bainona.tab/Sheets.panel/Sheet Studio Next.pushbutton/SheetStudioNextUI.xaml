@@ -130,6 +130,27 @@
         <!-- Cell editors carry no keyed Style on purpose: a keyed style without BasedOn replaces the
              theme's implicit TextBox/ComboBox style (white popup in dark mode), and BasedOn cannot see
              OAStyles at parse time because OABaseWindow merges it after LoadComponent. -->
+        <!-- Page switch in the header: plain text, underlined when it is the open page. -->
+        <Style x:Key="SSN_PageTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource FontHeading}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+                <Border x:Name="UI_tab_bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="12,8">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="UI_tab_bd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="UI_tab_bd" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="UI_tab_bd" Property="BorderBrush" Value="{DynamicResource BrandAccent}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="SSN_FooterCount" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -150,6 +171,11 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Sheet Studio" Style="{DynamicResource OAWindowTitle}"/>
                         <TextBlock x:Name="UI_subtitle" Text="Sheets" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" FontSize="11"/>
+                    </StackPanel>
+                    <!-- Pages. Search, filters and ticks are shared by all of them. -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" Margin="36,0,0,0">
+                        <RadioButton x:Name="UI_tab_sheets" GroupName="SSN_Pages" Content="Sheets" IsChecked="True" Style="{StaticResource SSN_PageTab}" Click="UIe_page_changed"/>
+                        <RadioButton x:Name="UI_tab_export" GroupName="SSN_Pages" Content="Export" Style="{StaticResource SSN_PageTab}" Click="UIe_page_changed"/>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
@@ -236,8 +262,11 @@
                     </Grid>
                 </Border>
 
-                <!-- Centre: toolbar, banner, grid -->
-                <Grid Grid.Column="1" Margin="16,12,16,10">
+                <!-- Export page (ssn_export.py), created when first opened -->
+                <Grid x:Name="UI_page_export" Grid.Column="1" Margin="16,12,16,10" Visibility="Collapsed"><Border x:Name="UI_export_host"/></Grid>
+
+                <!-- Sheets page: toolbar, banner, grid -->
+                <Grid x:Name="UI_page_sheets" Grid.Column="1" Margin="16,12,16,10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
                     <!-- Toolbar. Write buttons are disabled while edits are staged (tooltip says why). Excel comes in a later step. -->
@@ -363,7 +392,11 @@
             <!-- Footer -->
             <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,8">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="UI_footer_export" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="UI_export_count" Text="No files to export" Style="{StaticResource SSN_FooterCount}"/>
+                        <Button x:Name="UI_btn_export" Content="Export" MinWidth="132" Height="32" ToolTipService.ShowOnDisabled="True" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_export" ToolTip="Export the ticked files"/>
+                    </StackPanel>
+                    <StackPanel x:Name="UI_footer_sheets" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="UI_staged_count" Text="No changes waiting" Style="{StaticResource SSN_FooterCount}"/>
                         <TextBlock x:Name="UI_blocked_count" Visibility="Collapsed" Foreground="{DynamicResource BrandDanger}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <Button x:Name="UI_btn_discard" Content="Discard edits" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_discard" ToolTip="Forget every staged edit; the model is not touched"/>

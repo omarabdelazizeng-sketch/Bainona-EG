@@ -6,6 +6,7 @@ Results go back to the window through its Dispatcher. Lifecycle callbacks only
 compare document identity and notify the UI. Same pattern as Data Link.
 """
 from collections import deque
+import json
 import traceback
 
 from Autodesk.Revit import DB
@@ -61,6 +62,7 @@ class SheetStudioHandler(IExternalEventHandler):
         self.busy = False
         self.closed = False
         self.unresolved = False
+        self.exporting = False
         self._executing = False
         self._known_ids = set()
         self._queue = deque()
@@ -119,6 +121,9 @@ class SheetStudioHandler(IExternalEventHandler):
                 return
             doc = uidoc.Document
             action = request[0]
+            if action == 'export':
+                self._export(uiapp, doc, request[1])
+                return
             if action == 'load':
                 result = self._load(doc, request[1])
             elif action in ('set_create', 'set_add', 'set_remove', 'set_delete'):
@@ -157,9 +162,41 @@ class SheetStudioHandler(IExternalEventHandler):
             except Exception:
                 self._log()
 
+    # ----------------------------------------------------------------- export
+    def _export(self, uiapp, doc, payload):
+        """Run one export with the window locked. ``payload`` is JSON text (see ssn_export).
+
+        The progress window handles clicks between two files, so nothing else may
+        react meanwhile: the window is disabled and its timers are stopped here,
+        Revit's own window is disabled by the runner.
+        """
+        import ssn_export_run
+        self.exporting = True
+        self._deliver('export_lock', {'locked': True})
+        try:
+            result = ssn_export_run.run(uiapp, doc, json.loads(payload))
+        finally:
+            self.exporting = False
+            self._deliver('export_lock', {'locked': False})
+        self._print_details(u'export', result['details'])
+        self._deliver('exported', result)
+        # A document switch during the run was only noted; act on it now.
+        current = uiapp.ActiveUIDocument
+        if current is None or document_key(current.Document) != self.doc_key:
+            self._close_window(u'Active document changed — Sheet Studio closed')
+
     # ------------------------------------------------------------------ reads
+    @staticmethod
+    def _export_info(doc):
+        """What the Export page needs besides the sheets: DWG setups and project values."""
+        from bainona.sheet_export import list_dwg_setups
+        info = doc.ProjectInformation
+        return {'dwg_setups': list_dwg_setups(doc),
+                'project_tokens': {'Project Number': info.Number or u'', 'Project Name': info.Name or u''}}
+
     def _load(self, doc, columns, message=u''):
         snapshot = collect_snapshot(doc, list(columns or ()), extra_builtins=SHEET_FIELD_BUILTINS)
+        snapshot.update(self._export_info(doc))
         self._known_ids = set(row['id'] for row in snapshot['rows'])
         self._known_ids.update(s['id'] for s in snapshot.get('sets_list', []))
         snapshot['message'] = message
@@ -268,13 +305,17 @@ class SheetStudioHandler(IExternalEventHandler):
     def UIe_document_closing(self, sender, args):
         try:
             if document_key(args.Document) == self.doc_key:
+                if self.exporting:
+                    if args.Cancellable:
+                        args.Cancel()
+                    return
                 self._close_window(u'Document closing — Sheet Studio closed')
         except Exception:
             self._log()
 
     def UIe_view_activated(self, sender, args):
         try:
-            if document_key(args.Document) != self.doc_key:
+            if document_key(args.Document) != self.doc_key and not self.exporting:
                 self._close_window(u'Active document changed — Sheet Studio closed')
         except Exception:
             self._log()
