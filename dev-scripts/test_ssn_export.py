@@ -67,6 +67,14 @@ class SettingsTests(unittest.TestCase):
         saved = default_profile()
         self.assertFalse(profile_is_dirty(plan.overlay_settings(saved, {'formats': ['pdf']}), saved))
 
+    def test_format_off_and_on_gives_the_same_profile(self):
+        for saved_formats in (['pdf', 'dwg'], ['dwf', 'dwg', 'pdf']):
+            saved = dict(default_profile(), formats=saved_formats)
+            off = plan.overlay_settings(saved, {'formats': ['dwg']}, saved_formats)
+            on = plan.overlay_settings(off, {'formats': ['pdf', 'dwg']}, saved_formats)
+            self.assertEqual(on['formats'], saved_formats)
+            self.assertFalse(profile_is_dirty(on, saved))
+
     def test_missing_note(self):
         self.assertEqual(plan.missing_note(default_profile()), '')
         saved = default_profile()
@@ -139,6 +147,16 @@ class RowTests(unittest.TestCase):
         self.assertEqual([row['format'] for row in rows], ['pdf', 'dwg', 'dwg', 'dwg'])
         self.assertEqual(rows_for(SHEETS, set(), settings(formats=['pdf'], pdf_options={'mode': 'combined'})), [])
 
+    def test_combined_pdf_keeps_tick_and_name_when_the_folder_changes(self):
+        chosen = settings(formats=['pdf'], pdf_options={'mode': 'combined'})
+        for root in ('D:\\One', 'D:\\Two'):
+            row = plan.build_rows(SHEETS, chosen, root, {1}, set(), {plan.COMBINED_KEY: 'Set'}, SPECS, {})[0]
+            self.assertEqual((row['key'], row['filename'], row['is_selected']), (plan.COMBINED_KEY, 'Set.pdf', True))
+            row = plan.build_rows(SHEETS, chosen, root, {1}, {plan.COMBINED_KEY}, {}, SPECS, {})[0]
+            self.assertFalse(row['is_selected'])
+        job = json.loads(plan.payload(rows_for(SHEETS, {1, 2}, chosen), chosen, X, ''))['jobs'][0]
+        self.assertEqual(job['member_ids'], [1, 2])
+
     def test_grouped_pdf(self):
         some = [sheet(1, 'A-1', current_revision='02'), sheet(2, 'A-2', current_revision='01'),
                 sheet(3, 'A-3', current_revision='02')]
@@ -176,6 +194,11 @@ class PayloadTests(unittest.TestCase):
             made = ExportJob(job['format'], job['member_ids'], job['primary_stem'], job['target_folder'], job['options'],
                              job_id=job['job_id'])
             self.assertEqual(made.member_ids, job['member_ids'])
+
+    def test_names_that_are_not_ascii_stay_as_they_are(self):
+        chosen = settings(formats=['pdf'])
+        text = plan.payload(rows_for([sheet(1, 'A-1', u'D\u00e9tail \u0645')], {1}, chosen), chosen, X, '')
+        self.assertIn(u'D\u00e9tail \u0645', text)  # Not \\u00e9: IronPython cannot write that form.
 
     def test_block_reason(self):
         good = rows_for(SHEETS, {1})

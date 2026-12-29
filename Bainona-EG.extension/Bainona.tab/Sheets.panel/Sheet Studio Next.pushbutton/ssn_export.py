@@ -104,6 +104,7 @@ class ExportPage(UserControl):
         self._results, self._result_members = {}, {}
         self._asked = set()  # Parameters already requested from Revit; never ask in a loop.
         self._editing = False
+        self._note = u''  # Shown when the sheets have been read again (a read clears the footer).
         self._autocad = None
         self._group_keys, self._setup_names = [], []
         wpf.LoadComponent(self, os.path.join(HERE, 'ExportPageUI.xaml'))
@@ -130,9 +131,6 @@ class ExportPage(UserControl):
         self._show_settings()
         self._show_autocad()
         self._filling = False
-        if window._export_data is not None:
-            data, window._export_data = window._export_data, None
-            self.on_snapshot(data)
         if message:
             self._set_message(message)
 
@@ -146,6 +144,10 @@ class ExportPage(UserControl):
         self._fill_choices()
         self._ask_for_values()
         self._schedule()
+
+    def take_note(self):
+        note, self._note = self._note, u''
+        return note
 
     def on_sheets_changed(self):
         self._schedule()
@@ -286,7 +288,7 @@ class ExportPage(UserControl):
     def UIe_setting(self, sender, args):
         if self._filling:
             return
-        self._settings = plan.overlay_settings(self._settings, self._read_controls())
+        self._settings = plan.overlay_settings(self._settings, self._read_controls(), self._saved['formats'])
         self._forget_results()
         self._show_cards()
         self._show_profile_state()
@@ -513,6 +515,9 @@ class ExportPage(UserControl):
             self.window.load()
 
     def _set_ticks(self, rows, value):
+        self._commit_cell()  # The grid cannot be refreshed while a file name is being typed.
+        if self._editing:
+            return
         window = self.window
         formats = [fmt for fmt in self._settings['formats'] if fmt in plan.PAGE_FORMATS]
         joined = () if self._settings['pdf_options']['mode'] == 'per_sheet' else ('pdf',)
@@ -603,12 +608,12 @@ class ExportPage(UserControl):
                 self._set_message(u'Revit is busy — try again in a moment')
             return
         if window.UI_changed_banner.Visibility == Visibility.Visible:
+            self._note = u'The model changed, so the list was refreshed. Check it and press Export again.'
             window.load()
-            self._set_message(u'The model changed, so the list was refreshed. Check it and press Export again.')
             return
         if self._missing_values():
+            self._note = u'The values used in the file names were read. Check the list and press Export again.'
             window.load()
-            self._set_message(u'Reading the values used in the file names. Press Export again in a moment.')
             return
         self._forget_results()
         self._rebuild()  # The files are planned from what is ticked right now.
@@ -651,6 +656,7 @@ class ProfileNameDialog(OABaseWindow):
         self.UI_btn_save.IsEnabled = bool(name) and not error and (replace or not taken)
 
     def UIe_name_changed(self, sender, args):
+        self.UI_replace_existing.IsChecked = False  # The answer was about the other name.
         self._validate()
 
     def UIe_replace_checked(self, sender, args):

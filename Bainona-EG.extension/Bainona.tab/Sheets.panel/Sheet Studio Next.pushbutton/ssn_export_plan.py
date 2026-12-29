@@ -26,6 +26,7 @@ GROUP_LABELS = {'current_revision': u'Current Revision', 'title_block': u'Title 
 FORMAT_NAMES = {'pdf': u'PDF', 'dwg': u'DWG', 'dgn': u'DGN', 'dwf': u'DWF', 'image': u'Images',
                 'nwc': u'NWC', 'ifc': u'IFC', 'schedules': u'Schedules'}
 TOKEN = re.compile(r'\{([^{}]+)\}')
+COMBINED_KEY = u'group:all sheets|pdf'  # The engine's key holds the folder name, which may change.
 PAGE_KEYS = ('root', 'subfolder_per_format', 'existing_policy', 'open_folder')
 
 
@@ -41,15 +42,21 @@ def _spoken_list(items):
 
 
 # ---------------------------------------------------------------- settings
-def overlay_settings(saved, values):
-    """A deep copy of ``saved`` with the page's values laid over it."""
+def overlay_settings(saved, values, order=()):
+    """A deep copy of ``saved`` with the page's values laid over it.
+
+    ``order``: the formats of the profile on disk. Ticking a format off and on again
+    then gives the same list back, so the profile does not look changed.
+    """
     settings = copy.deepcopy(saved)
     values = values or {}
     if 'formats' in values:
         ticked = [fmt for fmt in values['formats'] if fmt in PAGE_FORMATS]
         formats = [fmt for fmt in saved.get('formats', []) if fmt not in PAGE_FORMATS or fmt in ticked]
         formats += [fmt for fmt in PAGE_FORMATS if fmt in ticked and fmt not in formats]
-        settings['formats'] = formats
+        rank = list(order or saved.get('formats', []))
+        rank += [fmt for fmt in PAGE_FORMATS if fmt not in rank]
+        settings['formats'] = sorted(formats, key=lambda fmt: rank.index(fmt) if fmt in rank else len(rank))
     for key in ('pdf_options', 'dwg_options'):
         if key in values:
             settings.setdefault(key, {}).update(copy.deepcopy(values[key]))
@@ -192,7 +199,7 @@ def build_rows(sheets, settings, root, ticked_ids, skipped, overrides, specs, co
     Problems (clashes, too long, ...) are judged among the files that will be
     written only; files that are not ticked are planned apart and never block.
     """
-    formats = [fmt for fmt in settings.get('formats', []) if fmt in PAGE_FORMATS]
+    formats = [fmt for fmt in PAGE_FORMATS if fmt in settings.get('formats', [])]
     ticked, skip = set(ticked_ids), set(skipped)
     pdf = settings.get('pdf_options') or {}
     mode = pdf.get('mode', 'per_sheet') if 'pdf' in formats else 'per_sheet'
@@ -228,7 +235,15 @@ def build_rows(sheets, settings, root, ticked_ids, skipped, overrides, specs, co
         group = pdf.get('group_parameter') or u''
 
         def combine(sources):
-            return group_pdf_rows(plan(sources, 'pdf'), sources, mode, group, root, policy, overrides, label)
+            files, typed = plan(sources, 'pdf'), dict(overrides or {})
+            grouped = group_pdf_rows(files, sources, mode, group, root, policy, typed, label)
+            if mode == 'combined' and grouped:
+                if COMBINED_KEY in typed:
+                    typed[grouped[0]['key']] = typed[COMBINED_KEY]
+                    grouped = group_pdf_rows(files, sources, mode, group, root, policy, typed, label)
+                grouped[0]['key'] = COMBINED_KEY
+            return grouped
+
         everything = combine(members) if members else []
         left_out = [row for row in everything if row['key'] in skip]
         out_ids = set(mid for row in left_out for mid in row['member_ids'])
@@ -251,9 +266,10 @@ def payload(rows, settings, root, profile):
     """JSON text for ssn_export_run.run (the request queue carries plain values only)."""
     options = {'pdf': settings.get('pdf_options') or {}, 'dwg': settings.get('dwg_options') or {}}
     jobs = queue_to_jobs([row for row in rows if row.get('is_selected')], options)
+    # ensure_ascii=False: IronPython's ASCII writer fails on names like "Détail" or Arabic text.
     return json.dumps({'root': resolve_root(root), 'policy': settings.get('existing_policy', 'overwrite'),
                        'profile': profile or u'', 'open_folder': bool(settings.get('open_folder')),
-                       'jobs': jobs})
+                       'jobs': jobs}, ensure_ascii=False)
 
 
 def block_reason(rows, root, formats=None):

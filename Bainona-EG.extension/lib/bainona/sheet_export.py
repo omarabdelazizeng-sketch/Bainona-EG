@@ -1223,8 +1223,7 @@ class RevitExportAdapter(object):
                     opts = DB.DWGExportOptions()
                     note = "Predefined DWG setup '{0}' not found; fell back to default DWGExportOptions.".format(setup_name)
             else:
-                opts = DB.DWGExportOptions()
-                note = "No DWG setup specified; fell back to default DWGExportOptions."
+                opts = DB.DWGExportOptions()  # No setup chosen: Revit's default, nothing to report.
 
             if note:
                 job.options['file_note'] = note

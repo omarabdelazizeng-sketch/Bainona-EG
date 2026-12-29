@@ -319,6 +319,10 @@ class SheetStudioWindow(OABaseWindow):
             from ssn_export import ExportPage
             self._export_page = ExportPage(self)
             self.UI_export_host.Child = self._export_page
+            if self._export_data is not None:
+                # Only now: the page may ask for more values, and that reads self._export_page.
+                data, self._export_data = self._export_data, None
+                self._export_page.on_snapshot(data)
         for part, shown in ((self.UI_page_sheets, not export), (self.UI_footer_sheets, not export),
                             (self.UI_page_export, export), (self.UI_footer_export, export)):
             part.Visibility = Visibility.Visible if shown else Visibility.Collapsed
@@ -373,7 +377,8 @@ class SheetStudioWindow(OABaseWindow):
             self._export_page.on_snapshot(data)
         else:
             self._export_data = data  # Handed over when the page is first opened.
-        return self._show_new(new_ids)
+        note = self._show_new(new_ids) or u''
+        return note + (self._export_page.take_note() if self._export_page is not None else u'')
 
     def _show_new(self, new_ids):
         """Scroll to new sheets; filters that hide them are cleared. Returns a footer note."""
@@ -1639,6 +1644,7 @@ class SaveSetDialog(OABaseWindow):
         self.UI_btn_save.IsEnabled = bool(name) and not validate_set_name(name) and (not duplicate or replace)
 
     def UIe_set_name_changed(self, sender, args):
+        self.UI_replace_existing.IsChecked = False  # The answer was about the other name.
         self._validate()
 
     def UIe_replace_checked(self, sender, args):
