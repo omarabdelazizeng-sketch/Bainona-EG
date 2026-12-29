@@ -2,7 +2,7 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.7.0.0
+__doc__ = """Version = 1.8.0.0
 Date    = 29.12.2026
 
 Sheets and Export pages in a window that stays open while you work in Revit.
@@ -21,15 +21,20 @@ How-To:
 7. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
 8. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
 9. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
-10. Export page (tab at the top): the sheets ticked on either page, limited to the ones the search and filters show, are exported. Tick PDF and/or DWG on the right, choose a folder and press Export.
+10. Export page (tab at the top): tick formats on the right (PDF, DWG, DGN, DWF, images, NWC, IFC, Excel), choose a folder and press Export. With Sheets chosen, the sheets ticked on either page are exported, limited to the ones the search and filters show. With Views and schedules chosen, tick them in the list that opens; NWC and IFC need a 3D view.
     - The list shows every file before it is made. Untick a file to leave it out; double-click a file name to type another one (right-click > Use the pattern again). Files with the same name, or a path that is too long, turn red and stop the export until fixed or unticked.
     - PDF: one file per sheet, one for all, or one per group (revision, title block or a sheet parameter); colour, Vector or Raster, image quality.
     - DWG: an export setup saved in the model, views as separate xref files, and two clean-up steps that need AutoCAD on this PC.
-    - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both.
+    - Excel: schedules in one workbook, one tab each: those placed on the ticked sheets, or the ticked ones.
+    - IFC: can be checked against an IDS file when the checker is installed on this PC. Failing elements lists what failed and selects it, or shows it in a new 3D view.
+    - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both. Folders...: rename folders, choose one per format, or put single files somewhere else.
+    - Record this export as an issue: the files go to a new folder of their own and are listed in Issue Register.xlsx. If that file was open, close it and press Update register.
     - Save the settings as a profile; profiles from the earlier tool work here. While exporting, everything except Cancel is locked.
-Views, other formats (DGN, DWF, images, NWC, IFC, schedules) and the issue record are still in Sheet Studio (old), which stays until every page is rebuilt.
+Creating sheets from templates, views, levels or Excel, placeholders, the Excel link and the Revisions page are still in Sheet Studio (old), which stays until every page is rebuilt.
 
 Last Updates:
+- [29.12.2026] 1.8.0.0 -- Export page: views and schedules as a source, DGN, DWF, images, NWC, IFC with IDS check, schedules to Excel, export folders, issue record with register, CSV report
+- [29.12.2026] 1.8.0.0 -- Fixed (also in the earlier tool): a DGN no longer fails on elements DGN cannot hold; JPG and TIFF files are found when skipping existing ones; an IDS report left open in Excel no longer fails the IFC; numbers with a decimal comma reach Excel correctly
 - [29.12.2026] 1.7.0.0 -- Export page: PDF and DWG with a file list, file name patterns, saved profiles, combined and grouped PDF, AutoCAD clean-up, progress with Cancel
 - [29.12.2026] 1.7.0.0 -- Fixed (also in the earlier tool): one open file no longer stops the whole export; skipped DWG files no longer get new xrefs; the clean-up says when a sheet has no title block
 - [29.12.2026] 1.6.1.0 -- Fixed: Apply and Preview changes work while the first value is still being typed; they stayed grey until Enter was pressed
@@ -49,7 +54,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.7.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.8.0.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent

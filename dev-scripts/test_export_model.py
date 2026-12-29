@@ -122,6 +122,42 @@ class ManifestAndRetryTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.test_dir, ignore_errors=True)
 
+    def test_replace_file_without_os_replace(self):
+        """IronPython 2.7: the old file must come back when the new one cannot take its place."""
+        from bainona import export_model
+        source, target = os.path.join(self.test_dir, 'new'), os.path.join(self.test_dir, 'old')
+
+        def write(path, text):
+            with open(path, 'w') as stream:
+                stream.write(text)
+
+        def read(path):
+            with open(path) as stream:
+                return stream.read()
+
+        class OldOs(object):  # Python 2.7 on Windows: no replace, and rename never overwrites.
+            path, remove = os.path, staticmethod(os.remove)
+            fail = False
+
+            def rename(self, a, b):
+                if os.path.exists(b) or (self.fail and a == source):
+                    raise OSError('in use')
+                os.rename(a, b)
+
+        write(source, 'new'), write(target, 'old')
+        real, fake = export_model.os, OldOs()
+        export_model.os = fake
+        try:
+            fake.fail = True
+            with self.assertRaises(OSError):
+                export_model.replace_file(source, target)
+            self.assertEqual(read(target), 'old')
+            fake.fail = False
+            export_model.replace_file(source, target)
+        finally:
+            export_model.os = real
+        self.assertEqual((read(target), os.listdir(self.test_dir)), ('new', ['old']))
+
     def test_manifest_creation_and_atomic_save_load(self):
         job = ExportJob('pdf', [1], 'A-101', 'PDF')
         file1 = OutputFileRecord(job_id=job.job_id, stem='A-101', filename='A-101.pdf',

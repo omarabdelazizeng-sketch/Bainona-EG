@@ -368,6 +368,33 @@ def _manifest_for_disk(manifest_dict):
     return slim
 
 
+def replace_file(source, target):
+    """Put ``source`` in place of ``target``; the old target is never lost.
+
+    Python 2.7 / IronPython on Windows has no os.replace, and "remove, then
+    rename" leaves nothing behind when the rename fails. The old file is moved
+    aside first and comes back on any error.
+    """
+    if hasattr(os, 'replace'):
+        os.replace(source, target)
+        return
+    backup = None
+    if os.path.exists(target):
+        backup = target + '.bak-' + uuid.uuid4().hex
+        os.rename(target, backup)  # Fails, changing nothing, while a program holds the file.
+    try:
+        os.rename(source, target)
+    except Exception:
+        if backup is not None:
+            os.rename(backup, target)
+        raise
+    if backup is not None:
+        try:
+            os.remove(backup)
+        except EnvironmentError:
+            pass  # The new file is in place; only the old copy could not be removed.
+
+
 def save_manifest(manifest_dict, target_path):
     """Save manifest to JSON using atomic write via temp file in the same folder."""
     target_path = os.path.abspath(target_path)
@@ -390,16 +417,7 @@ def save_manifest(manifest_dict, target_path):
         except (AttributeError, OSError):
             pass
 
-    # Atomic swap: os.replace (Python 3.3+), fallback for IronPython / Python 2.7
-    try:
-        os.replace(temp_path, target_path)
-    except AttributeError:
-        if os.path.exists(target_path):
-            try:
-                os.remove(target_path)
-            except OSError:
-                pass
-        os.rename(temp_path, target_path)
+    replace_file(temp_path, target_path)
 
 
 def load_manifest(path):

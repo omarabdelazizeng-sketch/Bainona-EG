@@ -5,13 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.67.1]
+## [1.68.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.68.0]
+### Added (Sheet Studio 1.8.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **Export page: everything the old Export had.** Views and schedules as a source, with their own search and filters;
+  DGN, DWF, images, NWC, IFC and schedules to Excel; the IDS check with Failing elements (select, or a new 3D view);
+  a folder dialog (names, one per format, single files elsewhere); the issue record with its register; a CSV report.
+### Fixed (both Sheet Studio buttons use this code)
+- **DGN:** Revit's question about elements a DGN cannot hold is answered with "Export to DGN" and noted on the file; it
+  used to fail the file.
+- **Images:** JPG and TIFF files are planned with their real extension, so "skip existing" and clashes see them.
+- **IFC:** an IDS report that is open in Excel no longer marks a good IFC as failed.
+- **Schedules to Excel:** decimal commas are read as the project shows them; column widths come from the table itself.
+- **Issue register:** an issue record that cannot be read is reported; the failure list of an IDS check stays out of it.
+- **DWF / IFC:** the run stops when Revit has not finished undoing the temporary change these formats need.
 
 ## [1.67.0]
 ### Added (Sheet Studio 1.7.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)

@@ -124,6 +124,9 @@ class SheetStudioHandler(IExternalEventHandler):
             if action == 'export':
                 self._export(uiapp, doc, request[1])
                 return
+            if action in self._READS:
+                self._read(uidoc, action, request[1])
+                return
             if action == 'load':
                 result = self._load(doc, request[1])
             elif action in ('set_create', 'set_add', 'set_remove', 'set_delete'):
@@ -180,23 +183,38 @@ class SheetStudioHandler(IExternalEventHandler):
             self._deliver('export_lock', {'locked': False})
         self._print_details(u'export', result['details'])
         self._deliver('exported', result)
+        if result.get('pending'):  # A temporary change is still open: no Revit work may follow.
+            self.unresolved = True
+            self._queue.clear()
+            return
         # A document switch during the run was only noted; act on it now.
         current = uiapp.ActiveUIDocument
         if current is None or document_key(current.Document) != self.doc_key:
             self._close_window(u'Active document changed — Sheet Studio closed')
 
     # ------------------------------------------------------------------ reads
-    @staticmethod
-    def _export_info(doc):
-        """What the Export page needs besides the sheets: DWG setups and project values."""
-        from bainona.sheet_export import list_dwg_setups
-        info = doc.ProjectInformation
-        return {'dwg_setups': list_dwg_setups(doc),
-                'project_tokens': {'Project Number': info.Number or u'', 'Project Name': info.Name or u''}}
+    _READS = ('export_views', 'ids_match', 'ids_select', 'ids_isolate')
+
+    def _read(self, uidoc, action, argument):
+        """Requests of the Export page that do not change the sheet list."""
+        doc = uidoc.Document
+        if action == 'export_views':
+            import ssn_export_data
+            views = ssn_export_data.collect_views(doc)
+            self._known_ids.update(view['id'] for view in views)  # A deleted view asks for a refresh.
+            self._deliver('export_views', {'views': views})
+            return
+        import ssn_ids
+        if action == 'ids_match':
+            self._deliver('ids_matched', {'failures': ssn_ids.match(doc, json.loads(argument))})
+        else:
+            work = ssn_ids.select if action == 'ids_select' else ssn_ids.isolate
+            self._deliver('note', {'message': work(uidoc, argument)})
 
     def _load(self, doc, columns, message=u''):
         snapshot = collect_snapshot(doc, list(columns or ()), extra_builtins=SHEET_FIELD_BUILTINS)
-        snapshot.update(self._export_info(doc))
+        import ssn_export_data
+        snapshot.update(ssn_export_data.export_info(doc))
         self._known_ids = set(row['id'] for row in snapshot['rows'])
         self._known_ids.update(s['id'] for s in snapshot.get('sets_list', []))
         snapshot['message'] = message

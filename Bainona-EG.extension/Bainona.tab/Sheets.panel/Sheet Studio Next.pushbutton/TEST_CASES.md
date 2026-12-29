@@ -2,6 +2,35 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 3: Export page, everything else (1.8.0.0)
+
+Tested by Claude on 29.12.2026 in Revit 2024, on a copy of Revit's sample project. The live window was driven by code and
+Revit really wrote the files. Not clicked through by the owner.
+
+- **Passed from the ribbon button, in a fresh Revit:** Y1 (without DWG), Y2, Y3 (first issue), Y7 (dialog and file list),
+  Y8 (select), Y10.
+- **Passed in the same window loaded from the branch, not repeated from the button:** Y1 with DWG, Y3 (second issue),
+  Y4, Y5, Y6, Y7 (export), Y8 (new 3D view), Y9, Y11.
+- **Found and fixed while testing:** a DGN of a shaded 3D view failed because Revit asked about elements DGN cannot hold;
+  the file name example showed the Excel file.
+- **Not tested anywhere:** the IDS checker itself (not installed on this PC: Y8 and Y9 used made-up results for real
+  elements of the exported IFC), dragging files in Folders, real mouse and keyboard use, a real office model, Revit
+  versions other than 2024, network folders, a project with decimal commas (offline test only), saved DGN setups (the sample has none).
+
+| ID | Do this | Expected |
+|---|---|---|
+| Y1 | Views and schedules, tick a 3D view, a plan, a schedule and a legend, all formats, Export | One Excel file; NWC and IFC for the 3D view only, with a note; every other view in every other format |
+| Y2 | Sheets, tick 2 with a schedule on one, all formats but NWC / IFC, CSV on | Excel file with that schedule; `_bainona` has the CSV |
+| Y3 | Record as issue "Tender", export; again as "Construction" | Two new folders; `Issue Register.xlsx` lists both, with the sheets |
+| Y4 | Leave the register open in Excel, export an issue, close it, press Update register | "register not updated"; the button appears, then goes, and the issue is in the register |
+| Y5 | Images as JPEG, export, then Existing files = Skip | `.jpg` files; "Exists, will skip" |
+| Y6 | Views: one PDF for all, then one per view type | One PDF; one PDF per type |
+| Y7 | Folders..., new folder, put the Excel file in it, OK, Export | The list and the disk show the file there; the profile shows unsaved changes |
+| Y8 | IFC with an IDS check that fails, Failing elements, Select; then Show in a new 3D view | The elements are selected; a new view shows only them; elements not in the model cannot be ticked |
+| Y9 | IDS check on without a file; checker not installed | Export off with the reason; a note says the IFC is exported without the check |
+| Y10 | Cancel after the first of 4 files | One exported, three "Cancelled by user" |
+| Y11 | Same 2 sheets, PDF / DWG / DGN / DWF / images from Sheet Studio (old) | Same file names and folders; sizes within 1 % |
+
 ## Phase 2: Export page, PDF and DWG (1.7.0.0)
 
 Tested by Claude on 29.12.2026 in a fresh Revit 2024, on a copy of Revit's sample project (55 sheets, one named

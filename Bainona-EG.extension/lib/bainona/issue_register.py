@@ -26,6 +26,8 @@ from bainona.export_model import (
     STATE_RECORDED,
     STATE_FAILED,
     STATE_SKIPPED,
+    replace_file,
+    _manifest_for_disk,
 )
 from bainona.folder_tree import sanitize_folder_segment
 from bainona.name_tokens import sanitize_filename
@@ -350,7 +352,8 @@ def record_issue(issue, manifest, members):
     if os.path.exists(target_path):
         raise ValueError("Issue manifest {0!r} already exists and is immutable.".format(target_path))
 
-    manifest_copy = copy.deepcopy(manifest or {})
+    # The Excel IDS report holds every failed element; the issue keeps the summary.
+    manifest_copy = copy.deepcopy(_manifest_for_disk(manifest or {}))
     files = manifest_copy.get('files', [])
 
     # Calculate SHA-256 for primary files missing hash
@@ -472,15 +475,7 @@ def _write_pending_marker(marker_path, reason, target_path):
         except (AttributeError, OSError):
             pass
 
-    try:
-        os.replace(temp_path, marker_path)
-    except AttributeError:
-        if os.path.exists(marker_path):
-            try:
-                os.remove(marker_path)
-            except OSError:
-                pass
-        os.rename(temp_path, marker_path)
+    replace_file(temp_path, marker_path)
 
 
 def pending_state(issue_root):
@@ -526,7 +521,9 @@ def regenerate_register(issue_root):
     Returns
     -------
     dict
-        {'path': str, 'status': 'updated'|'update_pending', 'reason': str or None}
+        {'path': str, 'status': 'updated'|'update_pending', 'reason': str or None,
+         'warnings': [str]}  -- issue records that could not be read and are missing
+        from the workbook.
     """
     abs_root = os.path.abspath(issue_root)
     register_dir = os.path.join(abs_root, REGISTER_DIR_NAME)
@@ -549,9 +546,11 @@ def regenerate_register(issue_root):
             'path': target_path,
             'status': 'update_pending',
             'reason': reason,
+            'warnings': [],
         }
 
     try:
+        warnings = []
         manifest_files = [
             f for f in os.listdir(issues_dir)
             if f.endswith('.json') and not f.startswith('.tmp_')
@@ -566,7 +565,12 @@ def regenerate_register(issue_root):
             try:
                 with open(m_path, 'rb') as fp:
                     raw_data = json.loads(fp.read().decode('utf-8-sig'))
-            except Exception:
+                if not isinstance(raw_data, dict):
+                    raise ValueError('not an issue record')
+            except Exception as ex:
+                # Never drop an issue from the workbook without saying so.
+                warnings.append(u"Issue record '{0}' could not be read and is not in the register ({1})".format(
+                    m_file, ex))
                 continue
 
             issue_data = raw_data.get('issue', {})
@@ -729,12 +733,7 @@ def regenerate_register(issue_root):
         write_workbook(temp_xlsx_path, [files_spec, members_spec], meta=meta)
 
         try:
-            try:
-                os.replace(temp_xlsx_path, target_path)
-            except AttributeError:
-                if os.path.exists(target_path):
-                    os.remove(target_path)
-                os.rename(temp_xlsx_path, target_path)
+            replace_file(temp_xlsx_path, target_path)
         except (OSError, IOError) as ex:
             # Excel or external program holds target file locked
             try:
@@ -748,6 +747,7 @@ def regenerate_register(issue_root):
                 'path': target_path,
                 'status': 'update_pending',
                 'reason': reason,
+                'warnings': warnings,
             }
 
         # Successful update: clear any pending marker
@@ -761,6 +761,7 @@ def regenerate_register(issue_root):
             'path': target_path,
             'status': 'updated',
             'reason': None,
+            'warnings': warnings,
         }
 
     finally:

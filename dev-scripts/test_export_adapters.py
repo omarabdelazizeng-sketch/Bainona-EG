@@ -209,6 +209,7 @@ class MockTransactionStatus(object):
     Started = 1
     Committed = 2
     RolledBack = 3
+    Pending = 4
 
 
 class MockTransaction(object):
@@ -393,7 +394,34 @@ class ExportAdaptersTests(unittest.TestCase):
         self.assertEqual(len(ids), 1)
         self.assertEqual(ids[0].Value, 101)
         self.assertFalse(opts.MergedViews)  # export_xrefs=True default
-        self.assertIn("No DGN setup specified", job.options.get('file_note', ''))
+        self.assertNotIn('file_note', job.options)  # Revit's default is not worth a note on every file.
+
+    def test_a_pending_undo_stops_the_run(self):
+        """Revit still processing the temporary transaction: the next file must not start."""
+        from bainona import transactions
+        from bainona.sheet_export import ExportPendingError
+
+        class StuckTransaction(MockTransaction):
+            def RollBack(self):
+                self.status = MockTransactionStatus.Pending
+                return self.status
+
+        self.DB.Transaction = StuckTransaction
+        before, transactions.TransactionStatus = transactions.TransactionStatus, MockTransactionStatus
+        try:
+            sheet = MockViewSheet(101, 'Cover')
+            with self.assertRaises(ExportPendingError):
+                export_dwf(MockDoc({101: sheet}), ExportJob('dwf', [101], 'A-101'), self.test_dir, self.DB)
+            with self.assertRaises(ExportPendingError):
+                export_ifc(MockDoc({5: MockView3D(5, '{3D}')}), ExportJob('ifc', [5], 'M'), self.test_dir, self.DB)
+        finally:
+            transactions.TransactionStatus = before
+
+    def test_dgn_xref_length_uses_the_final_folder(self):
+        doc = MockDoc({101: MockViewSheet(101, 'Cover', [MockElementId(201)]), 201: MockView(201, 'Level 1')})
+        with self.assertRaises(RuntimeError):
+            export_dgn(doc, ExportJob('dgn', [101], 'A-101'), self.test_dir, self.DB, 'D:\\' + 'x' * 240)
+        self.assertEqual(doc.export_calls, [])
 
     def test_dgn_options_predefined_setup(self):
         custom_opts = MockDGNExportOptions()

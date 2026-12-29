@@ -16,12 +16,12 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                     <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Border Width="1" Height="20" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
-                    <TextBlock Text="Save export profile" Style="{DynamicResource OAWindowTitle}"/>
+                    <TextBlock x:Name="UI_name_title" Text="Save export profile" Style="{DynamicResource OAWindowTitle}"/>
                 </StackPanel>
-                <Button Grid.Column="1" Width="32" Height="32" Margin="0,0,8,0" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"><TextBlock Text="&#x2715;"/></Button>
+                <Button Grid.Column="1" Width="32" Height="32" Margin="0,0,8,0" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"><TextBlock Foreground="{DynamicResource TextPrimary}" Text="&#x2715;"/></Button>
             </Grid>
             <StackPanel Grid.Row="1" Margin="22,18,22,12">
-                <TextBlock Text="Profile name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="UI_name_label" Text="Profile name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
                 <TextBox x:Name="UI_profile_name" Height="30" VerticalContentAlignment="Center" Margin="0,0,0,8" TextChanged="UIe_name_changed"/>
                 <TextBlock x:Name="UI_validation_error" Foreground="{DynamicResource BrandWarning}" Visibility="Collapsed" Margin="0,0,0,8" TextWrapping="Wrap"/>
                 <CheckBox x:Name="UI_replace_existing" Content="Replace the profile that has this name" Visibility="Collapsed" Click="UIe_replace_checked"/>

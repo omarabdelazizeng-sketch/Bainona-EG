@@ -25,6 +25,7 @@ from bainona.path_planner import (
     POLICY_SKIP,
     POLICY_SUFFIX,
 )
+from bainona import sheet_export  # noqa: E402
 from bainona.sheet_export import (
     run_export,
     longest_companion_path,
@@ -977,6 +978,52 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
 
+    def test_dgn_question_is_answered_and_noted(self):
+        self._install_revit_mocks()
+
+        class Event(list):
+            def __iadd__(self, handler):
+                self.append(handler)
+                return self
+
+            def __isub__(self, handler):
+                self.remove(handler)
+                return self
+
+        class App(object):
+            DialogBoxShowing = Event()
+
+        class Args(object):
+            DialogId, Message, answer = 'TaskDialog_DGN_Export_Unsupported_Elements', 'What do you want to do?', None
+
+            def OverrideResult(self, value):
+                self.answer = value
+
+        uiapp, args = App(), Args()
+
+        def write_dgn(doc, job, folder, DB, final_dir=None):
+            list(uiapp.DialogBoxShowing)[0](None, args)
+            open(os.path.join(folder, 'A.dgn'), 'w').close()
+            return True
+
+        class Doc(object):
+            IsModifiable = IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+        from bainona import export_adapters
+        kept, export_adapters.export_dgn = export_adapters.export_dgn, write_dgn
+        folder = tempfile.mkdtemp()
+        job = ExportJob('dgn', [101], 'A')
+        try:
+            files = RevitExportAdapter(Doc(), uiapp=uiapp).export(job, folder)
+        finally:
+            export_adapters.export_dgn = kept
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertEqual((args.answer, len(files)), (1001, 1))
+        self.assertIn('left out', job.options['file_note'])
+
     def test_adapter_dialog_message_truncated_to_200_chars(self):
         self._install_revit_mocks()
 
@@ -1033,6 +1080,65 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
             self.assertEqual(len(uiapp.DialogBoxShowing.handlers), 0)
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
+
+    def test_a_fatal_error_is_not_hidden_and_marks_pending(self):
+        self._install_revit_mocks()
+
+        class Doc(object):
+            IsModifiable = IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+            def Export(self, *args):
+                raise sheet_export.ExportPendingError('Revit is still undoing')
+
+        adapter = RevitExportAdapter(Doc())
+        folder = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(sheet_export.ExportPendingError):
+                adapter.export(ExportJob('dwg', [101], 'A-101'), folder)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertTrue(adapter.pending)
+
+    def test_decimal_symbol_follows_the_project(self):
+        class Units(object):
+            DecimalSymbol = 'comma'
+
+        class Doc(object):
+            def GetUnits(self):
+                return Units()
+
+        class DB(object):
+            class DecimalSymbol(object):
+                Comma = 'comma'
+
+        self.assertEqual(sheet_export.decimal_symbol(Doc(), DB), ',')
+        Units.DecimalSymbol = 'dot'
+        self.assertEqual(sheet_export.decimal_symbol(Doc(), DB), '.')
+        self.assertEqual(sheet_export.decimal_symbol(object(), DB), '.')
+
+    def test_a_locked_ids_report_says_so_and_keeps_the_check(self):
+        from bainona import ids_check
+        kept = ids_check.run_check, ids_check.write_ids_report
+
+        def locked(result, path):
+            raise IOError('in use')
+
+        ids_check.run_check = lambda **unused: {'ok': True, 'specifications': [{'name': 'S', 'status': 'pass'}]}
+        ids_check.write_ids_report = locked
+        folder = tempfile.mkdtemp()
+        try:
+            primary = {'is_primary': True, 'filename': 'm.ifc', 'stem': 'm', 'state': 'exported'}
+            job = ExportJob('ifc', [5], 'm', '', {'ids_check': True, 'ids_path': 'r.ids'})
+            report = sheet_export._ids_post_process(job, [primary], folder, None, lambda name: None)
+        finally:
+            ids_check.run_check, ids_check.write_ids_report = kept
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertEqual(report['state'], 'failed')
+        self.assertIn('open in another program', report['reason'])
+        self.assertIn('IDS: 1 passed', primary['reason'])
 
     def test_adapter_dwg_xref_precheck_raises_when_path_exceeds_259(self):
         db = self._install_revit_mocks()

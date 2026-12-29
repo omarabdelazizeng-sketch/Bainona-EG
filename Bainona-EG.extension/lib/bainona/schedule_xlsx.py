@@ -304,8 +304,9 @@ def read_schedule(doc, view_schedule):
 
         col_map = {c: i for i, c in enumerate(visible_cols)}
 
-        # Capture column widths from the body section (or first available section)
-        if not column_widths_ft:
+        # The body has every column; a title or header section may have only one.
+        if not column_widths_ft or kind == 'body':
+            column_widths_ft = []
             for c in visible_cols:
                 w_ft = 0.15
                 if hasattr(section_data, 'GetColumnWidth'):

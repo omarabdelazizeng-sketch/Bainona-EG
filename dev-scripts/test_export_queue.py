@@ -132,6 +132,18 @@ class ExportQueueTests(unittest.TestCase):
         finally:
             shutil.rmtree(directory)
 
+    def test_image_type_sets_the_extension_and_finds_the_existing_file(self):
+        folder = tempfile.mkdtemp()
+        try:
+            open(os.path.join(folder, 'A-101.jpg'), 'w').close()
+            rows = build_export_rows([source(1)], ['image'], '{Sheet Number}', {}, folder, existing_policy='skip',
+                                     format_options={'image': {'image_type': 'JPEG'}})
+            self.assertEqual((rows[0]['filename'], rows[0]['action']), ('A-101.jpg', 'skip'))
+            rows = build_export_rows([source(1)], ['image'], '{Sheet Number}', {}, folder, existing_policy='skip')
+            self.assertEqual((rows[0]['filename'], rows[0]['action']), ('A-101.png', 'export'))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     def test_combined_pdf_is_one_file_with_ordered_members(self):
         sources = [source(3), source(1), source(2)]
         # Per-source collision is irrelevant when those members make one PDF.
