@@ -171,6 +171,13 @@ class RowTests(unittest.TestCase):
         left = rows_for(some, {1, 2, 3}, chosen, {rows[0]['key']})
         self.assertEqual([(r['filename'], r['member_ids']) for r in left if r['is_selected']], [('Rev 01.pdf', [2])])
 
+    def test_a_group_never_shares_the_combined_pdf_key(self):
+        some = [sheet(1, 'A-1', current_revision=' all sheets')]
+        chosen = settings(formats=['pdf'], pdf_options={'mode': 'grouped', 'group_parameter': 'current_revision'})
+        row = rows_for(some, {1}, chosen, {plan.COMBINED_KEY}, {plan.COMBINED_KEY: 'Set'})[0]
+        self.assertTrue(row['is_selected'])
+        self.assertNotEqual((row['key'], row['filename']), (plan.COMBINED_KEY, 'Set.pdf'))
+
     def test_typed_name(self):
         rows = rows_for(SHEETS[:1], {1}, overrides={'u1|pdf': 'My plan'})
         self.assertEqual([row['filename'] for row in rows], ['My plan.pdf', 'A-101 - PLAN.dwg'])

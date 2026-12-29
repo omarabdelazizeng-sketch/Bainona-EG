@@ -11,6 +11,8 @@ Tested by Claude on 29.12.2026 in a fresh Revit 2024, on a copy of Revit's sampl
   was attacked 17 times (Refresh, Close, document switch): nothing got through.
 - **Passed in the same window loaded from the branch, not repeated from the button:** X2 (Keep both), X3 (per group), X6,
   X11, X12, X13 (16 files, same names and sizes as the old button's export function).
+- **Changed after the ribbon-button run:** footer messages after a reload, and the hidden name of the combined PDF row.
+  Checked again in the live window loaded from the branch (X1 with one combined PDF, X3 one file for all).
 - **Found and fixed while testing:** sheet names with accents could stop the export; a "list was refreshed" message
   vanished at once; choosing no DWG setup was reported as a problem on every file.
 - **Not tested anywhere:** real mouse and keyboard use, a real office model (the test copy kept stopping on Autodesk's

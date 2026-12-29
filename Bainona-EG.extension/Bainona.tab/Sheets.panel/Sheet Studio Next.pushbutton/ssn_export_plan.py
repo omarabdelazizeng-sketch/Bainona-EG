@@ -26,7 +26,8 @@ GROUP_LABELS = {'current_revision': u'Current Revision', 'title_block': u'Title 
 FORMAT_NAMES = {'pdf': u'PDF', 'dwg': u'DWG', 'dgn': u'DGN', 'dwf': u'DWF', 'image': u'Images',
                 'nwc': u'NWC', 'ifc': u'IFC', 'schedules': u'Schedules'}
 TOKEN = re.compile(r'\{([^{}]+)\}')
-COMBINED_KEY = u'group:all sheets|pdf'  # The engine's key holds the folder name, which may change.
+# Not the engine's key (it holds the folder name, which may change). Group names are stripped, so none starts with a space.
+COMBINED_KEY = u'group: all sheets|pdf'
 PAGE_KEYS = ('root', 'subfolder_per_format', 'existing_policy', 'open_folder')
 
 

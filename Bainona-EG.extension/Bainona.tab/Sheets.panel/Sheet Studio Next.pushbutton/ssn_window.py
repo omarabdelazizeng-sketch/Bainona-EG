@@ -276,7 +276,7 @@ class SheetStudioWindow(OABaseWindow):
             self._unresolved = data['unresolved']
         elif kind == 'load':
             note = self._apply_snapshot(data)
-            self._set_message((data.get('message') or u'') + note)
+            self._set_message(((data.get('message') or u'') + note).strip(u' ·'))
         elif kind == 'export_lock':
             self._set_export_lock(data['locked'])
         elif kind == 'exported':
@@ -289,6 +289,8 @@ class SheetStudioWindow(OABaseWindow):
         elif kind == 'error':
             self.UI_loading.Visibility = Visibility.Collapsed
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
+            if self._export_page is not None:
+                self._export_page.take_note()  # The list was not refreshed, so do not say so later.
             self._set_message(data['message'])
         self._update_controls()
 
@@ -378,7 +380,8 @@ class SheetStudioWindow(OABaseWindow):
         else:
             self._export_data = data  # Handed over when the page is first opened.
         note = self._show_new(new_ids) or u''
-        return note + (self._export_page.take_note() if self._export_page is not None else u'')
+        page_note = self._export_page.take_note() if self._export_page is not None else u''
+        return note + (u' · ' + page_note if page_note else u'')
 
     def _show_new(self, new_ids):
         """Scroll to new sheets; filters that hide them are cleared. Returns a footer note."""
