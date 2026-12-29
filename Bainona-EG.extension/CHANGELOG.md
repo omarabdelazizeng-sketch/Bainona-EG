@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.66.1]
+## [1.66.2]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
@@ -13,8 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
 
+## [1.66.1]
+### Fixed (Sheet Studio 1.6.1.0, tested in Revit 2024 by Claude)
+- **Sheet Studio:** Apply and Preview changes work while the first value is still being typed. They stayed grey until
+  Enter was pressed.
+### Changed
+- **Records:** 1.66.0 said the owner had confirmed Sheet Studio 1.6.0.0. That was wrong: it was merged before a live
+  test. Claude tested it in Revit 2024 on 29.12.2026, after the merge; see the tool's `TEST_CASES.md`.
+
 ## [1.66.0]
-### Added (Sheet Studio 1.6.0.0, confirmed in Revit; `lib/` changed, restart Revit)
+### Added (Sheet Studio 1.6.0.0, tested in Revit 2024 after the merge; `lib/` changed, restart Revit)
 - **Sheets page completed.** Filter by any sheet parameter; Drawn By, Checked By, Appears In Sheet List, Revision date
   and Views columns; copy / paste a column (also from Excel), clear, fill down, right-click cell menu; Ctrl+F.
 - **Rename selected:** sheet values and a counter in the new text, match case, untick rows to leave out.

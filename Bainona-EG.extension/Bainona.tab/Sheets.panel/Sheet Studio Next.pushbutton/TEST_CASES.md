@@ -2,11 +2,18 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
-## Phase 1: Sheets page (1.6.0.0, confirmed by the owner 29.12.2026)
+## Phase 1: Sheets page (1.6.1.0)
 
-The writes were run on a detached Revit 2024 copy and rolled back (28.12.2026), and the window was driven by code
-off-screen. The owner then confirmed it in Revit (29.12.2026). Not tested anywhere: Revit 2025+ Sheet Collections, a workshared model
-with elements borrowed by someone else, placeholders.
+Tested by Claude on 29.12.2026 at the owner's request, in a fresh Revit 2024 on a detached copy with 225 sheets: the
+ribbon button, the live window and its dialogs were driven by code, Revit really wrote the changes, and one Undo
+brought each case back.
+
+- **Passed:** S2 (filtering), S3, S4 (Copy, Paste, Fill down), S5, S6, S7 (three of the four views options), S8, S9, S10.
+  S5 failed first (Apply stayed grey on the first edit), was fixed in 1.6.1.0 and passed again.
+- **Run only on rolled-back copies (28.12.2026):** S1, S4 Clear, S7 "empty sheet", S12.
+- **S9 limit:** the copy has one revision, so "the other revisions stay" is covered only by the offline tests.
+- **Not tested anywhere:** real mouse and keyboard use (S11 included), Revit 2025+ Sheet Collections, elements borrowed
+  by someone else, placeholders.
 
 | ID | Do this | Expected |
 |---|---|---|
