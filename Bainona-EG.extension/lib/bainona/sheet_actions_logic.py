@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Pure planning for the Sheet Studio toolbar: new, duplicate, rename, revisions.
+"""Pure planning for the Sheet Studio toolbar: duplicate, rename, delete, revisions.
 
 No Revit, no WPF. The dialogs and the writers call the SAME functions (the
 writer with rows read again from the model), so a preview and its write can
@@ -33,23 +33,13 @@ def increment_number(value, offset=1):
     return u'{0}{1}'.format(value, offset)
 
 
-def _with_reasons(planned, existing_rows, has_collections, check_names=True):
+def with_reasons(planned, existing_rows, has_collections, check_names=True):
+    """Turn each item's 'problems' (its own plus every number and name check) into one 'reason' text."""
     validate_planned_rows(planned, existing_rows, has_collections)
     for item in planned:
         item['reason'] = u' '.join(_text(p) for p in item.pop('problems')
                                    if check_names or not p.startswith('Sheet name'))
     return planned
-
-
-def plan_new(start, count, name, existing_rows, has_collections):
-    """[{'number', 'name', 'collection_id', 'reason'}]; reason is empty when the sheet can be made.
-
-    New sheets belong to no Sheet Collection, so only such sheets can clash.
-    """
-    start, name = _text(start).strip(), _text(name).strip()
-    planned = [{'number': increment_number(start, index) if start else u'', 'name': name, 'collection_id': -1}
-               for index in range(int(count))]
-    return _with_reasons(planned, existing_rows, has_collections)
 
 
 def plan_duplicates(rows, copies, suffix, existing_rows, has_collections):
@@ -61,7 +51,7 @@ def plan_duplicates(rows, copies, suffix, existing_rows, has_collections):
             planned.append({'source_id': row['id'], 'number': number.strip(), 'name': _text(row.get('name')),
                             'collection_id': row.get('collection_id', -1)})
     # The name is the source's own: an odd legacy name must not stop the copy.
-    return _with_reasons(planned, existing_rows, has_collections, check_names=False)
+    return with_reasons(planned, existing_rows, has_collections, check_names=False)
 
 
 def plan_rename(rows, all_rows, has_collections, field, mode, options, unticked=()):

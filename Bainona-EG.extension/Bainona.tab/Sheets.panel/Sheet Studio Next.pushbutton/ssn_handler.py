@@ -193,16 +193,16 @@ class SheetStudioHandler(IExternalEventHandler):
             self._close_window(u'Active document changed — Sheet Studio closed')
 
     # ------------------------------------------------------------------ reads
-    _READS = ('export_views', 'ids_match', 'ids_select', 'ids_isolate')
+    _READS = ('export_views', 'new_views', 'ids_match', 'ids_select', 'ids_isolate')
 
     def _read(self, uidoc, action, argument):
-        """Requests of the Export page that do not change the sheet list."""
+        """Requests that do not change the sheet list."""
         doc = uidoc.Document
-        if action == 'export_views':
+        if action in ('export_views', 'new_views'):
             import ssn_export_data
             views = ssn_export_data.collect_views(doc)
             self._known_ids.update(view['id'] for view in views)  # A deleted view asks for a refresh.
-            self._deliver('export_views', {'views': views})
+            self._deliver(action, {'views': views})
             return
         import ssn_ids
         if action == 'ids_match':

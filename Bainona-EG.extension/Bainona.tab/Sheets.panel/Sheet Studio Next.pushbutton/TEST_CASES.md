@@ -2,6 +2,36 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 4: New sheets and placeholders (1.9.0.0)
+
+Tested by Claude on 29.12.2026 in Revit 2024, on a copy of Revit's sample project (55 sheets, no placeholders at first).
+The live window was driven by code and Revit really made the sheets. Not clicked through by the owner.
+
+- **Passed from the ribbon button, in a fresh Revit:** the menu, Z3, Z5 (one sheet each), Z8 (plain),
+  Z12 (placeholders, views, Convert), Z13.
+- **Passed in the same window loaded from the branch, not repeated from the button:** Z1, Z2, Z4, Z5 (all on one), Z6, Z7,
+  Z8 (with a template), Z9, Z10, Z11.
+- **Found and fixed while testing:** a view name with an accent stopped Create; numbers and names in the list could not be
+  edited; Convert did not open; views too big for the sheet were not mentioned.
+- **Not tested anywhere:** the file pickers of the Excel list, real mouse and keyboard use, a workshared model with borrowed sheets, Sheet Collections (Revit 2025), Revit versions other than 2024,
+  a real office model. No second reviewer was available for the code.
+
+| ID | Do this | Expected |
+|---|---|---|
+| Z1 | New sheet > Blank sheets, 3, name `Blank {#}` | A-101 to A-103, ticked, with the usual title block |
+| Z2 | Blank sheets, change a number and a name in the list, Create | The sheets have what you typed |
+| Z3 | Placeholders, 2 | They appear marked Placeholder; the filter Sheets and placeholders appears |
+| Z4 | From a template sheet, Copy with detailing, 2 | Title block, views, legends and schedules in the same places |
+| Z5 | From views: 5 ticked, one sheet each; then all on one sheet | 5 sheets named after the views; then 1 sheet with all 5 |
+| Z6 | All on one sheet with views bigger than the sheet | Made, and the footer says some run over the edge |
+| Z7 | Excel list with a used number, an unknown title block, an unknown view, a repeated number, a view used twice | 5 rows in red with the reason; only the good rows are made |
+| Z8 | Tick placeholders, Convert..., plain and with a template sheet | Real sheets, same number and name |
+| Z9 | One per level, name `{Level Name} at {Level Elevation}`, step 10 | One sheet per ticked level with its elevation |
+| Z10 | Placeholder: change the name, Duplicate, Delete; its Title block cell | All work; the cell is grey |
+| Z11 | Tick a sheet and placeholders: Save as a set, then Export page | Only the sheet is in the set and in the file list |
+| Z12 | Undo after each action | One Undo removes one action completely |
+| Z13 | From views with a template sheet chosen | Each view takes the place of the template's view of the same kind |
+
 ## Phase 3: Export page, everything else (1.8.0.0)
 
 Tested by Claude on 29.12.2026 in Revit 2024, on a copy of Revit's sample project. The live window was driven by code and

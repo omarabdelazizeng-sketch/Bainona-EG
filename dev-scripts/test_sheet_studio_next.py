@@ -22,7 +22,7 @@ BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
 OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
-VERSION = '1.8.0.0'
+VERSION = '1.9.0.0'
 PENDING = '[02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
 PENDING_EDITING = ('[02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
                    'multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; '
@@ -144,7 +144,7 @@ class SheetStudioEditingTests(unittest.TestCase):
         order = [element.get(X_NAME) for element in controls['UI_toolbar_actions'].iter()
                  if element.get(X_NAME)]
         self.assertEqual(order, ['UI_toolbar_actions', 'UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename',
-                                 'UI_btn_delete', 'UI_btn_sets'])
+                                 'UI_btn_delete', 'UI_btn_convert', 'UI_btn_sets'])
         self.assertFalse([n for n in controls if 'excel' in n.lower()])  # Excel comes in step 4.
         for name in ('UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename', 'UI_btn_delete', 'UI_btn_sets'):
             self.assertEqual(controls[name].get('ToolTipService.ShowOnDisabled'), 'True', name)
@@ -188,7 +188,7 @@ class SheetStudioEditingTests(unittest.TestCase):
     def test_window_calls_codex_actions_lazily(self):
         source = read(os.path.join(BUTTON, 'ssn_window.py'))
         self.assertNotRegex(source, r'(?m)^(import|from)\s+ssn_actions\b')
-        for call in ('ssn_actions.new_sheets_request(self,', 'ssn_actions.duplicate_request(self,',
+        for call in ('ssn_new_sheets.ask(self,', 'ssn_actions.duplicate_request(self,',
                      'ssn_actions.rename_edits(self,', 'ssn_actions.delete_request(self,'):
             self.assertIn(call, source)
         self.assertEqual(source.count("self._submit_write(('apply',"), 1)  # Rename uses it too.
@@ -204,7 +204,7 @@ class SheetStudioEditingTests(unittest.TestCase):
 
     def test_every_control_used_in_code_exists_in_its_xaml(self):
         files = {'ssn_window.py': ('SheetStudioNextUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml'),
-                 'ssn_actions.py': ('NewSheetsNextUI.xaml', 'DuplicateNextUI.xaml', 'RenameNextUI.xaml',
+                 'ssn_actions.py': ('DuplicateNextUI.xaml', 'RenameNextUI.xaml',
                                     'DeleteNextUI.xaml'),
                  'ssn_preview.py': ('PreviewChangesUI.xaml',)}
         for code, xamls in files.items():
@@ -219,7 +219,7 @@ class SheetStudioEditingTests(unittest.TestCase):
     def test_toolbar_writers_are_safe(self):
         writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
                                      ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))
-        self.assertIn("ACTIONS = ('new_sheets', 'duplicate', 'delete')", writes)
+        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete')", writes)
         for source in (writes, duplicate, delete):
             self.assertNotRegex(source, r'\.(Commit|Assimilate)\(\)')
             self.assertNotIn('DeleteWarning', source)
