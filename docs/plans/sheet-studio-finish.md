@@ -169,15 +169,18 @@ when its phase starts.
 | P5 | New | The old page reads Revit from its click handlers and sends dicts; the new queue accepts plain tuples only | Audit |
 | E4 | Old | Combined PDF can leave out sheets that became visible, or bring back an unticked one | Code |
 | E6 | Both | DWG with xrefs into a long folder passes the path check, then fails on the move | Audit |
-| E7 | Both | JPG / TIFF images are listed as `.png`, so skip / suffix checks the wrong file | Test |
 | E11 | Both | "Skip existing" keeps the old DWG but still adds the new xrefs beside it | Test |
 | E13 | Both | Clean-up on a sheet without a title block reports "0 deleted" as if it ran | Audit |
-| E15, E16, E17, E20 | Old | Views list empty on reopen; view ticks lost; unsuitable rows can be ticked; unusual separator dropped | Audit |
+| E20 | Old | Unusual separator dropped from a saved profile | Audit |
+
+**Fixed in 1.67.0** (Sheet Studio 1.7.0.0): all rows above, plus E1 and E5.
 
 ### Phase 3 — Export: everything else
 
 | ID | Tool | What happens | Proof |
 |---|---|---|---|
+| E7 | Both | JPG / TIFF images are listed as `.png`, so skip / suffix checks the wrong file (moved from Phase 2: images are here) | Test |
+| E15, E16, E17 | Old | Views list empty on reopen; view ticks lost; unsuitable rows can be ticked (moved from Phase 2: views are here) | Audit |
 | E3 | Old | IDS result never shows after an export and "Failing elements…" stays disabled: `normalise_state` drops it | Code |
 | E8 | Old | IDS report open in Excel marks a good IFC as Failed | Code |
 | E9 | Old | Schedules workbook ignores the folder settings | Code |

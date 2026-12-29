@@ -1,0 +1,167 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Export Progress" Width="720" Height="520" MinWidth="660" MinHeight="460"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanMinimize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+        </Style>
+        <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style x:Key="ProgressIconStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Exported">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/>
+                    <Setter Property="Text" Value="&#xE73E;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Failed">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/>
+                    <Setter Property="Text" Value="&#xE711;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Exporting">
+                    <Setter Property="Foreground" Value="{DynamicResource BrandNavyLight}"/>
+                    <Setter Property="Text" Value="&#xE895;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Queued">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                    <Setter Property="Text" Value="&#xE823;"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Pending">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                    <Setter Property="Text" Value="&#xE823;"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="54"/>
+            </Grid.RowDefinitions>
+
+            <!-- Window Header -->
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Width="1" Height="24" Margin="16,0" Background="{DynamicResource BorderMedium}"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Export Progress" Style="{DynamicResource OAWindowTitle}"/>
+                        <TextBlock x:Name="UI_progress_subtitle" Text="Preparing export" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" FontSize="11"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Content="&#x2212;" Width="32" Height="32" Style="{DynamicResource HeaderButtonStyle}" Click="UIe_header_btn_minimize"/>
+                    <Button Content="&#x2715;" Width="32" Height="32" Style="{DynamicResource HeaderCloseButtonStyle}" Click="UIe_header_btn_close"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Main Content Area -->
+            <Grid Grid.Row="1" Margin="20,16,20,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Current file status headline -->
+                <TextBlock x:Name="UI_progress_headline" Text="Preparing export" Style="{DynamicResource OASectionHeading}" TextWrapping="Wrap" FontSize="15" Margin="0,0,0,3"/>
+                <TextBlock Grid.Row="1" x:Name="UI_progress_message" Text="The current file may take a few minutes on large sheets." TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,0,0,10"/>
+
+                <!-- Overall Progress Bar -->
+                <ProgressBar x:Name="UI_progress_bar" Grid.Row="2" Height="12" Minimum="0" Maximum="1" Value="0" Margin="0,0,0,8"/>
+
+                <!-- Elapsed / Remaining time & speed dock -->
+                <DockPanel Grid.Row="3" Margin="0,0,0,16">
+                    <TextBlock DockPanel.Dock="Right" x:Name="UI_progress_percent" Text="0% completed" Foreground="{DynamicResource BrandNavyLight}" FontWeight="SemiBold" FontSize="11"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="UI_progress_elapsed" Text="Elapsed: 00:00:00" Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
+                        <TextBlock Text="  ·  " Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                        <TextBlock x:Name="UI_progress_remaining" Text="Remaining: Estimating..." Foreground="{DynamicResource TextSecondary}" FontSize="11"/>
+                        <TextBlock Text="  ·  " Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                        <TextBlock x:Name="UI_progress_speed" Text="" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Finished Files Section -->
+                <Grid Grid.Row="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Right" x:Name="UI_progress_counts" Text="Waiting to start" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock Text="EXPORT QUEUE STATUS" Style="{DynamicResource OASectionHeading}"/>
+                    </DockPanel>
+
+                    <DataGrid Grid.Row="1" x:Name="UI_export_progress_grid" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" RowHeight="34" ColumnHeaderHeight="30">
+                        <DataGrid.Columns>
+                            <!-- Status icon column -->
+                            <DataGridTemplateColumn Header="" Width="36">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StatusIcon}" Style="{StaticResource ProgressIconStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- Number -->
+                            <DataGridTextColumn Header="Number" Binding="{Binding Number}" Width="76" ElementStyle="{StaticResource MonoCell}"/>
+
+                            <!-- Name -->
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="130" ElementStyle="{StaticResource CellText}"/>
+
+                            <!-- Format -->
+                            <DataGridTemplateColumn Header="Format" Width="68">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="5,1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" FontFamily="{DynamicResource FontHeading}" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- File Name -->
+                            <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="225" ElementStyle="{StaticResource MonoCell}"/>
+
+                            <!-- Size & Duration -->
+                            <DataGridTextColumn Header="Duration / Size" Binding="{Binding SizeTime}" Width="120" ElementStyle="{StaticResource CellText}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Grid>
+
+            <!-- Bottom Action Footer -->
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="18,10">
+                <DockPanel>
+                    <Button x:Name="UI_cancel_export" DockPanel.Dock="Right" Content="Cancel after this file" Height="32" Padding="14,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_btn_cancel_export"/>
+                    <TextBlock Text="Cancel stops after the current file. Finished files are kept." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,12,0"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

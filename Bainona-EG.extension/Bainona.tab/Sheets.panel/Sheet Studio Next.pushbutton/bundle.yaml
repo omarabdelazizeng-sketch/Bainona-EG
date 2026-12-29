@@ -1,9 +1,9 @@
 title: Sheet Studio
 tooltip: |
-  Version = 1.6.1.0
+  Version = 1.7.0.0
   Date    = 29.12.2026
 
-  Sheets page in a window that stays open while you work in Revit.
+  Sheets and Export pages in a window that stays open while you work in Revit.
   Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
 
   How-To:
@@ -19,9 +19,17 @@ tooltip: |
   7. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
   8. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
   9. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
-  The earlier tool stays available as Sheet Studio (old) until every page is rebuilt.
+  10. Export page (tab at the top): the sheets ticked on either page, limited to the ones the search and filters show, are exported. Tick PDF and/or DWG on the right, choose a folder and press Export.
+      - The list shows every file before it is made. Untick a file to leave it out; double-click a file name to type another one (right-click > Use the pattern again). Files with the same name, or a path that is too long, turn red and stop the export until fixed or unticked.
+      - PDF: one file per sheet, one for all, or one per group (revision, title block or a sheet parameter); colour, Vector or Raster, image quality.
+      - DWG: an export setup saved in the model, views as separate xref files, and two clean-up steps that need AutoCAD on this PC.
+      - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both.
+      - Save the settings as a profile; profiles from the earlier tool work here. While exporting, everything except Cancel is locked.
+  Views, other formats (DGN, DWF, images, NWC, IFC, schedules) and the issue record are still in Sheet Studio (old), which stays until every page is rebuilt.
 
   Last Updates:
+  - [29.12.2026] 1.7.0.0 -- Export page: PDF and DWG with a file list, file name patterns, saved profiles, combined and grouped PDF, AutoCAD clean-up, progress with Cancel
+  - [29.12.2026] 1.7.0.0 -- Fixed (also in the earlier tool): one open file no longer stops the whole export; skipped DWG files no longer get new xrefs; the clean-up says when a sheet has no title block
   - [29.12.2026] 1.6.1.0 -- Fixed: Apply and Preview changes work while the first value is still being typed; they stayed grey until Enter was pressed
   - [29.12.2026] 1.6.0.0 -- Sheets page completed: parameter filter, Drawn By / Checked By / Appears In Sheet List, Revision date and Views columns, copy / paste / clear / fill of a column, Ctrl+F; Rename with sheet values and a counter; Duplicate with choices and all title block values; Delete shows and can delete the views left without a sheet
   - [29.12.2026] 1.6.0.0 -- Fixed: rename can shift numbers (A-101 to A-102 while A-102 moves on), same number allowed in another Sheet Collection, borrowed sheets are refused before Duplicate and Delete, a value still being typed is never lost, revisions on other selected sheets are never removed by accident

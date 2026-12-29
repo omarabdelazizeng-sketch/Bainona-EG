@@ -290,6 +290,28 @@ class TestProcessGroupHarness(unittest.TestCase):
         finally:
             post_mod.run_core_console = orig_run
 
+    def test_process_group_missing_companion_does_not_shift_the_others(self):
+        import bainona.autocad_post as post_mod
+        orig_run = post_mod.run_core_console
+
+        def mock_run(acc_path, dwg_path, script_text, timeout_s=120, should_cancel=None, marker_path=None):
+            with open(dwg_path, 'ab') as f:
+                f.write(b" CLEANED")
+            return {'ok': True, 'exit_code': 0, 'output': '', 'seconds': 0.1, 'marker_found': True,
+                    'marker_data': {'status': 'DONE', 'paths_relative': 1}, 'reason': None}
+
+        post_mod.run_core_console = mock_run
+        try:
+            gone = os.path.join(self.test_dir, 'gone.dwg')
+            res = process_group(primary_dwg=self.primary_dwg, companions=[gone, self.xref_dwg, self.pcp_file],
+                                operations={'viewport_frames': True}, acc_path=self.fake_acc)
+            self.assertTrue(res['ok'])
+            self.assertFalse(os.path.exists(gone))
+            with open(self.xref_dwg, 'rb') as f:
+                self.assertEqual(f.read(), b"ORIGINAL_XREF_CONTENT CLEANED")
+        finally:
+            post_mod.run_core_console = orig_run
+
 
 class TestRealAutoCADExecution(unittest.TestCase):
     """Real live execution against a copy of D:\\Dev\\SheetStudioTest\\dwg_sample."""

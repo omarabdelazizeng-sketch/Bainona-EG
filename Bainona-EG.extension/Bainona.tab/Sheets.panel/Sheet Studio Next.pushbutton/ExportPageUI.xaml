@@ -1,0 +1,190 @@
+<!-- Export page (PDF and DWG), hosted by SheetStudioNextUI.xaml. SSN_* styles come from the host window at run time. -->
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="SSE_Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="SSE_Note" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="SSE_Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BgCard}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLight}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="SSE_Cell" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="-6,-2"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="False"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="SSE_Text" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="SSE_Status" TargetType="TextBlock" BasedOn="{StaticResource SSE_Text}">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="good"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="bad"><Setter Property="Foreground" Value="{DynamicResource BrandWarning}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="note"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="348"/></Grid.ColumnDefinitions>
+
+        <!-- Files -->
+        <Grid Margin="0,0,16,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,10" MinHeight="32">
+                <Button x:Name="UI_btn_refresh" DockPanel.Dock="Right" Content="Refresh" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_refresh" ToolTip="Read the sheets again from the model"/>
+                <TextBlock x:Name="UI_list_note" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            </DockPanel>
+            <Border x:Name="UI_changed_banner" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" BorderBrush="{DynamicResource BrandNavyLight}" BorderThickness="1" Padding="12,6" Margin="0,0,0,10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Refresh" MinWidth="84" Height="28" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_refresh"/>
+                    <TextBlock Text="Model changed — Refresh before exporting." TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Row="2">
+                <DataGrid x:Name="UI_files_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                          CanUserReorderColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal" RowHeight="30" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                          PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit" ContextMenuOpening="UIe_files_menu">
+                    <DataGrid.Columns>
+                        <!-- The header tick box is created in ssn_export (UIe_tick_all). -->
+                        <DataGridTemplateColumn Width="38" CanUserResize="False" IsReadOnly="True">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Number" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Number}"><TextBlock Text="{Binding Number}" Style="{StaticResource SSE_Text}" FontFamily="{DynamicResource FontMono}" FontSize="11"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="110" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Name}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSE_Text}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Format" Width="66" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            </Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="File name" Width="1.5*" MinWidth="150">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding FileTip}"><TextBlock Text="{Binding FileName}" Style="{StaticResource SSE_Text}" FontWeight="{Binding FileWeight}"/></Border>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
+                                <TextBox Text="{Binding Stem, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>
+                            </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Folder" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding FullPath}"><TextBlock Text="{Binding Folder}" Style="{StaticResource SSE_Text}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Status" Width="118" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Background="Transparent" ToolTip="{Binding StatusTip}"><TextBlock Text="{Binding Status}" Style="{StaticResource SSE_Status}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="UI_empty" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}" FontSize="14" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Grid>
+
+        <!-- Settings -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+            <StackPanel>
+                <Border Style="{StaticResource SSE_Card}"><StackPanel>
+                    <TextBlock x:Name="UI_profile_title" Text="Profile" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="UI_profile" Height="30" SelectionChanged="UIe_profile_chosen" ToolTip="A saved set of export settings"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button x:Name="UI_btn_profile_save" Content="Save" MinWidth="70" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_profile_save"/>
+                        <Button x:Name="UI_btn_profile_save_as" Content="Save as&#x2026;" MinWidth="84" Height="28" Margin="0,0,6,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_profile_save_as"/>
+                        <Button x:Name="UI_btn_profile_delete" Content="Delete" MinWidth="76" Height="28" Style="{DynamicResource BrandDangerButton}" Click="UIe_profile_delete"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_profile_note" Visibility="Collapsed" Foreground="{DynamicResource BrandCaution}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel></Border>
+
+                <Border Style="{StaticResource SSE_Card}"><StackPanel>
+                    <TextBlock Text="Formats" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox x:Name="UI_format_pdf" Content="PDF" Margin="0,0,24,0" Click="UIe_setting"/>
+                        <CheckBox x:Name="UI_format_dwg" Content="DWG" Click="UIe_setting"/>
+                    </StackPanel>
+                </StackPanel></Border>
+
+                <Border x:Name="UI_card_pdf" Style="{StaticResource SSE_Card}"><StackPanel>
+                    <TextBlock Text="PDF" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,8"/>
+                    <RadioButton x:Name="UI_pdf_per_sheet" GroupName="SSE_PdfMode" Content="One file per sheet" Margin="0,0,0,6" Click="UIe_setting"/>
+                    <RadioButton x:Name="UI_pdf_combined" GroupName="SSE_PdfMode" Content="One file for all sheets" Margin="0,0,0,6" Click="UIe_setting"/>
+                    <RadioButton x:Name="UI_pdf_grouped" GroupName="SSE_PdfMode" Content="One file per group" Margin="0,0,0,6" Click="UIe_setting"/>
+                    <Grid x:Name="UI_pdf_group_row" Margin="22,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Group by" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_pdf_group" Grid.Column="1" Height="28" SelectionChanged="UIe_setting"/>
+                    </Grid>
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+                        <TextBlock Text="Colour" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_pdf_colour" Grid.Column="1" Height="28" SelectionChanged="UIe_setting"/>
+                        <TextBlock Grid.Row="1" Text="Processing" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_pdf_processing" Grid.Row="1" Grid.Column="1" Height="28" SelectionChanged="UIe_setting" ToolTip="Vector keeps lines and text sharp. Raster prints every view as an image."/>
+                        <TextBlock Grid.Row="2" Text="Image quality" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_pdf_quality" Grid.Row="2" Grid.Column="1" Height="28" SelectionChanged="UIe_setting"/>
+                    </Grid>
+                    <TextBlock Text="Leave out of the PDF" Style="{StaticResource SSE_Label}" Margin="0,8,0,6"/>
+                    <CheckBox x:Name="UI_hide_crop_boundaries" Content="Crop boundaries" Margin="0,0,0,5" Click="UIe_setting"/>
+                    <CheckBox x:Name="UI_hide_scope_boxes" Content="Scope boxes" Margin="0,0,0,5" Click="UIe_setting"/>
+                    <CheckBox x:Name="UI_hide_reference_plane" Content="Reference and work planes" Margin="0,0,0,5" Click="UIe_setting"/>
+                    <CheckBox x:Name="UI_hide_unreferenced_view_tags" Content="Tags of views not on a sheet" Click="UIe_setting"/>
+                </StackPanel></Border>
+
+                <Border x:Name="UI_card_dwg" Style="{StaticResource SSE_Card}"><StackPanel>
+                    <TextBlock Text="DWG" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Export setup" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_dwg_setup" Grid.Column="1" Height="28" SelectionChanged="UIe_setting" ToolTip="The DWG export setups saved in this model"/>
+                    </Grid>
+                    <CheckBox x:Name="UI_dwg_xrefs" Content="Views as separate xref files" Margin="0,0,0,5" Click="UIe_setting"/>
+                    <CheckBox x:Name="UI_dwg_frames" ToolTipService.ShowOnDisabled="True" Margin="0,0,0,5" Click="UIe_setting"><TextBlock Text="AutoCAD: do not plot viewport frames" TextWrapping="Wrap"/></CheckBox>
+                    <CheckBox x:Name="UI_dwg_outside" ToolTipService.ShowOnDisabled="True" Click="UIe_setting"><TextBlock Text="AutoCAD: delete content outside the title block" TextWrapping="Wrap"/></CheckBox>
+                </StackPanel></Border>
+
+                <Border Style="{StaticResource SSE_Card}"><StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button x:Name="UI_btn_token" DockPanel.Dock="Right" Content="Insert value &#x25BE;" MinWidth="112" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_token_menu"/>
+                        <TextBlock Text="File name" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBox x:Name="UI_pattern" Height="30" VerticalContentAlignment="Center" TextChanged="UIe_setting"/>
+                    <TextBlock x:Name="UI_pattern_example" Style="{StaticResource SSE_Note}" Margin="0,6,0,0"/>
+                </StackPanel></Border>
+
+                <Border Style="{StaticResource SSE_Card}"><StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Browse&#x2026;" MinWidth="88" Height="28" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_browse"/>
+                        <TextBlock Text="Folder" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBox x:Name="UI_root" Height="30" VerticalContentAlignment="Center" TextChanged="UIe_setting" ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+                    <TextBlock Text="{}{yyyy}, {MM} and {dd} become today's date." Style="{StaticResource SSE_Note}" Margin="0,4,0,8"/>
+                    <CheckBox x:Name="UI_subfolder" Content="Separate folder for each format" Margin="0,0,0,8" Click="UIe_setting"/>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Existing files" Style="{StaticResource SSE_Label}"/>
+                        <ComboBox x:Name="UI_policy" Grid.Column="1" Height="28" SelectionChanged="UIe_setting"/>
+                    </Grid>
+                    <CheckBox x:Name="UI_open_folder" Content="Open the folder when done" Click="UIe_setting"/>
+                </StackPanel></Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -85,7 +85,41 @@ def _safe_move(src, dst):
             os.rename(backup, dst)
         raise
     if backup is not None:
-        os.remove(backup)
+        try:
+            os.remove(backup)
+        except EnvironmentError:
+            # The new file is in place; a viewer still holds the old copy.
+            return backup
+    return None
+
+
+def _publish(src, dst):
+    """Move one staged file into place. Returns (size, error, note); never raises.
+
+    One file open in another program must cost that file only, never the batch.
+    Kept out of run_export: more inline branches make IronPython miscompile it.
+    """
+    try:
+        leftover = _safe_move(src, dst)
+        note = (u"The old copy was in use and is kept as '{0}'".format(os.path.basename(leftover))
+                if leftover else None)
+        return os.path.getsize(dst), None, note
+    except Exception as ex:
+        try:
+            os.remove(src)
+        except Exception:
+            pass  # The staging folder is removed at the end of the run anyway.
+        return None, u"Could not write '{0}': the file may be open in another program ({1})".format(
+            os.path.basename(dst), _text(ex)), None
+
+
+def _drop_companion(path, primary_name, primary_state):
+    """A companion whose own primary was not published is not published either."""
+    try:
+        os.remove(path)
+    except Exception:
+        pass  # Removed with the staging folder.
+    return u"Not written: '{0}' was {1}".format(primary_name, primary_state)
 
 
 def _same_file_content(first, second):
@@ -191,7 +225,11 @@ def _autocad_post_process(job, records, final_dir, should_cancel, progress):
         if clean_vps:
             parts.append("{0} viewports moved".format(ops.get('viewports_moved', 0)))
         if clean_tb:
-            parts.append("{0} entities deleted".format(ops.get('entities_deleted', 0)))
+            if job.options.get('title_block_rect'):
+                parts.append("{0} entities deleted".format(ops.get('entities_deleted', 0)))
+            else:
+                # Nothing was cleaned without the outline; "0 deleted" would read as if it ran.
+                parts.append("outside-title-block step skipped: no title block found on this sheet")
             if ops.get('outside_skipped'):
                 parts.append("outside-title-block step skipped: {0}".format(ops.get('outside_skipped')))
         rel = (ops.get('paths_relative', 0) or 0) + (ops.get('companion_paths_relative', 0) or 0)
@@ -576,6 +614,12 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
             job_error_msg = None
             staged_paths = []
 
+            final_dir = os.path.join(root, job.target_folder) if job.target_folder else root
+            try:
+                adapter.final_dir = final_dir  # The path-length check covers the real folder too.
+            except Exception:
+                pass  # A test adapter may refuse new attributes.
+
             # Call adapter inside try/except
             try:
                 staged_paths = adapter.export(job, staging_dir)
@@ -647,9 +691,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                             missing_count, expected_xref_count)
 
                 # Move files from staging_dir to final directory
-                final_dir = os.path.join(root, job.target_folder) if job.target_folder else root
-                if not os.path.exists(final_dir):
-                    os.makedirs(final_dir)
+                # (_safe_move creates the folder, so a refused folder fails one job only).
 
                 expected_ext = format_extension(job.format, options=job.options).lower()
 
@@ -662,6 +704,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
 
                 sorted_staged = list(staged_paths)
                 sorted_staged.sort(key=_primary_first_key)
+                primary_state = None
                 companion_targets = set()
                 for p in sorted_staged:
                     if _primary_first_key(p)[0] != 0:
@@ -683,11 +726,16 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     file_state = STATE_EXPORTED
                     file_reason = None
                     file_size = None
+                    move_error = None
+                    move_note = None
 
                     dest_exists = os.path.exists(target_path)
                     already_produced = (target_norm in produced_paths_in_run)
 
-                    if not is_primary:
+                    if not is_primary and primary_state in (STATE_SKIPPED, STATE_FAILED):
+                        file_state = STATE_SKIPPED
+                        file_reason = _drop_companion(staged_p, job.primary_stem + expected_ext, primary_state)
+                    elif not is_primary:
                         # Revit's primary DWG embeds these exact names. Suffixing
                         # a raster, PCP or xref silently breaks its references.
                         if already_produced:
@@ -709,8 +757,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                             file_reason = "Companion already exists on disk (kept by policy): '{0}'".format(orig_filename)
                             os.remove(staged_p)
                         else:
-                            _safe_move(staged_p, target_path)
-                            file_size = os.path.getsize(target_path)
+                            file_size, move_error, move_note = _publish(staged_p, target_path)
                     elif already_produced or (dest_exists and existing_policy != POLICY_OVERWRITE):
                         if already_produced or existing_policy == POLICY_SUFFIX:
                             # Suffix policy (or never overwrite a file produced in this same run)
@@ -728,8 +775,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                     target_norm = cand_norm
                                     break
                                 counter += 1
-                            _safe_move(staged_p, target_path)
-                            file_size = os.path.getsize(target_path)
+                            file_size, move_error, move_note = _publish(staged_p, target_path)
                         elif existing_policy == POLICY_SKIP:
                             file_state = STATE_SKIPPED
                             file_reason = "File already exists on disk (skipped by policy): '{0}'".format(orig_filename)
@@ -739,8 +785,16 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                                 pass
                     else:
                         # Overwrite or fresh file
-                        _safe_move(staged_p, target_path)
-                        file_size = os.path.getsize(target_path)
+                        file_size, move_error, move_note = _publish(staged_p, target_path)
+
+                    if move_error:
+                        file_state = STATE_FAILED
+                        file_reason = move_error
+                        job_error_msg = job_error_msg or move_error
+                    elif move_note:
+                        file_reason = move_note
+                    if is_primary:
+                        primary_state = file_state
 
                     if file_state == STATE_EXPORTED and target_norm not in produced_paths_in_run:
                         produced_paths_in_run[target_norm] = {
@@ -751,7 +805,7 @@ def run_export(jobs, root, adapter, on_progress=None, should_cancel=None,
                     rel_path = rel_path.replace('\\', '/')
 
                     # Attach adapter note (e.g. DWG setup fallback) to primary record only
-                    if is_primary:
+                    if is_primary and not move_error:
                         if missing_xref_error:
                             file_state = STATE_FAILED
                             file_reason = missing_xref_error
@@ -1007,6 +1061,7 @@ def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
             return None
 
         collector = DB.FilteredElementCollector(doc, sheet.Id).OfCategory(tb_cat).WhereElementIsNotElementType()
+        points = []
         for inst in collector:
             bbox = None
             try:
@@ -1018,17 +1073,27 @@ def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
                     bbox = inst.get_BoundingBox(None)
                 except Exception:
                     pass
-            if bbox is not None:
-                p_min = bbox.Min
-                p_max = bbox.Max
-                min_x = min(p_min.X, p_max.X) * scale
-                min_y = min(p_min.Y, p_max.Y) * scale
-                max_x = max(p_min.X, p_max.X) * scale
-                max_y = max(p_min.Y, p_max.Y) * scale
-                return [round(min_x, 4), round(min_y, 4), round(max_x, 4), round(max_y, 4)]
+            if bbox is None:
+                return None  # One unknown outline: cleaning by the others could delete its content.
+            points.extend((bbox.Min, bbox.Max))
+        if points:
+            # Every title block on the sheet: content inside a second one is not "outside".
+            xs = [p.X * scale for p in points]
+            ys = [p.Y * scale for p in points]
+            return [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
     except Exception:
         pass
     return None
+
+
+# Revit's own save reminders say nothing about the file being exported: they are
+# dismissed without failing it. Every other dialog still fails the file.
+REMINDER_DIALOGS = ('not_saved_recently', 'changes_not_saved', 'not_synchronized', 'save_reminder')
+
+
+def is_reminder_dialog(dialog_id):
+    text = _text(dialog_id).lower().replace(' ', '_')
+    return any(word in text for word in REMINDER_DIALOGS)
 
 
 class RevitExportAdapter(object):
@@ -1158,8 +1223,7 @@ class RevitExportAdapter(object):
                     opts = DB.DWGExportOptions()
                     note = "Predefined DWG setup '{0}' not found; fell back to default DWGExportOptions.".format(setup_name)
             else:
-                opts = DB.DWGExportOptions()
-                note = "No DWG setup specified; fell back to default DWGExportOptions."
+                opts = DB.DWGExportOptions()  # No setup chosen: Revit's default, nothing to report.
 
             if note:
                 job.options['file_note'] = note
@@ -1181,7 +1245,9 @@ class RevitExportAdapter(object):
             if export_xrefs:
                 labels = self._get_placed_view_labels(job)
                 if labels:
-                    longest = longest_companion_path(staging_dir, job.primary_stem, labels)
+                    final_dir = getattr(self, 'final_dir', None) or staging_dir
+                    longest = max(longest_companion_path(staging_dir, job.primary_stem, labels),
+                                  longest_companion_path(final_dir, job.primary_stem, labels))
                     if longest > 259:
                         raise RuntimeError(
                             "Xref file names would exceed the Windows 260-character path limit "
@@ -1199,15 +1265,18 @@ class RevitExportAdapter(object):
         dialog_handler = None
         if self.uiapp is not None and hasattr(self.uiapp, 'DialogBoxShowing'):
             def _handle_dialog(sender, args):
+                reminder = False
                 try:
                     msg = u""
+                    reminder = is_reminder_dialog(getattr(args, 'DialogId', ''))
                     if hasattr(args, 'Message') and args.Message:
                         msg = _text(args.Message)
                     elif hasattr(args, 'DialogId') and args.DialogId:
                         msg = _text(args.DialogId)
                     else:
                         msg = u"Dialog"
-                    captured_dialogs.append(msg)
+                    if not reminder:
+                        captured_dialogs.append(msg)
                 except Exception:
                     pass
                 try:
