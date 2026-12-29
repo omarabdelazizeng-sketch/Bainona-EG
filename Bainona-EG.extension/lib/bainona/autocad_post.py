@@ -759,7 +759,7 @@ def process_group(primary_dwg, companions, operations, acc_path, timeout_s=120, 
             if comp and os.path.isfile(comp):
                 dst = os.path.join(scratch_dir, os.path.basename(comp))
                 shutil.copy2(comp, dst)
-                scratch_companions.append(dst)
+                scratch_companions.append((comp, dst))  # Kept together: a missing one must not shift the rest.
 
         # 2. Build script and run core console on scratch copy
         script_text = build_cleanup_script(marker_path, operations)
@@ -783,7 +783,7 @@ def process_group(primary_dwg, companions, operations, acc_path, timeout_s=120, 
         # 2b. View-xref DWGs carry their own image references with the same dead
         # staging paths: make them relative too (same verify-by-reopen rule).
         rel_total = 0
-        for scr_c in scratch_companions:
+        for unused_c, scr_c in scratch_companions:
             if not scr_c.lower().endswith('.dwg'):
                 continue
             comp_marker = scr_c + '.done.txt'
@@ -820,7 +820,7 @@ def process_group(primary_dwg, companions, operations, acc_path, timeout_s=120, 
             files_to_replace = [(primary_dwg, scratch_primary)]
 
             # Check if any companion changed in scratch (usually primary only, but handle any)
-            for orig_c, scr_c in zip(companions or [], scratch_companions):
+            for orig_c, scr_c in scratch_companions:
                 if os.path.isfile(orig_c) and os.path.isfile(scr_c):
                     if os.path.getsize(orig_c) != os.path.getsize(scr_c) or os.path.getmtime(scr_c) > os.path.getmtime(orig_c):
                         files_to_replace.append((orig_c, scr_c))

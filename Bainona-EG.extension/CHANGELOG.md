@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.67.0]
+### Added (Sheet Studio 1.7.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **Export page: PDF and DWG.** The ticked sheets become a list of files with name, folder and status before anything is
+  written. One PDF per sheet, one for all or one per group; Vector / Raster; DWG setup, xrefs and AutoCAD clean-up; file
+  name patterns; saved profiles (the same files the earlier tool uses); progress with Cancel. While Revit exports, the
+  window and Revit are locked except for Cancel.
+### Fixed (both Sheet Studio buttons use this code)
+- **Export:** one file open in another program fails alone and the rest are still exported; its old copy stays. "Skip
+  existing" no longer adds new xrefs beside a kept DWG. Long final folders are checked before xrefs are moved. Revit's
+  save reminders no longer fail a file.
+- **AutoCAD clean-up:** says when a sheet has no title block; a missing xref can no longer be mixed up with another one;
+  content inside a second title block is kept.
+- **Sheet Studio:** ticking "replace" for one saved set no longer carries over when another name is typed.
+
 ## [1.66.1]
 ### Fixed (Sheet Studio 1.6.1.0, tested in Revit 2024 by Claude)
 - **Sheet Studio:** Apply and Preview changes work while the first value is still being typed. They stayed grey until
