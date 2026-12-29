@@ -16,7 +16,7 @@ from System.Windows.Controls.Primitives import ToggleButton
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
 from bainona.name_tokens import build_token_values
-from bainona.sheet_actions_logic import RENAME_MODES, delete_effects, plan_duplicates, plan_new, plan_rename
+from bainona.sheet_actions_logic import RENAME_MODES, delete_effects, plan_duplicates, plan_rename
 from bainona.sheet_studio_logic import counted, natural_sort_key, unplaced_delete_candidates, visible_text
 
 HERE = os.path.dirname(__file__)
@@ -92,53 +92,6 @@ class _ActionDialog(OABaseWindow):
     def _show_error(self, text):
         self.UI_error.Text = text
         self.UI_error.Visibility = Visibility.Visible if text else Visibility.Collapsed
-
-
-class NewSheetsDialog(_ActionDialog):
-    def __init__(self, title_block_types, all_rows, has_collections, owner):
-        self.result = None
-        self._ready = False
-        self._all_rows, self._has_collections = list(all_rows), has_collections
-        self._types = list(title_block_types or [])
-        _load(self, 'NewSheetsNextUI.xaml', owner)
-        self.UI_title_block.Items.Add(u'(None)')
-        for item in self._types:
-            self.UI_title_block.Items.Add(text_type(item.get('label', 'Title block')))
-        self.UI_title_block.SelectedIndex = 0
-        self.UI_count.Text = u'1'
-        self.UI_start.Text = u'A-101'
-        self.UI_name.Text = u''
-        self._ready = True
-        self._refresh()
-        self.Loaded += self.UIe_loaded
-
-    def UIe_loaded(self, sender, args):
-        self.UI_start.Focus()
-
-    def _refresh(self):
-        count = _whole(self.UI_count.Text, 1, 200)
-        planned = [] if count is None else plan_new(self.UI_start.Text, count, self.UI_name.Text,
-                                                    self._all_rows, self._has_collections)
-        self.UI_preview.ItemsSource = [PlannedRow(item) for item in planned]
-        reasons = [item['reason'] for item in planned if item['reason']]
-        self._show_error(u'Enter how many sheets, from 1 to 200.' if count is None else
-                         reasons[0] if reasons else u'')
-        self.UI_btn_create.IsEnabled = bool(planned) and not reasons
-        self.UI_btn_create.Content = u'Create {0}'.format(counted(count or 0, 'sheet'))
-
-    def UIe_input_changed(self, sender, args):
-        if self._ready:
-            self._refresh()
-
-    def UIe_create(self, sender, args):
-        self._refresh()
-        if not self.UI_btn_create.IsEnabled:
-            return
-        index = self.UI_title_block.SelectedIndex
-        type_id = int(self._types[index - 1]['id']) if index > 0 else None
-        self.result = ('new_sheets', int(self.UI_count.Text), self.UI_start.Text.strip(),
-                       self.UI_name.Text.strip(), type_id)
-        self.Close()
 
 
 class DuplicateDialog(_ActionDialog):
@@ -306,10 +259,6 @@ class DeleteDialog(_ActionDialog):
 def _ask(dialog):
     dialog.ShowDialog()
     return dialog.result
-
-
-def new_sheets_request(owner, title_block_types, all_rows, has_collections):
-    return _ask(NewSheetsDialog(title_block_types, all_rows, has_collections, owner))
 
 
 def duplicate_request(owner, rows, all_rows, has_collections):

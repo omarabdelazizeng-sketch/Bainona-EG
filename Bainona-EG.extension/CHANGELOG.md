@@ -5,13 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.68.1]
+## [1.69.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.69.0]
+### Added (Sheet Studio 1.9.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **New sheet menu:** blank sheets, from a template sheet, one per level, from views (one sheet each or all on one), from
+  an Excel list, placeholders. One window shows every sheet before it is made; numbers and names can be changed there.
+- **Placeholders in the Sheets page:** a filter shows them with a mark; Convert... makes real sheets, plain or like a
+  template sheet. Export and Sets leave them out.
+### Changed
+- A view that does not fit is still placed, and the footer says that it runs over the sheet edge.
+### Fixed
+- **Excel list (both Sheet Studio buttons):** a row with an unknown title block is reported; it used to be made without one.
+- **Title block filter:** "(no title block)" and "2 title blocks" find their sheets; they showed nothing.
 
 ## [1.68.0]
 ### Added (Sheet Studio 1.8.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)

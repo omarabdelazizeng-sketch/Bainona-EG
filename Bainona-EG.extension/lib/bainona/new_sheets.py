@@ -251,7 +251,7 @@ def _parse_excel_source(spec):
         tb_val = text_type(r[tb_idx]).strip() if tb_idx is not None and tb_idx < len(r) else ''
         views_val = text_type(r[views_idx]).strip() if views_idx is not None and views_idx < len(r) else ''
 
-        tb_id = None
+        tb_id, problems = None, []
         if tb_val:
             if tb_val in tb_map:
                 tb_id = tb_map[tb_val]
@@ -259,7 +259,8 @@ def _parse_excel_source(spec):
                 try:
                     tb_id = int(tb_val)
                 except ValueError:
-                    tb_id = None
+                    # Never drop it silently: the sheet would come out without a title block.
+                    problems.append(u'Title block "{0}" is not loaded in this model.'.format(tb_val))
 
         view_items = []
         if views_val:
@@ -279,6 +280,7 @@ def _parse_excel_source(spec):
             'name': name,
             'title_block_type_id': tb_id,
             'views': view_items,
+            'problems': problems,
         })
     return parsed_rows
 
@@ -400,6 +402,7 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
                 'name': r.get('name'),
                 'title_block_type_id': r.get('title_block_type_id'),
                 'views': r.get('views', []),
+                'problems': r.get('problems'),
             })
     elif source == 'placeholders':
         count = spec.get('count')
@@ -507,7 +510,7 @@ def plan_new_sheets(spec, existing_rows=None, has_collections=False):
             else:
                 name = u'Sheet {0}'.format(index + 1)
 
-        problems = []
+        problems = list(item.get('problems') or [])
         if num_token_err:
             problems.append(num_token_err)
         if name_token_err:

@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Sheet Studio" Width="1400" Height="820" MinWidth="1080" MinHeight="620"
+        Title="Sheet Studio" Width="1400" Height="820" MinWidth="1140" MinHeight="620"
         WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
         Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterScreen"
         FontSize="12" UseLayoutRounding="True">
@@ -127,6 +127,17 @@
         <Style x:Key="SSN_NameCell" TargetType="TextBlock" BasedOn="{StaticResource SSN_CellLabel}">
             <Style.Triggers><DataTrigger Binding="{Binding HasHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger></Style.Triggers>
         </Style>
+        <Style x:Key="SSN_Placeholder" TargetType="Border">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Setter Property="Background" Value="{DynamicResource BgAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="Height" Value="17"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Style.Triggers><DataTrigger Binding="{Binding IsPlaceholder}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+        </Style>
         <!-- Cell editors carry no keyed Style on purpose: a keyed style without BasedOn replaces the
              theme's implicit TextBox/ComboBox style (white popup in dark mode), and BasedOn cannot see
              OAStyles at parse time because OABaseWindow merges it after LoadComponent. -->
@@ -200,6 +211,15 @@
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <TextBlock Text="FILTERS" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+                                <Expander x:Name="UI_section_kind" Style="{StaticResource SSN_FilterSection}" IsExpanded="True" Visibility="Collapsed" Expanded="UIe_section_toggled" Collapsed="UIe_section_toggled">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Sheets and placeholders" Style="{StaticResource SSN_SectionTitle}"/>
+                                            <Border x:Name="UI_badge_kind" Style="{StaticResource SSN_Badge}"><TextBlock x:Name="UI_badge_kind_text" Style="{StaticResource SSN_BadgeText}"/></Border>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel x:Name="UI_filter_kind"/>
+                                </Expander>
                                 <Expander x:Name="UI_section_sets" Style="{StaticResource SSN_FilterSection}" Expanded="UIe_section_toggled" Collapsed="UIe_section_toggled">
                                     <Expander.Header>
                                         <StackPanel Orientation="Horizontal">
@@ -273,10 +293,12 @@
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="UI_btn_refresh" DockPanel.Dock="Right" Content="Refresh" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_refresh" ToolTip="Read the sheets again from the model"/>
                         <StackPanel x:Name="UI_toolbar_actions" Orientation="Horizontal">
-                            <Button x:Name="UI_btn_new" ToolTipService.ShowOnDisabled="True" Content="New sheet" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_new_sheets" ToolTip="Create new sheets"/>
+                            <Button x:Name="UI_btn_new" ToolTipService.ShowOnDisabled="True" Content="New sheet &#x25BE;" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_new_sheets" ToolTip="Blank sheets, copies of a template sheet, one per level, from views, from an Excel list, or placeholders"/>
                             <Button x:Name="UI_btn_duplicate" ToolTipService.ShowOnDisabled="True" Content="Duplicate" MinWidth="104" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_duplicate" ToolTip="Duplicate the ticked sheets"/>
                             <Button x:Name="UI_btn_rename" ToolTipService.ShowOnDisabled="True" Content="Rename selected&#x2026;" MinWidth="140" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_rename" ToolTip="Rename or renumber the ticked sheets (prefix, suffix, find and replace, counter, parameter values)"/>
                             <Button x:Name="UI_btn_delete" ToolTipService.ShowOnDisabled="True" Content="Delete" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandDangerButton}" Click="UIe_delete" ToolTip="Delete the ticked sheets"/>
+                            <!-- Shown while placeholders are in the grid or ticked. -->
+                            <Button x:Name="UI_btn_convert" ToolTipService.ShowOnDisabled="True" Content="Convert&#x2026;" Visibility="Collapsed" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_convert" ToolTip="Turn the ticked placeholders into real sheets"/>
                             <Border Width="1" Height="24" Margin="4,0,12,0" Background="{DynamicResource BorderMedium}" VerticalAlignment="Center"/>
                             <Button x:Name="UI_btn_sets" ToolTipService.ShowOnDisabled="True" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
                         </StackPanel>
@@ -329,7 +351,12 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Name" Width="280" MinWidth="140" SortMemberPath="Name" CanUserReorder="False">
                                     <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NameState}" ToolTip="{Binding NameTip}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSN_NameCell}"/></Border>
+                                        <Border Style="{StaticResource SSN_Cell}" Tag="{Binding NameState}" ToolTip="{Binding NameTip}">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource SSN_Placeholder}"><TextBlock Text="Placeholder" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/></Border>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SSN_NameCell}"/>
+                                            </DockPanel>
+                                        </Border>
                                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                                     <DataGridTemplateColumn.CellEditingTemplate><DataTemplate>
                                         <TextBox Text="{Binding Name, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>

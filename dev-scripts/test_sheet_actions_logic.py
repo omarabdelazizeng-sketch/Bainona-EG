@@ -21,19 +21,6 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(A.increment_number(u'A-101', 0), u'A-101')
         self.assertEqual(A.increment_number(u'COVER', 2), u'COVER2')
 
-    def test_new_sheets_refuse_used_empty_and_hidden(self):
-        plan = A.plan_new(u'A-101', 3, u'', [row(1, u'A-102')], False)
-        self.assertEqual([bool(p['reason']) for p in plan], [False, True, False])
-        self.assertTrue(A.plan_new(u'  ', 1, u'', [], False)[0]['reason'])
-        self.assertTrue(A.plan_new(u'A[1]', 1, u'', [], False)[0]['reason'])
-        self.assertIn('U+200B', A.plan_new(u'A\u200b-1', 1, u'', [], False)[0]['reason'])
-        self.assertTrue(A.plan_new(u'A-1', 1, u'Plan\u200b', [], False)[0]['reason'])
-
-    def test_new_sheet_only_clashes_outside_collections(self):
-        rows = [row(1, u'A-101', collection=77), row(2, u'A-102')]
-        self.assertEqual([bool(p['reason']) for p in A.plan_new(u'A-101', 2, u'', rows, True)], [False, True])
-        self.assertTrue(A.plan_new(u'A-101', 1, u'', rows, False)[0]['reason'])
-
 
 class DuplicateTests(unittest.TestCase):
     def test_numbers_and_star_suffix(self):

@@ -2,7 +2,7 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.8.0.0
+__doc__ = """Version = 1.9.0.0
 Date    = 29.12.2026
 
 Sheets and Export pages in a window that stays open while you work in Revit.
@@ -12,16 +12,20 @@ How-To:
 1. Type in Search sheets (Ctrl+F), or open a filter section on the left (Sets, Sheet Collection, a parameter you choose such as Sheet Group, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
 2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. Drawn By, Checked By and Appears In Sheet List are in the list. The choice is remembered.
 3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
-4. Toolbar: New sheet, Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). They are disabled while edits are waiting: apply or discard them first. New and duplicated sheets are ticked for you.
+4. New sheet: choose blank sheets, a template sheet, one per level, views, an Excel list or placeholders. The list on the right shows every sheet before it is made; double-click a number or name to change it. Rows with a problem say why and are left out.
+   - Views: one sheet for each view, or all on one sheet. With a template sheet, views go where the template has its views; otherwise they are laid out side by side.
+   - Excel list: columns Sheet Number, Sheet Name, Title Block and Views (separated by |). Save an empty list... makes the file to fill in.
+   - Placeholders: once a model has some, the filter Sheets and placeholders shows them, marked Placeholder. Tick them and press Convert... to make real sheets. They cannot be exported or put in a set.
+5. Toolbar: Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). The toolbar is disabled while edits are waiting: apply or discard them first. New and duplicated sheets are ticked for you.
    - Duplicate: choose what happens to the views, and whether legends, schedules, revisions and sheet values are copied. Anything not copied is listed.
    - Rename selected: text before or after, find and replace, or a new value built from sheet values and a counter, e.g. {Sheet Group}-{#}. Untick a row to leave it out.
    - Delete: shows the views each sheet leaves behind; tick the box to delete those views too.
-5. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
-6. Several rows: select them, then edit one cell - the value goes to every selected row. In the revision list only the revisions you click change. Right-click a cell, or use the keys: Ctrl+C / Ctrl+V copy and paste a column (also from Excel), Ctrl+D fills down, Delete clears the value. Esc cancels the cell edit.
-7. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
-8. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
-9. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
-10. Export page (tab at the top): tick formats on the right (PDF, DWG, DGN, DWF, images, NWC, IFC, Excel), choose a folder and press Export. With Sheets chosen, the sheets ticked on either page are exported, limited to the ones the search and filters show. With Views and schedules chosen, tick them in the list that opens; NWC and IFC need a 3D view.
+6. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
+7. Several rows: select them, then edit one cell - the value goes to every selected row. In the revision list only the revisions you click change. Right-click a cell, or use the keys: Ctrl+C / Ctrl+V copy and paste a column (also from Excel), Ctrl+D fills down, Delete clears the value. Esc cancels the cell edit.
+8. Edited cells turn blue and wait; red cells are blocked (duplicate or empty number, hidden or forbidden characters) - hover for the reason. The footer shows how many changes wait.
+9. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
+10. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
+11. Export page (tab at the top): tick formats on the right (PDF, DWG, DGN, DWF, images, NWC, IFC, Excel), choose a folder and press Export. With Sheets chosen, the sheets ticked on either page are exported, limited to the ones the search and filters show. With Views and schedules chosen, tick them in the list that opens; NWC and IFC need a 3D view.
     - The list shows every file before it is made. Untick a file to leave it out; double-click a file name to type another one (right-click > Use the pattern again). Files with the same name, or a path that is too long, turn red and stop the export until fixed or unticked.
     - PDF: one file per sheet, one for all, or one per group (revision, title block or a sheet parameter); colour, Vector or Raster, image quality.
     - DWG: an export setup saved in the model, views as separate xref files, and two clean-up steps that need AutoCAD on this PC.
@@ -30,9 +34,12 @@ How-To:
     - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both. Folders...: rename folders, choose one per format, or put single files somewhere else.
     - Record this export as an issue: the files go to a new folder of their own and are listed in Issue Register.xlsx. If that file was open, close it and press Update register.
     - Save the settings as a profile; profiles from the earlier tool work here. While exporting, everything except Cancel is locked.
-Creating sheets from templates, views, levels or Excel, placeholders, the Excel link and the Revisions page are still in Sheet Studio (old), which stays until every page is rebuilt.
+The Excel link, exporting the sheet list to Excel and the Revisions page are still in Sheet Studio (old), which stays until every page is rebuilt.
 
 Last Updates:
+- [29.12.2026] 1.9.0.0 -- New sheet menu: blank sheets, from a template sheet, one per level, from views, from an Excel list, placeholders; every number and name is shown and can be changed before anything is made
+- [29.12.2026] 1.9.0.0 -- Placeholders in the grid through a filter, with Convert...; they stay out of Export and Sets
+- [29.12.2026] 1.9.0.0 -- Fixed: an Excel row with an unknown title block or view is reported, not made without it; the Title block filter finds sheets with no title block or with several
 - [29.12.2026] 1.8.0.0 -- Export page: views and schedules as a source, DGN, DWF, images, NWC, IFC with IDS check, schedules to Excel, export folders, issue record with register, CSV report
 - [29.12.2026] 1.8.0.0 -- Fixed (also in the earlier tool): a DGN no longer fails on elements DGN cannot hold; JPG and TIFF files are found when skipping existing ones; an IDS report left open in Excel no longer fails the IFC; numbers with a decimal comma reach Excel correctly
 - [29.12.2026] 1.7.0.0 -- Export page: PDF and DWG with a file list, file name patterns, saved profiles, combined and grouped PDF, AutoCAD clean-up, progress with Cancel
@@ -54,7 +61,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.8.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.9.0.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent
