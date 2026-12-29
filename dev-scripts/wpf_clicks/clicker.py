@@ -101,12 +101,16 @@ def space(window):
         if not _USER32.GetFocus():
             raise NoKeyboard()
         raise AssertionError('the keyboard focus was left nowhere, so Space does nothing')
+    taken = False
     for routed in (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent,
                    Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent):
+        if taken and routed in (Keyboard.KeyDownEvent, Keyboard.KeyUpEvent):
+            continue        # WPF sends no KeyDown after a handled PreviewKeyDown
         args = KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
                             System.Environment.TickCount, Key.Space)
         args.RoutedEvent = routed
         InputManager.Current.ProcessInput(args)
+        taken = args.Handled
     settle(window)
 
 

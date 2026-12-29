@@ -172,6 +172,13 @@ def _export_unsuitable(b):
     check('Space on a highlight leaves it alone', b.ticked('IsSelected'), [1, 2, 3, 4, 5, 6])
     space(b.window)
     check('Space unticks the others only', b.ticked('IsSelected'), [1, 3])
+    b.rows[4].data['unsuitable'] = True
+    click(b.window, b.cell(3, 1))
+    click(b.window, b.cell(4, 1), shift=True)
+    b.box(3, 0).Focus()
+    check('both unsuitable files are highlighted', b.highlighted(), [3, 4])
+    space(b.window)
+    check('Space on unsuitable files only changes nothing', b.ticked('IsSelected'), [1, 3])
 
 
 def _next(b):

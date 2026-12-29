@@ -215,6 +215,8 @@ def enable_range_tick(grid, is_ticked, set_ticked, can_tick=None, after=None,
                         and (len(selected) == 1 or skip_in_range is None or not skip_in_range(item))]
             value = next_tick_state(is_ticked(item) for item in tickable)
             if value is None:
+                # Every highlighted row is skipped: the focused box must not toggle on its own.
+                e.Handled = len(selected) > 1
                 return
             if not _finish_edit():
                 return
