@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Revit-free Sheet Studio logic: Excel link diff and rename preview.
+"""Revit-free Sheet Studio logic: Excel link diff.
 
 No Revit, WPF or package imports; runs under IronPython 2.7 and CPython 3.
 """
-from bainona.name_tokens import revit_name_error
-from bainona.sheet_studio_logic import hidden_characters, natural_sort_key
+from bainona.sheet_studio_logic import natural_sort_key
 
 try:
     text_type = unicode
@@ -205,57 +204,3 @@ def diff_excel_rows(excel_rows, sheets, mapping):
         result[key].sort(key=order)
     result['problems'].sort(key=lambda item: (order(item), item['row'] or 0))
     return result
-
-
-def _renamed(old, mode, text, find, replace):
-    if mode == 'prefix':
-        return text + old
-    if mode == 'suffix':
-        return old + text
-    if mode == 'replace':
-        return old.replace(find, replace) if find else old
-    if mode == 'set':
-        return text
-    raise ValueError(u'Unknown rename mode: {0}'.format(mode))
-
-
-def rename_preview(items, field, mode, text, find=u'', replace=u'', other_numbers=()):
-    """Preview a bulk rename of sheet numbers or names.
-
-    Status per item: 'ok', 'unchanged', 'empty', 'hidden', 'invalid'
-    (characters Revit refuses), or 'duplicate' (numbers only: two results
-    equal, or equal to a sheet number outside `items`). Comparison uses the
-    stripped result, matching the writer's whitespace cleanup.
-    """
-    if field not in ('number', 'name'):
-        raise ValueError(u'Unknown field: {0}'.format(field))
-    text, find, replace = (normalise_text(v) for v in (text, find, replace))
-    out = []
-    for item in items:
-        old = normalise_text(item.get(field))
-        out.append({'id': item.get('id'), 'old': old, 'new': _renamed(old, mode, text, find, replace), 'status': 'ok'})
-    counts = {}
-    if field == 'number':
-        for entry in out:
-            key = entry['new'].strip()
-            counts[key] = counts.get(key, 0) + 1
-    others = set(normalise_text(n).strip() for n in other_numbers)
-    label = 'Sheet number' if field == 'number' else 'Sheet name'
-    for entry in out:
-        new = entry['new']
-        if new == entry['old']:
-            entry['status'] = 'unchanged'
-        elif not new.strip():
-            entry['status'] = 'empty'
-        elif hidden_characters(new):
-            entry['status'] = 'hidden'
-        elif revit_name_error(new, allow_blank=True, field=label):
-            entry['status'] = 'invalid'
-        elif field == 'number' and (counts[new.strip()] > 1 or new.strip() in others):
-            entry['status'] = 'duplicate'
-    return out
-
-
-def normalise_text(value):
-    """Unicode without stripping (rename keeps user spacing until the writer)."""
-    return u'' if value is None else text_type(value)

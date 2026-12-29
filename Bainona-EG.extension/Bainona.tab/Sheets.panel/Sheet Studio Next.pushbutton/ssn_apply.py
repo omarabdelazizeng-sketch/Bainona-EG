@@ -19,7 +19,7 @@ from System.Collections.Generic import List
 
 from bainona.ids import id_int, make_id
 from bainona.sheet_data import _parameter_readers, _name, is_yesno
-from bainona.sheet_studio_logic import validate_sheet_edits, hidden_characters, counted
+from bainona.sheet_studio_logic import validate_sheet_edits, counted
 from bainona.transactions import commit, assimilate, safe_rollback, CommitFailed, TransactionStatus
 from bec_sheet_csv import param_value_string
 
@@ -198,11 +198,18 @@ def _check_title_block(doc, sheet, expected):
 
 def _write_revisions(doc, sheet, value):
     wanted = sorted(set(int(v) for v in value or ()))
+    current = set(id_int(i) for i in sheet.GetAdditionalRevisionIds())
     ids = List[DB.ElementId]()
     for rid in wanted:
         if not isinstance(doc.GetElement(make_id(rid)), DB.Revision):
             raise ValueError(u'revision {0} no longer exists'.format(rid))
         ids.Add(make_id(rid))
+    # The API accepts this change; Revit's own dialog does not, so neither do we.
+    for rid in current.symmetric_difference(wanted):
+        revision = doc.GetElement(make_id(rid))
+        if revision is not None and revision.Issued:
+            raise ValueError(u'revision {0} is issued; an issued revision cannot be added or removed'.format(
+                revision.SequenceNumber))
     sheet.SetAdditionalRevisionIds(ids)
     return wanted
 
@@ -270,10 +277,7 @@ def apply_edits(doc, edits):
     has_collections = hasattr(DB, 'SheetCollection') and hasattr(DB.ViewSheet, 'SheetCollectionId')
     naming = [{'id': sid, 'key': field, 'value': value}
               for sid in sheets for field, value in by_sheet[sid] if field in ('number', 'name')]
-    errors = validate_sheet_edits(_fresh_rows(doc, has_collections), naming, has_collections)
-    for edit in naming:
-        if (edit['id'], edit['key']) not in errors and hidden_characters(text_type(edit['value'])):
-            errors[(edit['id'], edit['key'])] = u'contains a hidden character'
+    errors = validate_sheet_edits(_fresh_rows(doc, has_collections), naming, has_collections, block_hidden=True)
     renumber = [(sid, text_type(value).strip()) for sid in sorted(sheets)
                 for field, value in by_sheet[sid] if field == 'number']
     number_errors = [(sid, reason) for (sid, key), reason in errors.items() if key == 'number']

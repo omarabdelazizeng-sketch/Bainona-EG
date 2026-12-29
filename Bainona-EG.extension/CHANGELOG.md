@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.66.0]
+### Added (Sheet Studio 1.6.0.0, confirmed in Revit; `lib/` changed, restart Revit)
+- **Sheets page completed.** Filter by any sheet parameter; Drawn By, Checked By, Appears In Sheet List, Revision date
+  and Views columns; copy / paste a column (also from Excel), clear, fill down, right-click cell menu; Ctrl+F.
+- **Rename selected:** sheet values and a counter in the new text, match case, untick rows to leave out.
+- **Duplicate:** as dependent views; choose legends, schedules, revisions and sheet values. Every title block is copied
+  with its values, split schedules are copied whole, and copied views keep their exact place on the sheet.
+- **Delete:** shows which views are left without a sheet and can delete them in the same undo step.
+### Fixed
+- **Sheet Studio:** renames can shift numbers; numbers are checked per Sheet Collection (Revit 2025+); borrowed elements
+  are refused before Duplicate and Delete; deleting the sheet you are looking at works; a value still being typed is
+  no longer lost when a toolbar button is clicked; editing revisions on several sheets changes only the revisions you
+  click; issued revisions are never added or removed; new sheets are ticked and scrolled to.
+- **Remove Clouds (both Sheet Studio buttons use this code):** with no revision ticked it deleted every cloud; now it
+  deletes nothing. Models that number revisions per sheet no longer stop the revision list from loading.
+
 ## [1.65.0]
 ### Added (Family Purge 1.1.0.0, tested in Revit 2024 and 2025; `lib/` changed, restart Revit)
 - **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their

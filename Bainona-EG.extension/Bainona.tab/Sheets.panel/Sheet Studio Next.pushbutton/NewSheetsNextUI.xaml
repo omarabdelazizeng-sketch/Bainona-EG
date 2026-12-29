@@ -20,14 +20,15 @@
                     <StackPanel Grid.Column="1" Margin="8,0,0,12"><TextBlock Text="Start number" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_start" Height="32" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
                 </Grid>
                 <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,8,12"><TextBlock Text="Sheet name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_name" Height="32" VerticalContentAlignment="Center"/></StackPanel>
+                    <StackPanel Margin="0,0,8,12"><TextBlock Text="Sheet name" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><TextBox x:Name="UI_name" Height="32" TextChanged="UIe_input_changed" VerticalContentAlignment="Center"/></StackPanel>
                     <StackPanel Grid.Column="1" Margin="8,0,0,12"><TextBlock Text="Title block" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/><ComboBox x:Name="UI_title_block" Height="32"/></StackPanel>
                 </Grid>
                 <TextBlock Grid.Row="2" Text="Number preview" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,6"/>
                 <DataGrid x:Name="UI_preview" Grid.Row="3" Height="190" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderLight}">
-                    <DataGrid.Columns><DataGridTextColumn Header="Sheet number" Binding="{Binding Number}" Width="*">
-                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Padding" Value="8,5"/><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Style.Triggers><DataTrigger Binding="{Binding IsTaken}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/><Setter Property="FontWeight" Value="Bold"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn></DataGrid.Columns>
+                    <DataGrid.Columns>
+                    <DataGridTextColumn Header="Sheet number" Binding="{Binding Number}" IsReadOnly="True" Width="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/><Style.Triggers><DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Reason}" IsReadOnly="True" Width="*"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/><Style.Triggers><DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="UI_error" Grid.Row="4" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,7,0,0"/>
             </Grid>

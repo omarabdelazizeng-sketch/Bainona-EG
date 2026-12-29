@@ -1486,3 +1486,24 @@ When checking who owns what afterwards, open with `OpenAllWorksets`: with
 `CloseAllWorksets` the elements on closed worksets are not loaded and a
 `FilteredElementCollector` reports nothing. Also give `pyrevit run` an absolute
 Windows path to the script: a relative one silently runs nothing.
+
+### Copying a sheet's views: line up the drawing, not the viewport box
+**Button:** Sheet Studio (Duplicate, 1.6.0.0)
+
+Giving the new viewport the same `GetBoxCenter()` puts a dependent or undetailed copy
+up to about 2 ft off, because its box has a different size (annotations missing, crop
+changed). Shift the centre so that the same model point lands on the same sheet point,
+and check with `GetProjectionToSheetTransform`.
+
+### Split schedules: copy the instances as elements
+**Button:** Sheet Studio (Duplicate, 1.6.0.0)
+
+`ScheduleSheetInstance.Create` with a segment index can refuse a split schedule
+("segmentIndex is not a valid segment index"). Copying the existing instances from sheet
+to sheet with `ElementTransformUtils.CopyElements` keeps every segment and its place.
+
+### An empty selection must never mean "all" in a delete
+**Buttons:** Sheet Studio, Sheet Studio (old) (Remove Clouds, 1.6.0.0)
+
+Remove Clouds treated an empty revision list like "no filter" and deleted every cloud.
+Keep the two apart: `None` = no filter, `[]` = nothing chosen = do nothing. Test both.

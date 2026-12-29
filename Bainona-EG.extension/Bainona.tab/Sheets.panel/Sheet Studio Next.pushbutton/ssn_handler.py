@@ -14,7 +14,7 @@ from System import Action
 from System.Collections.Generic import List
 
 from bainona.ids import id_int
-from bainona.sheet_data import collect_snapshot
+from bainona.sheet_data import collect_snapshot, SHEET_FIELD_BUILTINS
 from bainona import sheet_sets
 from bainona.sheet_studio_logic import counted
 from bainona.transactions import CommitFailed, TransactionStatus
@@ -126,13 +126,15 @@ class SheetStudioHandler(IExternalEventHandler):
             elif action == 'apply':
                 result = self._apply(doc, request)
             else:
-                # New sheet / Duplicate / Rename / Delete live in ssn_writes (imported
+                # New sheet / Duplicate / Delete live in ssn_writes (imported
                 # here, lazily, so the window loads even before that file exists).
                 import ssn_writes
                 if action not in ssn_writes.ACTIONS:
                     raise ValueError('Unknown Sheet Studio request')
-                message = ssn_writes.run(doc, request[:-1])
-                result = self._load(doc, request[-1], message)
+                report = ssn_writes.run(uidoc, request[:-1])
+                self._print_details(u'not done, or worth checking', report['details'])
+                result = self._load(doc, request[-1], report['summary'])
+                result['new_ids'] = list(report['new_ids'])
             self._deliver('load', result)
         except Exception as ex:
             self._log()
@@ -157,7 +159,7 @@ class SheetStudioHandler(IExternalEventHandler):
 
     # ------------------------------------------------------------------ reads
     def _load(self, doc, columns, message=u''):
-        snapshot = collect_snapshot(doc, list(columns or ()))
+        snapshot = collect_snapshot(doc, list(columns or ()), extra_builtins=SHEET_FIELD_BUILTINS)
         self._known_ids = set(row['id'] for row in snapshot['rows'])
         self._known_ids.update(s['id'] for s in snapshot.get('sets_list', []))
         snapshot['message'] = message
@@ -200,12 +202,15 @@ class SheetStudioHandler(IExternalEventHandler):
                            if changed else u"No change: set '{0}' already matches".format(target['name']))
         return self._load(doc, columns, message)
 
+    def _print_details(self, title, lines):
+        if lines:
+            self.output.print_md(u'**Sheet Studio: {0}**\n\n'.format(title) +
+                                 u'\n'.join(u'- ' + line for line in lines))
+
     def _apply(self, doc, request):
         """Staged cell edits: ('apply', ((sheet_id, field, value), ...), columns)."""
         report = ssn_apply.apply_edits(doc, request[1])
-        if report['details']:
-            self.output.print_md(u'**Sheet Studio -- edits not applied**\n\n' +
-                                 u'\n'.join(u'- ' + line for line in report['details']))
+        self._print_details(u'edits not applied', report['details'])
         result = self._load(doc, request[-1], report['summary'])
         result['apply_report'] = {'applied': list(report['applied']), 'failed': list(report['failed'])}
         return result

@@ -1,34 +1,31 @@
 # -*- coding: utf-8 -*-
-"""Detached dialogs and plain-value requests for Sheet Studio actions."""
+"""Detached dialogs for the Sheet Studio toolbar. No Revit access and no writes.
+
+Each *_request function returns plain values for the ExternalEvent queue, or
+None. Every preview comes from bainona.sheet_actions_logic, which the writers
+call again with rows read from the model.
+"""
 import os
-import re
 
 from pyrevit import script  # noqa: F401 -- must precede wpf
 import wpf
 from System.Collections.ObjectModel import ObservableCollection
-from System.Windows import Visibility
-from System.Windows import WindowStartupLocation
+from System.Windows import RoutedEventHandler, Visibility, WindowStartupLocation
+from System.Windows.Controls.Primitives import ToggleButton
 
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
-from bainona.sheet_studio_logic import counted, natural_sort_key
-from bainona.sheet_studio_sync import rename_preview
+from bainona.name_tokens import build_token_values
+from bainona.sheet_actions_logic import RENAME_MODES, delete_effects, plan_duplicates, plan_new, plan_rename
+from bainona.sheet_studio_logic import counted, natural_sort_key, unplaced_delete_candidates, visible_text
 
 HERE = os.path.dirname(__file__)
+VIEW_MODES = ('empty', 'views', 'detailing', 'dependent')
 
 try:
     text_type = unicode
 except NameError:
     text_type = str
-
-
-def increment_sheet_number(value, offset=1):
-    """Increment trailing digits while preserving their width; otherwise append digits."""
-    value = text_type(value or u'')
-    match = re.match(u'^(.*?)([0-9]+)$', value)
-    if match:
-        return u'{0}{1:0{2}d}'.format(match.group(1), int(match.group(2)) + offset, len(match.group(2)))
-    return u'{0}{1}'.format(value, offset)
 
 
 def _load(window, filename, owner):
@@ -38,31 +35,49 @@ def _load(window, filename, owner):
     window.WindowStartupLocation = WindowStartupLocation.CenterOwner
 
 
-def _number_preview(start, count):
-    return [increment_sheet_number(start, i) for i in range(count)]
+def _whole(text, low, high):
+    """The whole number typed in a box, or None when it is not one from low to high."""
+    try:
+        value = int((text or u'').strip())
+    except ValueError:
+        return None
+    return value if low <= value <= high else None
 
 
-class NewSheetNumber(object):
-    def __init__(self, number, taken):
-        self.Number = number
-        self.IsTaken = number in taken
+class PlannedRow(object):
+    """One planned sheet: Reason is empty when it can be made."""
+
+    def __init__(self, item, source_number=u''):
+        self.Source = visible_text(source_number)
+        self.Name = visible_text(item['name'])
+        self.Number = visible_text(item['number'])
+        self.Reason = item['reason']
+        self.IsBlocked = bool(item['reason'])
 
 
-class DuplicatePreviewRow(object):
-    def __init__(self, number, name, new_number, is_taken=False):
-        self.Number = number
-        self.Name = name
-        self.NewNumber = new_number
-        self.IsTaken = is_taken
+class RenameRow(object):
+    LABELS = {'ok': u'Ready', 'unchanged': u'No change', 'skipped': u'Not used'}
 
+    def __init__(self, sheet_id):
+        self.Id = sheet_id
+        self.IsTicked = True
+        self.Old = self.New = self.Status = self.Message = u''
 
-class RenamePreviewRow(object):
-    def __init__(self, entry):
-        self.Id = int(entry['id'])
-        self.Old = entry['old']
-        self.New = entry['new']
+    def show(self, entry):
+        self.Old, self.New = visible_text(entry['old']), visible_text(entry['new'])
         self.Status = entry['status']
-        self.IsTicked = self.Status == 'ok'
+        self.Message = entry['reason'] or self.LABELS.get(entry['status'], u'')
+
+
+class DeleteRow(object):
+    def __init__(self, effect):
+        self.Number, self.Name = visible_text(effect['number']), visible_text(effect['name'])
+        parts = []
+        if effect['unplaced']:
+            parts.append(u'Left without a sheet: ' + u', '.join(effect['unplaced']))
+        if effect['elsewhere']:
+            parts.append(u'Also on another sheet: ' + u', '.join(effect['elsewhere']))
+        self.Contents = u'\n'.join(parts) or u'No views or schedules on it'
 
 
 class _ActionDialog(OABaseWindow):
@@ -71,11 +86,19 @@ class _ActionDialog(OABaseWindow):
         if args.LeftButton == MouseButtonState.Pressed:
             self.DragMove()
 
+    def UIe_cancel(self, sender, args):
+        self.Close()
+
+    def _show_error(self, text):
+        self.UI_error.Text = text
+        self.UI_error.Visibility = Visibility.Visible if text else Visibility.Collapsed
+
 
 class NewSheetsDialog(_ActionDialog):
-    def __init__(self, title_block_types, existing_numbers, owner):
+    def __init__(self, title_block_types, all_rows, has_collections, owner):
         self.result = None
-        self._taken = set(text_type(n) for n in existing_numbers)
+        self._ready = False
+        self._all_rows, self._has_collections = list(all_rows), has_collections
         self._types = list(title_block_types or [])
         _load(self, 'NewSheetsNextUI.xaml', owner)
         self.UI_title_block.Items.Add(u'(None)')
@@ -85,6 +108,7 @@ class NewSheetsDialog(_ActionDialog):
         self.UI_count.Text = u'1'
         self.UI_start.Text = u'A-101'
         self.UI_name.Text = u''
+        self._ready = True
         self._refresh()
         self.Loaded += self.UIe_loaded
 
@@ -92,218 +116,209 @@ class NewSheetsDialog(_ActionDialog):
         self.UI_start.Focus()
 
     def _refresh(self):
-        try:
-            count = int(self.UI_count.Text)
-            if count < 1 or count > 200:
-                raise ValueError()
-            numbers = _number_preview(self.UI_start.Text.strip(), count)
-            valid = bool(self.UI_start.Text.strip()) and not any(n in self._taken for n in numbers)
-        except Exception:
-            numbers, valid = [], False
-        self.UI_preview.ItemsSource = [NewSheetNumber(n, self._taken) for n in numbers]
-        if not numbers:
-            self.UI_error.Text = u'Enter a count from 1 to 200 and a start number.'
-        elif not self.UI_start.Text.strip():
-            self.UI_error.Text = u'Enter a start number.'
-        elif not valid:
-            self.UI_error.Text = u'Some numbers already exist; change the start number.'
-        else:
-            self.UI_error.Text = u''
-        self.UI_error.Visibility = Visibility.Visible if self.UI_error.Text else Visibility.Collapsed
-        self.UI_btn_create.IsEnabled = valid
+        count = _whole(self.UI_count.Text, 1, 200)
+        planned = [] if count is None else plan_new(self.UI_start.Text, count, self.UI_name.Text,
+                                                    self._all_rows, self._has_collections)
+        self.UI_preview.ItemsSource = [PlannedRow(item) for item in planned]
+        reasons = [item['reason'] for item in planned if item['reason']]
+        self._show_error(u'Enter how many sheets, from 1 to 200.' if count is None else
+                         reasons[0] if reasons else u'')
+        self.UI_btn_create.IsEnabled = bool(planned) and not reasons
+        self.UI_btn_create.Content = u'Create {0}'.format(counted(count or 0, 'sheet'))
 
     def UIe_input_changed(self, sender, args):
-        self._refresh()
+        if self._ready:
+            self._refresh()
 
     def UIe_create(self, sender, args):
+        self._refresh()
         if not self.UI_btn_create.IsEnabled:
             return
         index = self.UI_title_block.SelectedIndex
-        type_id = int(self._types[index - 1].get('id')) if index > 0 else None
+        type_id = int(self._types[index - 1]['id']) if index > 0 else None
         self.result = ('new_sheets', int(self.UI_count.Text), self.UI_start.Text.strip(),
                        self.UI_name.Text.strip(), type_id)
         self.Close()
 
-    def UIe_cancel(self, sender, args):
-        self.Close()
-
 
 class DuplicateDialog(_ActionDialog):
-    def __init__(self, rows, existing_numbers, owner):
+    def __init__(self, rows, all_rows, has_collections, owner):
         self.result = None
-        self._rows = sorted(list(rows or []), key=lambda r: natural_sort_key(r.get('number', '')))
-        self._taken = set(text_type(n) for n in existing_numbers)
+        self._ready = False
+        self._rows = sorted(rows, key=lambda r: natural_sort_key(r.get('number', '')))
+        self._numbers = dict((row['id'], row.get('number', u'')) for row in self._rows)
+        self._all_rows, self._has_collections = list(all_rows), has_collections
         _load(self, 'DuplicateNextUI.xaml', owner)
         self.UI_copies.Text = u'1'
-        self.UI_mode_empty.IsChecked = True
         self.UI_suffix.Text = u'-copy'
-        self.UI_sources.ItemsSource = self._build_preview()
-        self.UI_mode_empty.Checked += self.UIe_mode_changed
-        self.UI_mode_views.Checked += self.UIe_mode_changed
-        self.UI_mode_detailing.Checked += self.UIe_mode_changed
+        self.UI_mode_empty.IsChecked = True
+        for box in (self.UI_legends, self.UI_schedules, self.UI_revisions, self.UI_values):
+            box.IsChecked = True
+        self._ready = True
         self._refresh()
-
-    def _build_preview(self):
-        suffix = self.UI_suffix.Text or u''
-        try:
-            copies = max(1, int(self.UI_copies.Text))
-        except Exception:
-            copies = 1
-        used = set(self._taken)
-        preview = []
-        for row in self._rows:
-            for index in range(copies):
-                copy_suffix = suffix if index == 0 else u'{0}-{1}'.format(suffix, index + 1)
-                number = text_type(row.get('number', '')) + copy_suffix
-                taken = number in used
-                preview.append(DuplicatePreviewRow(row.get('number', ''), row.get('name', ''), number, taken))
-                used.add(number)
-        return preview
 
     def _refresh(self):
-        try:
-            copies = int(self.UI_copies.Text)
-            valid = (1 <= copies <= 10 and bool(self._rows) and bool(self.UI_suffix.Text)
-                     and not any(row.IsTaken for row in self._build_preview()))
-        except Exception:
-            valid, copies = False, 1
-        self.UI_sources.ItemsSource = self._build_preview()
-        self.UI_error.Text = (u'Enter 1 to 10 copies and a number suffix.' if not self._rows or not self.UI_suffix.Text or copies < 1 or copies > 10
-                              else u'A preview number already exists; change the suffix.' if not valid else u'')
-        self.UI_error.Visibility = Visibility.Visible if self.UI_error.Text else Visibility.Collapsed
-        self.UI_btn_duplicate.IsEnabled = valid
-        self.UI_btn_duplicate.Content = u'Duplicate {0}'.format(counted(len(self._rows) * copies, 'sheet'))
-
-    def UIe_mode_changed(self, sender, args):
-        pass
+        copies = _whole(self.UI_copies.Text, 1, 10)
+        planned = [] if copies is None else plan_duplicates(self._rows, copies, self.UI_suffix.Text,
+                                                            self._all_rows, self._has_collections)
+        self.UI_sources.ItemsSource = [PlannedRow(item, self._numbers[item['source_id']]) for item in planned]
+        reasons = [item['reason'] for item in planned if item['reason']]
+        self._show_error(u'Enter how many copies, from 1 to 10.' if copies is None else
+                         u'{0} cannot be made. {1}'.format(counted(len(reasons), 'copy', 'copies'), reasons[0])
+                         if reasons else u'')
+        self.UI_btn_duplicate.IsEnabled = bool(planned) and not reasons
+        self.UI_btn_duplicate.Content = u'Create {0}'.format(counted(len(planned), 'copy', 'copies'))
 
     def UIe_input_changed(self, sender, args):
-        self._refresh()
+        if self._ready:
+            self._refresh()
 
     def UIe_duplicate(self, sender, args):
+        self._refresh()
         if not self.UI_btn_duplicate.IsEnabled:
             return
-        mode = ('empty' if self.UI_mode_empty.IsChecked else
-                'views' if self.UI_mode_views.IsChecked else 'detailing')
-        self.result = ('duplicate', tuple(int(r['id']) for r in self._rows),
-                       int(self.UI_copies.Text), mode, self.UI_suffix.Text)
-        self.Close()
-
-    def UIe_cancel(self, sender, args):
+        buttons = (self.UI_mode_empty, self.UI_mode_views, self.UI_mode_detailing, self.UI_mode_dependent)
+        mode = next(name for name, button in zip(VIEW_MODES, buttons) if button.IsChecked)
+        self.result = ('duplicate', tuple(int(row['id']) for row in self._rows), int(self.UI_copies.Text), mode,
+                       self.UI_suffix.Text, bool(self.UI_legends.IsChecked), bool(self.UI_schedules.IsChecked),
+                       bool(self.UI_revisions.IsChecked), bool(self.UI_values.IsChecked))
         self.Close()
 
 
 class RenameDialog(_ActionDialog):
-    def __init__(self, rows, other_numbers, owner):
+    """Result: ((sheet id, 'number' | 'name', new value), ...) for the normal Apply path."""
+
+    def __init__(self, rows, all_rows, has_collections, specs, owner):
         self.result = None
-        self._rows = list(rows or [])
-        self._other_numbers = list(other_numbers or [])
-        self._preview_items = []
-        _load(self, 'RenameNextUI.xaml', owner)
-        self._collection = ObservableCollection[RenamePreviewRow]()
-        self.UI_preview.ItemsSource = self._collection
         self._ready = False
+        self._all_rows, self._has_collections = list(all_rows), has_collections
+        self._data = []
+        for row in rows:
+            row = dict(row)
+            row['token_values'] = build_token_values(row, specs)
+            self._data.append(row)
+        _load(self, 'RenameNextUI.xaml', owner)
+        for label in ['Sheet Number', 'Sheet Name', '#'] + [spec.get('label', spec['name']) for spec in specs]:
+            self.UI_token.Items.Add(u'{' + label + u'}')
+        self.UI_token.SelectedIndex = 0
+        self.UI_start.Text, self.UI_step.Text, self.UI_pad.Text = u'1', u'1', u'3'
+        self.UI_match_case.IsChecked = True
+        self._collection = ObservableCollection[RenameRow]()
+        for row in self._data:
+            self._collection.Add(RenameRow(row['id']))
+        self.UI_preview.ItemsSource = self._collection
         self.UI_field.SelectedIndex = 0
         self.UI_mode.SelectedIndex = 0
-        enable_range_tick(self.UI_preview, lambda row: row.IsTicked, self._set_ticks)
+        enable_range_tick(self.UI_preview, is_ticked=lambda row: row.IsTicked, set_ticked=self._set_ticks,
+                          after=self._refresh)
+        self.UI_preview.AddHandler(ToggleButton.ClickEvent, RoutedEventHandler(self.UIe_tick_clicked))
         self._ready = True
+        self._show_mode()
         self._refresh()
 
-    def _values(self):
-        field = 'number' if self.UI_field.SelectedIndex == 0 else 'name'
-        mode = ('prefix', 'suffix', 'replace', 'set')[max(0, self.UI_mode.SelectedIndex)]
-        return field, mode, self.UI_text.Text, self.UI_find.Text, self.UI_replace.Text
+    def _mode(self):
+        return RENAME_MODES[max(0, self.UI_mode.SelectedIndex)]
+
+    def _show_mode(self):
+        mode = self._mode()
+        for panel, shown in ((self.UI_panel_text, mode != 'replace'), (self.UI_panel_replace, mode == 'replace'),
+                             (self.UI_panel_tokens, mode == 'set')):
+            panel.Visibility = Visibility.Visible if shown else Visibility.Collapsed
+        self.UI_text_label.Text = {'prefix': u'Text before', 'suffix': u'Text after'}.get(mode, u'New value')
 
     def _refresh(self):
-        field, mode, text, find, replace = self._values()
-        self._preview_items = rename_preview(self._rows, field, mode, text, find, replace,
-                                            self._other_numbers if field == 'number' else ())
-        self._collection.Clear()
-        for entry in self._preview_items:
-            self._collection.Add(RenamePreviewRow(entry))
-        ok_count = sum(1 for row in self._collection if row.Status == 'ok' and row.IsTicked)
-        self.UI_btn_apply.Content = u'Rename {0} sheets'.format(ok_count)
-        self.UI_btn_apply.IsEnabled = ok_count > 0
+        field = 'number' if self.UI_field.SelectedIndex == 0 else 'name'
+        options = {'text': self.UI_text.Text, 'find': self.UI_find.Text, 'replace': self.UI_replace.Text,
+                   'match_case': bool(self.UI_match_case.IsChecked), 'start': self.UI_start.Text,
+                   'step': self.UI_step.Text, 'pad': self.UI_pad.Text}
+        entries = plan_rename(self._data, self._all_rows, self._has_collections, field, self._mode(), options,
+                              [row.Id for row in self._collection if not row.IsTicked])
+        for row, entry in zip(self._collection, entries):
+            row.show(entry)
+        self.UI_preview.Items.Refresh()
+        self._edits = tuple((entry['id'], field, entry['new']) for entry in entries if entry['status'] == 'ok')
+        blocked = sum(1 for entry in entries if entry['status'] == 'blocked')
+        self._show_error(u'{0} blocked: change the text, or untick {1}.'.format(
+            counted(blocked, 'row'), u'it' if blocked == 1 else u'them') if blocked else u'')
+        self.UI_btn_apply.Content = u'Rename {0}'.format(counted(len(self._edits), 'sheet'))
+        self.UI_btn_apply.IsEnabled = bool(self._edits) and not blocked
 
     def _set_ticks(self, rows, value):
         for row in rows:
             row.IsTicked = bool(value)
-        self.UI_preview.Items.Refresh()
-        self._refresh_apply()
 
-    def _refresh_apply(self):
-        count = sum(1 for row in self._collection if row.Status == 'ok' and row.IsTicked)
-        self.UI_btn_apply.Content = u'Rename {0} sheets'.format(count)
-        self.UI_btn_apply.IsEnabled = count > 0
+    def UIe_tick_clicked(self, sender, args):
+        self._refresh()  # The TwoWay binding already wrote IsTicked.
 
     def UIe_input_changed(self, sender, args):
         if self._ready:
             self._refresh()
 
     def UIe_field_changed(self, sender, args):
-        if not self._ready:
-            return
-        replace = self.UI_mode.SelectedIndex == 2
-        self.UI_find.IsEnabled = replace
-        self.UI_replace.IsEnabled = replace
-        self._refresh()
+        if self._ready:
+            self._show_mode()
+            self._refresh()
 
-    def UIe_tick_changed(self, sender, args):
-        item = getattr(sender, 'DataContext', None)
-        if item is not None:
-            item.IsTicked = bool(sender.IsChecked)
-        self._refresh_apply()
+    def UIe_insert_token(self, sender, args):
+        self.UI_text.SelectedText = self.UI_token.SelectedItem
+        self.UI_text.CaretIndex = self.UI_text.SelectionStart + self.UI_text.SelectionLength
+        self.UI_text.Focus()
 
     def UIe_apply(self, sender, args):
-        field = self._values()[0]
-        edits = tuple((row.Id, row.New.strip()) for row in self._collection
-                      if row.Status == 'ok' and row.IsTicked)
-        if edits:
-            self.result = ('rename', field, edits)
+        self._refresh()
+        if self.UI_btn_apply.IsEnabled:
+            self.result = self._edits
             self.Close()
-
-    def UIe_cancel(self, sender, args):
-        self.Close()
 
 
 class DeleteDialog(_ActionDialog):
     def __init__(self, rows, owner):
         self.result = None
-        self._rows = list(rows or [])
+        self._ids = tuple(int(row['id']) for row in rows)
+        self._candidates = unplaced_delete_candidates(rows)
         _load(self, 'DeleteNextUI.xaml', owner)
-        self.UI_sheets.ItemsSource = [DuplicatePreviewRow(r.get('number', ''), r.get('name', ''), '')
-                                      for r in self._rows]
-        self.UI_btn_delete.Content = u'Delete {0} sheets'.format(len(self._rows))
-        self.UI_btn_delete.IsEnabled = bool(self._rows)
+        self.UI_sheets.ItemsSource = [DeleteRow(effect) for effect in delete_effects(rows)]
+        count = len(self._candidates)
+        self.UI_delete_views_text.Text = (
+            u'Also delete the {0} left without a sheet:'.format(counted(count, 'view or schedule', 'views and schedules'))
+            if count else u'No view or schedule is left without a sheet.')
+        self.UI_delete_views.IsEnabled = bool(count)
+        self.UI_view_list.Text = u'\n'.join(u'{0}: {1}'.format(item['kind'], visible_text(item['label']))
+                                            for item in self._candidates)
+        self.UI_view_list.Visibility = Visibility.Visible if count else Visibility.Collapsed
+        self._show_count()
+
+    def _show_count(self):
+        text = u'Delete {0}'.format(counted(len(self._ids), 'sheet'))
+        if self.UI_delete_views.IsChecked:
+            text += u' and {0}'.format(counted(len(self._candidates), 'view'))
+        self.UI_btn_delete.Content = text
+
+    def UIe_views_clicked(self, sender, args):
+        self._show_count()
 
     def UIe_delete(self, sender, args):
-        if self._rows:
-            self.result = ('delete', tuple(int(r['id']) for r in self._rows))
-            self.Close()
-
-    def UIe_cancel(self, sender, args):
+        views = tuple(int(item['id']) for item in self._candidates) if self.UI_delete_views.IsChecked else ()
+        self.result = ('delete', self._ids, views)
         self.Close()
 
 
-def new_sheets_request(owner, title_block_types, existing_numbers):
-    dialog = NewSheetsDialog(title_block_types, existing_numbers, owner)
+def _ask(dialog):
     dialog.ShowDialog()
     return dialog.result
 
 
-def duplicate_request(owner, rows, existing_numbers):
-    dialog = DuplicateDialog(rows, existing_numbers, owner)
-    dialog.ShowDialog()
-    return dialog.result
+def new_sheets_request(owner, title_block_types, all_rows, has_collections):
+    return _ask(NewSheetsDialog(title_block_types, all_rows, has_collections, owner))
 
 
-def rename_request(owner, rows, other_numbers):
-    dialog = RenameDialog(rows, other_numbers, owner)
-    dialog.ShowDialog()
-    return dialog.result
+def duplicate_request(owner, rows, all_rows, has_collections):
+    return _ask(DuplicateDialog(rows, all_rows, has_collections, owner))
+
+
+def rename_edits(owner, rows, all_rows, has_collections, specs):
+    return _ask(RenameDialog(rows, all_rows, has_collections, specs, owner))
 
 
 def delete_request(owner, rows):
-    dialog = DeleteDialog(rows, owner)
-    dialog.ShowDialog()
-    return dialog.result
+    return _ask(DeleteDialog(rows, owner))
