@@ -191,7 +191,7 @@
 
                 <!-- Left: search + collapsible filters -->
                 <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,1,0" Padding="14,16,12,12">
-                    <Grid>
+                    <Grid x:Name="UI_sheet_filters">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <Grid Margin="0,0,0,14">
                             <TextBox x:Name="UI_search" Height="32" VerticalContentAlignment="Center" ToolTip="Search sheet number, name and shown parameter columns (Ctrl+F)" TextChanged="UIe_search_changed"/>

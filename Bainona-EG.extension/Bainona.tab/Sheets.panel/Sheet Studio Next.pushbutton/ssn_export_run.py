@@ -296,7 +296,11 @@ def run(uiapp, doc, payload):
         summary = u'Cancelled · ' + summary
     exported = sum(1 for keys in job_keys.values() if results[keys[0]]['state'] == 'exported')
     if issue and exported:
-        note, lines = _record_issue(issue, manifest, issue_info.get('members') or [], sheet_ids)
+        # Only sheets with a file that was written: a failed or cancelled one was not issued.
+        issued = set(sid for job_id, keys in job_keys.items() if results[keys[0]]['state'] == 'exported'
+                     for sid in sheet_ids.get(job_id, ()))
+        members = [member for member in issue_info.get('members') or [] if member['sheet_id'] in issued]
+        note, lines = _record_issue(issue, manifest, members, sheet_ids)
         summary += u' · ' + note
         details.extend(lines)
     elif issue:

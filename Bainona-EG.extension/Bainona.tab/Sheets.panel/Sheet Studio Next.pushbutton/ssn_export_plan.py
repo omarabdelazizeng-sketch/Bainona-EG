@@ -283,9 +283,10 @@ def place_views(views, sheets):
     return rows
 
 
-def makes_file(source, fmt):
+def makes_file(source, fmt, schedules=None):
     """Like is_format_supported, but a sheet with schedules on it does feed the workbook."""
-    if fmt == 'schedules' and any(item.get('kind') == 'Schedule' for item in source.get('placed_contents') or ()):
+    if fmt == 'schedules' and any(item.get('kind') == 'Schedule' and item['id'] in (schedules or {})
+                                  for item in source.get('placed_contents') or ()):
         return True
     return is_format_supported(source, fmt)
 
@@ -383,12 +384,17 @@ def build_rows(sheets, settings, root, ticked_ids, skipped, overrides, specs, co
             sheets, ticked, schedules)
         on_sheets = dict((source['id'], source.get('issue_sheets', [])) for source in tables)
 
+        # Fixed, not the folder of the first schedule: the row keys must not move when one is unticked.
+        usual = u''
+        if settings.get('subfolder_per_format', True):
+            usual = ((settings.get('folder_tree') or {}).get('format_defaults') or {}).get('schedules', u'06 Schedules')
+
         def workbook(sources):
             # The name pattern is for sheets and views; a workbook is named after the model.
             files = plan(sources, 'schedules', u'Schedules')
             if not files:
                 return []
-            grouped = group_schedules_rows(files, root, policy, {'schedules': files[0]['folder']}, title,
+            grouped = group_schedules_rows(files, root, policy, {'schedules': usual}, title,
                                            overrides=overrides)
             for row in grouped:
                 row['issue_sheets'] = sorted(set(sid for mid in row['member_ids'] for sid in on_sheets.get(mid, [])))

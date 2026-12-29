@@ -74,9 +74,9 @@ def _ensure_dgn_seed(doc, opts, job, DB):
 
 def _undo_temporary(tx, name):
     """Undo the transaction some formats need, and stop the run if Revit has not finished."""
-    from bainona.transactions import is_pending, safe_rollback
+    from bainona.transactions import is_open, is_pending, safe_rollback
     safe_rollback(tx)
-    if is_pending(tx):
+    if is_pending(tx) or is_open(tx):
         from bainona.sheet_export import ExportPendingError
         raise ExportPendingError(u'Revit is still undoing the temporary change made for {0}. '
                                  u'Answer its message first.'.format(name))

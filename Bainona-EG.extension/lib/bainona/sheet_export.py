@@ -1098,6 +1098,12 @@ def compute_sheet_title_block_rect(doc, sheet, target_unit=None, DB=None):
 REMINDER_DIALOGS = ('not_saved_recently', 'changes_not_saved', 'not_synchronized', 'save_reminder')
 
 
+# Questions with one sensible answer when the user has asked for the file: (button, note on the file).
+ANSWERED_DIALOGS = {
+    'TaskDialog_DGN_Export_Unsupported_Elements': (1001, u'Revit left out elements that a DGN cannot hold'),
+}
+
+
 def decimal_symbol(doc, DB):
     """'.' or ',' as the project's units show numbers; '.' when it cannot be read."""
     try:
@@ -1276,10 +1282,19 @@ class RevitExportAdapter(object):
             raise ValueError("Unsupported export format {0!r} in RevitExportAdapter.".format(fmt))
 
         # Dialog interception: never hang on Revit dialogs
-        captured_dialogs = []
+        captured_dialogs, answered_notes = [], []
         dialog_handler = None
         if self.uiapp is not None and hasattr(self.uiapp, 'DialogBoxShowing'):
             def _handle_dialog(sender, args):
+                answer = ANSWERED_DIALOGS.get(_text(getattr(args, 'DialogId', '') or ''))
+                if answer is not None:
+                    try:
+                        args.OverrideResult(answer[0])
+                        if answer[1] not in answered_notes:
+                            answered_notes.append(answer[1])
+                        return
+                    except Exception:
+                        pass  # Not answered: treat it like any other dialog below.
                 reminder = False
                 try:
                     msg = u""
@@ -1359,6 +1374,9 @@ class RevitExportAdapter(object):
         if captured_dialogs:
             first_msg = _text(captured_dialogs[0]).strip()[:200]
             raise RuntimeError(u"Revit asked: {0}".format(first_msg))
+
+        if answered_notes:
+            job.options['file_note'] = u'; '.join([_text(note) for note in [job.options.get('file_note')] if note] + answered_notes)
 
         after_files = set(os.listdir(staging_dir))
         new_files = [os.path.join(staging_dir, f) for f in after_files if f not in before_files]

@@ -344,8 +344,15 @@ class SheetStudioWindow(OABaseWindow):
             part.Visibility = Visibility.Visible if shown else Visibility.Collapsed
         self.UI_subtitle.Text = u'{0} · {1}'.format(u'Export' if export else u'Sheets', self.handler.title)
         self._update_status()
+        self.show_filters()
         if export:
             self._export_page.on_shown()
+
+    def show_filters(self):
+        """The filters on the left choose sheets: they do nothing for a list of views."""
+        views = self.on_export_page() and self._export_page is not None and self._export_page.kind == 'views'
+        self.UI_sheet_filters.IsEnabled = not views
+        self.UI_sheet_filters.Opacity = 0.45 if views else 1.0
 
     @_ui_guard('Export')
     def UIe_export(self, sender, args):

@@ -266,6 +266,7 @@ class ExportPage(UserControl):
             self._show_kind()
         finally:
             self._filling = False
+        self.window.show_filters()
         if views:
             self._ask_for_views(settled=u'')
         else:
@@ -775,7 +776,9 @@ class ExportPage(UserControl):
         self.UI_empty.Text = empty
         self.UI_empty.Visibility = Visibility.Visible if empty else Visibility.Collapsed
         self._header_tick.IsChecked = False if not ticked else True if ticked == len(self._rows) else None
-        first = next((row for row in self._rows if row.IsSelected), self._rows[0] if self._rows else None)
+        # A file with one source: joined files and the workbook are named in another way.
+        named = [row for row in self._rows if row.Key in row.data.get('row_keys', ())] or self._rows
+        first = next((row for row in named if row.IsSelected), named[0] if named else None)
         self.UI_pattern_example.Text = u'Example: {0}'.format(first.data.get('filename', u'')) if first else u''
 
     def _missing_values(self):
@@ -798,7 +801,7 @@ class ExportPage(UserControl):
         before = self._ticked_ids()
         after, self._skips[self.kind] = plan.set_file_ticks(
             [row.data for row in rows], value, before, self._skips[self.kind], self._formats(), joined,
-            supported=lambda sid, fmt: sid in by_id and plan.makes_file(by_id[sid], fmt))
+            supported=lambda sid, fmt: sid in by_id and plan.makes_file(by_id[sid], fmt, self._data.get('schedules')))
         for row in rows:
             row.IsSelected = bool(value)
         self._set_ticked_ids(after, before)

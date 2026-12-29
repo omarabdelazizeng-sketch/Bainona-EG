@@ -267,6 +267,10 @@ class WorkbookTests(unittest.TestCase):
         chosen['folder_tree']['source_overrides']['t91|schedules'] = '05 Models'
         self.assertEqual([(row['folder'], row['member_ids']) for row in self.rows({1, 2}, chosen)],
                          [('06 Schedules', [90]), ('05 Models', [91])])
+        # Leaving one workbook out must not rename the other one's row.
+        rows = self.rows({1, 2}, chosen, {'schedules:combined'})
+        self.assertEqual(sorted((row['key'], row['is_selected']) for row in rows),
+                         [('schedules:combined', False), ('schedules:combined:05 models', True)])
         chosen['subfolder_per_format'] = False
         chosen['folder_tree']['source_overrides'].clear()
         self.assertEqual([row['folder'] for row in self.rows({1, 2}, chosen)], [''])
@@ -280,11 +284,16 @@ class WorkbookTests(unittest.TestCase):
     def test_unticking_the_dwg_keeps_the_sheet_in_the_workbook(self):
         chosen = settings(formats=['dwg', 'schedules'])
         row = next(row for row in self.rows({1}, chosen) if row['key'] == 'u1|dwg')
-        able = lambda sid, fmt: plan.makes_file(next(s for s in WITH_TABLES if s['id'] == sid), fmt)
+        able = lambda sid, fmt: plan.makes_file(next(s for s in WITH_TABLES if s['id'] == sid), fmt, TABLES)
         self.assertEqual(plan.set_file_ticks([row], False, {1}, set(), ['dwg', 'schedules'], ('schedules',), able),
                          ({1}, {'u1|dwg'}))
         row = dict(row, source_id=3, unique_id='u3', key='u3|dwg')
         self.assertEqual(plan.set_file_ticks([row], False, {3}, set(), ['dwg', 'schedules'], ('schedules',), able), (set(), set()))
+
+    def test_a_panel_schedule_does_not_feed_the_workbook(self):
+        placed = sheet(7, 'E-1', placed_contents=[{'id': 700, 'kind': 'Schedule'}])
+        self.assertFalse(plan.makes_file(placed, 'schedules', TABLES))
+        self.assertTrue(plan.makes_file(WITH_TABLES[0], 'schedules', TABLES))
 
     def test_payload_names_the_sheets(self):
         chosen = settings(formats=['schedules'], issue_options={'record': True, 'purpose': 'Tender', 'issued_to': 'Y'})

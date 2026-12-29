@@ -978,6 +978,52 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
 
+    def test_dgn_question_is_answered_and_noted(self):
+        self._install_revit_mocks()
+
+        class Event(list):
+            def __iadd__(self, handler):
+                self.append(handler)
+                return self
+
+            def __isub__(self, handler):
+                self.remove(handler)
+                return self
+
+        class App(object):
+            DialogBoxShowing = Event()
+
+        class Args(object):
+            DialogId, Message, answer = 'TaskDialog_DGN_Export_Unsupported_Elements', 'What do you want to do?', None
+
+            def OverrideResult(self, value):
+                self.answer = value
+
+        uiapp, args = App(), Args()
+
+        def write_dgn(doc, job, folder, DB, final_dir=None):
+            list(uiapp.DialogBoxShowing)[0](None, args)
+            open(os.path.join(folder, 'A.dgn'), 'w').close()
+            return True
+
+        class Doc(object):
+            IsModifiable = IsReadOnly = False
+
+            def GetElement(self, eid):
+                return None
+
+        from bainona import export_adapters
+        kept, export_adapters.export_dgn = export_adapters.export_dgn, write_dgn
+        folder = tempfile.mkdtemp()
+        job = ExportJob('dgn', [101], 'A')
+        try:
+            files = RevitExportAdapter(Doc(), uiapp=uiapp).export(job, folder)
+        finally:
+            export_adapters.export_dgn = kept
+            shutil.rmtree(folder, ignore_errors=True)
+        self.assertEqual((args.answer, len(files)), (1001, 1))
+        self.assertIn('left out', job.options['file_note'])
+
     def test_adapter_dialog_message_truncated_to_200_chars(self):
         self._install_revit_mocks()
 

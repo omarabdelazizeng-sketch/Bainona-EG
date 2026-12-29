@@ -13,7 +13,8 @@ clr.AddReference('PresentationFramework')
 from System import TimeSpan
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import (DataObject, DragDrop, DragDropEffects, HorizontalAlignment, MessageBox, MessageBoxButton,
-                            MessageBoxImage, MessageBoxResult, SystemParameters, TextTrimming, Thickness, Visibility)
+                            MessageBoxImage, MessageBoxResult, SystemParameters, TextTrimming, Thickness, Visibility,
+                            VerticalAlignment)
 from System.Windows.Controls import (CheckBox, ComboBox, DataGridRow, Dock, DockPanel, TextBlock, TreeViewItem)
 from System.Windows.Input import MouseButtonState
 from System.Windows.Media import Visual, VisualTreeHelper
@@ -189,6 +190,7 @@ class FolderDialog(OABaseWindow):
         panel.Margin = Thickness(0, 0, 0, 5)
         label = _plain({'schedules': u'Excel', 'image': u'Images'}.get(fmt, fmt.upper()))
         label.Width = 56
+        label.VerticalAlignment = VerticalAlignment.Center
         DockPanel.SetDock(label, Dock.Left)
         panel.Children.Add(label)
         combo = ComboBox()
