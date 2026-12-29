@@ -1,0 +1,380 @@
+@import url('https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap');
+
+/* ==========================================================================
+   Bainona docs — "Field Atlas Blue" (the same theme as the tool windows)
+   Colours = lib/themes/OAColors.Light.xaml / OAColors.Dark.xaml
+   Fonts   = Oxanium (headings) · IBM Plex Sans (body) · JetBrains Mono (code)
+   Shapes  = square corners; chamfered (cut) corners on buttons, hero, videos
+   ========================================================================== */
+
+/* ---- Tokens: light ------------------------------------------------------ */
+:root {
+  --fa-navy:        #28588C;  /* BrandNavy: primary fills, white text on it */
+  --fa-navy-light:  #1D63B8;  /* BrandNavyLight: links, icons */
+  --fa-accent:      #1D63B8;  /* BrandAccent */
+  --fa-accent-soft: #DCE8F8;  /* BrandAccentSoft: staged cell, soft fills */
+  --fa-page:        #EEF2F7;  /* BgPage */
+  --fa-card:        #FCFDFE;  /* BgCard */
+  --fa-alt:         #E2E9F2;  /* BgAlt: header / footer bars */
+  --fa-hover:       #E8EEF6;
+  --fa-line:        #C9D5E3;  /* BorderLight */
+  --fa-line-strong: #A8B8CB;  /* BorderMedium */
+  --fa-text:        #182433;  /* TextPrimary */
+  --fa-text-2:      #46566B;  /* TextSecondary */
+  --fa-muted:       #55657A;  /* TextMuted */
+  --fa-success:     #1F6B4A;
+  --fa-caution:     #8A421C;
+  --fa-danger:      #B0303A;
+  --fa-on-navy:     #FFFFFF;
+  --fa-cut: 6px;              /* chamfer size, same as the tool buttons */
+  --fa-font-head: "Oxanium", "IBM Plex Sans", "Segoe UI", sans-serif;
+  --fa-font-mono: "JetBrains Mono", Consolas, monospace;
+}
+
+/* ---- Tokens: dark (Material "slate") ----------------------------------- */
+[data-md-color-scheme="slate"] {
+  --fa-navy:        #3D72B0;
+  --fa-navy-light:  #7FAEE0;
+  --fa-accent:      #A9C8FF;
+  --fa-accent-soft: #1F3654;
+  --fa-page:        #0E1620;
+  --fa-card:        #16212E;
+  --fa-alt:         #1E2C3C;
+  --fa-hover:       #22324A;
+  --fa-line:        #2E4258;
+  --fa-line-strong: #3A5068;
+  --fa-text:        #EAF0F7;
+  --fa-text-2:      #AEBDCF;
+  --fa-muted:       #93A4B9;
+  --fa-success:     #86CFA8;
+  --fa-caution:     #F0B07E;
+  --fa-danger:      #FF9FA8;
+}
+
+/* ---- Map the tokens onto Material's variables -------------------------- */
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color:        var(--fa-alt);
+  --md-primary-fg-color--light: var(--fa-hover);
+  --md-primary-fg-color--dark:  var(--fa-alt);
+  --md-primary-bg-color:        var(--fa-text);
+  --md-primary-bg-color--light: var(--fa-text-2);
+  --md-accent-fg-color:         var(--fa-navy-light);
+  --md-accent-fg-color--transparent: color-mix(in srgb, var(--fa-navy-light) 12%, transparent);
+  --md-default-bg-color:        var(--fa-page);
+  --md-default-fg-color:        var(--fa-text);
+  --md-default-fg-color--light: var(--fa-text-2);
+  --md-default-fg-color--lighter: var(--fa-muted);
+  --md-default-fg-color--lightest: var(--fa-line);
+  --md-typeset-color:           var(--fa-text);
+  --md-typeset-a-color:         var(--fa-navy-light);
+  --md-code-bg-color:           var(--fa-alt);
+  --md-code-fg-color:           var(--fa-text);
+  --md-footer-bg-color:         var(--fa-alt);
+  --md-footer-bg-color--dark:   var(--fa-alt);
+  --md-footer-fg-color:         var(--fa-text);
+  --md-footer-fg-color--light:  var(--fa-text-2);
+  --md-footer-fg-color--lighter: var(--fa-muted);
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 212;
+}
+
+/* ---- Typography -------------------------------------------------------- */
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.md-header__title,
+.md-tabs__link,
+.md-nav__title,
+.bec-hero h1 {
+  font-family: var(--fa-font-head);
+  letter-spacing: 0.01em;
+}
+.md-typeset h1 { font-weight: 700; color: var(--fa-text); }
+.md-typeset h2 { font-weight: 600; }
+.md-typeset h3 { font-weight: 600; }
+.md-typeset h1, .md-typeset h2 { text-wrap: balance; }
+.md-typeset h2 {
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--fa-line);
+}
+
+/* Arabic / RTL: Arabic fonts when the page is right-to-left */
+[dir="rtl"] body,
+[dir="rtl"] .md-typeset {
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
+}
+[dir="rtl"] .md-typeset h1,
+[dir="rtl"] .md-typeset h2,
+[dir="rtl"] .md-typeset h3,
+[dir="rtl"] .md-typeset h4,
+[dir="rtl"] .md-header__title,
+[dir="rtl"] .bec-hero h1 {
+  font-family: "Cairo", "IBM Plex Sans Arabic", sans-serif;
+}
+[dir="rtl"] .md-typeset pre,
+[dir="rtl"] .md-typeset code {
+  direction: ltr;
+  text-align: left;
+}
+
+/* ---- Layout ------------------------------------------------------------ */
+.md-grid { max-width: 84rem; }
+.md-main { background: var(--fa-page); }
+.md-content__inner {
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  padding: 1.2rem 1.6rem 1.6rem;
+  margin-top: 1.2rem;
+}
+.md-content__inner::before { display: none; }
+@media screen and (max-width: 44.984375em) {
+  .md-content__inner { border-left: 0; border-right: 0; padding: 1rem 0.8rem; margin-top: 0; }
+}
+
+/* ---- Header + tabs: the tools' light bar with the logo ----------------- */
+.md-header {
+  background: var(--fa-alt);
+  color: var(--fa-text);
+  border-bottom: 1px solid var(--fa-line);
+  box-shadow: none;
+}
+.md-header__title { font-weight: 600; }
+.md-tabs {
+  background: var(--fa-alt);
+  color: var(--fa-text-2);
+  border-bottom: 1px solid var(--fa-line);
+}
+.md-tabs__link { opacity: 1; color: var(--fa-text-2); font-weight: 500; }
+.md-tabs__link:hover,
+.md-tabs__item--active .md-tabs__link { color: var(--fa-navy-light); }
+.md-tabs__item--active .md-tabs__link {
+  box-shadow: inset 0 -2px 0 var(--fa-navy-light);
+  padding-bottom: 0.5rem;
+}
+.md-header__button.md-logo img { height: 2rem; width: auto; }
+/* blue logo on the light bar, white logo on the dark bar */
+[data-md-color-scheme="default"] .md-header__button.md-logo img,
+[data-md-color-scheme="default"] .md-nav__button.md-logo img {
+  content: url("../assets/logo-blue.png");
+}
+
+/* ---- Search ------------------------------------------------------------ */
+.md-search__form {
+  border-radius: 0;
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+}
+.md-search__form:hover { background: var(--fa-card); border-color: var(--fa-line-strong); }
+.md-search__input { color: var(--fa-text); }
+.md-search__input::placeholder { color: var(--fa-muted); }
+.md-search__icon { color: var(--fa-muted); }
+@media screen and (min-width: 60em) {
+  .md-search__inner { width: 18rem; }
+  .md-search__form { height: 2.2rem; }
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__inner { width: 28rem; }
+}
+
+/* ---- Side navigation --------------------------------------------------- */
+.md-nav__link--active,
+.md-nav__item .md-nav__link--active { color: var(--fa-navy-light); font-weight: 600; }
+.md-nav__link:hover { color: var(--fa-navy-light); }
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__list > .md-nav__item > .md-nav__link {
+    font-family: var(--fa-font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fa-muted);
+  }
+}
+
+/* ---- Buttons: chamfered, like Brand*Button ----------------------------- */
+.md-typeset .md-button {
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(var(--fa-cut) 0, 100% 0, 100% calc(100% - var(--fa-cut)),
+                     calc(100% - var(--fa-cut)) 100%, 0 100%, 0 var(--fa-cut));
+  background: var(--fa-accent-soft);
+  color: var(--fa-navy-light);
+  font-weight: 600;
+  padding: 0.55em 1.6em;
+  transition: background 120ms, color 120ms;
+}
+.md-typeset .md-button--primary {
+  background: var(--fa-navy);
+  color: var(--fa-on-navy);
+}
+.md-typeset .md-button:focus,
+.md-typeset .md-button:hover {
+  background: var(--fa-navy-light);
+  color: var(--fa-on-navy);
+  border: 0;
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button:hover { color: #0E1620; }
+
+/* ---- Code, kbd, tables ------------------------------------------------- */
+.md-typeset code { border-radius: 0; }
+.md-typeset pre > code { border-radius: 0; border-left: 2px solid var(--fa-line-strong); }
+.md-typeset kbd {
+  border-radius: 0;
+  background: var(--fa-card);
+  color: var(--fa-text);
+  box-shadow: 0 0 0 1px var(--fa-line-strong), 0 2px 0 var(--fa-line-strong);
+  font-family: var(--fa-font-mono);
+}
+.md-typeset table:not([class]) {
+  border-radius: 0;
+  border: 1px solid var(--fa-line);
+  font-size: 0.72rem;
+}
+.md-typeset table:not([class]) th {
+  background: var(--fa-alt);
+  color: var(--fa-text);
+  font-family: var(--fa-font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.md-typeset table:not([class]) tbody tr:hover { background: var(--fa-hover); box-shadow: none; }
+
+/* ---- Admonitions: square, status colours from the theme ---------------- */
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 0;
+  border: 1px solid var(--fa-line);
+  border-left: 3px solid var(--fa-adm, var(--fa-navy-light));
+  background: var(--fa-card);
+  box-shadow: none;
+  font-size: 0.74rem;
+}
+.md-typeset .admonition > .admonition-title,
+.md-typeset details > summary {
+  background: color-mix(in srgb, var(--fa-adm, var(--fa-navy-light)) 10%, transparent);
+  font-weight: 600;
+}
+.md-typeset .admonition > .admonition-title::before,
+.md-typeset details > summary::before { background-color: var(--fa-adm, var(--fa-navy-light)); }
+/* :is() keeps the specificity equal to Material's per-type rules, so these win (later) */
+.md-typeset :is(.admonition, details) { border-color: var(--fa-line); border-left-color: var(--fa-adm, var(--fa-navy-light)); }
+.md-typeset :is(.admonition, details):is(.note, .info, .abstract, .example, .question) { --fa-adm: var(--fa-navy-light); border-color: var(--fa-line); border-left-color: var(--fa-adm); }
+.md-typeset :is(.admonition, details):is(.tip, .success, .hint) { --fa-adm: var(--fa-success); border-color: var(--fa-line); border-left-color: var(--fa-adm); }
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention) { --fa-adm: var(--fa-caution); border-color: var(--fa-line); border-left-color: var(--fa-adm); }
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .bug) { --fa-adm: var(--fa-danger); border-color: var(--fa-line); border-left-color: var(--fa-adm); }
+
+/* ---- Screenshots ------------------------------------------------------- */
+.md-typeset figure img {
+  border: 1px solid var(--fa-line);
+  border-radius: 0;
+  cursor: zoom-in;
+}
+.md-typeset figcaption {
+  color: var(--fa-text-2);
+  font-size: 0.72rem;
+  margin-top: 0.4rem;
+  max-width: 100%;
+}
+
+/* ---- Video tutorials --------------------------------------------------- */
+.md-typeset .bec-video {
+  margin: 1.2rem 0 1.6rem;
+}
+.md-typeset .bec-video video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0E1620;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.md-typeset .bec-video__label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--fa-text-2);
+}
+.md-typeset .bec-video__label b {
+  font-family: var(--fa-font-mono);
+  font-weight: 500;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fa-navy-light);
+}
+
+/* ---- Eyebrow label (mono caps), used on the hero and tool pages -------- */
+.md-typeset .bec-eyebrow {
+  font-family: var(--fa-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fa-muted);
+  margin: 0 0 0.3rem;
+}
+
+/* ---- Homepage hero: the tool header panel, chamfered top-right --------- */
+.md-typeset .bec-hero {
+  position: relative;
+  padding: 1.8rem 2rem 1.6rem;
+  margin: 0 0 1.6rem;
+  background: var(--fa-alt);
+  border-left: 3px solid var(--fa-navy);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
+}
+.md-typeset .bec-hero h1 {
+  font-size: 2.1rem;
+  margin: 0 0 0.4rem;
+  color: var(--fa-text);
+}
+.md-typeset .bec-hero p {
+  color: var(--fa-text-2);
+  font-size: 0.9rem;
+  max-width: 40rem;
+  margin: 0 0 1.1rem;
+}
+.md-typeset .bec-hero .bec-eyebrow { margin-bottom: 0.5rem; }
+.md-typeset .bec-hero .md-button { margin: 0.3rem 0.5rem 0 0; }
+@media screen and (max-width: 44.984375em) {
+  .md-typeset .bec-hero { padding: 1.2rem 1rem 1.1rem; }
+  .md-typeset .bec-hero h1 { font-size: 1.6rem; }
+}
+
+/* ---- Tool cards -------------------------------------------------------- */
+.md-typeset .grid.cards {
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.md-typeset .grid.cards > ul > li {
+  border: 1px solid var(--fa-line);
+  border-radius: 0;
+  background: var(--fa-card);
+  padding: 0.9rem 1rem;
+  font-size: 0.72rem;
+  transition: border-color 120ms, background 120ms;
+}
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--fa-navy-light);
+  background: var(--fa-hover);
+  box-shadow: none;
+}
+.md-typeset .grid.cards > ul > li > hr { margin: 0.5rem 0; border-color: var(--fa-line); }
+.md-typeset .grid.cards .bec-card-icon { color: var(--fa-navy-light); }
+.md-typeset .grid.cards .bec-card-icon svg { height: 1.35rem; width: 1.35rem; }
+
+/* ---- Footer ------------------------------------------------------------ */
+.md-footer { border-top: 1px solid var(--fa-line); }
+.md-footer-meta { background: var(--fa-alt); border-top: 1px solid var(--fa-line); }
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .grid.cards > ul > li,
+  .md-typeset .md-button { transition: none; }
+}
