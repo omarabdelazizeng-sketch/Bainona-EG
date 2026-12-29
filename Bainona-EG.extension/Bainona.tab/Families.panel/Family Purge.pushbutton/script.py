@@ -4,7 +4,7 @@
 
 __title__  = 'Family Purge'
 __author__ = 'Omar Abdelaziz'
-__doc__ = """Version = 1.0.0.1
+__doc__ = """Version = 1.1.0.0
 Date    = 29.12.2026
 
 _____________________________________________________________________
@@ -39,9 +39,9 @@ How-To:
 
 _____________________________________________________________________
 Last Updates:
-- [29.12.2026] pending test -- A Revit warning no longer opens a window that stops a scan, a clean or a delete; after a clean or delete the warnings are listed. A family with one item Revit refuses to delete can be cleaned. A rounding difference in a measured volume or area no longer refuses a clean.
-- [28.12.2026] pending test -- Rebar shapes show their size only: Revit refuses to load them back, and a rebar shape .rfa made the scan hang. Any Revit error in a clean or delete now rolls it back without a dialog.
-- [28.12.2026] pending test -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
+- [29.12.2026] v1.1.0.0 -- A Revit warning no longer opens a window that stops a scan, a clean or a delete; after a clean or delete the warnings are listed. A family with one item Revit refuses to delete can be cleaned. A rounding difference in a measured volume or area no longer refuses a clean.
+- [28.12.2026] v1.1.0.0 -- Rebar shapes show their size only: Revit refuses to load them back, and a rebar shape .rfa made the scan hang. Any Revit error in a clean or delete now rolls it back without a dialog.
+- [28.12.2026] v1.1.0.0 -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
 tested and working in Revit, v a fix confirmed working, b a failed attempt.
 Only a Revit-confirmed outcome moves the number.
@@ -62,7 +62,7 @@ from fp_window import FamilyPurgeWindow
 from fp_progress import FamilyPurgeProgress
 import fp_purge
 
-TOOL_VERSION = '1.0.0.1'
+TOOL_VERSION = '1.1.0.0'
 MAX_WARNINGS = 10       # different warnings listed after a clean or delete
 
 output = pyscript.get_output()

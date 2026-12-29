@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [1.65.0]
-### Added (pending test: Family Purge 1.0.0.1; `lib/` changed, restart Revit)
+### Added (Family Purge 1.1.0.0, tested in Revit 2024 and 2025; `lib/` changed, restart Revit)
 - **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their
   real sizes. **Clean inside** removes unused content in each ticked family and loads it back; **Delete unused**
   removes families Revit lists as unused. Originals are kept in `Documents\Bainona Family Backups`. Open models are

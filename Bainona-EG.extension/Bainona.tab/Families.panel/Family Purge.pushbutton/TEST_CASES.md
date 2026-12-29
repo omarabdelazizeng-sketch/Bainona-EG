@@ -1,6 +1,7 @@
 # TEST_CASES: Family Purge
 
-Tool version under test: 1.0.0.1 (`pending test`). Use copies of models. `lib/` changed, so restart Revit.
+Tool version: 1.1.0.0, tested 28-29.12.2026 on copies in Revit 2024 and 2025. Use this list again after a change, on copies of models.
+Not tested yet: this version from the ribbon button, a second real user, Shift-click with a real mouse.
 
 ### Ticking (both grids)
 - [ ] One click on a tick box ticks it, the next click unticks it, and the button number follows
