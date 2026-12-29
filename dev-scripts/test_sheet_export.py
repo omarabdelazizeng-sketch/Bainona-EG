@@ -314,6 +314,48 @@ class SheetExportRunnerTests(unittest.TestCase):
         self.assertEqual(manifest['states'][STATE_FAILED], 0)
         self.assertTrue(os.path.exists(os.path.join(self.test_root, 'ThreeD - {3D}.pdf')))
 
+    def _with_locked_file(self, locked_name, run):
+        """Refuse to replace one file, as Windows does while it is open elsewhere."""
+        import bainona.sheet_export as module
+        original = module._safe_move
+
+        def move(src, dst):
+            if os.path.basename(dst) == locked_name:
+                raise OSError(13, 'in use')
+            return original(src, dst)
+        module._safe_move = move
+        try:
+            return run()
+        finally:
+            module._safe_move = original
+
+    def test_one_file_open_elsewhere_costs_only_that_file(self):
+        old = os.path.join(self.test_root, 'A-101.pdf')
+        with open(old, 'wb') as stream:
+            stream.write(b'OPEN IN A VIEWER')
+        jobs = [ExportJob('pdf', [101], 'A-101'), ExportJob('pdf', [102], 'A-102')]
+        manifest = self._with_locked_file(
+            'A-101.pdf', lambda: run_export(jobs, self.test_root, FakeAdapter()))
+        self.assertEqual([f['state'] for f in manifest['files']], [STATE_FAILED, STATE_EXPORTED])
+        self.assertIn('open in another program', manifest['files'][0]['reason'])
+        with open(old, 'rb') as stream:
+            self.assertEqual(stream.read(), b'OPEN IN A VIEWER')
+        self.assertFalse([name for name in os.listdir(self.test_root) if name.startswith('~stg-')])
+
+    def test_locked_dwg_does_not_mix_new_xrefs_with_the_old_sheet(self):
+        manifest = self._with_locked_file(
+            'A-101.dwg', lambda: run_export([ExportJob('dwg', [101], 'A-101')], self.test_root, FakeAdapter()))
+        self.assertEqual([f['state'] for f in manifest['files']], [STATE_FAILED, STATE_SKIPPED, STATE_SKIPPED])
+        self.assertFalse([name for name in os.listdir(self.test_root) if name.lower().endswith('.dwg')])
+
+    def test_skip_existing_dwg_adds_no_new_xrefs(self):
+        with open(os.path.join(self.test_root, 'A-101.dwg'), 'wb') as stream:
+            stream.write(b'OLD')
+        manifest = run_export([ExportJob('dwg', [101], 'A-101')], self.test_root, FakeAdapter(),
+                              existing_policy=POLICY_SKIP)
+        self.assertEqual(manifest['states'][STATE_SKIPPED], 3)
+        self.assertEqual([n for n in os.listdir(self.test_root) if n.lower().endswith('.dwg')], ['A-101.dwg'])
+
     def test_failure_in_job_2_of_3_does_not_stop_job_3(self):
         adapter = FakeAdapter({
             'A-102': RuntimeError("Network timeout exporting A-102"),
@@ -1128,6 +1170,7 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
             job = ExportJob('dwg', [101], 'A-101', options={
                 'clean_viewport_frames': True,
                 'clean_outside_titleblock': True,
+                'title_block_rect': [0, 0, 1189, 841],
                 'acc_path': r'C:\Fake\accoreconsole.exe'
             })
             adapter = FakeAdapter()
@@ -1178,6 +1221,27 @@ class RevitExportAdapterOfflineTests(unittest.TestCase):
             self.assertEqual(manifest['states'].get(STATE_FAILED, 0), 0)
         finally:
             post_mod.process_group = orig_pg
+
+    def test_clean_up_without_a_title_block_never_reports_zero_deleted(self):
+        import bainona.autocad_post as post_mod
+        original = post_mod.process_group
+        post_mod.process_group = lambda **unused: {
+            'ok': True, 'operations': {'entities_deleted': 0}, 'seconds': 0.1, 'reason': None}
+        try:
+            job = ExportJob('dwg', [101], 'A-101', options={'clean_outside_titleblock': True, 'acc_path': 'x'})
+            manifest = run_export([job], self.test_root, FakeAdapter())
+        finally:
+            post_mod.process_group = original
+        reason = next(f for f in manifest['files'] if f['is_primary'])['reason']
+        self.assertIn('no title block found', reason)
+        self.assertNotIn('deleted', reason)
+
+    def test_save_reminder_does_not_fail_the_file(self):
+        from bainona.sheet_export import is_reminder_dialog
+        self.assertTrue(is_reminder_dialog('TaskDialog_Project_Not_Saved_Recently'))
+        self.assertTrue(is_reminder_dialog('TaskDialog_Local_Changes_Not_Synchronized_With_Central'))
+        self.assertFalse(is_reminder_dialog('TaskDialog_Export_Failed'))
+        self.assertFalse(is_reminder_dialog(None))
 
     def test_compute_sheet_title_block_rect(self):
         """Test sheet title block bounding box conversion to DWG units."""

@@ -207,6 +207,9 @@ class SheetStudioWindow(OABaseWindow):
         self._editing = None
         self._pending_edit = None  # (field, value, targets) accepted by the grid, not staged yet
         self._refresh_due = False
+        self._export_page = None  # Created the first time the Export page is opened.
+        self._export_locked = self._search_waiting = False
+        self._export_data = None
         wpf.LoadComponent(self, os.path.join(HERE, 'SheetStudioNextUI.xaml'))
         OABaseWindow.__init__(self)
         self.UI_subtitle.Text = u'Sheets · {0}'.format(handler.title)
@@ -254,7 +257,10 @@ class SheetStudioWindow(OABaseWindow):
     def _wanted_params(self):
         """Parameters to read: the shown columns plus the one used as a filter."""
         extra = [self._filter_param] if self._filter_param and self._filter_param not in self._shown_params else []
-        return tuple(self._shown_params + extra)
+        wanted = self._shown_params + extra
+        if self._export_page is not None:  # Values used in file names and PDF groups.
+            wanted += [key for key in self._export_page.wanted_params() if key not in wanted]
+        return tuple(wanted)
 
     def _submit_write(self, request):
         self.handler.submit(tuple(request) + (self._wanted_params(),))
@@ -271,6 +277,12 @@ class SheetStudioWindow(OABaseWindow):
         elif kind == 'load':
             note = self._apply_snapshot(data)
             self._set_message((data.get('message') or u'') + note)
+        elif kind == 'export_lock':
+            self._set_export_lock(data['locked'])
+        elif kind == 'exported':
+            self._set_message(data['summary'])
+            if self._export_page is not None:
+                self._export_page.on_result(data)
         elif kind == 'model_changed':
             if self._loaded_once:
                 self.UI_changed_banner.Visibility = Visibility.Visible
@@ -279,6 +291,50 @@ class SheetStudioWindow(OABaseWindow):
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
             self._set_message(data['message'])
         self._update_controls()
+
+    # ================================================================ export page
+    def _set_export_lock(self, locked):
+        """While Revit exports, nothing in this window may react or start anything."""
+        self._export_locked = locked
+        self.IsEnabled = not locked
+        if locked:
+            self._lifetime_timer.Stop()
+            self._search_waiting = self._search_timer.IsEnabled
+            self._search_timer.Stop()
+        else:
+            self._lifetime_timer.Start()
+            if self._search_waiting:
+                self._search_timer.Start()
+
+    def on_export_page(self):
+        return self._ready and bool(self.UI_tab_export.IsChecked)
+
+    @_ui_guard('Page')
+    def UIe_page_changed(self, sender, args):
+        if not self._ready:
+            return
+        self._commit_active()  # A value still being typed belongs to the Sheets page.
+        export = self.on_export_page()
+        if export and self._export_page is None:
+            from ssn_export import ExportPage
+            self._export_page = ExportPage(self)
+            self.UI_export_host.Child = self._export_page
+        for part, shown in ((self.UI_page_sheets, not export), (self.UI_footer_sheets, not export),
+                            (self.UI_page_export, export), (self.UI_footer_export, export)):
+            part.Visibility = Visibility.Visible if shown else Visibility.Collapsed
+        self.UI_subtitle.Text = u'{0} · {1}'.format(u'Export' if export else u'Sheets', self.handler.title)
+        self._update_status()
+        if export:
+            self._export_page.on_shown()
+
+    @_ui_guard('Export')
+    def UIe_export(self, sender, args):
+        if self._export_page is not None:
+            self._export_page.start_export()
+
+    def submit_export(self, payload):
+        """``payload`` is JSON text: the request queue accepts plain values only."""
+        self.handler.submit(('export', payload))
 
     # ================================================================ snapshot
     def _apply_snapshot(self, data):
@@ -313,6 +369,10 @@ class SheetStudioWindow(OABaseWindow):
         self._build_filters()
         self._revalidate()
         self._refresh_rows()
+        if self._export_page is not None:
+            self._export_page.on_snapshot(data)
+        else:
+            self._export_data = data  # Handed over when the page is first opened.
         return self._show_new(new_ids)
 
     def _show_new(self, new_ids):
@@ -1126,6 +1186,8 @@ class SheetStudioWindow(OABaseWindow):
         self._header_tick.IsChecked = (False if not visible_ticked else
                                        True if visible_ticked == shown else None)
         self._update_buttons()
+        if self._export_page is not None:
+            self._export_page.on_sheets_changed()
 
     def _set_message(self, text):
         self.UI_message.Text = text or u''
@@ -1136,6 +1198,8 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_btn_refresh.IsEnabled = not (self._busy or self._unresolved)
         self.UI_btn_columns.IsEnabled = self._loaded_once
         self._update_buttons()
+        if self._export_page is not None:
+            self._export_page.update_controls()
         if self._unresolved:
             self._set_message(u'Unresolved transaction. Close Sheet Studio and resolve Revit failures.')
 
@@ -1500,6 +1564,8 @@ class SheetStudioWindow(OABaseWindow):
             self.close_for_context(u'pyRevit Reload — Sheet Studio closed')
 
     def close_for_context(self, message):
+        if self._export_locked:
+            return  # Never under a running export; the handler checks again when it ends.
         self._set_message(message)
         self._allow_close = True  # Mandatory lifecycle close; never delay a document switch.
         self.Close()
@@ -1533,6 +1599,8 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_sheets_grid.PreviewMouseRightButtonUp -= self.UIe_grid_right_click
         self.PreviewKeyDown -= self.UIe_window_key
         self._header_tick.Click -= self.UIe_tick_all
+        if self._export_page is not None:
+            self._export_page.dispose()
         self.handler.dispose()
         ssn_session.release(AppDomain.CurrentDomain, self)
         self._rows, self._visible = [], []
