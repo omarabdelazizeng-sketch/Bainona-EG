@@ -5,7 +5,7 @@
 __title__  = 'Family Purge'
 __author__ = 'Omar Abdelaziz'
 __doc__ = """Version = 1.0.0.1
-Date    = 28.12.2026
+Date    = 29.12.2026
 
 _____________________________________________________________________
 Description:
@@ -39,6 +39,7 @@ How-To:
 
 _____________________________________________________________________
 Last Updates:
+- [29.12.2026] pending test -- A Revit warning no longer opens a window that stops a scan, a clean or a delete; after a clean or delete the warnings are listed. A family with one item Revit refuses to delete can be cleaned. A rounding difference in a measured volume or area no longer refuses a clean.
 - [28.12.2026] pending test -- Rebar shapes show their size only: Revit refuses to load them back, and a rebar shape .rfa made the scan hang. Any Revit error in a clean or delete now rolls it back without a dialog.
 - [28.12.2026] pending test -- Initial tool: scan open models, closed models and family files; measure every family before and after a trial clean on a throwaway copy; clean inside or delete unused families with a backup first.
 Versions are x.c.v.b -- x main (very major redesigns only), c a new feature
@@ -55,12 +56,14 @@ from pyrevit import script as pyscript
 from bainona.errors import report_error
 from bainona.family_purge_logic import ACT_CLEAN, ACT_DELETE, refresh_row, run_summary
 
+from fp_family import QuietWarnings
 from fp_scan import open_sources, make_sources, scan
 from fp_window import FamilyPurgeWindow
 from fp_progress import FamilyPurgeProgress
 import fp_purge
 
 TOOL_VERSION = '1.0.0.1'
+MAX_WARNINGS = 10       # different warnings listed after a clean or delete
 
 output = pyscript.get_output()
 uiapp = __revit__   # noqa: F821
@@ -100,11 +103,23 @@ def _sources_of(rows):
     return found
 
 
+def _log_warnings(seen):
+    """Revit warnings that opened no window during a clean or delete, most frequent first."""
+    found = sorted(seen.items(), key=lambda item: -item[1])
+    lines = [u'- {0}: {1} ({2} times)'.format(title, text, times)
+             for (title, text), times in found[:MAX_WARNINGS]]
+    if len(found) > MAX_WARNINGS:
+        lines.append(u'- and {0} other warnings'.format(len(found) - MAX_WARNINGS))
+    if lines:
+        log(u'**Revit warnings while this ran** (nothing was stopped by them):\n\n' + u'\n'.join(lines))
+
+
 def _run_scan(picked, use_cache):
     progress = FamilyPurgeProgress(u'Scanning families', _owner_handle())
     progress.Show()
     try:
-        rows, notes = scan(app, picked, progress, use_cache=use_cache, log=log)
+        with QuietWarnings(app):        # throwaway copies: their warnings mean nothing to the user
+            rows, notes = scan(app, picked, progress, use_cache=use_cache, log=log)
     finally:
         progress.finish()
     return rows, u' '.join(notes)
@@ -115,9 +130,11 @@ def _run_action(action, targets, all_rows, state):
     progress = FamilyPurgeProgress(title, _owner_handle())
     progress.Show()
     try:
-        result = fp_purge.run(app, action, _sources_of(targets), targets, progress, log) or {}
+        with QuietWarnings(app) as quiet:
+            result = fp_purge.run(app, action, _sources_of(targets), targets, progress, log) or {}
     finally:
         progress.finish()
+    _log_warnings(quiet.seen)
     for row in all_rows:
         refresh_row(row)
     banner = run_summary(targets, action)['text']

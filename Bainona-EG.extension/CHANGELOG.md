@@ -10,7 +10,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Family Purge** (Families panel): lists the families of open models, closed models and `.rfa` files with their
   real sizes. **Clean inside** removes unused content in each ticked family and loads it back; **Delete unused**
   removes families Revit lists as unused. Originals are kept in `Documents\Bainona Family Backups`. Open models are
-  not saved; closed ones are saved after a backup copy, or synced when workshared.
+  not saved; closed ones are saved after a backup copy, or synced when workshared. Revit warnings never stop a scan;
+  they are listed after a clean or delete.
 - **Tick grids:** `enable_range_tick` has a new option, `tick_column`. Shift-click on a tick box ticks the range, and
   a click on a highlighted row's tick box changes every highlighted row. Only Family Purge uses it so far.
 - **Checks:** `dev-scripts/wpf_clicks` runs a tool window outside Revit and clicks it for real.

@@ -46,6 +46,16 @@ real window, outside Revit; run it by hand after changing a grid).
   `SetForcedModalHandling(False)`.
 - Cleaning a **baluster** makes the railing rebuild its balusters with new ids, so the comparison fails and
   the clean is rolled back. The row is still offered as "Can be cleaned".
+- `EditFamily` and opening a model run Revit's **own** transactions. A warning in them (a family with odd
+  constraints, a model whose links are missing) opens a window that waits for a click, and no preprocessor of
+  ours is asked. `QuietWarnings` skips the window through `Application.FailuresProcessing`; Revit still stores
+  the warning in the model, so the "no new warnings" check keeps working (211 stored, a new one made it 212).
+- Revit lists a few unused elements it refuses to delete, and one of them makes `Delete()` refuse the whole
+  batch. `DocumentValidation.CanDeleteElement` filters them out.
+- Volume and area are measured again at every load, also without cleaning, and differ in the 7th digit.
+  They are compared with a relative tolerance (seen in Revit 2025.4); every other value must be the same.
+- Every load of a family adds one more "Dash Dot" line pattern to the project. A plain Edit Family and Load
+  does the same.
 - Rolling a load back does not give back what Revit borrowed for it.
 
 ## Safety rules

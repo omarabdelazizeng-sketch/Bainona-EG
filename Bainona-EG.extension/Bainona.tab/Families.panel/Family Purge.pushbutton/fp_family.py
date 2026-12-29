@@ -12,11 +12,13 @@
 #   - Revit leaves about 45 KB of default materials and text types in every family.
 import os
 
+from System import EventHandler
 from System.Collections.Generic import List
 from Autodesk.Revit.DB import (
     BuiltInParameter, Category, Dimension, Element, ElementId, Family, FamilyInstance, FamilySource, FamilySymbol,
-    FailureProcessingResult, FailureSeverity, FilteredElementCollector, IFailuresPreprocessor, IFamilyLoadOptions,
-    IndependentTag, SaveAsOptions, StorageType, Transaction)
+    DocumentValidation, FailureProcessingResult, FailureSeverity, FilteredElementCollector, IFailuresPreprocessor,
+    IFamilyLoadOptions, IndependentTag, SaveAsOptions, StorageType, Transaction)
+from Autodesk.Revit.DB.Events import FailuresProcessingEventArgs
 
 from bainona.family_health_collector import unused_element_ids
 from bainona.ids import id_int, make_id
@@ -70,6 +72,47 @@ def roll_back_on_error(t):
     t.SetFailureHandlingOptions(opts)
 
 
+class QuietWarnings(object):
+    """`with QuietWarnings(app) as quiet:` -- Revit warnings raised inside do not open a window.
+
+    EditFamily and opening a model run Revit's OWN transactions, so a preprocessor never sees them.
+    Their warnings open a window that waits for a click and stops the scan at that family: a
+    family with odd constraints, a model whose links are missing. Only the window is skipped; Revit
+    keeps the warnings it stores in the model. Errors are left to Revit.
+    """
+
+    def __init__(self, app):
+        self.app = app
+        self.seen = {}          # {(document title, warning text): times}
+        self._handler = EventHandler[FailuresProcessingEventArgs](self._on_failures)
+
+    def __enter__(self):
+        self.app.FailuresProcessing += self._handler
+        return self
+
+    def __exit__(self, *exc):
+        self.app.FailuresProcessing -= self._handler
+        return False
+
+    def _on_failures(self, sender, args):
+        # An exception must not leave this method (Revit is calling), and a warning that cannot be
+        # read must still be deleted, or its window opens.
+        fa = args.GetFailuresAccessor()
+        try:
+            title = fa.GetDocument().Title
+            for msg in fa.GetFailureMessages(FailureSeverity.Warning):
+                self._count(title, msg.GetDescriptionText())
+        except Exception as ex:
+            self._count(u'Family Purge', u'a Revit warning could not be read: ' + ex.GetType().Name)
+        try:
+            fa.DeleteAllWarnings()
+        except Exception as ex:
+            self._count(u'Family Purge', u'a Revit warning could not be skipped: ' + ex.GetType().Name)
+
+    def _count(self, title, text):
+        self.seen[(title, text)] = self.seen.get((title, text), 0) + 1
+
+
 class KeepProjectValues(IFamilyLoadOptions):
     """Load back over the project's family: project values win, shared nested families stay the project's."""
 
@@ -112,13 +155,17 @@ def _choices(fam_doc, cats):
 
 
 def removable_ids(fam_doc, keep=None):
-    """Unused ids (ints), without the nested types a Family Type parameter can choose."""
+    """Unused ids (ints), without the nested types a Family Type parameter can choose.
+
+    Revit also lists a few elements it refuses to delete. One of them in the batch makes
+    Delete() refuse the whole batch, so they are left out here.
+    """
     ids = unused_element_ids(fam_doc)
     if ids is None:
         raise UnknownUnused('Revit could not list the unused content.')
     if keep is None:
         keep = _choices(fam_doc, _choice_categories(fam_doc))
-    return ids - keep
+    return set(i for i in ids - keep if DocumentValidation.CanDeleteElement(fam_doc, make_id(i)))
 
 
 def kinds_of(fam_doc, ids):
@@ -181,6 +228,12 @@ def save_family_as(fam_doc, path):
 _NOT_CONTENT = frozenset([int(BuiltInParameter.EDITED_BY)])
 # A loaded family gets a new family workset with a new number, so worksets are compared by name.
 _WORKSET = int(BuiltInParameter.ELEM_PARTITION_PARAM)
+# Revit measures these again from the solid at every load, also when nothing was cleaned: a light's volume
+# went from 1.8320458 to 1.8320464. Only a relative difference says something about them.
+_MEASURED = frozenset([int(BuiltInParameter.HOST_VOLUME_COMPUTED), int(BuiltInParameter.HOST_AREA_COMPUTED)])
+_CLOSE_VALUE = 1e-9         # any other parameter, in Revit's internal units: some real values are tiny
+_CLOSE_BOX = 1e-6           # feet
+_CLOSE_MEASURED = 1e-5      # part of the value
 
 
 def _values(element):
@@ -192,7 +245,7 @@ def _values(element):
         if id_int(p.Id) == _WORKSET:
             value = p.AsValueString()
         elif kind == StorageType.Double:
-            value = round(p.AsDouble(), 9)
+            value = p.AsDouble()
         elif kind == StorageType.Integer:
             value = p.AsInteger()
         elif kind == StorageType.String:
@@ -209,7 +262,34 @@ def _box(element):
     b = element.get_BoundingBox(None)
     if b is None:
         return None
-    return tuple(round(c, 6) for c in (b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z))
+    return (b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z)
+
+
+def _same_value(pid, a, b):
+    if a == b:
+        return True
+    if not (isinstance(a, float) and isinstance(b, float)):
+        return False
+    room = _CLOSE_MEASURED * max(abs(a), abs(b)) if pid in _MEASURED else _CLOSE_VALUE
+    return abs(a - b) <= room
+
+
+def _same_element(old, new):
+    """(type name or box, {parameter id: value}) of one element before and after."""
+    if new is None:
+        return False
+    head, was = old
+    head2, now = new
+    if isinstance(head, tuple) and isinstance(head2, tuple):
+        if not all(x == y or abs(x - y) <= _CLOSE_BOX for x, y in zip(head, head2)):
+            return False
+    elif head != head2:
+        return False
+    return set(was) == set(now) and all(_same_value(pid, was[pid], now[pid]) for pid in was)
+
+
+def _all_same(before, after):
+    return set(before) == set(after) and all(_same_element(before[i], after[i]) for i in before)
 
 
 def _count(doc, cls):
@@ -246,11 +326,11 @@ def snapshot(doc, family):
 def _first_change(before, after):
     """' (element 12, parameter -34)' of the first difference, so a report can be traced."""
     for i in sorted(before):
-        if before[i] == after.get(i):
+        if _same_element(before[i], after.get(i)):
             continue
         old, new = before[i][1], after.get(i, (None, {}))[1]
         for pid in sorted(set(old) | set(new)):
-            if old.get(pid) != new.get(pid):
+            if pid not in old or pid not in new or not _same_value(pid, old[pid], new[pid]):
                 return u' (element {0}, parameter {1})'.format(i, pid)
         return u' (element {0})'.format(i)
     return u''
@@ -263,11 +343,11 @@ def differences(before, after):
         out.append(u'the family name changed')
     if set(before['types']) != set(after['types']):
         out.append(u'the list of types changed')
-    elif before['types'] != after['types']:
+    elif not _all_same(before['types'], after['types']):
         out.append(u'values of a type changed' + _first_change(before['types'], after['types']))
     if before['placed'] != after['placed']:
         out.append(u'placed families changed')
-    elif before['sample'] != after['sample']:
+    elif not _all_same(before['sample'], after['sample']):
         out.append(u'position or values of a placed family changed'
                    + _first_change(before['sample'], after['sample']))
     for what in sorted(before['totals']):

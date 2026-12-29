@@ -17,10 +17,13 @@ Tool version under test: 1.0.0.1 (`pending test`). Use copies of models. `lib/` 
 - [ ] Structural model: rebar shapes say "Rebar shape: size only", cannot be ticked, and are not counted as
       cleanable or unused. The same for a rebar shape `.rfa` file, and the scan does not hang on it
 
+- [ ] A closed model whose links are missing, and a family with odd constraints: no warning window opens
+
 ### Clean inside, open model
 - [ ] Placements, type values, tags and dimensions unchanged; Undo brings the family back
 - [ ] A family with a Family Type parameter keeps all its choices
 - [ ] The model is not saved by the tool
+- [ ] Revit warnings raised meanwhile are listed in the output, and still show in Review Warnings
 
 ### Delete unused
 - [ ] An unused family in an open model is deleted; Undo brings it back
