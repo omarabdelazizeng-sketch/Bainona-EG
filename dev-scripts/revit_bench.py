@@ -30,6 +30,7 @@ import time
 DEFAULT_BRANCH = 'main'
 LIB_PATH = 'Bainona-EG.extension/lib'
 SYNC_MAX_AGE_HOURS = 12
+SYNC_HINT = 'If this PC cannot reach GitHub, run a plain "git fetch origin" in the bench folder ({0}) from a PC that can.'
 
 
 class BenchError(Exception):
@@ -83,8 +84,8 @@ def recent_sync(bench, branch, error):
     """'synced 5 min ago' if the last fetch into the bench brought origin/<branch> as it is now, else ''.
 
     `error` is why our own fetch failed: if GitHub answered that the branch is gone, no sync counts.
-    The age is that of the whole FETCH_HEAD file, so sync with a plain fetch: `git fetch --append` keeps
-    old lines and makes them look new.
+    Only a plain `git fetch` run in the bench folder counts: each worktree has its own FETCH_HEAD, and
+    `--append` keeps old lines and makes them look new (the age is that of the whole file).
     """
     if "couldn't find remote ref" in error:
         return ''
@@ -130,7 +131,7 @@ def resolve(bench, branch):
     if error and not synced:
         if remote:
             raise BenchError('Could not fetch origin/{0} ({1}); refusing to test the possibly stale cached '
-                             'copy. If this PC cannot reach GitHub, sync the repository first.'.format(branch, error))
+                             'copy. {2}'.format(branch, error, SYNC_HINT.format(bench)))
         raise BenchError('No local branch {0!r}, and fetching it from origin failed: {1}'.format(branch, error))
     if remote:
         return remote, 'origin/' + branch + (' ({0})'.format(synced) if synced else ''), ''
@@ -201,7 +202,8 @@ def cmd_main(repo):
     error = fetch(bench, DEFAULT_BRANCH)
     synced = recent_sync(bench, DEFAULT_BRANCH, error) if error else ''
     if error and not synced:
-        raise BenchError('Could not fetch origin/{0}: {1}'.format(DEFAULT_BRANCH, error))
+        raise BenchError('Could not fetch origin/{0} ({1}). {2}'.format(
+            DEFAULT_BRANCH, error, SYNC_HINT.format(bench)))
     git(['switch', '--quiet', DEFAULT_BRANCH], bench)
     try:
         git(['merge', '--ff-only', '--quiet', 'origin/' + DEFAULT_BRANCH], bench)

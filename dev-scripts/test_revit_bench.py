@@ -107,7 +107,12 @@ def check_offline(root, bench, worktree, good_url):
     old = time.time() - (rb.SYNC_MAX_AGE_HOURS + 1) * 3600
     os.utime(fetch_head, (old, old))
     assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
-    refused(rb.cmd_main, worktree)
+    # A sync run in a worktree is recorded there, not in the bench: refused, naming the folder to sync.
+    run(['git', 'remote', 'set-url', 'origin', good_url], bench)
+    run(['git', 'fetch', '--quiet', 'origin'], worktree)
+    run(['git', 'remote', 'set-url', 'origin', os.path.join(root, 'missing.git')], bench)
+    for message in (refused(rb.cmd_branch, worktree, 'remote/only'), refused(rb.cmd_main, worktree)):
+        assert 'git fetch origin' in message and rb.bench_path(worktree) in message, message
     os.utime(fetch_head, None)
 
     # GitHub answers that the branch is gone: a recent sync must not hide that.
