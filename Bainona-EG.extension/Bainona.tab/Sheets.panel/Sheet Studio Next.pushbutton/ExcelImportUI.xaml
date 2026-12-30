@@ -1,0 +1,69 @@
+<!-- What an edited sheet list changes (ssn_excel.ImportDialog). The ticked rows become waiting edits in the grid. -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Import from Excel" Width="1180" Height="720" MinWidth="900" MinHeight="480"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="SNL_Cell" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="4,5"/>
+        </Style>
+        <Style x:Key="SNL_What" TargetType="TextBlock" BasedOn="{StaticResource SNL_Cell}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="ready"><Setter Property="Foreground" Value="{DynamicResource BrandSuccess}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="ask"><Setter Property="Foreground" Value="{DynamicResource BrandCaution}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="problem"><Setter Property="Foreground" Value="{DynamicResource BrandDanger}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Import from Excel" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" Margin="20,14,20,12">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <TextBlock x:Name="UI_book" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <TextBlock x:Name="UI_summary" Grid.Row="1" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"><Run Text="Tick: "/><Hyperlink Foreground="{DynamicResource BrandNavyLight}" Tag="all" Click="UIe_tick_shown">All</Hyperlink><Run Text=" · "/><Hyperlink Foreground="{DynamicResource BrandNavyLight}" Tag="none" Click="UIe_tick_shown">None</Hyperlink></TextBlock>
+                    <TextBlock Text="Untick a row to leave it out." Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DataGrid x:Name="UI_grid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
+                          SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MinRowHeight="32"
+                          EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="38" CanUserSort="False" CanUserResize="False"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Status" Binding="{Binding What, Mode=OneWay}" Width="90" ElementStyle="{StaticResource SNL_What}"/>
+                        <DataGridTextColumn Header="Sheet number" Binding="{Binding Number, Mode=OneWay}" Width="130" ElementStyle="{StaticResource SNL_Cell}"/>
+                        <DataGridTextColumn Header="Column" Binding="{Binding Column, Mode=OneWay}" Width="150" ElementStyle="{StaticResource SNL_Cell}"/>
+                        <DataGridTextColumn Header="Now in Revit" Binding="{Binding Now, Mode=OneWay}" Width="2*" MinWidth="150" ElementStyle="{StaticResource SNL_Cell}"/>
+                        <DataGridTextColumn Header="In Excel" Binding="{Binding New, Mode=OneWay}" Width="2*" MinWidth="150" ElementStyle="{StaticResource SNL_Cell}"/>
+                        <DataGridTextColumn Header="Note" Binding="{Binding Note, Mode=OneWay}" Width="2*" MinWidth="170" ElementStyle="{StaticResource SNL_Cell}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="UI_error" Grid.Row="4" Foreground="{DynamicResource BrandCaution}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+            </Grid>
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/>
+                        <Button x:Name="UI_btn_ok" Content="Put in the grid" MinWidth="170" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_ok"/>
+                    </StackPanel>
+                    <TextBlock Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Nothing goes to Revit yet: Preview changes and Apply come next. Shift+click selects a range · Space ticks the selected rows"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

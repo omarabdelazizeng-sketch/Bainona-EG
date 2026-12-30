@@ -217,6 +217,10 @@ reported as a problem, `001` and `1-2` arrive as Excel shows them. Their export 
 the plan: ordinary workbooks use the same compare engine as the TIDP, not `diff_excel_rows`, because only that one knows what
 was taken last time and can tell a moved number from another drawing.
 
+**Phase 6, plain part done in 1.73.0** (Sheet Studio 1.11.0.0): export and import of the sheet list; A6 and A18 fixed. Changed
+from the plan: not `sheet_xlsx`, because a file made there cannot tell an edit from a value that is simply older than the
+model. **Still open:** export into the office's formatted template, which needs one real file.
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |

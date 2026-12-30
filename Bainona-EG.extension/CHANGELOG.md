@@ -5,13 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.72.1]
+## [1.73.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.73.0]
+### Added (Sheet Studio 1.11.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **Excel menu on the Sheets page:** export the ticked or shown rows with the columns shown, edit them in Excel, import the
+  file back. The changed cells go into the grid as waiting edits, then Preview changes and Apply. Link a workbook moved here.
+- The file keeps a hidden copy of what was exported, so only cells changed in Excel come back. A value changed in Revit too
+  is not ticked. Files from the earlier Sheet Studio can be imported.
+### Fixed (new Sheet Studio only)
+- `001` or `1-2` typed in the exported list stays text; hidden characters no longer come back as changes.
 
 ## [1.72.0]
 ### Added (Sheet Studio 1.10.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough)

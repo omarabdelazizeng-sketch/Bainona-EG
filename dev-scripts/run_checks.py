@@ -39,6 +39,7 @@ CHECKS = (
     ('test_ssn_actions.py', os.path.join('dev-scripts', 'test_ssn_actions.py')),
     ('test_ssn_new_sheets.py', os.path.join('dev-scripts', 'test_ssn_new_sheets.py')),
     ('test_ssn_link.py', os.path.join('dev-scripts', 'test_ssn_link.py')),
+    ('test_ssn_excel.py', os.path.join('dev-scripts', 'test_ssn_excel.py')),
     ('test_ssn_export.py', os.path.join('dev-scripts', 'test_ssn_export.py')),
     ('test_data_link_logic.py', os.path.join('dev-scripts', 'test_data_link_logic.py')),
     ('test_renumber_logic.py', os.path.join('dev-scripts', 'test_renumber_logic.py')),

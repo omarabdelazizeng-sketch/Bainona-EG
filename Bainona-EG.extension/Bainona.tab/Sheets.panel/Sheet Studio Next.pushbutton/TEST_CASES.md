@@ -2,6 +2,32 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 6: Export and import the sheet list (1.11.0.0)
+
+Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets); the file was edited and saved
+by Excel itself. The live window was driven by code and Revit really wrote the values. Not clicked through by the owner.
+
+- **Passed:** E1 to E10.
+- **Not tested anywhere:** the ribbon button itself with this version (the Revit bench was in use for another branch), the
+  file pickers, real mouse and keyboard use, a workshared model with borrowed sheets, Sheet Collections (Revit 2025), Revit
+  versions other than 2024. No second reviewer was available for the code.
+- **Not built yet:** export into the office's own formatted template.
+
+| ID | Do this | Expected |
+|---|---|---|
+| E1 | Excel > Export, nothing ticked; then with two sheets ticked | The menu says how many rows; the shown rows, then only the ticked ones, with the columns shown |
+| E2 | Import the file again without editing it | "Nothing to import", also after the sheets changed in Revit |
+| E3 | In Excel type `001` and `3-4` as numbers, swap two numbers, clear a value, choose a title block, set Yes/No, save, import | All listed as Ready exactly as typed; hidden columns that changed are shown |
+| E4 | Put them in the grid, Preview changes, Apply | Waiting in blue, then written; the swapped numbers too |
+| E5 | A forbidden character, a number another sheet has | Red and blocked in the grid; the rest applies |
+| E6 | Edit a grey cell, an unknown title block, add a row | Not used, with the reason |
+| E7 | Change the same value in Revit and in Excel | "Check", not ticked, with the value at export |
+| E8 | Import while the file is open in Excel; export over it | Imports what was saved; export says to close it, the file is unchanged |
+| E9 | Import another workbook, a broken file, a file from the earlier Sheet Studio | A clear message; the earlier file is compared and says what it cannot know |
+| E10 | Tick placeholders, Export | They are in the list |
+
+Speed: 1,500 rows and 10 columns are written in about 1 s and read in about 1 s.
+
 ## Phase 5: Excel link (1.10.0.0)
 
 Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (55 sheets), with workbooks made by Excel
@@ -16,7 +42,7 @@ and made-up data. The live window was driven by code and Revit really wrote the 
 
 | ID | Do this | Expected |
 |---|---|---|
-| X1 | Link Excel, a workbook with a cover tab and a sheet list | The list tab, its header row, number and name are found; two columns to one place are refused |
+| X1 | Excel > Link a workbook, one with a cover tab and a sheet list | The list tab, its header row, number and name are found; two columns to one place are refused |
 | X2 | Sync now, Apply | Ticked rows make sheets with their values; `001` / `1-2`, accents and Arabic stay as in Excel; Sync now again shows them as the same |
 | X3 | Rows with no number, a repeated number, a forbidden character, an Excel error | Problem, with the reason; cannot be ticked |
 | X4 | Tick "Matched, not linked" and "Same number, other drawing", Apply, Undo, Redo | One Undo removes the whole sync |

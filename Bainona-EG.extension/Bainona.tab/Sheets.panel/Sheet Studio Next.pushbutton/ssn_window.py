@@ -222,6 +222,8 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_subtitle.Text = u'Sheets · {0}'.format(handler.title)
         from ssn_link import LinkBar  # Here, not at the top: it imports this module.
         self._link_bar = LinkBar(self)
+        from ssn_excel import ExcelMenu
+        self._excel = ExcelMenu(self)
         self._write_buttons = (self.UI_btn_new, self.UI_btn_duplicate, self.UI_btn_rename,
                                self.UI_btn_delete, self.UI_btn_sets, self.UI_btn_convert)
         self._button_tips = [b.ToolTip for b in self._write_buttons]
@@ -322,6 +324,7 @@ class SheetStudioWindow(OABaseWindow):
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
             self._new_source = None
             self._link_bar.on_error()
+            self._excel.on_error()
             if self._export_page is not None:
                 self._export_page.on_error()
             self._set_message(data['message'])
@@ -418,6 +421,7 @@ class SheetStudioWindow(OABaseWindow):
         self._rev_by_id = dict((r['id'], r) for r in self._revisions)
         self._merge_apply_report(data.get('apply_report'))
         self._link_bar.on_snapshot(data)
+        self._excel.on_snapshot()
         self._loaded_once = True
         self.UI_loading.Visibility = Visibility.Collapsed
         self.UI_changed_banner.Visibility = Visibility.Collapsed
@@ -1336,7 +1340,7 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_btn_apply.Content = (u'Apply changes' if typing and not staged
                                      else u'Apply {0}'.format(counted(staged, 'change')))
         self.UI_btn_apply.IsEnabled = (bool(staged - blocked) or typing) and idle
-        self._link_bar.update_controls()
+        self._link_bar.update_controls()  # And the Excel button.
 
     @_ui_guard('Refresh')
     def UIe_refresh(self, sender, args):
@@ -1746,6 +1750,7 @@ class SheetStudioWindow(OABaseWindow):
         if self._export_page is not None:
             self._export_page.dispose()
         self._link_bar.dispose()
+        self._excel.dispose()
         self.handler.dispose()
         ssn_session.release(AppDomain.CurrentDomain, self)
         self._rows, self._visible = [], []
