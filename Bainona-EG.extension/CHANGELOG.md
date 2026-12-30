@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.70.0]
+## [1.72.0]
 ### Added (Sheet Studio 1.10.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough)
 - **Excel link on the Sheets page:** a TIDP is recognised by itself, any other sheet list is matched once (tab, header row,
   columns). Sync now shows new sheets, changed values, moved numbers and problems; only ticked rows are written, in one undo

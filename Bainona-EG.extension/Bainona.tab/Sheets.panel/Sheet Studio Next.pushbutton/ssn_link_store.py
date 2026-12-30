@@ -119,9 +119,12 @@ def _bound_parameters(doc):
         if not isinstance(binding, DB.InstanceBinding) or not any(
                 id_int(item.Id) == category for item in binding.Categories):
             continue
-        spec = definition.GetDataType()
-        kind = ('text' if spec == DB.SpecTypeId.String.Text else
-                'yesno' if spec == DB.SpecTypeId.Boolean.YesNo else None)
+        try:
+            spec = definition.GetDataType()
+            kind = ('text' if spec == DB.SpecTypeId.String.Text else
+                    'yesno' if spec == DB.SpecTypeId.Boolean.YesNo else None)
+        except AttributeError:
+            return []  # Revit 2021: without a sheet to read from, only number and name are offered.
         if kind is None:
             continue
         element = doc.GetElement(definition.Id)
