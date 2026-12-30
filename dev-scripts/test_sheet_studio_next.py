@@ -144,8 +144,7 @@ class SheetStudioEditingTests(unittest.TestCase):
         order = [element.get(X_NAME) for element in controls['UI_toolbar_actions'].iter()
                  if element.get(X_NAME)]
         self.assertEqual(order, ['UI_toolbar_actions', 'UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename',
-                                 'UI_btn_delete', 'UI_btn_convert', 'UI_btn_sets'])
-        self.assertFalse([n for n in controls if 'excel' in n.lower()])  # Excel comes in step 4.
+                                 'UI_btn_delete', 'UI_btn_convert', 'UI_btn_sets', 'UI_btn_link'])
         for name in ('UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename', 'UI_btn_delete', 'UI_btn_sets'):
             self.assertEqual(controls[name].get('ToolTipService.ShowOnDisabled'), 'True', name)
 
@@ -219,7 +218,7 @@ class SheetStudioEditingTests(unittest.TestCase):
     def test_toolbar_writers_are_safe(self):
         writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
                                      ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))
-        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete')", writes)
+        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync')", writes)
         for source in (writes, duplicate, delete):
             self.assertNotRegex(source, r'\.(Commit|Assimilate)\(\)')
             self.assertNotIn('DeleteWarning', source)
