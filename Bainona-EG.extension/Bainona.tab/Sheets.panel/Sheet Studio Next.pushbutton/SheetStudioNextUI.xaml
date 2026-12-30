@@ -287,9 +287,9 @@
 
                 <!-- Sheets page: toolbar, banner, grid -->
                 <Grid x:Name="UI_page_sheets" Grid.Column="1" Margin="16,12,16,10">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-                    <!-- Toolbar. Write buttons are disabled while edits are staged (tooltip says why). Excel comes in a later step. -->
+                    <!-- Toolbar. Write buttons are disabled while edits are staged (tooltip says why). -->
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="UI_btn_refresh" DockPanel.Dock="Right" Content="Refresh" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_refresh" ToolTip="Read the sheets again from the model"/>
                         <StackPanel x:Name="UI_toolbar_actions" Orientation="Horizontal">
@@ -301,11 +301,26 @@
                             <Button x:Name="UI_btn_convert" ToolTipService.ShowOnDisabled="True" Content="Convert&#x2026;" Visibility="Collapsed" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_convert" ToolTip="Turn the ticked placeholders into real sheets"/>
                             <Border Width="1" Height="24" Margin="4,0,12,0" Background="{DynamicResource BorderMedium}" VerticalAlignment="Center"/>
                             <Button x:Name="UI_btn_sets" ToolTipService.ShowOnDisabled="True" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
+                            <!-- ssn_link.LinkBar wires the link buttons. This one is shown until a workbook is linked. -->
+                            <Button x:Name="UI_btn_link" ToolTipService.ShowOnDisabled="True" Content="Link Excel&#x2026;" Visibility="Collapsed" MinWidth="104" Height="32" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Keep the sheets in step with a TIDP or any Excel sheet list"/>
                         </StackPanel>
                     </DockPanel>
 
+                    <!-- Excel link: file, last sync, Sync now, Relink -->
+                    <Border x:Name="UI_link_bar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1" Padding="12,6" Margin="0,0,0,10">
+                        <DockPanel>
+                            <Button x:Name="UI_btn_link_settings" DockPanel.Dock="Right" ToolTipService.ShowOnDisabled="True" Content="Relink&#x2026;" MinWidth="84" Height="28" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Choose another workbook, match the columns again, or remove the link"/>
+                            <Button x:Name="UI_btn_sync" DockPanel.Dock="Right" ToolTipService.ShowOnDisabled="True" Content="Sync now" MinWidth="92" Height="28" Margin="12,0,0,0" Style="{DynamicResource BrandPrimaryButton}" ToolTip="Read the saved workbook and show what is different. Nothing changes before you apply."/>
+                            <TextBlock x:Name="UI_link_note" DockPanel.Dock="Right" Foreground="{DynamicResource BrandCaution}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="UI_link_synced" DockPanel.Dock="Right" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="12,0,12,0"/>
+                            <TextBlock Text="Excel" DockPanel.Dock="Left" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="UI_link_kind" DockPanel.Dock="Right" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" Margin="10,0,0,0"/>
+                            <TextBlock x:Name="UI_link_file" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+
                     <!-- Model changed outside this window -->
-                    <Border x:Name="UI_changed_banner" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" BorderBrush="{DynamicResource BrandNavyLight}" BorderThickness="1" Padding="12,6" Margin="0,0,0,10">
+                    <Border x:Name="UI_changed_banner" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource BrandAccentSoft}" BorderBrush="{DynamicResource BrandNavyLight}" BorderThickness="1" Padding="12,6" Margin="0,0,0,10">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Refresh" MinWidth="84" Height="28" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_refresh"/>
                             <TextBlock Text="Model changed — Refresh to see the latest sheets." Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -313,7 +328,7 @@
                     </Border>
 
                     <!-- Above the grid: filter state + column chooser -->
-                    <DockPanel Grid.Row="2" Margin="0,0,0,6" MinHeight="30">
+                    <DockPanel Grid.Row="3" Margin="0,0,0,6" MinHeight="30">
                         <Button x:Name="UI_btn_columns" DockPanel.Dock="Right" Width="32" Height="28" Padding="0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_columns_menu" ToolTip="Show / hide columns (or right-click a column header)">
                             <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="13"/>
                         </Button>
@@ -323,7 +338,7 @@
                         </TextBlock>
                     </DockPanel>
 
-                    <Grid Grid.Row="3">
+                    <Grid Grid.Row="4">
                         <!-- Editable: cells stage edits (ssn_window UIe_begin_edit / UIe_end_edit); nothing is written until Apply. -->
                         <DataGrid x:Name="UI_sheets_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                                   CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" IsReadOnly="False"

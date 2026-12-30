@@ -2,6 +2,36 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 5: Excel link (1.10.0.0)
+
+Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (55 sheets), with workbooks made by Excel
+and made-up data. The live window was driven by code and Revit really wrote the sheets. Not clicked through by the owner.
+
+- **Passed:** X1 to X12. The window was loaded from the branch; X12 ran in a fresh Revit through the tool's own `script.py`.
+- **Found and fixed while testing:** the first tab was taken although the list was on a later one; a drawing put into the
+  middle of the list renamed every sheet under it instead of renumbering; plainer text for a file that is not a workbook.
+- **Not tested anywhere:** the ribbon button itself with this version (the Revit bench was in use for another branch), the
+  file picker, real mouse and keyboard use, a real TIDP, a workshared model with borrowed sheets, Sheet Collections
+  (Revit 2025), Revit versions other than 2024. No second reviewer was available for the code.
+
+| ID | Do this | Expected |
+|---|---|---|
+| X1 | Link Excel, a workbook with a cover tab and a sheet list | The list tab, its header row, number and name are found; two columns to one place are refused |
+| X2 | Sync now, Apply | Ticked rows make sheets with their values; `001` / `1-2`, accents and Arabic stay as in Excel; Sync now again shows them as the same |
+| X3 | Rows with no number, a repeated number, a forbidden character, an Excel error | Problem, with the reason; cannot be ticked |
+| X4 | Tick "Matched, not linked" and "Same number, other drawing", Apply, Undo, Redo | One Undo removes the whole sync |
+| X5 | Change the workbook, save it and leave it open in Excel, Refresh | The bar says the file changed; Sync now reads the saved version |
+| X6 | Change a value in Revit and in Excel | The row says so and is not ticked |
+| X7 | Put a drawing into the middle of the list, so numbers move | "Number changed", unticked; ticked with the new row, all are renumbered; only the new row ticked is refused with the reason |
+| X8 | Delete a row in Excel | "Not in Excel": listed only |
+| X9 | Link a TIDP | Recognised by itself, model name suggested, only this model's rows; Originator compared with Project Information |
+| X10 | Rename the workbook; link a file that is not a workbook; link a newer copy | "File not reachable" and the settings open; a clear message; the sheets stay linked |
+| X11 | Relink... > Remove link | The link goes, the sheets stay |
+| X12 | Save, close and reopen the model | The link and what was taken for each sheet are still there |
+
+Speed: a workbook with 2,300 styled rows and 200 columns (10 MB of sheet data) opens in about 1 s (7 s the first time) and
+syncs in about 1 s. The workbook file was identical before and after every sync.
+
 ## Phase 4: New sheets and placeholders (1.9.0.0)
 
 Tested by Claude on 29.12.2026 in Revit 2024, on a copy of Revit's sample project (55 sheets, no placeholders at first).

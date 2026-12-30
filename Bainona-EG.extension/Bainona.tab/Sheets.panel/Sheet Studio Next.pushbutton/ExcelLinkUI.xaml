@@ -1,0 +1,101 @@
+<!-- Excel link settings (ssn_link.LinkDialog). A TIDP is recognised by its table; any other workbook gets its columns matched once. -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Excel link" Width="1000" Height="680" MinWidth="860" MinHeight="560"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize"
+        Background="{DynamicResource CyberBlack}" WindowStartupLocation="CenterOwner"
+        FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <DataTemplate x:Key="SNL_Check"><CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="4,3" Click="UIe_changed"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"/></CheckBox></DataTemplate>
+    </Window.Resources>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+            <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
+                    <TextBlock Text="Excel link" Style="{DynamicResource OAWindowTitle}"/>
+                </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" Margin="20,16,20,12">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Choose&#x2026;" MinWidth="92" Height="32" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_browse"/>
+                    <TextBox x:Name="UI_path" Height="32" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+                <StackPanel Grid.Row="1" Margin="0,8,0,14">
+                    <TextBlock Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"><Run x:Name="UI_info"/><Run Text=" The last saved version is read. The workbook is never changed."/></TextBlock>
+                    <CheckBox x:Name="UI_same" Content="This is a newer copy of the same list" Foreground="{DynamicResource TextPrimary}" Margin="0,8,0,0" Visibility="Collapsed" ToolTip="Ticked: the sheets stay linked, and a changed name in Excel is offered as a change. Not ticked: every sheet is matched again from the start."/>
+                </StackPanel>
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+                    <!-- TIDP: which rows belong to this model -->
+                    <Grid x:Name="UI_panel_tidp" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,6"><TextBlock Text="Drawings of this model" Style="{DynamicResource OASectionHeading}"/><TextBlock Text="Tick the Reference Sheet Model names that mean this Revit file." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+                        <Border Grid.Row="1" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="UI_models" ItemTemplate="{StaticResource SNL_Check}" Margin="4"/></ScrollViewer></Border>
+                        <StackPanel Grid.Row="2" Margin="0,12,0,6"><TextBlock Text="Discipline" Style="{DynamicResource OASectionHeading}"/><TextBlock Text="None ticked means all." Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0"/></StackPanel>
+                        <Border Grid.Row="3" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1"><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="UI_disciplines" ItemTemplate="{StaticResource SNL_Check}" Margin="4"/></ScrollViewer></Border>
+                    </Grid>
+
+                    <!-- Any other list: where it is in the workbook -->
+                    <StackPanel x:Name="UI_panel_list" Visibility="Collapsed">
+                        <TextBlock Text="Tab" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="UI_tab" Height="32" Margin="0,0,0,12" SelectionChanged="UIe_tab_changed"/>
+                        <TextBlock Text="Header row" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="UI_header_row" Height="32" Width="96" HorizontalAlignment="Left" VerticalContentAlignment="Center" TextChanged="UIe_header_changed" ToolTip="The Excel row with the column names"/>
+                        <TextBlock Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,14,0,0" Text="Match each column once. Sheets are found by their number. Columns you leave out are ignored, and an empty cell never clears a value in Revit."/>
+                    </StackPanel>
+
+                    <!-- Columns to parameters, for both -->
+                    <DockPanel x:Name="UI_panel_match" Grid.Column="2" Visibility="Collapsed">
+                        <Grid DockPanel.Dock="Top" Margin="9,0,9,6">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="Column in Excel" Style="{DynamicResource OASectionHeading}"/>
+                            <TextBlock Grid.Column="1" Text="First value" Style="{DynamicResource OASectionHeading}"/>
+                            <TextBlock Grid.Column="2" Text="Goes to" Style="{DynamicResource OASectionHeading}"/>
+                        </Grid>
+                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="1">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="UI_match">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,0,0,1" Padding="8,4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Header}" ToolTip="{Binding Header}" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Sample}" ToolTip="{Binding Sample}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                    <ComboBox Grid.Column="2" Height="28" ItemsSource="{Binding Choices}" SelectedIndex="{Binding Choice, Mode=TwoWay}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </DockPanel>
+                </Grid>
+                <StackPanel Grid.Row="3" Margin="0,14,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Title block for new sheets" Style="{DynamicResource OASectionHeading}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <ComboBox x:Name="UI_title_block" Width="340" Height="32" ToolTip="Each sheet can take another one later, in the Title block column"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UI_error" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Grid>
+            <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/>
+                        <Button x:Name="UI_btn_ok" Content="Link" MinWidth="110" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_ok"/>
+                    </StackPanel>
+                    <Button x:Name="UI_btn_remove" DockPanel.Dock="Left" Content="Remove link" MinWidth="110" Height="34" Margin="0,0,14,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_remove"/>
+                    <TextBlock x:Name="UI_ready" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
