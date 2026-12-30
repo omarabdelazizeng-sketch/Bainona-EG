@@ -17,7 +17,8 @@ from Microsoft.Win32 import OpenFileDialog
 from System import Action
 from System.Collections.ObjectModel import ObservableCollection
 from System.Threading import ThreadPool, WaitCallback
-from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage, MessageBoxResult, RoutedEventHandler, Visibility
+from System.Windows import (MessageBox, MessageBoxButton, MessageBoxImage, MessageBoxResult, RoutedEventHandler,
+                            Visibility)
 from System.Windows.Controls import SelectionChangedEventHandler
 from System.Windows.Controls.Primitives import Selector, ToggleButton
 from System.Windows.Input import Cursors, Mouse
@@ -67,12 +68,15 @@ def read_source(path, link=None):
             return {'path': path, 'book': book, 'tidp': logic.tidp_rows(table), 'tab': u'', 'grid': []}
         except logic.LinkError:
             pass  # A table with that name but other columns: an ordinary list.
-    names = ([link['tab']] if link and link['tab'] in book.tabs else []) + book.tabs
-    tab, grid = u'', []
-    for name in names:
-        tab, grid = name, book.grid(name)
-        if grid:
-            break
+    saved = link['tab'] if link and link['tab'] in book.tabs else None
+    tab, grid = saved, book.grid(saved) if saved else []
+    if not grid:
+        for name in book.tabs:
+            found = book.grid(name)
+            if found and (not grid or logic.looks_like_list(found)):
+                tab, grid = name, found
+                if logic.looks_like_list(found):
+                    break
     if not grid:
         raise ReadError(u'This workbook has no tab with values in it.')
     return {'path': path, 'book': book, 'tidp': None, 'tab': tab, 'grid': grid}
@@ -208,7 +212,8 @@ class LinkBar(object):
     def _open_settings(self, path, note=u''):
         self._set_busy(True, u'Reading the workbook…')
         link = self.link
-        self._background(lambda: read_source(path, link), lambda source, error: self._ask_setup(path, source, error or note))
+        self._background(lambda: read_source(path, link),
+                         lambda source, error: self._ask_setup(path, source, error or note))
 
     @_ui_guard('Excel link')
     def _ask_setup(self, path, source, error):
@@ -575,7 +580,8 @@ class SyncDialog(_ActionDialog):
         self.handler = window.handler  # For _ui_guard.
         self._filling = True
         self._link, self._taken, self._new_models = link, taken, new_models
-        self._title_block = next((item['id'] for item in window._tb_types if item['label'] == link['title_block']), None)
+        self._title_block = next((item['id'] for item in window._tb_types
+                                  if item['label'] == link['title_block']), None)
         self._all = [SyncRow(item) for item in result['items']]
         _load(self, 'ExcelSyncUI.xaml', window)
         saved = time.strftime('%d/%m/%Y %H:%M', time.localtime(int(taken.split(u'|')[0])))

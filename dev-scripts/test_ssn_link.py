@@ -186,6 +186,23 @@ class CompareTests(unittest.TestCase):
         result = run([row('1', 'Elevations'), row('2', 'Elevations', 11)], [linked(1, '1', 'Elevations')])
         self.assertEqual((result['items'][0]['group'], result['items'][0]['tick']), (T.GROUP_NEW, True))
 
+    def test_a_drawing_put_into_the_list_shifts_numbers_never_names(self):
+        rows = [row('1', 'A'), row('2', 'NEW', 11), row('3', 'B', 12), row('4', 'C', 13)]
+        result = run(rows, [linked(1, '1', 'A'), linked(2, '2', 'B'), linked(3, '3', 'C')])
+        self.assertEqual([(i['group'], i['row']['number'], i['tick']) for i in result['items']],
+                         [(T.GROUP_NEW, '2', False), (T.GROUP_NUMBER, '3', False), (T.GROUP_NUMBER, '4', False)])
+        self.assertIn('tick its new number too', result['items'][0]['notes'][-1])
+        self.assertEqual([[c['field'] for c in i['changes']] for i in result['items'][1:]], [['number'], ['number']])
+        self.assertEqual(result['in_sync'], 1)
+
+    def test_a_drawing_taken_out_or_two_swapped(self):
+        result = run([row('1', 'A'), row('2', 'C', 11)], [linked(1, '1', 'A'), linked(2, '2', 'B'), linked(3, '3', 'C')])
+        self.assertEqual([(i['group'], i['sheet']['id'], i['tick']) for i in result['items']],
+                         [(T.GROUP_NUMBER, 3, False), (T.GROUP_GONE, 2, False)])
+        result = run([row('1', 'B'), row('2', 'A', 11)], [linked(1, '1', 'A'), linked(2, '2', 'B')])
+        self.assertEqual([(i['group'], i['sheet']['id'], i['tick']) for i in result['items']],
+                         [(T.GROUP_NUMBER, 2, False), (T.GROUP_NUMBER, 1, False)])
+
     def test_renumbered_in_revit_does_not_create_a_second_sheet(self):
         item = only(run([row('1', 'Other words')], [linked(1, 'X1', base_number='1')]))
         self.assertEqual((item['group'], item['tick']), (T.GROUP_NUMBER, False))
@@ -423,6 +440,8 @@ class ListTests(unittest.TestCase):
         self.assertEqual(chosen, {'Sheet No.': 'number', 'Title': 'name', 'Zone': PARAM})
         self.assertEqual(T.find_header_row([(2, ['', 'only text']), (5, ['a', 'b', 'c'])]), 5)
         self.assertEqual(T.find_header_row([]), 0)
+        self.assertTrue(T.looks_like_list(rows))
+        self.assertFalse(T.looks_like_list([(2, ['Project', 'Name of client']), (4, ['Note'])]) or T.looks_like_list([]))
         self.assertEqual([h for h, i in T.headers_of(['Date', '', 'date', 'A\nB'])], ['Date', 'date (2)', 'A B'])
 
     def test_new_changed_same_and_missing(self):

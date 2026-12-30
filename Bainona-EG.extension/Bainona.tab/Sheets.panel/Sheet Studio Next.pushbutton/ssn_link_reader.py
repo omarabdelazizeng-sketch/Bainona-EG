@@ -317,7 +317,7 @@ class Book(object):
             self._parts = _open(path)
             workbook = self._parts.text('xl/workbook.xml')
         except Exception as ex:
-            raise ReadError(u'The workbook could not be opened: {0}'.format(ex))
+            raise ReadError(u'This file could not be opened as an Excel workbook (.xlsx): {0}'.format(ex))
         self._targets = {}
         for match in _RELATION_RE.finditer(self._parts.text('xl/_rels/workbook.xml.rels')):
             target = _attribute(match.group(1), u'Target')

@@ -87,7 +87,7 @@ def _create_sheets(doc, rows, title_block):
 
 
 def _save_records(doc, records, link, details):
-    """Remember what was taken, sheet by sheet, and when. Returns how many sheets are linked now."""
+    """Remember what was taken, sheet by sheet, and when. Returns how many were only matched, not changed."""
     report = new_report()
 
     def record_one(item):
@@ -98,7 +98,7 @@ def _save_records(doc, records, link, details):
         if reason:
             raise ValueError(reason)
         write_record(sheet, item['record'])
-        return item['id']
+        return bool(item['fields'])
 
     def operation():
         for item in records:
@@ -110,7 +110,7 @@ def _save_records(doc, records, link, details):
             step(doc, report, u'Time of this sync', lambda: write_link(doc, link))
     run_group(doc, 'Sheet Studio: Excel sync records', report, operation)
     details.extend(report['details'])
-    return len([item for item in report['done'] if item is not None])
+    return report['done'].count(False)
 
 
 def sync(doc, payload):
@@ -140,9 +140,9 @@ def sync(doc, payload):
                 parts.insert(0, u'{0} created'.format(counted(len(new_ids), 'sheet')))
         finished = finished_records(data['records'], applied)
         if finished or new_ids or applied:
-            linked = _save_records(doc, finished, link, details)
-            if linked:
-                parts.append(u'{0} in step with Excel'.format(counted(linked + len(new_ids), 'sheet')))
+            matched = _save_records(doc, finished, link, details)
+            if matched:
+                parts.append(u'{0} matched'.format(counted(matched, 'sheet')))
             assimilate(group)
         else:
             safe_rollback(group)

@@ -40,6 +40,8 @@ GROUP_GONE = 'Not in Excel'
 GROUP_PROBLEM = 'Problem'
 GROUPS = (GROUP_NEW, GROUP_CHANGED, GROUP_LINK, GROUP_NUMBER, GROUP_OTHER, GROUP_PROBLEM, GROUP_GONE)
 
+MOVED = u'Same name, new number. Tick only if it is the same drawing'
+
 _SPLIT_MODELS = re.compile(u'[&;,\\n\\r]+')
 _NOT_WORD = re.compile(u'[\\W_]+', re.UNICODE)
 _EXCEL_ERRORS = (u'#N/A', u'#REF!', u'#VALUE!', u'#NAME?', u'#DIV/0!', u'#NULL!', u'#NUM!', u'#SPILL!', u'#CALC!')
@@ -136,6 +138,12 @@ def find_header_row(grid):
         if score > best_score:
             best, best_score = number, score
     return best
+
+
+def looks_like_list(grid):
+    """The header row names both a sheet number and a sheet name column (a cover page does not)."""
+    headers = headers_of(dict(grid).get(find_header_row(grid), ()))
+    return bool(_best_header(headers, NUMBER_HEADERS) and _best_header(headers, NAME_HEADERS))
 
 
 def list_columns(grid, header_row):
@@ -431,9 +439,38 @@ def _item(group, row=None, sheet=None, changes=(), notes=(), tick=False, can_app
             'tick': bool(tick and can_apply), 'can_apply': can_apply}
 
 
+def _number_item(row, sheet, link, notes):
+    changes, change_notes = _changes(row, sheet, link)
+    changes.insert(0, {'field': 'number', 'label': u'Number', 'key': 'number',
+                       'old': sheet['number'], 'new': row['number'], 'side': 'Excel'})
+    return _item(GROUP_NUMBER, row, sheet, changes, notes + change_notes)
+
+
 def _tail_digits(number):
     match = re.search(u'([0-9]{6})$', number)
     return match.group(1) if match and match.group(1) != number else u''
+
+
+def _moved(rows, sheets, link):
+    """{id(row): sheet} for linked drawings whose name now stands beside another number.
+
+    One drawing put into the middle of a list shifts every number under it. Matched by
+    number alone, each of those sheets would be offered the name of another drawing.
+    """
+    by_name, by_number, linked = {}, {}, {}
+    for row in rows:
+        by_name.setdefault(_words(row['name']), []).append(row)
+        by_number.setdefault(row['number'], []).append(row)
+    for sheet in sheets:
+        record = valid_record(sheet, link)
+        if record and record['number'] == clean(sheet['number']) and _words(record['values'].get('name')):
+            linked.setdefault(_words(record['values']['name']), []).append(sheet)
+    moved = {}
+    for name, found in linked.items():
+        targets = by_name.get(name, [])
+        if len(found) == 1 and len(targets) == 1 and targets[0]['number'] != clean(found[0]['number']):
+            moved[id(targets[0])] = found[0]
+    return moved
 
 
 def compare(all_rows, sheets, link, project_values=None):
@@ -459,6 +496,8 @@ def compare(all_rows, sheets, link, project_values=None):
         if not valid_record(sheet, link) and _words(sheet['name']):
             unlinked_names.setdefault(_words(sheet['name']), []).append(sheet)
     matched, waiting = set(), []
+    moved = _moved(rows, sheets, link)
+    leaving = set(sheet['id'] for sheet in moved.values())
     for row in rows:
         notes = _row_notes(row, usual, project_values, link)
         problems = row_problems(row, link)
@@ -469,6 +508,18 @@ def compare(all_rows, sheets, link, project_values=None):
         if others and not problems:
             problems.append(u'Number {0} is also on row {1}'.format(row['number'], u', '.join(others)))
         found = by_number.get(row['number'], [])
+        if id(row) in moved and not problems:
+            sheet = moved[id(row)]
+            matched.add(sheet['id'])
+            if found:
+                notes.append(u'Sheet {0} "{1}" has that number now'.format(found[0]['number'], found[0]['name']))
+            items.append(_number_item(row, sheet, link, [MOVED] + notes))
+            continue
+        held = [sheet for sheet in found if sheet['id'] in leaving]
+        if held and not problems:
+            found = [sheet for sheet in found if sheet['id'] not in leaving]
+            notes.append(u'Sheet {0} "{1}" has this number now: tick its new number too'.format(
+                held[0]['number'], held[0]['name']))
         matched.update(sheet['id'] for sheet in found)
         if len(found) > 1:
             problems.append(u'{0} in this model have the number {1}'.format(
@@ -477,7 +528,7 @@ def compare(all_rows, sheets, link, project_values=None):
             items.append(_item(GROUP_PROBLEM, row, found[0] if len(found) == 1 else None,
                                notes=problems + notes, can_apply=False))
         elif not found:
-            waiting.append((row, notes))
+            waiting.append((row, notes, bool(held)))
         else:
             sheet = found[0]
             record = valid_record(sheet, link)
@@ -510,16 +561,16 @@ def compare(all_rows, sheets, link, project_values=None):
     # A linked sheet whose number is no longer on a row may have been renumbered.
     loose = [sheet for sheet in sheets if sheet['id'] not in matched and valid_record(sheet, link)]
     waiting_names, loose_names, waiting_words = {}, {}, {}
-    for row, notes in waiting:
+    for row, notes, held in waiting:
         waiting_names[clean(row['name']).lower()] = waiting_names.get(clean(row['name']).lower(), 0) + 1
         waiting_words[_words(row['name'])] = waiting_words.get(_words(row['name']), 0) + 1
     for sheet in loose:
         key = clean(valid_record(sheet, link)['values'].get('name')).lower()
         loose_names[key] = loose_names.get(key, 0) + 1
     taken = set()
-    for row, notes in waiting:
+    for row, notes, held in waiting:
         name = clean(row['name']).lower()
-        candidates = [s for s in loose if s['id'] not in taken 
+        candidates = [s for s in loose if s['id'] not in taken
                       and valid_record(s, link)['number'] == row['number']]
         reason = u'Renumbered in Revit; Excel still has {0}'.format(row['number'])
         if len(candidates) != 1:
@@ -529,7 +580,7 @@ def compare(all_rows, sheets, link, project_values=None):
             elif waiting_names[name] == 1 and loose_names.get(name) == 1:
                 candidates = [s for s in loose if s['id'] not in taken
                               and clean(valid_record(s, link)['values'].get('name')).lower() == name]
-                reason = u'Same name, new number. Tick only if it is the same drawing'
+                reason = MOVED
             else:
                 free = [s for s in unlinked_names.get(_words(row['name']), [])
                         if s['id'] not in matched and s['id'] not in taken]
@@ -540,14 +591,12 @@ def compare(all_rows, sheets, link, project_values=None):
         if len(candidates) == 1:
             sheet = candidates[0]
             taken.add(sheet['id'])
-            changes, change_notes = _changes(row, sheet, link)
-            changes.insert(0, {'field': 'number', 'label': u'Number', 'key': 'number',
-                               'old': sheet['number'], 'new': row['number'], 'side': 'Excel'})
-            items.append(_item(GROUP_NUMBER, row, sheet, changes, [reason] + notes + change_notes))
+            items.append(_number_item(row, sheet, link, [reason] + notes))
         else:
             # Never create a drawing twice: an unlinked sheet with its name waits for a person.
             same_name = unlinked_names.get(_words(row['name']), [])
-            items.append(_item(GROUP_NEW, row, notes=notes + _elsewhere_note(same_name), tick=not same_name))
+            items.append(_item(GROUP_NEW, row, notes=notes + _elsewhere_note(same_name),
+                               tick=not same_name and not held))
     elsewhere = {}
     for row in all_rows:
         elsewhere.setdefault(row['number'], []).append(row)
@@ -605,5 +654,6 @@ def summary(result):
     if result['out_of_scope']:
         text += u' for this model ({0} for other models)'.format(result['out_of_scope'])
     parts = [text, u'{0} already the same'.format(result['in_sync'])]
-    parts += [u'{0} {1}'.format(counts[group], group[0].lower() + group[1:]) for group in GROUPS if counts[group]]
+    parts += [counted(counts[group], 'problem') if group == GROUP_PROBLEM else
+              u'{0} {1}'.format(counts[group], group[0].lower() + group[1:]) for group in GROUPS if counts[group]]
     return u' · '.join(parts)
