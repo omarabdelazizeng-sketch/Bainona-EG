@@ -174,7 +174,7 @@ class WorksheetSpec(object):
     def __init__(self, name, headers=None, rows=None, column_widths=None,
                  read_only_cols=None, validations=None, freeze_header=True,
                  hidden=False, hidden_rows=None, merges=None, bold_rows=None,
-                 cell_styles=None, freeze_rows=None, bold_style='header'):
+                 cell_styles=None, freeze_rows=None, bold_style='header', text_cells=False):
         self.name = _text(name)
         self.headers = list(headers or [])
         self.rows = list(rows or [])
@@ -189,6 +189,8 @@ class WorksheetSpec(object):
         self.cell_styles = dict(cell_styles or {})  # {(row, col): style_idx}
         self.freeze_rows = freeze_rows  # optional int row count to freeze
         self.bold_style = bold_style  # 'header' (Navy) or 'plain' (dark bold)
+        # True: text cells have the format Text, so 001 or 1-2 typed in Excel stays text.
+        self.text_cells = bool(text_cells)
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +247,7 @@ def _build_workbook_rels_xml(sheet_count, has_lookups=False):
 
 def _build_styles_xml():
     """Styles: XF 0=Normal, 1=Header (Navy bold), 2=Read-only (Grey), 3=Numeric, 4=Read-only numeric,
-    5=Bold text, 6=Bold numeric, 7=Header Navy numeric."""
+    5=Bold text, 6=Bold numeric, 7=Header Navy numeric, 8=Format Text, 9=Format Text read-only."""
     return (
         u'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         u'<styleSheet xmlns="{0}">\n'
@@ -293,7 +295,7 @@ def _build_styles_xml():
         u'  <cellStyleXfs count="1">\n'
         u'    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>\n'
         u'  </cellStyleXfs>\n'
-        u'  <cellXfs count="8">\n'
+        u'  <cellXfs count="10">\n'
         u'    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>\n'
         u'    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>\n'
         u'    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>\n'
@@ -302,6 +304,8 @@ def _build_styles_xml():
         u'    <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>\n'
         u'    <xf numFmtId="1" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1"/>\n'
         u'    <xf numFmtId="1" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>\n'
+        u'    <xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>\n'
+        u'    <xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>\n'
         u'  </cellXfs>\n'
         u'  <cellStyles count="1">\n'
         u'    <cellStyle name="Normal" xfId="0" builtinId="0"/>\n'
@@ -334,6 +338,12 @@ def _build_workbook_xml(sheet_specs, defined_names=None):
 
     lines.append(u'</workbook>')
     return u'\n'.join(lines)
+
+
+def _text_style(spec, readonly):
+    if getattr(spec, 'text_cells', False):
+        return 9 if readonly else 8
+    return 2 if readonly else 0
 
 
 def _build_worksheet_xml(spec, validation_map=None):
@@ -415,7 +425,7 @@ def _build_worksheet_xml(spec, validation_map=None):
             elif is_numeric:
                 style_idx = 4 if is_readonly else 3
             else:
-                style_idx = 2 if is_readonly else 0
+                style_idx = _text_style(spec, is_readonly)
 
             if is_numeric:
                 lines.append(u'      <c r="{0}" s="{1}"><v>{2}</v></c>'.format(
@@ -471,6 +481,8 @@ def _build_worksheet_xml(spec, validation_map=None):
     lines.append(
         u'  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
     )
+    if getattr(spec, 'text_cells', False):  # No green corner on every 001.
+        lines.append(u'  <ignoredErrors><ignoredError sqref="A1:XFD1048576" numberStoredAsText="1"/></ignoredErrors>')
     lines.append(u'</worksheet>')
     return u'\n'.join(lines)
 
@@ -517,6 +529,7 @@ def write_workbook(file_or_path, sheets, meta=None, zip_backend=None):
                 cell_styles=s.get('cell_styles'),
                 freeze_rows=s.get('freeze_rows'),
                 bold_style=s.get('bold_style', 'header'),
+                text_cells=s.get('text_cells', False),
             )
         else:
             raise ValueError('Each sheet must be a WorksheetSpec or dict.')
@@ -653,7 +666,7 @@ def _streaming_sheet_specs(sheets, meta):
         elif isinstance(sheet, dict):
             fields = ('headers', 'column_widths', 'read_only_cols', 'validations',
                       'freeze_header', 'hidden', 'hidden_rows', 'merges',
-                      'bold_rows', 'cell_styles', 'freeze_rows', 'bold_style')
+                      'bold_rows', 'cell_styles', 'freeze_rows', 'bold_style', 'text_cells')
             options = dict((key, sheet[key]) for key in fields if key in sheet)
             options['name'] = sheet.get('name', 'Sheet')
             rows = sheet.get('rows')
@@ -743,7 +756,7 @@ def _streaming_worksheet_chunks(spec, validation_map=None):
                 elif numeric:
                     style = 4 if col_idx in spec.read_only_cols else 3
                 else:
-                    style = 2 if col_idx in spec.read_only_cols else 0
+                    style = _text_style(spec, col_idx in spec.read_only_cols)
             if numeric:
                 chunks.append(u'      <c r="{0}" s="{1}"><v>{2}</v></c>'.format(ref, style, value))
             else:

@@ -301,8 +301,8 @@
                             <Button x:Name="UI_btn_convert" ToolTipService.ShowOnDisabled="True" Content="Convert&#x2026;" Visibility="Collapsed" MinWidth="92" Height="32" Margin="0,0,8,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_convert" ToolTip="Turn the ticked placeholders into real sheets"/>
                             <Border Width="1" Height="24" Margin="4,0,12,0" Background="{DynamicResource BorderMedium}" VerticalAlignment="Center"/>
                             <Button x:Name="UI_btn_sets" ToolTipService.ShowOnDisabled="True" Content="Sets &#x25BE;" MinWidth="92" Height="32" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_sets_menu" ToolTip="Create, change or delete View/Sheet Sets from the ticked sheets"/>
-                            <!-- ssn_link.LinkBar wires the link buttons. This one is shown until a workbook is linked. -->
-                            <Button x:Name="UI_btn_link" ToolTipService.ShowOnDisabled="True" Content="Link Excel&#x2026;" Visibility="Collapsed" MinWidth="104" Height="32" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Keep the sheets in step with a TIDP or any Excel sheet list"/>
+                            <!-- ssn_excel.ExcelMenu: link a workbook, export the list, import it back. -->
+                            <Button x:Name="UI_btn_excel" ToolTipService.ShowOnDisabled="True" Content="Excel &#x25BE;" MinWidth="92" Height="32" Margin="8,0,0,0" Style="{DynamicResource BrandSecondaryButton}" ToolTip="Link a TIDP or any sheet list, export the sheet list, or import it after editing"/>
                         </StackPanel>
                     </DockPanel>
 
