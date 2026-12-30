@@ -219,7 +219,10 @@ was taken last time and can tell a moved number from another drawing.
 
 **Phase 6, plain part done in 1.73.0** (Sheet Studio 1.11.0.0): export and import of the sheet list; A6 and A18 fixed. Changed
 from the plan: not `sheet_xlsx`, because a file made there cannot tell an edit from a value that is simply older than the
-model. **Still open:** export into the office's formatted template, which needs one real file.
+model.
+
+**Phase 6, template part done in 1.74.0** (Sheet Studio 1.12.0.0): export into the user's own formatted workbook, tried with
+the office's TIDP layout. Phase 6 is complete.
 
 ### Phase 7 — Revisions
 

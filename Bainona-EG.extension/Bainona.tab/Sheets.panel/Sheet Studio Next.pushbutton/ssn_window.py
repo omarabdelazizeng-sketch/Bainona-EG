@@ -302,6 +302,8 @@ class SheetStudioWindow(OABaseWindow):
             self._link_bar.on_setup(data)
         elif kind == 'link_compare':
             self._link_bar.on_compare(data)
+        elif kind in ('template_setup', 'template_values'):
+            self._excel.on_template(kind, data)
         elif kind == 'ids_matched':
             self._set_message(u'')
             if self._export_page is not None:

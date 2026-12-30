@@ -37,6 +37,7 @@ class ExcelMenu(object):
         self.window, self.handler = window, window.handler  # handler: for _ui_guard.
         self._waiting = None  # A file that was read, until the sheets are read again.
         self._reading = False
+        self._template = None  # ssn_template.TemplateExport, made on first use.
         self._tip = window.UI_btn_excel.ToolTip
         window.UI_btn_excel.Click += self.UIe_menu
 
@@ -48,7 +49,8 @@ class ExcelMenu(object):
 
     def update_controls(self):
         window = self.window
-        window.UI_btn_excel.IsEnabled = (window._idle() and window._loaded_once and not self._reading
+        busy = self._reading or (self._template is not None and self._template.busy)
+        window.UI_btn_excel.IsEnabled = (window._idle() and window._loaded_once and not busy
                                          and not window._link_bar._busy and not window._staged)
         window.UI_btn_excel.ToolTip = WAIT_FOR_EDITS if window._staged else self._tip
 
@@ -64,11 +66,24 @@ class ExcelMenu(object):
         rows, ticked = self._rows()
         label = u'Export {0} {1}…'.format(u'the ticked' if ticked else u'the shown', counted(len(rows), 'row'))
         menu.Items.Add(window._menu_item(label, self.UIe_export, enabled=bool(rows)))
+        menu.Items.Add(window._menu_item(label[:-1] + u' into a template…', self.UIe_template, enabled=bool(rows)))
         menu.Items.Add(window._menu_item(u'Import an exported list…', self.UIe_import))
         window._open_menu(menu, window.UI_btn_excel, PlacementMode.Bottom)
 
     def UIe_link(self, sender, args):
         self.window._link_bar.UIe_settings(sender, args)
+
+    # ---------------------------------------------------------------- into a template (ssn_template)
+    @_ui_guard('Export into a template')
+    def UIe_template(self, sender, args):
+        if self._template is None:
+            from ssn_template import TemplateExport  # Here: the window opens even if that part fails to load.
+            self._template = TemplateExport(self)
+        self._template.open_dialog()
+
+    def on_template(self, kind, data):
+        if self._template is not None:
+            self._template.on_reply(kind, data)
 
     # ---------------------------------------------------------------- values
     def _rows(self):
@@ -187,6 +202,8 @@ class ExcelMenu(object):
 
     def on_error(self):
         self._waiting = None
+        if self._template is not None:
+            self._template.on_error()
 
     @_ui_guard('Import from Excel')
     def _show(self, path, data):

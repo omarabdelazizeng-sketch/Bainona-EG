@@ -5,13 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.73.1]
+## [1.74.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.74.0]
+### Added (Sheet Studio 1.12.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.73.0)
+- **Excel > Export into a template:** the ticked or shown sheets go into a copy of your own formatted `.xlsx`, a TIDP or any
+  list. Choose once what each column gets; the choices are saved per user, for several templates. Logo, colours, drop-down
+  lists, formulas, table and print area follow the new number of rows. The template itself is never changed.
+- A list that would run over something under it, a Total Row or an array formula is refused with what to do.
 
 ## [1.73.0]
 ### Added (Sheet Studio 1.11.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
