@@ -2,7 +2,7 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.10.0.0
+__doc__ = """Version = 1.11.0.0
 Date    = 30.12.2026
 
 Sheets and Export pages in a window that stays open while you work in Revit.
@@ -16,10 +16,12 @@ How-To:
    - Views: one sheet for each view, or all on one sheet. With a template sheet, views go where the template has its views; otherwise they are laid out side by side.
    - Excel list: columns Sheet Number, Sheet Name, Title Block and Views (separated by |). Save an empty list... makes the file to fill in.
    - Placeholders: once a model has some, the filter Sheets and placeholders shows them, marked Placeholder. Tick them and press Convert... to make real sheets. They cannot be exported or put in a set.
-5. Link Excel: choose a workbook once. A TIDP is recognised by itself: tick the model names that are this model. For any other list, check the tab and the header row, and which column goes where. The link is saved in the model.
+5. Excel > Link a workbook: choose it once. A TIDP is recognised by itself: tick the model names that are this model. For any other list, check the tab and the header row, and which column goes where. The link is saved in the model.
    - Sync now lists what differs. Safe rows are ticked; rows to decide on are not (same number with another name, a number that moved, a value changed in Revit too). Apply writes the ticked rows in one undo step.
    - The workbook is only read, as it was last saved. A blank cell never clears a value. A sheet that is not in Excel is listed, never deleted. Dates arrive as dd/mm/yyyy.
    - The bar says when the Excel file changed since the last sync. Relink... changes the file, the columns or the title block of new sheets, or removes the link.
+   - Excel > Export writes the ticked rows, or the rows shown when none is ticked, with the columns shown. Grey cells are read-only. What you type stays as typed (001, 1-2).
+   - Excel > Import an exported list shows the cells you changed. The ticked ones go into the grid in blue; Preview changes and Apply come next. A value changed in Revit too is not ticked. New rows are listed, not made: use New sheet for those.
 6. Toolbar: Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). The toolbar is disabled while edits are waiting: apply or discard them first. New and duplicated sheets are ticked for you.
    - Duplicate: choose what happens to the views, and whether legends, schedules, revisions and sheet values are copied. Anything not copied is listed.
    - Rename selected: text before or after, find and replace, or a new value built from sheet values and a counter, e.g. {Sheet Group}-{#}. Untick a row to leave it out.
@@ -38,9 +40,11 @@ How-To:
     - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both. Folders...: rename folders, choose one per format, or put single files somewhere else.
     - Record this export as an issue: the files go to a new folder of their own and are listed in Issue Register.xlsx. If that file was open, close it and press Update register.
     - Save the settings as a profile; profiles from the earlier tool work here. While exporting, everything except Cancel is locked.
-Exporting the sheet list to Excel and the Revisions page are still in Sheet Studio (old), which stays until every page is rebuilt.
+The Revisions page is still in Sheet Studio (old), which stays until every page is rebuilt.
 
 Last Updates:
+- [30.12.2026] 1.11.0.0 -- Excel menu: export the sheet list, edit it in Excel and import it back; only the cells you changed come back, as waiting edits in the grid. Exporting into your own formatted file is not there yet
+- [30.12.2026] 1.11.0.0 -- Fixed: 001 or 1-2 typed in an exported list stays text; a number with a hidden character no longer comes back as a change; a list exported last week no longer puts old values back
 - [30.12.2026] 1.10.0.0 -- Link Excel: a TIDP or any sheet list; Sync now compares it with the sheets and changes only the rows you tick, in one undo step; the link is saved in the model and the workbook is never changed
 - [29.12.2026] 1.9.0.0 -- New sheet menu: blank sheets, from a template sheet, one per level, from views, from an Excel list, placeholders; every number and name is shown and can be changed before anything is made
 - [29.12.2026] 1.9.0.0 -- Placeholders in the grid through a filter, with Convert...; they stay out of Export and Sets
@@ -66,7 +70,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.10.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.11.0.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent

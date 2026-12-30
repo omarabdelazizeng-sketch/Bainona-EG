@@ -104,10 +104,9 @@ class LinkBar(object):
         self._busy = False
         self._checking = False
         self._waiting = None  # What the answer from the handler is for.
-        self._tips = [(button, button.ToolTip) for button in (window.UI_btn_link, window.UI_btn_link_settings,
-                                                              window.UI_btn_sync)]
-        self._clicks = ((window.UI_btn_link, self.UIe_settings), (window.UI_btn_link_settings, self.UIe_settings),
-                        (window.UI_btn_sync, self.UIe_sync))
+        self._tips = [(button, button.ToolTip) for button in (window.UI_btn_link_settings, window.UI_btn_sync)]
+        # The first link is made from the Excel menu (ssn_excel).
+        self._clicks = ((window.UI_btn_link_settings, self.UIe_settings), (window.UI_btn_sync, self.UIe_sync))
         for button, handler in self._clicks:
             button.Click += handler
 
@@ -136,7 +135,6 @@ class LinkBar(object):
 
     def _show_state(self):
         window, link = self.window, self.link
-        _show(window.UI_btn_link, link is None)
         _show(window.UI_link_bar, link is not None)
         if link is None:
             return
@@ -156,6 +154,7 @@ class LinkBar(object):
             button.IsEnabled = ready
             button.ToolTip = WAIT_FOR_EDITS if window._staged else tip
         window.UI_btn_sync.Content = u'Reading…' if self._busy else u'Sync now'
+        window._excel.update_controls()
 
     def _set_busy(self, busy, message=None):
         self._busy = busy
