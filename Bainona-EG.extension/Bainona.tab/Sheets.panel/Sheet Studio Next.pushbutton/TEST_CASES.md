@@ -2,6 +2,32 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 6: Export into a template (1.12.0.0)
+
+Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets), with a TIDP workbook without
+real data; the results were opened in Excel. The live window was driven by code. Not clicked through by the owner.
+
+- **Passed:** M1 to M9. The last run went through the tool's own `script.py`.
+- **Found and fixed while testing:** two spaces in a template name stopped the export without a word; a name another template
+  has replaced that template; a header row typed without Enter changed the columns unseen; Scale was not offered; a failed
+  replacement could lose the file that was there.
+- **Not tested anywhere:** the ribbon button itself with this version (the Revit bench was in use for another branch), the
+  file pickers, real mouse and keyboard use, a workshared model, a template on a network drive, Revit versions other than 2024.
+- **Known limit:** a formula outside the list that points at fixed rows (`=COUNTA(C6:C9)`) keeps those rows. One that names the
+  table (`=ROWS(TIDP)`) follows the list.
+
+| ID | Do this | Expected |
+|---|---|---|
+| M1 | Excel > Export ... into a template, Add your TIDP | Table, header row and columns are found; number, name, model and Originator are chosen; formulas are kept |
+| M2 | Export all shown sheets, open the copy | One row per sheet in the grid's order; formulas calculate; borders, drop-downs, table and print area reach the last row; Excel repairs nothing |
+| M3 | Tick two sheets (fewer than the sample rows), export again | The choices are remembered; two rows, no sample text left |
+| M4 | Save over the template itself | Refused; the template is unchanged |
+| M5 | Save over a copy that is open in Excel | A message to close it; the open file is unchanged |
+| M6 | Move the template file, open the dialog | "Not there any more"; Find file... keeps the choices |
+| M7 | Type a header row without headers, another tab, a name another template has | A clear message; nothing is exported by mistake |
+| M8 | Tick placeholders, export | They are in the list |
+| M9 | Leave edits waiting in the grid | The Excel button is off and says why |
+
 ## Phase 6: Export and import the sheet list (1.11.0.0)
 
 Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets); the file was edited and saved
@@ -11,7 +37,6 @@ by Excel itself. The live window was driven by code and Revit really wrote the v
 - **Not tested anywhere:** the ribbon button itself with this version (the Revit bench was in use for another branch), the
   file pickers, real mouse and keyboard use, a workshared model with borrowed sheets, Sheet Collections (Revit 2025), Revit
   versions other than 2024. No second reviewer was available for the code.
-- **Not built yet:** export into the office's own formatted template.
 
 | ID | Do this | Expected |
 |---|---|---|

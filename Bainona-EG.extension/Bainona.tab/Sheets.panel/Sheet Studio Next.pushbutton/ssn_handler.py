@@ -193,7 +193,8 @@ class SheetStudioHandler(IExternalEventHandler):
             self._close_window(u'Active document changed — Sheet Studio closed')
 
     # ------------------------------------------------------------------ reads
-    _READS = ('export_views', 'new_views', 'link_setup', 'link_compare', 'ids_match', 'ids_select', 'ids_isolate')
+    _READS = ('export_views', 'new_views', 'link_setup', 'link_compare', 'ids_match', 'ids_select', 'ids_isolate',
+              'template_setup', 'template_values')
 
     def _read(self, uidoc, action, argument):
         """Requests that do not change the sheet list."""
@@ -208,6 +209,14 @@ class SheetStudioHandler(IExternalEventHandler):
             import ssn_link_store
             work = ssn_link_store.setup_info if action == 'link_setup' else ssn_link_store.compare_info
             self._deliver(action, work(doc))
+            return
+        if action in ('template_setup', 'template_values'):
+            import ssn_template_data
+            if action == 'template_setup':
+                self._deliver(action, ssn_template_data.setup(doc))
+            else:
+                wanted = json.loads(argument)
+                self._deliver(action, ssn_template_data.values(doc, wanted['ids'], wanted['keys']))
             return
         import ssn_ids
         if action == 'ids_match':
