@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.74.0]
+### Added (Sheet Studio 1.12.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.73.0)
+- **Excel > Export into a template:** the ticked or shown sheets go into a copy of your own formatted `.xlsx`, a TIDP or any
+  list. Choose once what each column gets; the choices are saved per user, for several templates. Logo, colours, drop-down
+  lists, formulas, table and print area follow the new number of rows. The template itself is never changed.
+- A list that would run over something under it, a Total Row or an array formula is refused with what to do.
+
 ## [1.73.0]
 ### Added (Sheet Studio 1.11.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
 - **Excel menu on the Sheets page:** export the ticked or shown rows with the columns shown, edit them in Excel, import the
