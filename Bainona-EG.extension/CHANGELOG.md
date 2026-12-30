@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.72.0]
+### Added (Sheet Studio 1.10.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough)
+- **Excel link on the Sheets page:** a TIDP is recognised by itself, any other sheet list is matched once (tab, header row,
+  columns). Sync now shows new sheets, changed values, moved numbers and problems; only ticked rows are written, in one undo
+  step. The link and what was last taken for each sheet are saved in the model. The workbook is never written.
+- A value changed in both places, a number that moved and a number with another name wait for a person: never ticked by
+  default. Sheets missing from Excel are listed, never deleted.
+- Numbers such as `001` and `1-2`, accents and Arabic arrive as Excel shows them; dates arrive as dd/mm/yyyy.
+
 ## [1.69.0]
 ### Added (Sheet Studio 1.9.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
 - **New sheet menu:** blank sheets, from a template sheet, one per level, from views (one sheet each or all on one), from

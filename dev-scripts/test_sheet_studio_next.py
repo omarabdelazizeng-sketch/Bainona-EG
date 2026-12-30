@@ -22,7 +22,7 @@ BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
 OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
-VERSION = '1.9.0.0'
+VERSION = '1.10.0.0'
 PENDING = '[02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
 PENDING_EDITING = ('[02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
                    'multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; '
@@ -144,8 +144,7 @@ class SheetStudioEditingTests(unittest.TestCase):
         order = [element.get(X_NAME) for element in controls['UI_toolbar_actions'].iter()
                  if element.get(X_NAME)]
         self.assertEqual(order, ['UI_toolbar_actions', 'UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename',
-                                 'UI_btn_delete', 'UI_btn_convert', 'UI_btn_sets'])
-        self.assertFalse([n for n in controls if 'excel' in n.lower()])  # Excel comes in step 4.
+                                 'UI_btn_delete', 'UI_btn_convert', 'UI_btn_sets', 'UI_btn_link'])
         for name in ('UI_btn_new', 'UI_btn_duplicate', 'UI_btn_rename', 'UI_btn_delete', 'UI_btn_sets'):
             self.assertEqual(controls[name].get('ToolTipService.ShowOnDisabled'), 'True', name)
 
@@ -219,7 +218,7 @@ class SheetStudioEditingTests(unittest.TestCase):
     def test_toolbar_writers_are_safe(self):
         writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
                                      ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))
-        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete')", writes)
+        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync')", writes)
         for source in (writes, duplicate, delete):
             self.assertNotRegex(source, r'\.(Commit|Assimilate)\(\)')
             self.assertNotIn('DeleteWarning', source)

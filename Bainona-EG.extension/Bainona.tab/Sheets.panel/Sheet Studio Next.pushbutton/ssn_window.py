@@ -220,6 +220,8 @@ class SheetStudioWindow(OABaseWindow):
         wpf.LoadComponent(self, os.path.join(HERE, 'SheetStudioNextUI.xaml'))
         OABaseWindow.__init__(self)
         self.UI_subtitle.Text = u'Sheets · {0}'.format(handler.title)
+        from ssn_link import LinkBar  # Here, not at the top: it imports this module.
+        self._link_bar = LinkBar(self)
         self._write_buttons = (self.UI_btn_new, self.UI_btn_duplicate, self.UI_btn_rename,
                                self.UI_btn_delete, self.UI_btn_sets, self.UI_btn_convert)
         self._button_tips = [b.ToolTip for b in self._write_buttons]
@@ -294,6 +296,10 @@ class SheetStudioWindow(OABaseWindow):
             source, self._new_source = self._new_source, None
             if source:  # Not from here: Revit is still waiting for this call to return.
                 self.Dispatcher.BeginInvoke(Action(lambda: self._open_new_sheets(source, data['views'])))
+        elif kind == 'link_setup':
+            self._link_bar.on_setup(data)
+        elif kind == 'link_compare':
+            self._link_bar.on_compare(data)
         elif kind == 'ids_matched':
             self._set_message(u'')
             if self._export_page is not None:
@@ -315,6 +321,7 @@ class SheetStudioWindow(OABaseWindow):
             self.UI_loading.Visibility = Visibility.Collapsed
             self._sent = set()  # Nothing from the request is confirmed; every edit stays staged.
             self._new_source = None
+            self._link_bar.on_error()
             if self._export_page is not None:
                 self._export_page.on_error()
             self._set_message(data['message'])
@@ -410,6 +417,7 @@ class SheetStudioWindow(OABaseWindow):
         self._revisions = list(data.get('revisions', []))
         self._rev_by_id = dict((r['id'], r) for r in self._revisions)
         self._merge_apply_report(data.get('apply_report'))
+        self._link_bar.on_snapshot(data)
         self._loaded_once = True
         self.UI_loading.Visibility = Visibility.Collapsed
         self.UI_changed_banner.Visibility = Visibility.Collapsed
@@ -1328,6 +1336,7 @@ class SheetStudioWindow(OABaseWindow):
         self.UI_btn_apply.Content = (u'Apply changes' if typing and not staged
                                      else u'Apply {0}'.format(counted(staged, 'change')))
         self.UI_btn_apply.IsEnabled = (bool(staged - blocked) or typing) and idle
+        self._link_bar.update_controls()
 
     @_ui_guard('Refresh')
     def UIe_refresh(self, sender, args):
@@ -1736,6 +1745,7 @@ class SheetStudioWindow(OABaseWindow):
         self._header_tick.Click -= self.UIe_tick_all
         if self._export_page is not None:
             self._export_page.dispose()
+        self._link_bar.dispose()
         self.handler.dispose()
         ssn_session.release(AppDomain.CurrentDomain, self)
         self._rows, self._visible = [], []

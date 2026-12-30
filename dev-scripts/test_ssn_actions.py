@@ -54,6 +54,7 @@ class ApplyWhileTypingTests(unittest.TestCase):
         window._idle, window._ticked, window._visible = (lambda: idle), (lambda: []), []
         window._loaded_once, window._sent = True, set()
         window._staged, window._problems, window._editing = dict.fromkeys(staged), dict.fromkeys(problems), editing
+        window._link_bar = type('Bar', (), {'update_controls': lambda self: None})()
         window._write_buttons, window._button_tips = [_Control() for unused in range(6)], [None] * 6
         for name in ('UI_btn_convert', 'UI_staged_count', 'UI_blocked_count', 'UI_btn_discard', 'UI_btn_preview', 'UI_btn_apply'):
             setattr(window, name, _Control())

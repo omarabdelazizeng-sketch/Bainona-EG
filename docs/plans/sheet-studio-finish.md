@@ -212,6 +212,11 @@ code). Changed from the plan: the writes are in the new `ssn_new_writes.py`, not
 | A6 | Old | Numbers with a control character come back as a false edit | Audit |
 | A18 | Old | `001` or `1-2` typed in the exported file turns into a number or date | Audit |
 
+**Phase 5 done in 1.72.0** (Sheet Studio 1.10.0.0). A6 and A18 are handled where the link reads Excel: hidden characters are
+reported as a problem, `001` and `1-2` arrive as Excel shows them. Their export and import side stays in Phase 6. Changed from
+the plan: ordinary workbooks use the same compare engine as the TIDP, not `diff_excel_rows`, because only that one knows what
+was taken last time and can tell a moved number from another drawing.
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |

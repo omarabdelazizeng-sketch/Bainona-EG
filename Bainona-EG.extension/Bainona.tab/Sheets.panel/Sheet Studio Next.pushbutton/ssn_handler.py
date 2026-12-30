@@ -193,7 +193,7 @@ class SheetStudioHandler(IExternalEventHandler):
             self._close_window(u'Active document changed — Sheet Studio closed')
 
     # ------------------------------------------------------------------ reads
-    _READS = ('export_views', 'new_views', 'ids_match', 'ids_select', 'ids_isolate')
+    _READS = ('export_views', 'new_views', 'link_setup', 'link_compare', 'ids_match', 'ids_select', 'ids_isolate')
 
     def _read(self, uidoc, action, argument):
         """Requests that do not change the sheet list."""
@@ -203,6 +203,11 @@ class SheetStudioHandler(IExternalEventHandler):
             views = ssn_export_data.collect_views(doc)
             self._known_ids.update(view['id'] for view in views)  # A deleted view asks for a refresh.
             self._deliver(action, {'views': views})
+            return
+        if action in ('link_setup', 'link_compare'):
+            import ssn_link_store
+            work = ssn_link_store.setup_info if action == 'link_setup' else ssn_link_store.compare_info
+            self._deliver(action, work(doc))
             return
         import ssn_ids
         if action == 'ids_match':
@@ -215,6 +220,8 @@ class SheetStudioHandler(IExternalEventHandler):
         snapshot = collect_snapshot(doc, list(columns or ()), extra_builtins=SHEET_FIELD_BUILTINS)
         import ssn_export_data
         snapshot.update(ssn_export_data.export_info(doc))
+        import ssn_link_store
+        snapshot['link'] = ssn_link_store.read_link(doc)
         self._known_ids = set(row['id'] for row in snapshot['rows'])
         self._known_ids.update(s['id'] for s in snapshot.get('sets_list', []))
         snapshot['message'] = message
