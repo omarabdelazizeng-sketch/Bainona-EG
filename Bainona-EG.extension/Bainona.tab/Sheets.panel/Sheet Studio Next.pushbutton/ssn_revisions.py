@@ -103,7 +103,7 @@ class RevisionsPage(UserControl):
         grid.PreviewMouseLeftButtonDown += self.UIe_table_mouse
         grid.PreviewKeyDown += self.UIe_table_key
         enable_range_tick(self.UI_table, is_ticked=lambda row: row.IsSelected, set_ticked=self._set_ticks,
-                          after=window._update_status)
+                          after=window._update_status, tick_column=grid.Columns[0])
         self._list = ObservableCollection[RevisionItem]()
         self.UI_revisions.ItemsSource = self._list
         self._build_columns()
@@ -167,6 +167,7 @@ class RevisionsPage(UserControl):
 
     def on_sheets_changed(self):
         self._rebuild_rows()
+        self._show_header_tick()  # Of the rows shown now.
 
     def update_controls(self):
         window = self.window
@@ -184,6 +185,9 @@ class RevisionsPage(UserControl):
         for button, key in ((self.UI_btn_new_revision, 'new'), (self.UI_btn_remove_clouds, 'remove')):
             button.IsEnabled = idle and not staged
             button.ToolTip = WAIT_FOR_EDITS if staged else TIPS[key]
+        self._show_header_tick()
+
+    def _show_header_tick(self):
         rows = list(self._collection)
         count = len([row for row in rows if row.IsSelected])
         self._header_tick.IsChecked = False if not count else True if count == len(rows) else None
@@ -588,6 +592,7 @@ class RevisionsPage(UserControl):
         if rows:
             window._stage_pairs('revisions', [(row, window._revisions_after(row, [rid], [])) for row in rows],
                                 u' · the new revision waits for Apply')
+            window._settled = window.UI_message.Text  # The cloud read that follows shows this again.
 
     @_ui_guard('Remove clouds')
     def UIe_remove_clouds(self, sender, args):

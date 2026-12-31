@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.75.0]
+### Added (Sheet Studio 1.13.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **Revisions page:** the revisions of the model with their sheet and cloud counts, and a table of sheets and revisions. Click
+  a cell, or use Put on / Take off ticked; the changes wait for Preview and Apply with all other edits.
+- **New revision...** and **Remove clouds...**, which lists every cloud, where it is drawn, its sheets and tags before
+  anything is deleted, with the reason when a cloud cannot be.
+### Fixed (Remove Clouds, both Sheet Studio buttons)
+- One cloud that cannot be deleted (issued revision, group placed twice) no longer stops all the others.
+- Clouds in views, dependent views and legends count for every sheet that shows them.
+
 ## [1.74.0]
 ### Added (Sheet Studio 1.12.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.73.0)
 - **Excel > Export into a template:** the ticked or shown sheets go into a copy of your own formatted `.xlsx`, a TIDP or any

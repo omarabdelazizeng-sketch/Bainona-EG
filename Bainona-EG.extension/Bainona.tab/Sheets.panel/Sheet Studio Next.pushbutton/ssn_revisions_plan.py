@@ -37,7 +37,8 @@ def cell(on_additional, on_cloud, issued, staged, failed=u''):
     staged: the cell differs from Revit. A revision that is additional AND on a cloud shows the dot."""
     text = CLOUD if on_cloud else TICK if on_additional else u''
     if on_cloud:
-        return text, 'readonly', CLOUD_TIP
+        # Staged on the Sheets page before the clouds were read: still counted in the footer, so still shown.
+        return (text, 'staged', u'Staged. ' + CLOUD_TIP) if staged else (text, 'readonly', CLOUD_TIP)
     if issued:
         return text, 'readonly', ISSUED_TIP
     if failed:

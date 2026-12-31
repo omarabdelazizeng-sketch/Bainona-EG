@@ -2,6 +2,34 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Phase 7: Revisions page (1.13.0.0)
+
+Tested by Claude on 31.12.2026 in Revit 2024, on a copy of Revit's sample project with 12 test sheets added: 161 checks with
+numbering per project and 30 with numbering per sheet. The window was driven by code, the model read back after every write.
+Not clicked through by the owner.
+
+- **Passed:** R1 to R12. The last run went through the tool's own `script.py`.
+- **Found and fixed while testing:** the select-all box did not follow a search; Shift+click on the tick boxes; "waits for
+  Apply" after New revision was overwritten; a family that is not a tag was reported as an unreadable tag.
+- **Not tested anywhere:** the ribbon button itself with this version (the Revit bench was in use for another branch), real
+  mouse and keyboard use, a workshared model with clouds borrowed by someone else, hundreds of sheets, Revit versions other
+  than 2024.
+
+| ID | Do this | Expected |
+|---|---|---|
+| R1 | Open Revisions | Same ticks and filters as Sheets; counts of sheets and clouds; tick = on the sheet, dot = by a cloud, grey = issued |
+| R2 | Click a cell; click it again; Enter on it | Staged in blue, then back |
+| R3 | Select three rows, click a cell in one of them | All three change; a row with a cloud stays and the footer says so |
+| R4 | Click a dot or an issued revision | Nothing changes; the footer says why |
+| R5 | Put on ticked / Take off ticked | Only ticked sheets change; issued revisions are not in the menu |
+| R6 | Preview changes, Apply | The model has exactly those revisions; one undo step |
+| R7 | New revision with "Put it on the ticked sheets" | Made at once; the sheets wait for Apply |
+| R8 | Remove clouds: one revision, only ticked sheets | The list shows place, sheets and tags; only those clouds and their tags go |
+| R9 | The same with a cloud in a group placed twice, and on an issued revision | Skipped with the reason; the others go |
+| R10 | Remove clouds with Keep on, then off | On: the sheets keep the revision. Off: it leaves sheets that had it only by the cloud |
+| R11 | Change a revision in Revit | Banner; Refresh shows it |
+| R12 | Search, hide issued revisions, sort, switch pages, close with edits waiting | Table follows; closing asks first |
+
 ## Phase 6: Export into a template (1.12.0.0)
 
 Tested by Claude on 30.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets), with a TIDP workbook without

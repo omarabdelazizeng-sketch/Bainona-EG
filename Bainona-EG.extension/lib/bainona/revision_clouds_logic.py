@@ -356,6 +356,8 @@ def _tagged_ids(tag):
     if hasattr(tag, 'TaggedLocalElementId'):
         value = id_int(tag.TaggedLocalElementId)
         return [] if value in (None, -1) else [value]
+    if not hasattr(tag, 'GetTaggedElementIds'):
+        return []  # The category also holds plain family instances, which tag nothing.
     out = []
     for link_id in tag.GetTaggedElementIds():
         value = id_int(getattr(link_id, 'HostElementId', None))

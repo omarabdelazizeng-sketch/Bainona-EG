@@ -224,6 +224,8 @@ model.
 **Phase 6, template part done in 1.74.0** (Sheet Studio 1.12.0.0): export into the user's own formatted workbook, tried with
 the office's TIDP layout. Phase 6 is complete.
 
+**Phase 7 done in 1.75.0** (Sheet Studio 1.13.0.0): Revisions page with New revision and Remove clouds.
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |
