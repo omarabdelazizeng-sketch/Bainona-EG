@@ -64,29 +64,37 @@
             <Border x:Name="UI_views_host" Grid.Row="2" Visibility="Collapsed"/>
             <GridSplitter x:Name="UI_views_splitter" Grid.Row="3" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Visibility="Collapsed"/>
             <Grid Grid.Row="4">
-                <DataGrid x:Name="UI_files_grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
-                          CanUserReorderColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <!-- Show and search only hide rows: every ticked file is still exported. -->
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock DockPanel.Dock="Left" Text="Show" Style="{StaticResource SSE_Label}" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="UI_show" DockPanel.Dock="Left" Width="170" Height="28" SelectionChanged="UIe_show_changed" ToolTip="Show only some files. Export still writes every ticked file."/>
+                    <TextBlock DockPanel.Dock="Left" Text="Search" Style="{StaticResource SSE_Label}" Margin="16,0,8,0"/>
+                    <TextBox x:Name="UI_files_search" Height="28" VerticalContentAlignment="Center" TextChanged="UIe_files_search" ToolTip="Search number, name and file name"/>
+                </DockPanel>
+                <DataGrid x:Name="UI_files_grid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
+                          CanUserReorderColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" FrozenColumnCount="2" HeadersVisibility="Column"
                           GridLinesVisibility="Horizontal" RowHeight="30" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit" ContextMenuOpening="UIe_files_menu">
+                          PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit" ContextMenuOpening="UIe_files_menu" Sorting="UIe_files_sorting">
                     <DataGrid.Columns>
                         <!-- The header tick box is created in ssn_export (UIe_tick_all). -->
-                        <DataGridTemplateColumn Width="38" CanUserResize="False" IsReadOnly="True">
+                        <DataGridTemplateColumn Width="38" MinWidth="38" CanUserResize="False" CanUserSort="False" IsReadOnly="True">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Number" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Number" SortMemberPath="Number" Width="96" MinWidth="76" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Number}"><TextBlock Text="{Binding Number}" Style="{StaticResource SSE_Text}" FontFamily="{DynamicResource FontMono}" FontSize="11"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="110" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Name" SortMemberPath="Name" Width="*" MinWidth="110" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Name}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Format" Width="66" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Format" SortMemberPath="Format" Width="80" MinWidth="80" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                             </Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="File name" Width="1.5*" MinWidth="150">
+                        <DataGridTemplateColumn Header="File name" SortMemberPath="FileName" Width="1.5*" MinWidth="150">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding FileTip}"><TextBlock Text="{Binding FileName}" Style="{StaticResource SSE_Text}" FontWeight="{Binding FileWeight}"/></Border>
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -94,15 +102,26 @@
                                 <TextBox Text="{Binding Stem, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>
                             </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Folder" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Folder" SortMemberPath="Folder" Width="96" MinWidth="72" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding FullPath}"><TextBlock Text="{Binding Folder}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Status" Width="118" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="118" MinWidth="100" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Background="Transparent" ToolTip="{Binding StatusTip}"><TextBlock Text="{Binding Status}" Style="{StaticResource SSE_Status}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <!-- Last: in a narrow window only these two need scrolling. -->
+                        <DataGridTemplateColumn Header="Paper" CanUserSort="False" Width="96" MinWidth="70" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Paper}"><TextBlock Text="{Binding Paper}" Style="{StaticResource SSE_Text}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Orientation" CanUserSort="False" Width="104" MinWidth="104" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Style="{StaticResource SSE_Cell}"><TextBlock Text="{Binding Orientation}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
-                <TextBlock x:Name="UI_empty" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}" FontSize="14" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock x:Name="UI_empty" Grid.Row="1" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}" FontSize="14" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel x:Name="UI_show_empty" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="UI_show_empty_text" Foreground="{DynamicResource TextMuted}" FontSize="14" TextAlignment="Center" Margin="0,0,0,10"/>
+                    <Button Content="Show all" MinWidth="96" Height="28" HorizontalAlignment="Center" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_show_all"/>
+                </StackPanel>
             </Grid>
         </Grid>
 

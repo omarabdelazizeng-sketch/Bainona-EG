@@ -5,13 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.75.1]
+## [1.76.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.76.0]
+### Added (Sheet Studio 1.14.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
+- **Export list:** Show (all, ticked, unticked, problems, failed) with counts, search, sorting by column, Paper and
+  Orientation. They change the view only, never what is exported or its order.
+- **Sheets page:** Tick / Untick selected rows and Invert ticks in the cell menu; a search box in the column menu.
+- **Window:** fits the screen it opens on and comes back at its last size and place, also with screens of different scaling.
+
+These were the last things only Sheet Studio (old) had.
 
 ## [1.75.0]
 ### Added (Sheet Studio 1.13.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
