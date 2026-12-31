@@ -1,5 +1,5 @@
-# Explicit order (pyRevit otherwise uses os.listdir order). A stack holds max 3 -- this one is full.
+# Explicit order (pyRevit otherwise uses os.listdir order). A stack holds max 3; this one has 2.
+# Sheet Studio is the big button before col1 (Sheets.panel/bundle.yaml); the old one is in archive/ since 1.77.0.
 layout:
-  - Sheet Studio
   - Sheet Layout
   - Excel Table

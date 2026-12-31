@@ -9,7 +9,7 @@ Sheets, Revisions and Export pages in a window that stays open while you work in
 Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
 
 How-To:
-1. Type in Search sheets (Ctrl+F), or open a filter section on the left (Sets, Sheet Collection, a parameter you choose such as Sheet Group, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
+1. Type in Search sheets (Ctrl+F), or open a filter section on the left (Sets, Sheet Collection, a parameter you choose such as Sheet Group, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters clears the search and the filters.
 2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. Drawn By, Checked By and Appears In Sheet List are in the list. In a long menu, type a few letters to find a parameter. The choice is remembered.
 3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows. Right-click a cell to tick, untick or invert.
 4. New sheet: choose blank sheets, a template sheet, one per level, views, an Excel list or placeholders. The list on the right shows every sheet before it is made; double-click a number or name to change it. Rows with a problem say why and are left out.
@@ -23,9 +23,9 @@ How-To:
    - Excel > Export writes the ticked rows, or the rows shown when none is ticked, with the columns shown. Grey cells are read-only. What you type stays as typed (001, 1-2).
    - Excel > Export ... into a template fills a copy of your own formatted .xlsx (a TIDP or any list). Add the file once and choose what goes in each column: a sheet value, a parameter, Project Information, or the formula or value of its first row. Logo, colours, drop-down lists and formulas are kept, the sample rows are replaced, and the choices are saved on this PC.
    - Excel > Import an exported list shows the cells you changed. The ticked ones go into the grid in blue; Preview changes and Apply come next. A value changed in Revit too is not ticked. New rows are listed, not made: use New sheet for those.
-6. Toolbar: Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button). The toolbar is disabled while edits are waiting: apply or discard them first. New and duplicated sheets are ticked for you.
+6. Toolbar: Duplicate, Rename selected..., Delete and Sets act on the ticked sheets (the count shows on the button; for Sets, in its menu). The toolbar is disabled while edits are waiting: apply or discard them first. New and duplicated sheets are ticked for you.
    - Duplicate: choose what happens to the views, and whether legends, schedules, revisions and sheet values are copied. Anything not copied is listed.
-   - Rename selected: text before or after, find and replace, or a new value built from sheet values and a counter, e.g. {Sheet Group}-{#}. Untick a row to leave it out.
+   - Rename selected: text before or after, find and replace, or Set to: a new value built from sheet values and a counter, e.g. {Sheet Group}-{#}. Untick a row to leave it out.
    - Delete: shows the views each sheet leaves behind; tick the box to delete those views too.
 7. Edit a cell: click a selected cell again, press F2 or just type. Number, Name and writable parameters are text; Yes/No parameters are a tick box; Title block is a list of the loaded types; Revisions on sheet opens a tick list (revisions on a cloud are locked). Grey cells are read-only.
 8. Several rows: select them, then edit one cell - the value goes to every selected row. In the revision list only the revisions you click change. Right-click a cell, or use the keys: Ctrl+C / Ctrl+V copy and paste a column (also from Excel), Ctrl+D fills down, Delete clears the value. Esc cancels the cell edit.

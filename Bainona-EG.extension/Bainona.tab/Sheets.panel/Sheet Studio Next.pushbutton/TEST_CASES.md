@@ -195,7 +195,7 @@ Revit really wrote the files. Not clicked through by the owner.
 | Y8 | IFC with an IDS check that fails, Failing elements, Select; then Show in a new 3D view | The elements are selected; a new view shows only them; elements not in the model cannot be ticked |
 | Y9 | IDS check on without a file; checker not installed | Export off with the reason; a note says the IFC is exported without the check |
 | Y10 | Cancel after the first of 4 files | One exported, three "Cancelled by user" |
-| Y11 | Same 2 sheets, PDF / DWG / DGN / DWF / images from Sheet Studio (old) | Same file names and folders; sizes within 1 % |
+| Y11 | Same 2 sheets, PDF / DWG / DGN / DWF / images, compared with files exported earlier by Sheet Studio (old) (retired in 1.77.0) | Same file names and folders; sizes within 1 % |
 
 ## Phase 2: Export page, PDF and DWG (1.7.0.0)
 
@@ -228,7 +228,7 @@ Tested by Claude on 29.12.2026 in a fresh Revit 2024, on a copy of Revit's sampl
 | X10 | Export with a waiting edit; export after changing the model outside | Refused with "Apply or discard edits first"; the list is refreshed and nothing is exported yet |
 | X11 | Save a profile, change a setting, delete the profile | "unsaved changes" shows and goes; settings this page does not show are kept |
 | X12 | DWG with both AutoCAD boxes, millimetre setup | "AutoCAD clean-up: ..." in the status tooltip; the DWG opens and its xrefs are found |
-| X13 | Same 2 sheets from Sheet Studio (old) | Same file names, folders and count |
+| X13 | Same 2 sheets, compared with files exported earlier by Sheet Studio (old) (retired in 1.77.0) | Same file names, folders and count |
 
 ## Phase 1: Sheets page (1.6.1.0)
 
@@ -256,4 +256,4 @@ brought each case back.
 | S9 | Select 3 sheets with different revisions, open the revision list, click one | Only that revision changes on the three sheets |
 | S10 | Create 2 new sheets while a filter is on | The new sheets are visible and are the only ticked ones |
 | S11 | Ctrl+F while the grid is active | The cursor is in Search sheets |
-| S12 | Sheet Studio (old), Revisions, Remove Clouds with no revision ticked | Nothing is deleted |
+| S12 | Revisions page, Remove clouds with no revision ticked (run in Sheet Studio (old) until it was retired in 1.77.0) | Nothing is deleted |

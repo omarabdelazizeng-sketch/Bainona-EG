@@ -21,8 +21,8 @@ CHOOSER_BUILTINS = ('SHEET_ISSUE_DATE', 'SHEET_APPROVED_BY', 'SHEET_DESIGNED_BY'
                     'SHEET_CURRENT_REVISION_ISSUED_BY', 'SHEET_COLLECTION')
 
 
-# The old Sheet Studio shows these as fixed columns of its own. The new one asks
-# for them as ordinary (editable) parameter columns: collect_snapshot(extra_builtins=...).
+# Sheet Studio asks for these as ordinary (editable) parameter columns:
+# collect_snapshot(extra_builtins=...). Its old button showed them as fixed columns.
 SHEET_FIELD_BUILTINS = ('SHEET_DRAWN_BY', 'SHEET_CHECKED_BY', 'SHEET_SCHEDULED')
 
 

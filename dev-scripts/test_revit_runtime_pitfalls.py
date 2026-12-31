@@ -31,7 +31,6 @@ LEGACY_GETVALUE = set(os.path.normpath(p) for p in (
     'Bainona.tab/Links.panel/col1.stack/Place Link All Coords.pushbutton/script.py',
     'Bainona.tab/Links.panel/col1.stack/Sync Link Coords.pushbutton/script.py',
     'Bainona.tab/model.panel/col1.stack/Tread Numbers.pushbutton/script.py',
-    'Bainona.tab/Sheets.panel/col1.stack/Sheet Studio.pushbutton/script.py',
     'Bainona.tab/Template.panel/col1.stack/Legends.pulldown/Model Type Legend.pushbutton/script.py',
     'lib/bec_rename_engine.py',
     'lib/bainona/links.py',

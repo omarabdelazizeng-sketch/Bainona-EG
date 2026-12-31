@@ -442,7 +442,7 @@ def apply_revision_changes(doc, changes):
     Returns
     -------
     dict
-        Report dict matching ss_actions shape.
+        Report dict (_report): summary, details, unresolved, new_ids, applied_edits, skipped.
     """
     from Autodesk.Revit import DB
     report = _report()

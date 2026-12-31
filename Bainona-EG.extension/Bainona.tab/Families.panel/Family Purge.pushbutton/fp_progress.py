@@ -42,7 +42,7 @@ class FamilyPurgeProgress(OABaseWindow):
         self.UI_title.Text = title
         self.Closing += self._on_closing
 
-    # -- pumping: same pattern as Sheet Studio's ss_progress.py ----------------
+    # -- pumping: same pattern as Sheet Studio's ssn_progress.py ---------------
 
     def _do_events(self):
         # Classic WPF DoEvents: a nested frame that ends only after every queued

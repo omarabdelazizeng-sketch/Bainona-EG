@@ -40,7 +40,7 @@ Bainona-EG.extension/
 │   ├── Parameters.panel/     Batch SP Import · Data Link · Project Parameters · Parameter Link · Parameter Extractor
 │   ├── QA.panel/             Model Health
 │   ├── Select.panel/         Smart Filter · 3D Ruler
-│   ├── Sheets.panel/         Sheet Studio (rebuild) · Sheet Studio (old) · Sheet Layout pulldown · Excel Table
+│   ├── Sheets.panel/         Sheet Studio · Sheet Layout pulldown · Excel Table
 │   ├── Structure.panel/      Water-Proofing
 │   ├── Template.panel/       Renamer pulldown (16) · Legends pulldown (3) · Standards Manager · Merge & Purge Styles · Model Cleanup
 │   ├── Views.panel/          View Manager · Views From Levels · Room Views
@@ -70,7 +70,7 @@ A `.stack` holds at most 3 buttons, and a one-item stack renders nothing.
 **Critical WPF rule — no Revit writes inside `ShowDialog()`.** Transactions and
 TransactionGroups silently fail from a modal WPF event handler. Handlers stash choices in
 `self.result_*`, close the window, and `script.py` does the Revit work after `ShowDialog()`
-returns. Modeless tools (Standards Manager, Data Link, Sheet Studio rebuild) instead do every
+returns. Modeless tools (Standards Manager, Data Link, Sheet Studio) instead do every
 Revit read/write inside one `IExternalEventHandler.Execute`, never in a WPF handler.
 This is the single most important architectural rule.
 

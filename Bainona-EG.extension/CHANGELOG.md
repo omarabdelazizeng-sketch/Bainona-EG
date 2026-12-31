@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.77.0]
+### Removed (`lib/` changed, restart Revit; Sheet Studio stays 1.14.1.0)
+- **Sheet Studio (old)** is gone from the ribbon. The Sheets panel now has one **Sheet Studio**, which does everything the
+  old button did.
+- Export profiles, issue folders and `Issue Register.xlsx` are shared, so they carry on. A sheet list exported to Excel by
+  the old button can still be imported; Sheet Studio shows each difference for you to accept, because that file has no
+  record of the values at export. The columns and filters chosen in the old window are not carried over.
+- The old button's code is kept in `archive/sheet-studio-old/` (not loaded by pyRevit).
+
 ## [1.76.1]
 ### Fixed (Sheet Studio 1.14.1.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
 - **Apply, Rename and Excel sync** no longer overwrite a value that somebody changed in Revit after the list was read. That

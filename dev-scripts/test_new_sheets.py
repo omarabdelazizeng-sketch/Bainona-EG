@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Unit tests for lib/bainona/new_sheets.py (P5 New Sheets & Placeholders engine)."""
+"""Unit tests for lib/bainona/new_sheets.py: the pure new-sheets planner.
+
+The Revit writers create_sheets / convert_placeholders and their tests were removed
+in 1.77.0 with the old Sheet Studio; the new one writes in ssn_new_writes.py.
+"""
 
 import os
 import sys
@@ -9,126 +13,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'Bainona-EG.extension', 'lib'))
 
-from bainona.new_sheets import plan_new_sheets, create_sheets, convert_placeholders
-from bainona.transactions import TransactionStatus
+from bainona.new_sheets import plan_new_sheets
 from bainona.xlsx_core import write_workbook, WorksheetSpec
-
-
-# =============================================================================
-# Revit Mock Fixtures
-# =============================================================================
-
-class FakeElementId(object):
-    def __init__(self, val):
-        self.Value = int(val)
-        self.IntegerValue = int(val)
-
-    def __eq__(self, other):
-        if hasattr(other, 'Value'):
-            return self.Value == other.Value
-        return self.Value == other
-
-    def __hash__(self):
-        return hash(self.Value)
-
-    def __repr__(self):
-        return 'ElementId({0})'.format(self.Value)
-
-
-class FakeElement(object):
-    def __init__(self, eid, name=''):
-        self.Id = FakeElementId(eid)
-        self.UniqueId = 'uid-{0}'.format(eid)
-        self.Name = name
-        self.IsValidObject = True
-        self.GroupId = FakeElementId(-1)
-
-
-class FakeViewSheet(FakeElement):
-    def __init__(self, sid, number='A-100', name='Test Sheet', placeholder=False):
-        FakeElement.__init__(self, sid, name)
-        self._number = number
-        self.IsPlaceholder = placeholder
-        self.placed_views = []
-        self.SheetCollectionId = FakeElementId(-1)
-
-    @property
-    def SheetNumber(self):
-        return self._number
-
-    @SheetNumber.setter
-    def SheetNumber(self, val):
-        if val == 'THROW_NUMBER':
-            raise ValueError('Invalid sheet number')
-        self._number = val
-
-    def ConvertToRealSheet(self, tb_id):
-        if tb_id == FakeElementId(9999):
-            raise ValueError('Bad title block type')
-        self.IsPlaceholder = False
-
-
-class FakeSubTransaction(object):
-    def __init__(self, doc):
-        self.doc = doc
-        self.state = TransactionStatus.Uninitialized
-
-    def Start(self):
-        self.state = TransactionStatus.Started
-        return TransactionStatus.Started
-
-    def Commit(self):
-        self.state = TransactionStatus.Committed
-        return TransactionStatus.Committed
-
-    def RollBack(self):
-        self.state = TransactionStatus.RolledBack
-        return TransactionStatus.RolledBack
-
-    def GetStatus(self):
-        return self.state
-
-
-class FakeTransaction(FakeSubTransaction):
-    def __init__(self, doc, name=''):
-        FakeSubTransaction.__init__(self, doc)
-        self.name = name
-
-    def GetFailureHandlingOptions(self):
-        return self
-
-    def SetFailuresPreprocessor(self, p):
-        pass
-
-    def SetClearAfterRollback(self, val):
-        pass
-
-    def SetForcedModalHandling(self, val):
-        pass
-
-    def SetFailureHandlingOptions(self, opt):
-        pass
-
-
-class FakeTransactionGroup(FakeTransaction):
-    def Assimilate(self):
-        self.state = TransactionStatus.Committed
-        return TransactionStatus.Committed
-
-
-class FakeDoc(object):
-    def __init__(self):
-        self.IsReadOnly = False
-        self.IsWorkshared = False
-        self.elements = {}
-        self.next_id = 1000
-
-    def GetElement(self, eid):
-        val = eid.Value if hasattr(eid, 'Value') else int(eid)
-        return self.elements.get(val)
-
-    def Regenerate(self):
-        pass
 
 
 # =============================================================================
@@ -397,120 +283,6 @@ class TestNewSheetsPlanner(unittest.TestCase):
         p_batch = plan_new_sheets(spec_batch_dupe)
         self.assertEqual(p_batch[0]['problems'], [])
         self.assertTrue(any('multiple sheets in this batch' in p for p in p_batch[1]['problems']))
-
-
-class TestNewSheetsRevitActions(unittest.TestCase):
-
-    def setUp(self):
-        from types import ModuleType
-        self.db = ModuleType('Autodesk.Revit.DB')
-        self.db.TransactionStatus = TransactionStatus
-        self.db.ElementId = FakeElementId
-        self.db.ElementId.InvalidElementId = FakeElementId(-1)
-        self.db.Transaction = FakeTransaction
-        self.db.SubTransaction = FakeSubTransaction
-        self.db.TransactionGroup = FakeTransactionGroup
-        self.db.IFailuresPreprocessor = object
-        self.db.ViewSheet = FakeViewSheet
-        self.db.ViewSheet.Create = lambda doc, tb_id: self._create_sheet(doc, tb_id, False)
-        self.db.ViewSheet.CreatePlaceholder = lambda doc: self._create_sheet(doc, None, True)
-
-        self.db.CheckoutStatus = type('CS', (), {'OwnedByOtherUser': 'OwnedByOtherUser'})
-        self.db.WorksharingUtils = type('WU', (), {
-            'GetCheckoutStatus': lambda doc, eid: 'Available',
-            'GetWorksharingTooltipInfo': lambda doc, eid: None
-        })
-
-        autodesk = ModuleType('Autodesk')
-        revit = ModuleType('Autodesk.Revit')
-        revit.DB = self.db
-        autodesk.Revit = revit
-        sys.modules['Autodesk'] = autodesk
-        sys.modules['Autodesk.Revit'] = revit
-        sys.modules['Autodesk.Revit.DB'] = self.db
-
-        # Fake bec_sheet_engine
-        self.engine = ModuleType('bec_sheet_engine')
-        self.engine.place_views_on_sheet = lambda doc, sheet, views, slots=None: (len(views), [])
-        self.engine.get_sheet_layout = lambda doc, tmpl: {'slots': [(0, 0, 0)], 'legends': [], 'schedules': []}
-        self.engine.place_template_extras = lambda doc, sheet, layout, leg, sch: (0, [])
-        self.engine.copy_sheet_contents = lambda doc, src, dst, opts: []
-        sys.modules['bec_sheet_engine'] = self.engine
-
-        self.doc = FakeDoc()
-
-    def _create_sheet(self, doc, tb_id, placeholder):
-        if tb_id == FakeElementId(9999):
-            raise ValueError('Title block type 9999 is invalid')
-        doc.next_id += 1
-        s = FakeViewSheet(doc.next_id, placeholder=placeholder)
-        doc.elements[doc.next_id] = s
-        return s
-
-    def test_create_sheets_success(self):
-        planned = [
-            {'number': 'A-101', 'name': 'Ground Floor', 'title_block_type_id': 5001, 'views': [101], 'placeholder': False},
-            {'number': 'P-01', 'name': 'Placeholder 1', 'title_block_type_id': None, 'views': [], 'placeholder': True},
-        ]
-        report = create_sheets(self.doc, planned)
-        self.assertFalse(report['unresolved'])
-        self.assertEqual(len(report['new_ids']), 2)
-        self.assertEqual(len(report['skipped']), 0)
-        self.assertIn('2 sheets created', report['summary'])
-
-        sheet1 = self.doc.GetElement(report['new_ids'][0])
-        self.assertEqual(sheet1.SheetNumber, 'A-101')
-        self.assertEqual(sheet1.Name, 'Ground Floor')
-        self.assertFalse(sheet1.IsPlaceholder)
-
-        sheet2 = self.doc.GetElement(report['new_ids'][1])
-        self.assertEqual(sheet2.SheetNumber, 'P-01')
-        self.assertTrue(sheet2.IsPlaceholder)
-
-    def test_create_sheets_per_row_failure_isolation(self):
-        planned = [
-            {'number': 'A-101', 'name': 'Good Sheet', 'title_block_type_id': 5001, 'views': []},
-            {'number': 'A-102', 'name': 'Bad Sheet', 'title_block_type_id': 9999, 'views': []}, # will raise
-            {'number': 'A-103', 'name': 'Another Good Sheet', 'title_block_type_id': 5001, 'views': []},
-        ]
-        report = create_sheets(self.doc, planned)
-        self.assertFalse(report['unresolved'])
-        self.assertEqual(len(report['new_ids']), 2)
-        self.assertEqual(len(report['skipped']), 1)
-        self.assertIn('A-102', report['skipped'])
-        self.assertIn('2 sheets created · 1 row skipped', report['summary'])
-
-    def test_convert_placeholders(self):
-        # Create 2 placeholders in doc
-        ph1 = self._create_sheet(self.doc, None, True)
-        ph1.SheetNumber = 'PH-01'
-        ph2 = self._create_sheet(self.doc, None, True)
-        ph2.SheetNumber = 'PH-02'
-        real = self._create_sheet(self.doc, FakeElementId(5001), False)
-        real.SheetNumber = 'A-100'
-
-        orig_uid = ph1.UniqueId
-
-        # Convert ph1, skip real (already real), fail ph2 (bad tb 9999)
-        report = convert_placeholders(self.doc, [ph1.Id.Value, real.Id.Value, ph2.Id.Value], 5001)
-        self.assertIn(ph1.Id.Value, report['converted_ids'])
-        self.assertIn(real.Id.Value, report['skipped'])
-        self.assertFalse(ph1.IsPlaceholder)
-        self.assertEqual(ph1.UniqueId, orig_uid)
-
-
-    def test_create_sheets_doc_read_only(self):
-        self.doc.IsReadOnly = True
-        planned = [{'number': 'A-101', 'name': 'Sheet 1', 'views': []}]
-        report = create_sheets(self.doc, planned)
-        self.assertIn('Document is read-only', report['summary'])
-        self.assertEqual(len(report['new_ids']), 0)
-        self.assertEqual(len(report['skipped']), 1)
-
-    def test_convert_placeholders_not_placeholder(self):
-        real = self._create_sheet(self.doc, FakeElementId(5001), False)
-        report = convert_placeholders(self.doc, [real.Id.Value], 5001)
-        self.assertIn('No eligible placeholder sheets', report['summary'])
 
 
 if __name__ == '__main__':

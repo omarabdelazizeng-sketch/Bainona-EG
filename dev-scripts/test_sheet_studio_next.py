@@ -7,8 +7,8 @@ Runs with plain CPython, no Revit and no WPF:
   (or is inherited from OABaseWindow in lib/bainona/wpf.py);
 - bundle.yaml and script.py carry the same x.c.v.b version and the same
   pending-test line, and both declare the persistent engine;
-- Sheets.panel/bundle.yaml lists the new button before col1, and the old
-  button is titled "Sheet Studio (old)".
+- Sheets.panel/bundle.yaml lists the new button before col1, and col1 no
+  longer lists the old button (archived in 1.77.0).
 """
 import io
 import os
@@ -19,7 +19,6 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PANEL = os.path.join(ROOT, 'Bainona-EG.extension', 'Bainona.tab', 'Sheets.panel')
 BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
-OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
 VERSION = '1.14.1.0'
@@ -101,9 +100,9 @@ class SheetStudioNextTests(unittest.TestCase):
         layout = re.findall(r'(?m)^\s*-\s*(.+?)\s*$', read(os.path.join(PANEL, 'bundle.yaml')))
         self.assertEqual(layout, ['Sheet Studio Next', 'col1'])
 
-    def test_old_button_renamed_only(self):
-        self.assertRegex(read(OLD_BUNDLE), r'(?m)^title: Sheet Studio \(old\)\s*$')
-        self.assertIn('Version = 1.4.1.0', read(OLD_BUNDLE))
+    def test_old_button_is_off_the_ribbon(self):
+        layout = re.findall(r'(?m)^\s*-\s*(.+?)\s*$', read(os.path.join(PANEL, 'col1.stack', 'bundle.yaml')))
+        self.assertEqual(layout, ['Sheet Layout', 'Excel Table'])
 
     def test_no_import_from_old_folder(self):
         for name in os.listdir(BUTTON):
