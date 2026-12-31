@@ -73,23 +73,23 @@
                     <TextBox x:Name="UI_files_search" Height="28" VerticalContentAlignment="Center" TextChanged="UIe_files_search" ToolTip="Search number, name and file name"/>
                 </DockPanel>
                 <DataGrid x:Name="UI_files_grid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
-                          CanUserReorderColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                          CanUserReorderColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" FrozenColumnCount="2" HeadersVisibility="Column"
                           GridLinesVisibility="Horizontal" RowHeight="30" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                           PreparingCellForEdit="UIe_prepare_edit" CellEditEnding="UIe_end_edit" ContextMenuOpening="UIe_files_menu" Sorting="UIe_files_sorting">
                     <DataGrid.Columns>
                         <!-- The header tick box is created in ssn_export (UIe_tick_all). -->
-                        <DataGridTemplateColumn Width="38" CanUserResize="False" CanUserSort="False" IsReadOnly="True">
+                        <DataGridTemplateColumn Width="38" MinWidth="38" CanUserResize="False" CanUserSort="False" IsReadOnly="True">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Number" SortMemberPath="Number" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Number" SortMemberPath="Number" Width="96" MinWidth="76" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Number}"><TextBlock Text="{Binding Number}" Style="{StaticResource SSE_Text}" FontFamily="{DynamicResource FontMono}" FontSize="11"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Name" SortMemberPath="Name" Width="*" MinWidth="110" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Name}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Format" SortMemberPath="Format" Width="80" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Format" SortMemberPath="Format" Width="80" MinWidth="80" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                             </Border>
@@ -102,17 +102,18 @@
                                 <TextBox Text="{Binding Stem, Mode=OneWay}" Height="28" Margin="-6,-2" VerticalContentAlignment="Center"/>
                             </DataTemplate></DataGridTemplateColumn.CellEditingTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Folder" SortMemberPath="Folder" Width="96" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Folder" SortMemberPath="Folder" Width="96" MinWidth="72" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding FullPath}"><TextBlock Text="{Binding Folder}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Paper" CanUserSort="False" Width="70" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="118" MinWidth="100" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <Border Background="Transparent" ToolTip="{Binding StatusTip}"><TextBlock Text="{Binding Status}" Style="{StaticResource SSE_Status}"/></Border>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        <!-- Last: in a narrow window only these two need scrolling. -->
+                        <DataGridTemplateColumn Header="Paper" CanUserSort="False" Width="96" MinWidth="70" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Paper}"><TextBlock Text="{Binding Paper}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Orientation" CanUserSort="False" Width="104" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Orientation" CanUserSort="False" Width="104" MinWidth="104" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}"><TextBlock Text="{Binding Orientation}" Style="{StaticResource SSE_Text}"/></Border>
-                        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="118" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-                            <Border Background="Transparent" ToolTip="{Binding StatusTip}"><TextBlock Text="{Binding Status}" Style="{StaticResource SSE_Status}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
