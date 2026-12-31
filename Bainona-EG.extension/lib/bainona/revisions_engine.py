@@ -23,6 +23,10 @@ class UnresolvedTransaction(Exception):
     pass
 
 
+# Native wrappers of a Pending transaction must stay alive until Revit resolves it.
+_unresolved_handles = []
+
+
 def _report():
     return {
         'summary': '',
@@ -570,7 +574,11 @@ def create_revision(doc, description='', date='', issued_to='', issued_by='', nu
         _commit(tx)
         return id_int(rev.Id)
     except Exception:
-        _rollback(tx)
+        try:
+            _rollback(tx)  # Raises UnresolvedTransaction when the transaction is Pending.
+        except UnresolvedTransaction:
+            _unresolved_handles.append(tx)
+            raise
         raise
 
 

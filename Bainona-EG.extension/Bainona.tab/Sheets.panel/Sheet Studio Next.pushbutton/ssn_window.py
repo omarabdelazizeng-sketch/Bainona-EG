@@ -166,6 +166,9 @@ class SheetRow(object):
         self.RevisionDate = data.get('revision_date', u'')
         self.Views = u'—' if self.IsPlaceholder else text_type(data.get('views', 0))
         self.Cells = Dictionary[String, Object]()
+        # Revisions page (ssn_revisions): one cell per revision ('r<id>') and the current revision after staging.
+        self.RevCells = Dictionary[String, Object]()
+        self.RevCurrent, self.RevCurrentState, self.RevCurrentTip = self.CurrentRevision, u'', None
 
     def sort_value(self, key):
         if key == 'Number':
@@ -214,6 +217,7 @@ class SheetStudioWindow(OABaseWindow):
         self._pending_edit = None  # (field, value, targets) accepted by the grid, not staged yet
         self._refresh_due = False
         self._export_page = None  # Created the first time the Export page is opened.
+        self._revisions_page = None  # Same for the Revisions page.
         self._export_locked = self._search_waiting = False
         self._settled = u''  # The footer message of the last finished action.
         self._export_data = None
@@ -293,6 +297,10 @@ class SheetStudioWindow(OABaseWindow):
             self._set_message(self._settled)  # Not this read's news: keep what the last action said.
             if self._export_page is not None:
                 self._export_page.on_views(data['views'])
+        elif kind == 'revision_clouds':
+            self._set_message(self._settled)
+            if self._revisions_page is not None:
+                self._revisions_page.on_clouds(data)
         elif kind == 'new_views':
             self._set_message(self._settled)
             source, self._new_source = self._new_source, None
@@ -329,6 +337,8 @@ class SheetStudioWindow(OABaseWindow):
             self._excel.on_error()
             if self._export_page is not None:
                 self._export_page.on_error()
+            if self._revisions_page is not None:
+                self._revisions_page.on_error()
             self._set_message(data['message'])
         self._update_controls()
 
@@ -346,15 +356,22 @@ class SheetStudioWindow(OABaseWindow):
             if self._search_waiting:
                 self._search_timer.Start()
 
+    def page(self):
+        """The open page: 'sheets' | 'revisions' | 'export'."""
+        if not self._ready:
+            return 'sheets'
+        return 'export' if self.UI_tab_export.IsChecked else 'revisions' if self.UI_tab_revisions.IsChecked else 'sheets'
+
     def on_export_page(self):
-        return self._ready and bool(self.UI_tab_export.IsChecked)
+        return self.page() == 'export'
 
     @_ui_guard('Page')
     def UIe_page_changed(self, sender, args):
         if not self._ready:
             return
         self._commit_active()  # A value still being typed belongs to the Sheets page.
-        export = self.on_export_page()
+        page = self.page()
+        export = page == 'export'
         if export and self._export_page is None:
             from ssn_export import ExportPage
             self._export_page = ExportPage(self)
@@ -363,17 +380,26 @@ class SheetStudioWindow(OABaseWindow):
                 # Only now: the page may ask for more values, and that reads self._export_page.
                 data, self._export_data = self._export_data, None
                 self._export_page.on_snapshot(data)
-        for part, shown in ((self.UI_page_sheets, not export), (self.UI_footer_sheets, not export),
+        if page == 'revisions' and self._revisions_page is None:
+            from ssn_revisions import RevisionsPage
+            self._revisions_page = RevisionsPage(self)
+            self.UI_revisions_host.Child = self._revisions_page
+        for part, shown in ((self.UI_page_sheets, page == 'sheets'), (self.UI_footer_sheets, not export),
+                            (self.UI_page_revisions, page == 'revisions'),
                             (self.UI_page_export, export), (self.UI_footer_export, export)):
             part.Visibility = Visibility.Visible if shown else Visibility.Collapsed
-        self.UI_subtitle.Text = u'{0} · {1}'.format(u'Export' if export else u'Sheets', self.handler.title)
+        self.UI_subtitle.Text = u'{0} · {1}'.format(page.capitalize(), self.handler.title)
         if len(self._rows) != len(self._sheet_rows()):
-            self._build_filters()  # Placeholders are not on the Export page.
+            self._build_filters()  # Placeholders are on the Sheets page only.
             self._refresh_rows()
+        if page == 'sheets':
+            self._refresh_view()  # Ticks changed on another page show here too.
         self._update_status()
         self.show_filters()
         if export:
             self._export_page.on_shown()
+        elif page == 'revisions':
+            self._revisions_page.on_shown()
 
     def show_filters(self):
         """The filters on the left choose sheets: they do nothing for a list of views."""
@@ -435,6 +461,8 @@ class SheetStudioWindow(OABaseWindow):
             self._export_page.on_snapshot(data)
         else:
             self._export_data = data  # Handed over when the page is first opened.
+        if self._revisions_page is not None:
+            self._revisions_page.on_snapshot()
         note = self._show_new(new_ids) or u''
         page_note = self._export_page.take_note() if self._export_page is not None else u''
         return note + (u' · ' + page_note if page_note else u'')
@@ -710,6 +738,8 @@ class SheetStudioWindow(OABaseWindow):
 
     def _refresh_view(self):
         """Rebind rows after a stage. Never while a cell editor is open."""
+        if self._revisions_page is not None:
+            self._revisions_page.on_staged()
         if self._editing is not None:
             self._refresh_due = True
             return
@@ -1064,8 +1094,8 @@ class SheetStudioWindow(OABaseWindow):
         return PLACEHOLDER if row.IsPlaceholder else SHEET
 
     def _of_shown_kind(self):
-        """Rows the 'Sheets and placeholders' filter lets through; the Export page has sheets only."""
-        if self.on_export_page():
+        """Rows the 'Sheets and placeholders' filter lets through; the other pages have sheets only."""
+        if self.page() != 'sheets':
             return self._sheet_rows()
         kinds = self._filters['kind']
         return [row for row in self._rows if not kinds or self._kind(row) in kinds]
@@ -1075,7 +1105,7 @@ class SheetStudioWindow(OABaseWindow):
 
     def _build_filters(self):
         has_placeholders = any(row.IsPlaceholder for row in self._rows)
-        self.UI_section_kind.Visibility = (Visibility.Visible if has_placeholders and not self.on_export_page()
+        self.UI_section_kind.Visibility = (Visibility.Visible if has_placeholders and self.page() == 'sheets'
                                            else Visibility.Collapsed)
         if not has_placeholders:
             self._filters['kind'] = set([SHEET])
@@ -1272,9 +1302,8 @@ class SheetStudioWindow(OABaseWindow):
         return [row for row in self._ticked() if not row.IsPlaceholder]
 
     def _update_status(self):
-        export = self.on_export_page()
         rows = self._of_shown_kind()
-        ticked = self._ticked_sheets() if export else self._ticked()
+        ticked = self._ticked_sheets() if self.page() != 'sheets' else self._ticked()
         total, shown = len(rows), len(self._visible)
         placeholders = sum(1 for row in rows if row.IsPlaceholder)
         names = u' and '.join(counted(count, word) for count, word in (
@@ -1301,6 +1330,8 @@ class SheetStudioWindow(OABaseWindow):
         self._update_buttons()
         if self._export_page is not None:
             self._export_page.on_sheets_changed()
+        if self._revisions_page is not None:
+            self._revisions_page.on_sheets_changed()
 
     def _set_message(self, text):
         self.UI_message.Text = text or u''
@@ -1343,6 +1374,8 @@ class SheetStudioWindow(OABaseWindow):
                                      else u'Apply {0}'.format(counted(staged, 'change')))
         self.UI_btn_apply.IsEnabled = (bool(staged - blocked) or typing) and idle
         self._link_bar.update_controls()  # And the Excel button.
+        if self._revisions_page is not None:
+            self._revisions_page.update_controls()
 
     @_ui_guard('Refresh')
     def UIe_refresh(self, sender, args):
@@ -1751,6 +1784,8 @@ class SheetStudioWindow(OABaseWindow):
         self._header_tick.Click -= self.UIe_tick_all
         if self._export_page is not None:
             self._export_page.dispose()
+        if self._revisions_page is not None:
+            self._revisions_page.dispose()
         self._link_bar.dispose()
         self._excel.dispose()
         self.handler.dispose()

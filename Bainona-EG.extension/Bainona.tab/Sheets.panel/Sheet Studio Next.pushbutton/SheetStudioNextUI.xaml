@@ -186,6 +186,7 @@
                     <!-- Pages. Search, filters and ticks are shared by all of them. -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" Margin="36,0,0,0">
                         <RadioButton x:Name="UI_tab_sheets" GroupName="SSN_Pages" Content="Sheets" IsChecked="True" Style="{StaticResource SSN_PageTab}" Click="UIe_page_changed"/>
+                        <RadioButton x:Name="UI_tab_revisions" GroupName="SSN_Pages" Content="Revisions" Style="{StaticResource SSN_PageTab}" Click="UIe_page_changed"/>
                         <RadioButton x:Name="UI_tab_export" GroupName="SSN_Pages" Content="Export" Style="{StaticResource SSN_PageTab}" Click="UIe_page_changed"/>
                     </StackPanel>
                 </StackPanel>
@@ -284,6 +285,9 @@
 
                 <!-- Export page (ssn_export.py), created when first opened -->
                 <Grid x:Name="UI_page_export" Grid.Column="1" Margin="16,12,16,10" Visibility="Collapsed"><Border x:Name="UI_export_host"/></Grid>
+
+                <!-- Revisions page (ssn_revisions.py), created when first opened -->
+                <Grid x:Name="UI_page_revisions" Grid.Column="1" Margin="16,12,16,10" Visibility="Collapsed"><Border x:Name="UI_revisions_host"/></Grid>
 
                 <!-- Sheets page: toolbar, banner, grid -->
                 <Grid x:Name="UI_page_sheets" Grid.Column="1" Margin="16,12,16,10">
