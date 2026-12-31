@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Export audit regressions using real run/rebuild logic and generated AutoLISP."""
+"""Export audit regressions using the real run logic and generated AutoLISP."""
 import os
 import re
 import sys
@@ -18,7 +18,6 @@ from bainona.export_model import ExportJob
 from bainona.export_queue import (build_export_rows, group_schedules_rows,
                                   reconcile_file_selection, queue_to_jobs)
 from bainona.folder_tree import FolderTreeProfile
-from test_sheet_studio_export_ui import Harness, NS, sheet
 
 
 class ExportFileTests(unittest.TestCase):
@@ -233,6 +232,12 @@ class MtextBoundsTests(unittest.TestCase):
                 self.assertIsNone(self.bounds(**values))
 
 
+def sheet(sid, number, name, revision='C01'):
+    return {'id': sid, 'unique_id': 'uid-' + str(sid), 'number': number, 'name': name,
+            'current_revision': revision, 'revision_date': '2026-11-16', 'params': {},
+            'title_block': 'A1', 'size': 'A1', 'orientation': 'Landscape'}
+
+
 def schedule(eid, ticked=False):
     return dict(sheet(eid, '', u'جدول 00' + str(eid)), source='view', view_type='Schedule',
                 is_schedule=True, sheet_ids=[], ticked=ticked)
@@ -242,83 +247,6 @@ class ScheduleQueueTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.ui = Harness(self.temp.name)
-
-    def views(self, ticks=()):
-        self.ui.UI_source_views.IsChecked = True
-        self.ui.settings['formats'] = ['schedules']
-        self.ui._export_views = [schedule(i) for i in (1, 2, 3)]
-        self.ui._view_ticks = set('uid-' + str(i) for i in ticks)
-
-    def test_a10_views_combine_only_ticked_schedules_in_visible_order(self):
-        self.views((1, 3))
-        self.ui._rebuild_export()
-        rows = self.ui._export_rows
-        self.assertEqual([r.data['member_ids'] for r in rows], [[1, 3]])
-        self.assertTrue(rows[0].IsSelected)
-        self.assertEqual(queue_to_jobs([dict(r.data, is_selected=r.IsSelected) for r in rows])[0]['member_ids'], [1, 3])
-
-    def test_a10_views_without_ticks_do_not_fabricate_selection(self):
-        self.views()
-        self.ui._rebuild_export()
-        self.assertFalse(any(r.IsSelected for r in self.ui._export_rows))
-        self.assertFalse(self.ui.UI_export_button.IsEnabled)
-
-    def test_a10_schedule_file_ticks_are_resolved_before_combining(self):
-        self.views()
-        self.ui._export_file_ticks = {'uid-1|schedules': False, 'uid-2|schedules': True,
-                                      'uid-3|schedules': False}
-        self.ui._rebuild_export()
-        self.assertEqual(self.ui._export_rows[0].data['member_ids'], [2])
-        self.assertTrue(self.ui._export_rows[0].IsSelected)
-
-    def test_a10_source_tick_changes_reconcile_existing_workbook_members(self):
-        self.views((1, 3))
-        self.ui._rebuild_export()
-        self.ui.UIe_export_view_tick(NS(Tag='uid-2', IsChecked=True), None)
-        self.assertEqual(self.ui._export_rows[0].data['member_ids'], [1, 2, 3])
-        self.ui.UIe_export_view_tick(NS(Tag='uid-1', IsChecked=False), None)
-        self.assertEqual(self.ui._export_rows[0].data['member_ids'], [2, 3])
-        self.assertTrue(self.ui._export_rows[0].IsSelected)
-
-    def test_a10_workbook_untick_survives_rebuild_and_source_tick_can_reenable_it(self):
-        self.views((1, 3))
-        self.ui._rebuild_export()
-        self.ui.UIe_export_tick(NS(DataContext=self.ui._export_rows[0], IsChecked=False), None)
-        self.ui._rebuild_export()
-        self.assertFalse(self.ui._export_rows[0].IsSelected)
-        self.ui.UIe_export_view_tick(NS(Tag='uid-2', IsChecked=True), None)
-        self.assertEqual(self.ui._export_rows[0].data['member_ids'], [2])
-        self.assertTrue(self.ui._export_rows[0].IsSelected)
-
-    def placed_schedules(self):
-        source = sheet(11, 'A-001', 'Sheet')
-        source['placed_contents'] = [{'id': 101, 'label': 'Rooms', 'kind': 'Schedule'}]
-        self.ui.set_sheets(source)
-
-    def test_a11_placed_schedules_checkbox_disables_workbook_and_new_key_wins(self):
-        self.placed_schedules()
-        self.ui.settings['formats'] = ['schedules']
-        self.ui.settings['schedules_options'] = {'placed_schedules': False, 'placed_on_sheets': True}
-        self.ui._rebuild_export()
-        self.assertEqual(self.ui._export_rows, [])
-
-    def test_a11_legacy_key_is_only_a_fallback(self):
-        self.placed_schedules()
-        self.ui.settings['formats'] = ['schedules']
-        for options, count in (({'placed_on_sheets': False}, 0), ({'placed_on_sheets': True}, 1),
-                               ({'placed_schedules': True, 'placed_on_sheets': False}, 1)):
-            self.ui.settings['schedules_options'] = options
-            self.ui._rebuild_export()
-            self.assertEqual(len(self.ui._export_rows), count)
-
-    def test_a10_new_placed_workbook_starts_ticked_after_other_formats(self):
-        self.placed_schedules()
-        self.ui.settings['formats'] = ['pdf']
-        self.ui._rebuild_export()
-        self.ui.settings['formats'].append('schedules')
-        self.ui._rebuild_export()
-        self.assertTrue(next(r for r in self.ui._export_rows if r.data['format'] == 'schedules').IsSelected)
 
     def schedule_rows(self, tree):
         return build_export_rows([schedule(i, True) for i in (1, 2, 3)], ['schedules'],

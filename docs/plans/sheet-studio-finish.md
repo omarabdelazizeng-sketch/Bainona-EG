@@ -235,6 +235,11 @@ the schedule switch (Views and schedules replaces it). Only Phase 8, removing th
 old one refused such a cell, the new one overwrote it. Every edit now carries the value the list had and is compared with the
 model before the first write. A Refresh in between does not hide the change. Live: 36 of 36 checks, plus an Excel sync that wrote a name, a date and a Yes/No.
 
+**Phase 8 done in 1.77.0** (Sheet Studio stays 1.14.1.0): the old button is off the ribbon and its code is in
+`archive/sheet-studio-old/`, not loaded by pyRevit. Its tests were pointed at the new button (`test_ssn_safety.py`) or dropped
+where the new one already has a test; lib code only it used was removed (`new_sheets.create_sheets` /
+`convert_placeholders`, `sheet_studio_logic.normalise_state` / `clear_selection_state` / `decode_state`).
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |

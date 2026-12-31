@@ -43,7 +43,7 @@ A pyRevit extension for Autodesk Revit — BIM workflow automation, built in-hou
 
     ---
 
-    One sheets workspace: stage edits, plan new sheets, manage placeholders and revisions, and batch export. With video tutorials.
+    One window that stays open: edit sheets in a grid, make new sheets, link an Excel sheet list, manage revisions, and batch export.
 
     [:octicons-arrow-right-24: Open guide](tools/sheets/sheet-studio.md)
 

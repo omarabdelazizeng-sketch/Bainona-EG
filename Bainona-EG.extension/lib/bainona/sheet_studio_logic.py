@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Revit-free Sheet Studio display logic and tolerant per-user preferences."""
-import copy
 import io
 import json
 import math
@@ -160,145 +159,9 @@ def range_ticks(visible_keys, anchor, clicked, shift, blocked=()):
             if key == clicked or key not in blocked]
 
 
-def _number(value, default, low, high):
-    # Type-check first: IronPython's float(None) raises SystemError
-    # (a .NET NullReferenceException), not the TypeError CPython raises.
-    if isinstance(value, bool) or not isinstance(value, integer_types + (float,) + string_types):
-        return default
-    try:
-        n = float(value)
-        return n if low <= n <= high else default
-    except (ValueError, TypeError, OverflowError):
-        return default
-
-
-def normalise_state(value):
-    """Return a fresh, JSON-only state; ignore corrupt/old/unknown fields."""
-    src = value if isinstance(value, dict) else {}
-    out = {'version': 1, 'tab': int(_number(src.get('tab'), 0, 0, 3)),
-           'search': '', 'group_by': '', 'document_key': '', 'filters': {},
-           'ticks': {}, 'sort': {}, 'columns': {}, 'anchors': {}, 'scroll': {},
-           'export': {}, 'export_results': {}}
-    for key in ('search', 'group_by', 'document_key'):
-        if isinstance(src.get(key), string_types):
-            out[key] = src[key]
-    for key in ('sets', 'group', 'revision', 'title_block', 'checks'):
-        vals = src.get('filters', {})
-        vals = vals.get(key, []) if isinstance(vals, dict) else []
-        out['filters'][key] = [v for v in vals if isinstance(v, string_types)] if isinstance(vals, list) else []
-    for key in ('ticks', 'sort', 'anchors'):
-        vals = src.get(key, {})
-        if isinstance(vals, dict):
-            out[key] = dict((text_type(k), v) for k, v in vals.items()
-                            if isinstance(v, string_types + integer_types) and not isinstance(v, bool))
-    cols = src.get('columns', {})
-    if isinstance(cols, dict):
-        for grid, layout in cols.items():
-            if not isinstance(layout, dict):
-                continue
-            out['columns'][grid] = {}
-            for key, item in layout.items():
-                if isinstance(item, dict):
-                    out['columns'][grid][key] = {
-                        'width': _number(item.get('width'), 120, 24, 3000),
-                        'order': int(_number(item.get('order'), 0, 0, 10000))}
-    geometry = src.get('geometry', {})
-    geometry = geometry if isinstance(geometry, dict) else {}
-    out['geometry'] = dict((key, _number(geometry.get(key), default, low, high))
-                           for key, default, low, high in (
-                               ('width', 1500, 1250, 10000), ('height', 880, 740, 10000),
-                               ('left', 0, -30000, 30000), ('top', 0, -30000, 30000)))
-    out['positioned'] = src.get('positioned') is True
-    out['focus_column'] = src.get('focus_column', '') if isinstance(src.get('focus_column', ''), string_types) else ''
-    scroll = src.get('scroll', {})
-    if isinstance(scroll, dict):
-        out['scroll'] = dict((text_type(k), _number(v, 0, 0, 1000000)) for k, v in scroll.items())
-    export = src.get('export', {})
-    if isinstance(export, dict):
-        clean_export = out['export']
-        for key in ('profile', 'message', 'view_search'):
-            if isinstance(export.get(key), string_types):
-                clean_export[key] = text_type(export[key])
-        if 'source' in export:
-            clean_export['source'] = 'views' if export['source'] == 'views' else 'sheets'
-        if isinstance(export.get('file_selection'), bool):
-            clean_export['file_selection'] = export['file_selection']
-        file_ticks = export.get('file_ticks')
-        if isinstance(file_ticks, dict):
-            clean_export['file_ticks'] = dict((text_type(key), value) for key, value in file_ticks.items()
-                                              if isinstance(key, string_types) and isinstance(value, bool))
-        view_filters = export.get('view_filters')
-        if isinstance(view_filters, dict):
-            clean_export['view_filters'] = {}
-            for key in ('sets', 'view_type', 'placement'):
-                values = view_filters.get(key, [])
-                clean_export['view_filters'][key] = [text_type(v) for v in values if isinstance(v, string_types)] if isinstance(values, list) else []
-        for key in ('unchecked', 'view_ticks'):
-            values = export.get(key)
-            if isinstance(values, list):
-                clean_export[key] = [text_type(value) for value in values
-                                     if isinstance(value, string_types)]
-        overrides = export.get('overrides')
-        if isinstance(overrides, dict):
-            clean_export['overrides'] = {}
-            for key, value in overrides.items():
-                if not isinstance(key, string_types):
-                    continue
-                if isinstance(value, dict):
-                    value = value.get('stem')
-                if isinstance(value, string_types):
-                    clean_export['overrides'][text_type(key)] = text_type(value)
-        if 'settings' in export:
-            # Use the same schema at both disk/session boundaries. Unknown
-            # nested keys, CLR objects and malformed types cannot reach WPF.
-            from bainona.export_profiles import normalize_profile
-            clean_export['settings'], message = normalize_profile(export['settings'])
-            if message:
-                clean_export['message'] = message
-    results = src.get('export_results', {})
-    if isinstance(results, dict):
-        states = ('planned', 'exported', 'post_processed', 'checked', 'issued',
-                  'recorded', 'failed', 'skipped', 'cancelled')
-        for key, value in results.items():
-            if not isinstance(key, string_types) or not isinstance(value, dict):
-                continue
-            state = value.get('state')
-            if not isinstance(state, string_types) or state not in states:
-                continue
-            record = {'state': text_type(state)}
-            for field in ('reason', 'relative_path', 'full_path', 'stem', 'preview_signature'):
-                record[field] = text_type(value[field]) if isinstance(value.get(field), string_types) else ''
-            record['companion_count'] = int(_number(value.get('companion_count'), 0, 0, 1000000))
-            record['xref_count'] = int(_number(value.get('xref_count'), 0, 0, record['companion_count']))
-            record['other_companion_count'] = record['companion_count'] - record['xref_count']
-            for field in ('size_bytes', 'duration_s'):
-                record[field] = (_number(value[field], None, 0, 1e18)
-                                 if value.get(field) is not None else None)
-            out['export_results'][text_type(key)] = record
-    return out
-
-
-def clear_selection_state(state):
-    """Detached copy of a normalised state with no ticks and no old export
-    results (a fresh launch). Settings, profile, filters, layout are kept."""
-    if not isinstance(state, dict):
-        return normalise_state(None)
-    out = copy.deepcopy(state)
-    out['ticks'] = {}
-    out['export_results'] = {}
-    out.pop('last_ids_result', None)
-    export = out.get('export')
-    if isinstance(export, dict):
-        for key in ('file_ticks', 'unchecked', 'file_selection', 'view_ticks', 'overrides'):
-            export.pop(key, None)
-    return out
-
-
-def decode_state(text):
-    try:
-        return normalise_state(json.loads(text))
-    except (ValueError, TypeError):
-        return normalise_state(None)
+# The old Sheet Studio's saved window state (normalise_state, clear_selection_state,
+# decode_state) was removed in 1.77.0 with that button. The new one keeps its window
+# memory with load_json / save_json below.
 
 
 def load_json(path, default=None):
@@ -365,8 +228,8 @@ def validate_sheet_edits(rows, edits, has_collections=False, number_key='number'
     Existing raw text (notably legacy U+001F numbers) is never normalised away.
     Staged whitespace cleanup matches Sheet Manager's writer; invalid raw
     control characters are checked BEFORE stripping so they cannot disappear.
-    block_hidden also refuses invisible format characters (Sheet Studio rebuild);
-    the old tool and the Excel import only warn about them.
+    block_hidden also refuses invisible format characters (Sheet Studio's apply);
+    without it they are only reported.
     """
     # Keep token machinery off the first-paint path when there are no edits.
     edits = list(edits)
