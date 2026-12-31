@@ -264,7 +264,7 @@ class PlanTests(unittest.TestCase):
         result = run([row('1', 'New'), row('2', 'Changed', 11)], [linked(1, '2', 'Plan')])
         plan = T.build_plan(result['items'], link())
         self.assertEqual((plan['create'][0]['number'], plan['create'][0]['fields']), ('1', {VOLUME: 'volume'}))
-        self.assertEqual(plan['edits'], [{'id': 1, 'field': NAME, 'value': 'Changed'}])
+        self.assertEqual(plan['edits'], [{'id': 1, 'field': NAME, 'value': 'Changed', 'old': 'Plan'}])
         self.assertEqual(plan['records'][0]['record']['values']['name'], 'Changed')
 
     def test_report_only_items_never_reach_the_plan(self):
@@ -453,7 +453,7 @@ class ListTests(unittest.TestCase):
                          [(T.GROUP_NEW, True), (T.GROUP_CHANGED, True), (T.GROUP_LINK, True), (T.GROUP_GONE, False)])
         plan = T.build_plan([i for i in result['items'] if i['tick']], list_link())
         self.assertEqual(plan['create'][0]['values'], {PARAM: 'Z1', FLAG: 'No'})
-        self.assertEqual(plan['edits'], [{'id': 2, 'field': 'name', 'value': 'Better'}])
+        self.assertEqual(plan['edits'], [{'id': 2, 'field': 'name', 'value': 'Better', 'old': 'Old'}])
         self.assertEqual([r['id'] for r in plan['records']], [2, 3])
 
     def test_same_number_with_another_name_is_never_ticked(self):

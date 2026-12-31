@@ -231,6 +231,10 @@ the office's TIDP layout. Phase 6 is complete.
 purpose: the separator picker (type it in the file name pattern), remembered column widths and filters, the details panel, and
 the schedule switch (Views and schedules replaces it). Only Phase 8, removing the old button, is left.
 
+**Changed in Revit since the list was read, 1.76.1** (Sheet Studio 1.14.1.0): found while the old button's tests were moved. The
+old one refused such a cell, the new one overwrote it. Every edit now carries the value the list had and is compared with the
+model before the first write. A Refresh in between does not hide the change. Live: 36 of 36 checks, plus an Excel sync that wrote a name, a date and a Yes/No.
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |

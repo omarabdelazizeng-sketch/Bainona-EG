@@ -286,11 +286,12 @@ class SheetStudioHandler(IExternalEventHandler):
                                  u'\n'.join(u'- ' + line for line in lines))
 
     def _apply(self, doc, request):
-        """Staged cell edits: ('apply', ((sheet_id, field, value), ...), columns)."""
+        """Staged cell edits: ('apply', ((sheet_id, field, value, value in the list), ...), columns)."""
         report = ssn_apply.apply_edits(doc, request[1])
         self._print_details(u'edits not applied', report['details'])
         result = self._load(doc, request[-1], report['summary'])
-        result['apply_report'] = {'applied': list(report['applied']), 'failed': list(report['failed'])}
+        result['apply_report'] = {'applied': list(report['applied']), 'failed': list(report['failed']),
+                                  'stale': list(report['stale'])}
         return result
 
     @staticmethod

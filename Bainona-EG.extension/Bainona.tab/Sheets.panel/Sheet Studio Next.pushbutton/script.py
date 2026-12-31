@@ -2,7 +2,7 @@
 __title__ = 'Sheet Studio'
 __author__ = 'Omar Abdelaziz'
 __persistentengine__ = True
-__doc__ = """Version = 1.14.0.0
+__doc__ = """Version = 1.14.1.0
 Date    = 31.12.2026
 
 Sheets, Revisions and Export pages in a window that stays open while you work in Revit.
@@ -48,6 +48,7 @@ How-To:
     - Remove clouds...: choose revisions, clouds on sheets or in views, and all or only the ticked sheets. The list shows every cloud before it is deleted, with the reason when one cannot be. Keep the revisions on the sheets leaves the revision schedule as it is.
 
 Last Updates:
+- [31.12.2026] 1.14.1.0 -- A value somebody changed in Revit after the list was read is never overwritten: that cell stays blue and red with the new value in its note, the rest is applied.
 - [31.12.2026] 1.14.0.0 -- Export list: show all, ticked, unticked, problems or failed files, search, sorting, Paper and Orientation columns. Tick, untick and invert in the cell menu; a search box in the column menu; the window fits the screen and opens where you left it
 - [31.12.2026] 1.13.0.0 -- Revisions page: the model's revisions, a table of sheets and revisions to click in, New revision, and Remove clouds with a list of every cloud before it is deleted
 - [31.12.2026] 1.13.0.0 -- Fixed (against the earlier tool): one cloud that cannot be deleted no longer stops the others; clouds in views and legends count for every sheet that shows them; tags are deleted and counted with their cloud
@@ -79,7 +80,7 @@ def main():
     # Version and file path first, so the loaded code is always identifiable.
     from pyrevit import script as _pyscript
     _pyscript.get_output().print_md(
-        'Sheet Studio | Version = 1.14.0.0 | `{0}`'.format(os.path.abspath(__file__)))
+        'Sheet Studio | Version = 1.14.1.0 | `{0}`'.format(os.path.abspath(__file__)))
     from System import AppDomain
     from System.Windows.Interop import WindowInteropHelper
     from Autodesk.Revit.UI import ExternalEvent

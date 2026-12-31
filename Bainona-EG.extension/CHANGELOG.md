@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.76.1]
+### Fixed (Sheet Studio 1.14.1.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
+- **Apply, Rename and Excel sync** no longer overwrite a value that somebody changed in Revit after the list was read. That
+  cell is not written, stays waiting and says the value it has now; the other cells are applied. Apply again writes it.
+- A title block hidden on its sheet counts when you change its type, as it does in the list.
+- A change that cannot be prepared no longer leaves a transaction open.
+
 ## [1.76.0]
 ### Added (Sheet Studio 1.14.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
 - **Export list:** Show (all, ticked, unticked, problems, failed) with counts, search, sorting by column, Paper and
