@@ -38,7 +38,8 @@ from bainona.issue_register import (issue_folder_name, regenerate_register, PEND
 from bainona.sheet_studio_logic import counted
 from bainona.wpf import OABaseWindow
 import ssn_export_plan as plan
-from ssn_window import _ui_guard
+import ssn_finish_logic as view
+from ssn_window import _ui_guard, ListSortDirection
 
 try:
     text_type = unicode
@@ -78,8 +79,13 @@ class FileRow(object):
     def __init__(self, data):
         self.show(data, None)
 
-    def show(self, data, result, word='sheet'):
+    def show(self, data, result, word='sheet', sizes=None):
+        """sizes: sheet id -> paper size from the snapshot; None for views (no Paper columns)."""
         self.data = data
+        self.Result = result['state'] if result is not None else None
+        self.Paper = self.Orientation = u''
+        if sizes is not None and data.get('format') != 'schedules':
+            self.Paper, self.Orientation = view.paper_columns([sizes.get(mid, u'') for mid in data.get('member_ids', ())])
         self.Key = data['key']
         self.IsSelected = bool(data.get('is_selected'))
         self.Number = data.get('number', u'')
@@ -116,6 +122,8 @@ class ExportPage(UserControl):
         self.handler = window.handler
         self._data, self._specs = {}, []
         self._rows = []
+        # What the list shows: Show choice, search, sort. Viewing only: exports use self._rows.
+        self._shown, self._show, self._query, self._sort = [], 'all', u'', (None, False)
         self.kind = 'sheets'
         self._picker = None  # The list of views, made when it is first shown.
         self._skips, self._names = {'sheets': set(), 'views': set()}, {'sheets': {}, 'views': {}}
@@ -156,6 +164,7 @@ class ExportPage(UserControl):
         self._fill_profiles()
         self._show_settings()
         self._show_autocad()
+        self._fill_show(view.show_counts([]))
         self._filling = False
         if message:
             self._set_message(message)
@@ -284,6 +293,9 @@ class ExportPage(UserControl):
         self.UI_schedules_note.Text = (
             u'The ticked schedules go into one workbook, one tab each.' if views else
             u'The schedules placed on the ticked sheets go into one workbook, one tab each.')
+        for column in self.UI_files_grid.Columns:  # Paper sizes are known for sheets only.
+            if column.Header in (u'Paper', u'Orientation'):
+                column.Visibility = Visibility.Collapsed if views else Visibility.Visible
         self._show_cards()
 
     def _sheet_data(self):
@@ -712,25 +724,98 @@ class ExportPage(UserControl):
     def _rebuild(self):
         rows = self._planned()
         kept = dict((row.Key, row) for row in self._rows)
+        sizes = (dict((row.Id, row.data.get('size') or u'') for row in self.window._sheet_rows())
+                 if self.kind == 'sheets' else None)
         fresh = []
         for data in rows:
             result = self._results.get(data['key'])
             if result is not None and self._result_members.get(data['key']) != tuple(data['member_ids']):
                 result = None  # A combined PDF whose sheets changed since the run.
             row = kept.get(data['key']) or FileRow(data)
-            row.show(data, result, WORDS[self.kind])
+            row.show(data, result, WORDS[self.kind], sizes)
             fresh.append(row)
-        same = [row.Key for row in fresh] == [row.Key for row in self._rows]
         self._rows = fresh
-        if same:
-            self.UI_files_grid.Items.Refresh()  # Keeps selection and scroll position.
-        else:
-            self._collection.Clear()
-            for row in fresh:
-                self._collection.Add(row)
+        self._show_rows()
         self._show_list_state()
         self._ask_for_values()
         self.update_controls()
+
+    @staticmethod
+    def _facts(row):
+        return {'ticked': row.IsSelected, 'status': row.data.get('status'), 'result': row.Result,
+                'number': row.Number, 'name': row.Name, 'filename': row.FileName}
+
+    def _fill_show(self, counts):
+        labels = view.show_labels(counts)
+        if list(self.UI_show.ItemsSource or []) == labels:
+            return
+        was, self._filling = self._filling, True
+        try:
+            self.UI_show.ItemsSource = labels
+            self.UI_show.SelectedIndex = [key for key, unused in view.SHOW_CHOICES].index(self._show)
+        finally:
+            self._filling = was
+
+    def _show_rows(self):
+        """The Show choice, search and sort over self._rows. Never changes what is exported or its order."""
+        facts = [self._facts(row) for row in self._rows]
+        self._fill_show(view.show_counts(facts))
+        rows = [self._rows[index] for index in view.shown_positions(facts, self._show, self._query)]
+        key, descending = self._sort
+        if key:
+            rows = [rows[index] for index in view.sorted_positions([getattr(row, key, u'') for row in rows], descending)]
+        self._shown = rows
+        current = list(self._collection)
+        if len(current) == len(rows) and all(old is new for old, new in zip(current, rows)):
+            self.UI_files_grid.Items.Refresh()  # Keeps selection and scroll position.
+        else:
+            self._collection.Clear()
+            for row in rows:
+                self._collection.Add(row)
+
+    def _view_changed(self):
+        self._commit_cell()
+        if self._editing:
+            return  # The rows cannot be shown again while a file name is being typed.
+        self._show_rows()
+        self._show_list_state()
+
+    @_ui_guard('Show files')
+    def UIe_show_changed(self, sender, args):
+        if self._filling or self.UI_show.SelectedIndex < 0:
+            return
+        self._show = view.SHOW_CHOICES[self.UI_show.SelectedIndex][0]
+        self._view_changed()
+
+    @_ui_guard('Search files')
+    def UIe_files_search(self, sender, args):
+        if self._filling:
+            return
+        self._query = self.UI_files_search.Text
+        self._view_changed()
+
+    @_ui_guard('Show files')
+    def UIe_show_all(self, sender, args):
+        self._show, self._query = 'all', u''
+        was, self._filling = self._filling, True
+        try:
+            self.UI_files_search.Text = u''
+            self.UI_show.SelectedIndex = 0
+        finally:
+            self._filling = was
+        self._view_changed()
+
+    @_ui_guard('Sort files')
+    def UIe_files_sorting(self, sender, args):
+        args.Handled = True  # The page sorts its own list; the grid must not reorder the collection.
+        key = args.Column.SortMemberPath
+        if not key:
+            return
+        self._sort = view.next_sort(self._sort[0], self._sort[1], key)
+        for column in self.UI_files_grid.Columns:
+            column.SortDirection = None
+        args.Column.SortDirection = ListSortDirection.Descending if self._sort[1] else ListSortDirection.Ascending
+        self._view_changed()
 
     def _empty_text(self, sources, chosen):
         """Why the file list is empty."""
@@ -767,7 +852,9 @@ class ExportPage(UserControl):
             note = u'Tick the files to export. Ticks are shared with the Sheets page.'
         else:
             note = u''
-        self.UI_list_note.Text = note
+        shown_rows = set(id(row) for row in self._shown)
+        unseen = view.hidden_note(sum(1 for row in self._rows if row.IsSelected and id(row) not in shown_rows))
+        self.UI_list_note.Text = u' '.join(text for text in (unseen, note) if text)
         self._show_issue()
         note = plan.left_out_note(self._settings, self.kind, sources, chosen, self._unavailable())
         self.UI_formats_note.Text = note
@@ -775,7 +862,11 @@ class ExportPage(UserControl):
         empty = u'' if self._rows else self._empty_text(sources, chosen)
         self.UI_empty.Text = empty
         self.UI_empty.Visibility = Visibility.Visible if empty else Visibility.Collapsed
-        self._header_tick.IsChecked = False if not ticked else True if ticked == len(self._rows) else None
+        nothing_shown = bool(self._rows) and not self._shown  # A Show choice or search with no file.
+        self.UI_show_empty_text.Text = view.empty_note(self._show, self._query) if nothing_shown else u''
+        self.UI_show_empty.Visibility = Visibility.Visible if nothing_shown else Visibility.Collapsed
+        seen = sum(1 for row in self._shown if row.IsSelected)  # The header tick acts on the shown rows.
+        self._header_tick.IsChecked = False if not seen else True if seen == len(self._shown) else None
         # A file with one source: joined files and the workbook are named in another way.
         named = [row for row in self._rows if row.Key in row.data.get('row_keys', ())] or self._rows
         first = next((row for row in named if row.IsSelected), named[0] if named else None)
@@ -811,8 +902,9 @@ class ExportPage(UserControl):
     @_ui_guard('Tick all files')
     def UIe_tick_all(self, sender, args):
         self._commit_cell()
-        if self._rows:
-            self._set_ticks(list(self._rows), not all(row.IsSelected for row in self._rows))
+        rows = list(self._shown)  # Shown rows only: hidden files keep their ticks.
+        if rows:
+            self._set_ticks(rows, not all(row.IsSelected for row in rows))
 
     # ---------------------------------------------------------------- file names
     def _commit_cell(self):

@@ -228,6 +228,8 @@ class SheetStudioWindow(OABaseWindow):
         self._link_bar = LinkBar(self)
         from ssn_excel import ExcelMenu
         self._excel = ExcelMenu(self)
+        from ssn_window_fit import WindowFit  # Fits the screen; remembers size and place.
+        self._fit = WindowFit(self)
         self._write_buttons = (self.UI_btn_new, self.UI_btn_duplicate, self.UI_btn_rename,
                                self.UI_btn_delete, self.UI_btn_sets, self.UI_btn_convert)
         self._button_tips = [b.ToolTip for b in self._write_buttons]
@@ -1000,6 +1002,8 @@ class SheetStudioWindow(OABaseWindow):
                               (u'Fill down   Ctrl+D', self._fill_down),
                               (u'Clear value   Delete', self._clear_cells)):
             menu.Items.Add(self._menu_item(label, self.UIe_cell_command, action))
+        from ssn_menus import add_tick_items
+        add_tick_items(self, menu)
         return menu
 
     @_ui_guard('Cell menu')
@@ -1426,6 +1430,8 @@ class SheetStudioWindow(OABaseWindow):
         menu.Items.Add(Separator())
         menu.Items.Add(self._menu_item(u'Show all', self.UIe_columns_show_all))
         menu.Items.Add(self._menu_item(u'Reset to default', self.UIe_columns_reset))
+        from ssn_menus import ColumnSearch
+        ColumnSearch(self, menu)  # Kept alive by its handlers on the menu.
         return menu
 
     def _open_menu(self, menu, target, placement):
