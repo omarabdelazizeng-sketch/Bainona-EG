@@ -1,0 +1,42 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="New revision" Width="520" Height="470" MinWidth="440" MinHeight="420"
+        WindowStyle="None" AllowsTransparency="False" ResizeMode="CanResize" Background="{DynamicResource CyberBlack}"
+        WindowStartupLocation="CenterOwner" FontSize="12" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0"/></shell:WindowChrome.WindowChrome>
+    <Border Background="{DynamicResource CyberBlack}" BorderBrush="{DynamicResource BrandNavy}" BorderThickness="1.5"><Grid>
+        <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="58"/></Grid.RowDefinitions>
+        <Grid Background="{DynamicResource DeepSlate}" MouseLeftButtonDown="UIe_header_drag">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                <Image x:Name="UI_brand_logo" Height="18"/><Border Width="1" Height="22" Margin="14,0" Background="{DynamicResource BorderMedium}"/>
+                <TextBlock Text="New revision" Style="{DynamicResource OAWindowTitle}"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel Grid.Row="1" Margin="22,18,22,12">
+            <TextBlock Text="Description" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+            <TextBox x:Name="UI_description" Height="31" VerticalContentAlignment="Center" Margin="0,0,0,12"/>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Text="Date" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="UI_date" Height="31" VerticalContentAlignment="Center" ToolTip="Any text: Revit keeps the revision date as text"/></StackPanel>
+            </Grid>
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Text="Issued to" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="UI_issued_to" Height="31" VerticalContentAlignment="Center"/></StackPanel>
+                <StackPanel Grid.Column="2"><TextBlock Text="Issued by" Style="{DynamicResource OASectionHeading}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="UI_issued_by" Height="31" VerticalContentAlignment="Center"/></StackPanel>
+            </Grid>
+            <CheckBox x:Name="UI_put_on" Foreground="{DynamicResource TextPrimary}"><TextBlock x:Name="UI_put_on_text" Text="Put it on the ticked sheets" TextWrapping="Wrap"/></CheckBox>
+            <TextBlock Text="The revision is made at once, not issued, with the project's numbering. Putting it on sheets is staged: Apply writes it." TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}" Margin="0,10,0,0"/>
+            <TextBlock x:Name="UI_error" Foreground="{DynamicResource BrandDanger}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+        <Border Grid.Row="2" Background="{DynamicResource DeepSlate}" BorderBrush="{DynamicResource BorderLight}" BorderThickness="0,1,0,0" Padding="20,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" MinWidth="92" Height="34" Margin="0,0,10,0" Style="{DynamicResource BrandSecondaryButton}" Click="UIe_cancel" IsCancel="True"/>
+                <Button x:Name="UI_btn_create" Content="Create revision" MinWidth="145" Height="34" Style="{DynamicResource BrandPrimaryButton}" Click="UIe_create" IsDefault="True"/>
+            </StackPanel>
+        </Border>
+    </Grid></Border>
+</Window>

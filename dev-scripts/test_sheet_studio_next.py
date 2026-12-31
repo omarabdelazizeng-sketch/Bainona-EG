@@ -22,7 +22,7 @@ BUTTON = os.path.join(PANEL, 'Sheet Studio Next.pushbutton')
 OLD_BUNDLE = os.path.join(PANEL, 'col1.stack', 'Sheet Studio.pushbutton', 'bundle.yaml')
 BASE_WINDOW = os.path.join(ROOT, 'Bainona-EG.extension', 'lib', 'bainona', 'wpf.py')
 
-VERSION = '1.12.0.0'
+VERSION = '1.13.0.0'
 PENDING = '[02.12.2026] 1.5.0.0 -- Sheets page rebuilt as an open window: search, collapsible filters, column menu, Sets'
 PENDING_EDITING = ('[02.12.2026] 1.5.0.0 -- Editing in the grid (text, Yes/No, Title block, Revisions on sheet), '
                    'multi-row edit and Ctrl+D, Preview changes and Apply in one undo step; '
@@ -115,6 +115,15 @@ class SheetStudioNextTests(unittest.TestCase):
         source = read(os.path.join(BUTTON, 'ssn_window.py'))
         self.assertIn('enable_range_tick(grid', source)
 
+    def test_revisions_page_is_a_tab_with_its_own_host(self):
+        controls = named(MAIN_XAML)
+        for name in ('UI_tab_revisions', 'UI_page_revisions', 'UI_revisions_host'):
+            self.assertIn(name, controls)
+        self.assertEqual(controls['UI_tab_revisions'].get('Click'), 'UIe_page_changed')
+        source = read(os.path.join(BUTTON, 'ssn_window.py'))
+        self.assertNotRegex(source, r'(?m)^(import|from)\s+ssn_revisions\b')  # Loaded on first open only.
+        self.assertIn('enable_range_tick(self.UI_table', read(os.path.join(BUTTON, 'ssn_revisions.py')))
+
     def test_preview_grid_wires_range_ticks(self):
         source = read(os.path.join(BUTTON, 'ssn_preview.py'))
         self.assertIn('enable_range_tick(grid', source)
@@ -171,7 +180,8 @@ class SheetStudioEditingTests(unittest.TestCase):
             self.assertIn('{DynamicResource ' + token + '}', source)
 
     def test_new_xaml_uses_theme_tokens_only(self):
-        for name in ('SheetStudioNextUI.xaml', 'PreviewChangesUI.xaml'):
+        for name in ('SheetStudioNextUI.xaml', 'PreviewChangesUI.xaml', 'RevisionsPageUI.xaml', 'NewRevisionUI.xaml',
+                     'RemoveCloudsUI.xaml'):
             source = read(os.path.join(BUTTON, name))
             self.assertNotRegex(source, r'="#[0-9A-Fa-f]{3,8}"', name)
             self.assertNotRegex(source, r'="(White|Black)"', name)
@@ -205,7 +215,9 @@ class SheetStudioEditingTests(unittest.TestCase):
         files = {'ssn_window.py': ('SheetStudioNextUI.xaml', 'SaveSetUI.xaml', 'PickSetUI.xaml'),
                  'ssn_actions.py': ('DuplicateNextUI.xaml', 'RenameNextUI.xaml',
                                     'DeleteNextUI.xaml'),
-                 'ssn_preview.py': ('PreviewChangesUI.xaml',)}
+                 'ssn_preview.py': ('PreviewChangesUI.xaml',),
+                 'ssn_revisions.py': ('RevisionsPageUI.xaml',),
+                 'ssn_revisions_dialogs.py': ('NewRevisionUI.xaml', 'RemoveCloudsUI.xaml')}
         for code, xamls in files.items():
             known = set(name for xaml in xamls for name in named(os.path.join(BUTTON, xaml)))
             used = set(re.findall(r'self\.(UI_\w+)', read(os.path.join(BUTTON, code))))
@@ -218,7 +230,8 @@ class SheetStudioEditingTests(unittest.TestCase):
     def test_toolbar_writers_are_safe(self):
         writes, duplicate, delete = (read(os.path.join(BUTTON, name)) for name in
                                      ('ssn_writes.py', 'ssn_duplicate.py', 'ssn_delete.py'))
-        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync')", writes)
+        self.assertIn("ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync',\n"
+                      "           'revision_new', 'clouds_remove')", writes)
         for source in (writes, duplicate, delete):
             self.assertNotRegex(source, r'\.(Commit|Assimilate)\(\)')
             self.assertNotIn('DeleteWarning', source)

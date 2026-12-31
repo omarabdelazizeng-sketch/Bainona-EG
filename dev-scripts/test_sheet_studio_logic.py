@@ -761,6 +761,7 @@ class CollectorTests(unittest.TestCase):
 
         class Revision:
             SequenceNumber, RevisionDate, Description, Issued = 1, '2026-11-15', 'Issue', True
+            IssuedTo, IssuedBy = 'Client', None  # None: Revit gives no text, the row says ''
 
             def __init__(self):
                 self.Id = Id(5)
@@ -907,6 +908,8 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(b['cloud_revisions'], [])
         self.assertEqual(a['current_revision'], '01')
         self.assertEqual(result['revisions'][0]['number'], 'Seq 1')
+        self.assertEqual(result['revisions'][0]['issued_to'], 'Client')
+        self.assertEqual(result['revisions'][0]['issued_by'], '')
         self.assertEqual(result['sets'], {'Issue': {101}})
         self.assertEqual(a['params']['parameter:10'], 'Architecture')
         self.assertNotIn('guid:shared-guid', a['params'])
