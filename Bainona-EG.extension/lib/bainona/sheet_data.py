@@ -161,7 +161,8 @@ def collect_revisions(doc):
             number = 'Seq {0}'.format(rev.SequenceNumber)
         rows.append({'id': id_int(rev.Id), 'sequence': rev.SequenceNumber,
                      'number': number, 'date': rev.RevisionDate or '',
-                     'description': rev.Description or '', 'issued': bool(rev.Issued)})
+                     'description': rev.Description or '', 'issued': bool(rev.Issued),
+                     'issued_to': rev.IssuedTo or '', 'issued_by': rev.IssuedBy or ''})
     last_timings['revisions_ms'] = (time.time()-start)*1000
     return sorted(rows, key=lambda r: r['sequence'])
 

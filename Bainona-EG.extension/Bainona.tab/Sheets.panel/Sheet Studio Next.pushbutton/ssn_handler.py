@@ -194,11 +194,18 @@ class SheetStudioHandler(IExternalEventHandler):
 
     # ------------------------------------------------------------------ reads
     _READS = ('export_views', 'new_views', 'link_setup', 'link_compare', 'ids_match', 'ids_select', 'ids_isolate',
-              'template_setup', 'template_values')
+              'template_setup', 'template_values', 'revision_clouds')
 
     def _read(self, uidoc, action, argument):
         """Requests that do not change the sheet list."""
         doc = uidoc.Document
+        if action == 'revision_clouds':  # ``argument``: the page's token, sent back so old data can be told apart.
+            from bainona.revision_clouds_logic import collect_revision_clouds
+            problems = []
+            clouds = collect_revision_clouds(doc, problems)
+            self._known_ids.update(cloud['cloud_id'] for cloud in clouds)  # A deleted cloud asks for a refresh.
+            self._deliver(action, {'clouds': clouds, 'problems': problems, 'token': argument})
+            return
         if action in ('export_views', 'new_views'):
             import ssn_export_data
             views = ssn_export_data.collect_views(doc)
@@ -316,6 +323,7 @@ class SheetStudioHandler(IExternalEventHandler):
             filters.Add(DB.ElementClassFilter(DB.ViewSheet))
             filters.Add(DB.ElementClassFilter(DB.ViewSheetSet))
             filters.Add(DB.ElementClassFilter(DB.Revision))
+            filters.Add(DB.ElementClassFilter(DB.RevisionCloud))
             filters.Add(DB.ElementCategoryFilter(DB.BuiltInCategory.OST_TitleBlocks))
             self._watch = DB.LogicalOrFilter(filters)
         return self._watch

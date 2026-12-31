@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Sheet Studio toolbar writes: New sheet, Convert, Duplicate, Delete, Excel link. Call ONLY from Execute.
+"""Sheet Studio toolbar writes: New sheet, Convert, Duplicate, Delete, Excel link, revisions. Call ONLY from Execute.
 
 Rename is not here: it goes through ssn_apply like every other number edit, so
 there is one renumber path. Each action is one TransactionGroup = one undo step
@@ -15,7 +15,8 @@ from bainona.sheet_studio_logic import counted
 from bainona.transactions import commit, assimilate, safe_rollback
 from ssn_apply import _pending, _reason, _start, _unresolved_handles
 
-ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync')
+ACTIONS = ('new_sheets', 'convert', 'duplicate', 'delete', 'link_save', 'link_remove', 'link_sync',
+           'revision_new', 'clouds_remove')
 
 try:
     text_type = unicode
@@ -108,6 +109,10 @@ def run(uidoc, request):
     if action in ('new_sheets', 'convert'):
         import ssn_new_writes
         work = ssn_new_writes.create if action == 'new_sheets' else ssn_new_writes.convert
+        return work(uidoc.Document, request[1])
+    if action in ('revision_new', 'clouds_remove'):
+        import ssn_revisions_writes
+        work = ssn_revisions_writes.new_revision if action == 'revision_new' else ssn_revisions_writes.remove_clouds
         return work(uidoc.Document, request[1])
     if action.startswith('link_'):
         import ssn_link_writes

@@ -1,9 +1,9 @@
 title: Sheet Studio
 tooltip: |
-  Version = 1.12.0.0
-  Date    = 30.12.2026
+  Version = 1.13.0.0
+  Date    = 31.12.2026
 
-  Sheets and Export pages in a window that stays open while you work in Revit.
+  Sheets, Revisions and Export pages in a window that stays open while you work in Revit.
   Search and filter sheets, edit sheet values in the grid, create, duplicate, rename and delete sheets, and manage View/Sheet Sets.
 
   How-To:
@@ -39,9 +39,15 @@ tooltip: |
       - File name: Insert value adds sheet number, revision, date or a sheet parameter. Existing files: overwrite, skip or keep both. Folders...: rename folders, choose one per format, or put single files somewhere else.
       - Record this export as an issue: the files go to a new folder of their own and are listed in Issue Register.xlsx. If that file was open, close it and press Update register.
       - Save the settings as a profile; profiles from the earlier tool work here. While exporting, everything except Cancel is locked.
-  The Revisions page is still in Sheet Studio (old), which stays until every page is rebuilt.
+  13. Revisions page (tab at the top): the revisions of the model, and a table of sheets and revisions. The search, filters and ticks are the same as on the Sheets page.
+      - Click a cell to put a revision on a sheet or take it off; with several rows selected, all of them change. The change waits in blue: Preview changes and Apply come next. A dot means a revision cloud puts it there; issued revisions are locked.
+      - Put on ticked and Take off ticked do the same for every ticked sheet.
+      - New revision...: description, date, issued to and by. It is made at once and can go on the ticked sheets, which waits for Apply.
+      - Remove clouds...: choose revisions, clouds on sheets or in views, and all or only the ticked sheets. The list shows every cloud before it is deleted, with the reason when one cannot be. Keep the revisions on the sheets leaves the revision schedule as it is.
 
   Last Updates:
+  - [31.12.2026] 1.13.0.0 -- Revisions page: the model's revisions, a table of sheets and revisions to click in, New revision, and Remove clouds with a list of every cloud before it is deleted
+  - [31.12.2026] 1.13.0.0 -- Fixed (against the earlier tool): one cloud that cannot be deleted no longer stops the others; clouds in views and legends count for every sheet that shows them; tags are deleted and counted with their cloud
   - [30.12.2026] 1.12.0.0 -- Excel > Export into a template: your own formatted workbook (a TIDP or any list) filled with the ticked or shown sheets, in a new file; several templates can be saved
   - [30.12.2026] 1.11.0.0 -- Excel menu: export the sheet list, edit it in Excel and import it back; only the cells you changed come back, as waiting edits in the grid.
   - [30.12.2026] 1.11.0.0 -- Fixed: 001 or 1-2 typed in an exported list stays text; a number with a hidden character no longer comes back as a change; a list exported last week no longer puts old values back

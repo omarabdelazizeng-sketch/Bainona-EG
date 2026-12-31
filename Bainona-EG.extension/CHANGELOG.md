@@ -5,13 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.74.1]
+## [1.75.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.75.0]
+### Added (Sheet Studio 1.13.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
+- **Revisions page:** the revisions of the model with their sheet and cloud counts, and a table of sheets and revisions. Click
+  a cell, or use Put on / Take off ticked; the changes wait for Preview and Apply with all other edits.
+- **New revision...** and **Remove clouds...**, which lists every cloud, where it is drawn, its sheets and tags before
+  anything is deleted, with the reason when a cloud cannot be.
+### Fixed (Remove Clouds, both Sheet Studio buttons)
+- One cloud that cannot be deleted (issued revision, group placed twice) no longer stops all the others.
+- Clouds in views, dependent views and legends count for every sheet that shows them.
 
 ## [1.74.0]
 ### Added (Sheet Studio 1.12.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.73.0)
