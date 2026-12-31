@@ -2,6 +2,25 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Last gaps against the old tool (1.14.0.0)
+
+Tested by Claude on 31.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets): 89 checks, among them a real PDF
+export with a sorted list. The window was driven by code. Not clicked through by the owner.
+
+- **Passed:** G1 to G6. The last run went through the tool's own `script.py`.
+- **Found and fixed while testing:** the two new columns squeezed the list until the tick boxes were cut off.
+- **Not tested anywhere:** the ribbon button itself with this version, two screens with different scaling (offline tests
+  only), Revit versions other than 2024.
+
+| ID | Do this | Expected |
+|---|---|---|
+| G1 | Move and resize the window, close, open; the same maximised | It comes back as it was; a place off every screen opens centred on Revit's screen |
+| G2 | Export: each Show choice, Search | Right rows and counts; a note says how many ticked files are hidden; they are still exported |
+| G3 | Click a column header three times | Up, down, back to the export order; the export order never changes |
+| G4 | Tick a file while "Unticked" is shown | Only that row leaves; selection and scroll stay |
+| G5 | Right-click a cell on Sheets | Tick / Untick selected rows, Invert ticks (shown rows) |
+| G6 | Open the column menu and type | The list narrows; Down and Space tick an entry; the box stays visible |
+
 ## Phase 7: Revisions page (1.13.0.0)
 
 Tested by Claude on 31.12.2026 in Revit 2024, on a copy of Revit's sample project with 12 test sheets added: 161 checks with

@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.76.0]
+### Added (Sheet Studio 1.14.0.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
+- **Export list:** Show (all, ticked, unticked, problems, failed) with counts, search, sorting by column, Paper and
+  Orientation. They change the view only, never what is exported or its order.
+- **Sheets page:** Tick / Untick selected rows and Invert ticks in the cell menu; a search box in the column menu.
+- **Window:** fits the screen it opens on and comes back at its last size and place, also with screens of different scaling.
+
+These were the last things only Sheet Studio (old) had.
+
 ## [1.75.0]
 ### Added (Sheet Studio 1.13.0.0, tested in Revit 2024 by Claude; `lib/` changed, restart Revit)
 - **Revisions page:** the revisions of the model with their sheet and cloud counts, and a table of sheets and revisions. Click

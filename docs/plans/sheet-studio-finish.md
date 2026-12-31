@@ -226,6 +226,11 @@ the office's TIDP layout. Phase 6 is complete.
 
 **Phase 7 done in 1.75.0** (Sheet Studio 1.13.0.0): Revisions page with New revision and Remove clouds.
 
+**Old and new compared, 1.76.0** (Sheet Studio 1.14.0.0): 69 things the old button does were checked against the new one.
+59 were there; the gaps worth having were added (export list view, tick menu, column search, window memory). Left out on
+purpose: the separator picker (type it in the file name pattern), remembered column widths and filters, the details panel, and
+the schedule switch (Views and schedules replaces it). Only Phase 8, removing the old button, is left.
+
 ### Phase 7 — Revisions
 
 | ID | Tool | What happens | Proof |
