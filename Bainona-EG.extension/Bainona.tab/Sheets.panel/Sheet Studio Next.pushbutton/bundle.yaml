@@ -1,6 +1,6 @@
 title: Sheet Studio
 tooltip: |
-  Version = 1.13.0.0
+  Version = 1.14.0.0
   Date    = 31.12.2026
 
   Sheets, Revisions and Export pages in a window that stays open while you work in Revit.
@@ -8,8 +8,8 @@ tooltip: |
 
   How-To:
   1. Type in Search sheets (Ctrl+F), or open a filter section on the left (Sets, Sheet Collection, a parameter you choose such as Sheet Group, Current revision, Title block, Checks) and tick options. A closed section with active ticks shows a count; Clear filters resets everything.
-  2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. Drawn By, Checked By and Appears In Sheet List are in the list. The choice is remembered.
-  3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows.
+  2. Right-click any column header, or click the column icon at the grid's top-right, to show or hide columns. Drawn By, Checked By and Appears In Sheet List are in the list. In a long menu, type a few letters to find a parameter. The choice is remembered.
+  3. Tick sheets: Shift+click selects a range, Ctrl+click adds one row, Space ticks or unticks the selected rows. Right-click a cell to tick, untick or invert.
   4. New sheet: choose blank sheets, a template sheet, one per level, views, an Excel list or placeholders. The list on the right shows every sheet before it is made; double-click a number or name to change it. Rows with a problem say why and are left out.
      - Views: one sheet for each view, or all on one sheet. With a template sheet, views go where the template has its views; otherwise they are laid out side by side.
      - Excel list: columns Sheet Number, Sheet Name, Title Block and Views (separated by |). Save an empty list... makes the file to fill in.
@@ -31,7 +31,7 @@ tooltip: |
   10. Preview changes (or Apply N changes) lists every change before and after. Untick one to skip it. A sheet with several title blocks changes all of them only when you tick that row. Apply writes everything in one undo step; a change Revit refuses stays red and waiting, with the reason in the footer and the output window.
   11. When the model changes outside this window, a banner asks you to Refresh. Edits waiting are kept.
   12. Export page (tab at the top): tick formats on the right (PDF, DWG, DGN, DWF, images, NWC, IFC, Excel), choose a folder and press Export. With Sheets chosen, the sheets ticked on either page are exported, limited to the ones the search and filters show. With Views and schedules chosen, tick them in the list that opens; NWC and IFC need a 3D view.
-      - The list shows every file before it is made. Untick a file to leave it out; double-click a file name to type another one (right-click > Use the pattern again). Files with the same name, or a path that is too long, turn red and stop the export until fixed or unticked.
+      - The list shows every file before it is made. Show, Search and the column headers (a third click goes back) only change what you see, never what is exported. Untick a file to leave it out; double-click a file name to type another one (right-click > Use the pattern again). Files with the same name, or a path that is too long, turn red and stop the export until fixed or unticked.
       - PDF: one file per sheet, one for all, or one per group (revision, title block or a sheet parameter); colour, Vector or Raster, image quality.
       - DWG: an export setup saved in the model, views as separate xref files, and two clean-up steps that need AutoCAD on this PC.
       - Excel: schedules in one workbook, one tab each: those placed on the ticked sheets, or the ticked ones.
@@ -46,6 +46,7 @@ tooltip: |
       - Remove clouds...: choose revisions, clouds on sheets or in views, and all or only the ticked sheets. The list shows every cloud before it is deleted, with the reason when one cannot be. Keep the revisions on the sheets leaves the revision schedule as it is.
 
   Last Updates:
+  - [31.12.2026] 1.14.0.0 -- Export list: show all, ticked, unticked, problems or failed files, search, sorting, Paper and Orientation columns. Tick, untick and invert in the cell menu; a search box in the column menu; the window fits the screen and opens where you left it
   - [31.12.2026] 1.13.0.0 -- Revisions page: the model's revisions, a table of sheets and revisions to click in, New revision, and Remove clouds with a list of every cloud before it is deleted
   - [31.12.2026] 1.13.0.0 -- Fixed (against the earlier tool): one cloud that cannot be deleted no longer stops the others; clouds in views and legends count for every sheet that shows them; tags are deleted and counted with their cloud
   - [30.12.2026] 1.12.0.0 -- Excel > Export into a template: your own formatted workbook (a TIDP or any list) filled with the ticked or shown sheets, in a new file; several templates can be saved
