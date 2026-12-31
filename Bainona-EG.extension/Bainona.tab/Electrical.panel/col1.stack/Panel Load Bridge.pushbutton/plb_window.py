@@ -39,6 +39,7 @@ from System.Windows.Data import Binding, BindingMode, UpdateSourceTrigger
 
 from bainona.wpf import OABaseWindow
 from bainona.grid_ticks import enable_range_tick
+from bainona.panel_bridge_logic import keep_existing_names, name_problems
 from bainona.panel_roles import KIND_CHOICES, save_kind_overrides
 
 _TOWER_CODE_RE = re.compile(u'^t[0-9]{1,3}$')
@@ -543,10 +544,14 @@ class OA_PanelBridgeWindow(OABaseWindow):
                               for r in blocked[:8])))
             return
 
-        # Names are only made up for linked-DP stand-ins; every other row
-        # keeps the name its board already has.
-        named = [r for r in selected if r.route == 'linked_dp']
-        dupes = self._duplicate_names(named)
+        # Names are only made up for NEW linked-DP stand-ins; every other
+        # row keeps the name its board already has, and an existing row is
+        # never blocked by its own name.
+        named = [r for r in selected
+                 if r.route == 'linked_dp' and r.existing_id is None]
+        kept = [r.PanelName for r in selected
+                if r.route == 'linked_dp' and r.existing_id is not None]
+        dupes = self._duplicate_names(named, kept)
         if dupes:
             self._alert(
                 'These panel names are used more than once:\n\n{0}\n\n'
@@ -665,7 +670,12 @@ class OA_PanelBridgeWindow(OABaseWindow):
                 u'Pattern and counter start / step / pad must be filled in.')
             return
         visible = [r for r in self._visible_rows() if r.route == 'linked_dp']
-        names = build_panel_names(visible, pattern, start, step, pad)
+        # A row with a stand-in keeps its current name (an update never
+        # renames) but still uses up its counter value.
+        names = keep_existing_names(
+            build_panel_names(visible, pattern, start, step, pad),
+            [r.PanelName for r in visible],
+            [r.existing_id is not None for r in visible])
         for row, name in zip(visible, names):
             row.PanelName = name
         self._refresh_in_place()
@@ -688,18 +698,10 @@ class OA_PanelBridgeWindow(OABaseWindow):
             clashes.add(name)
         return clashes
 
-    def _duplicate_names(self, rows):
-        seen = set()
-        dupes = set()
-        for r in rows:
-            name = (r.PanelName or u'').strip()
-            if not name:
-                dupes.add(u'(blank)')
-                continue
-            if name in seen:
-                dupes.add(name)
-            seen.add(name)
-        return dupes
+    def _duplicate_names(self, rows, kept_names=None):
+        """Blank or repeated names among new rows, or one an existing
+        (ticked) row already has."""
+        return name_problems([r.PanelName for r in rows], kept_names)
 
     def _refresh_in_place(self):
         """Re-read bindings without clearing the collection, so the grid does

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.76.2]
+### Fixed (Panel Load Bridge 1.6.3.0, tested in Revit 2024 by Claude; `lib/` changed, full Revit restart needed)
+- **Running it again updates boards in place.** Only the load and power factor of a copied board change; its name, feeder,
+  position, workset and circuits stay as the team left them. New carriers are added only for a new load type.
+- A load type removed from the link no longer stops the run: its carriers go to zero and the log says so.
+- A linked SMDP's own load uses its own diversity, so the load after diversity matches the link (ESMDB-B1: 216.86 kW, was 214.72).
+- A circuit that ends at an empty control panel is counted. ESMDB-B2 was 45 kW short.
+- Carrier families renamed in the model (`BEC_Load_...`) are reused, so no second set of load families is loaded.
+- A board that fails to update keeps its old values and the run goes on with the others.
+- "Compare with source" shows the load after diversity.
+
 ## [1.76.1]
 ### Fixed (Sheet Studio 1.14.1.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)
 - **Apply, Rename and Excel sync** no longer overwrite a value that somebody changed in Revit after the list was read. That

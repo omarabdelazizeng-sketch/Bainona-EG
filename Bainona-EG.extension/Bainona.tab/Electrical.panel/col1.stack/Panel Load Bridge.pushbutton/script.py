@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.6.2.0
+"""Version = 1.6.3.0
 Date    = 09.12.2026
 
 Panel Load Bridge -- feed one board (an MDP or an SMDP) with the SMDPs, DPs,
@@ -32,7 +32,9 @@ How-To:
     3. If a kind is wrong, change it in the Kind column. The choice is
        remembered for that family and type; press Rescan to read again.
     4. Tick what you want and Build. Read the "Compare with source" table
-       at the end: every copy next to the linked panel it copies.
+       at the end: every copy next to the linked panel it copies. Running
+       it again updates the loads of boards already copied and leaves their
+       name, feeder, position and circuits alone.
 
 Since 1.3.0.0 the tool copies only the board out of the link and carries
 the load on tiny geometry-free families that ship with the tool. A linked
@@ -70,6 +72,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [31.12.2026] 1.6.3.0 -- Running it again on boards already copied changes only their loads: the carriers' load and power factor are written and carriers are added for a load type that is new in the source; the name, feeder, position, workset and circuits the team set are left alone. A load type that left the source no longer stops the run. A linked SMDP's direct load gets its own diversity (without the DPs it feeds), so the copy matches the source's demand. A circuit that ends at an empty control panel is counted (45 kW was missing on ESMDB-B2). A failed update rolls back that board only and the run goes on. Carrier families renamed in the model (BEC_Load_...) are reused instead of loading a second set, and a real device wired to a board is never treated as a carrier. Compare with source gets a Load after diversity column. Tested in Revit 2024.2 on a copy of the FDM model. Shared lib files changed, full Revit restart required.
 - [02.12.2026] 1.6.2.0 -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [09.12.2026] 1.6.1.0 -- Duplicate distribution systems merged: every Build ends by pointing each board that uses a renamed copy ("230/400V-3PH 37", one was made per copied DP; 242 in the FDM model) at the model's own system of that name, then deleting the copies. Only exact copies (same phase, wires and voltages) are merged; the whole step rolls back if a board would lose a circuit. The filter chips use the shared OAFilterChip style. Confirmed live on the FDM model: 232 boards moved, 242 copies deleted, 3827 circuits before and after, 7 systems left.
 - [10.12.2026] 1.6.0.0 -- One "feed this board" flow replaces the two modes: pick a host MDP or SMDP and This level only / All levels, then one grid with kind and Host/Links filter chips offers host and linked SMDPs, DPs, D.S and busbars (an SMDP may feed another SMDP, a loop is refused), a Kind dropdown remembered per family and type with Rescan, D.S circuits created or moved, linked D.S copied on the model's own type and tagged OA_PANEL_BRIDGE|DS|, and busbar copies tagged |BUSBAR|. Tested in Revit on the FDM model: host SMDP, busbar and D.S into MDB-01, linked SMDP and linked D.S copied (160 kW checked), SMDP into SMDP, loop refused, This level only, Kind override with Rescan, linked-DP update. Not tried yet: connecting a host DP, a linked busbar, re-running on an existing D.S copy.
@@ -153,6 +156,7 @@ from Autodesk.Revit.DB import (
     FailureProcessingResult,
     FailureSeverity,
     Family,
+    FamilyInstance,
     FamilyInstanceFilter,
     FamilySource,
     FamilySymbol,
@@ -187,6 +191,7 @@ from bainona.links import (
     get_loaded_link_instances_by_type,
 )
 from bainona.panel_bridge_logic import (
+    connect_run_order,
     distribute_classification_load,
     parse_slots,
     round_robin_order,
@@ -1053,9 +1058,13 @@ def _linked_board_row(inst, transform, panel, kind, loads, load_notes,
         notes=load_notes, existing_id=(id_int(old_copy.Id)
                                        if old_copy is not None else None),
         phase_totals=_direct_phase_totals(panel),
-        diversity=elec.panel_diversity(panel), source=source,
+        # The carriers hold only the direct load; each fed DP brings its own.
+        diversity=elec.direct_panel_diversity(panel), source=source,
         status=status, tickable=tickable, route='linked_panel')
-    row.PanelName = name
+    # An existing copy keeps the name the team gave it; the source name
+    # above still drives the duplicate-host-name check.
+    row.PanelName = (_panel_name(old_copy) if old_copy is not None
+                     else name)
     row.host_point = host_point
     row.IsSelected = selected
     row.child_rows = child_rows
@@ -1147,6 +1156,9 @@ def _child_dp_rows(link_inst, transform, smdp, smdp_name, link_name, levels,
             dp_name = elec.get_panel_name(element) or _elem_name(element)
             role = _panel_role(element)
             if role != 'DP':
+                if not elec.is_panel(element):
+                    # Feeds nothing: its load is on this board's carriers.
+                    continue
                 notes.append(u'{0} feeds {1} ({2}); only DPs are copied with '
                              u'it'.format(smdp_name, dp_name, role or 'other'))
                 continue
@@ -1188,7 +1200,7 @@ def _direct_phase_totals(panel):
     out = dict(totals)
     for circuit in elec.get_branch_circuits(panel):
         elements = elec._safe_circuit_elements(circuit)
-        if not elements or not all(elec._element_feeds_panel(e)
+        if not elements or not all(elec.passes_load_on(e)
                                    for e in elements):
             continue
         for phase in out.keys():
@@ -1215,7 +1227,9 @@ def _build_child_dps(row, smdp_copy, workset_id):
         sub = SubTransaction(doc)
         try:
             sub.Start()
-            created, msg, dp = build_one(child, smdp_copy, workset_id)
+            # A child DP the team re-fed to another board stays there.
+            created, msg, dp = build_one(child, smdp_copy, workset_id,
+                                         allow_move=False)
             commit(sub)
             if dp is not None:
                 panels.append(dp)
@@ -1225,6 +1239,9 @@ def _build_child_dps(row, smdp_copy, workset_id):
                 else ('copied' if created else 'updated')))
         except Exception as ex:
             safe_rollback(sub)
+            if 'REVIT-180706' in str(ex):
+                # Every circuit would come out at 0 V: stop, as for a board.
+                raise
             lines.append(u'FAIL {0} > DP {1}: {2}'.format(
                 row.PanelName, child.PanelName, ex))
     return (lines, panels)
@@ -1257,9 +1274,10 @@ def _source_of_standin(panel):
 def compare_with_source(panels):
     """Print every built panel's numbers against the linked panel it copies.
 
-    Connected load, estimated demand and the load on each phase, copy /
-    source, as Revit computes them on each side -- the same figures the two
-    panel schedules print. A cell off by more than 0.01 kVA and 0.5 % is
+    Connected load, estimated demand, load after diversity (the copy's
+    feeder against the source's estimated demand) and the load on each
+    phase, copy / source, as Revit computes them on each side -- the same
+    figures the two panel schedules print. A cell off by more than 0.01 kVA and 0.5 % is
     marked. Returns the number of panels with a difference.
     """
     seen = set()
@@ -1273,18 +1291,27 @@ def compare_with_source(panels):
         source = _source_of_standin(panel)
         if source is None:
             continue
+        # Load after diversity: what the board above reads off the copy's
+        # feeder (apparent x the power factor that carries the diversity).
+        feeder = elec.feeder_circuit(panel)
+        feeder_pf = (elec.circuit_power_factor(feeder)
+                     if feeder is not None else None)
+        after_diversity = (elec.circuit_apparent_load(feeder) * feeder_pf
+                           if feeder_pf is not None else None)
         pairs = [
             ('Connected', _read_double(panel, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM'),
              _read_double(source, 'RBS_ELEC_PANEL_TOTALLOAD_PARAM')),
             ('Est. demand', _read_double(panel, 'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM'),
              _read_double(source, 'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM')),
+            ('Load after diversity', after_diversity,
+             _read_double(source, 'RBS_ELEC_PANEL_TOTALESTLOAD_PARAM')),
         ]
         got_phases = elec.phase_loads(panel) or {}
         src_phases = elec.phase_loads(source) or {}
+        # Always three phase cells, so a missing phase cannot shift columns.
         for phase in ('A', 'B', 'C'):
-            if phase in got_phases or phase in src_phases:
-                pairs.append(('Phase ' + phase, got_phases.get(phase),
-                              src_phases.get(phase)))
+            pairs.append(('Phase ' + phase, got_phases.get(phase),
+                          src_phases.get(phase)))
         cells = []
         off = False
         for _label, got, want in pairs:
@@ -1305,12 +1332,13 @@ def compare_with_source(panels):
     if not rows:
         return 0
     output.print_md('### Compare with source (copy / source)')
-    header = ['Panel', 'Connected', 'Est. demand', 'Phase A', 'Phase B',
-              'Phase C', 'Result']
+    header = ['Panel', 'Connected', 'Est. demand', 'Load after diversity',
+              'Phase A', 'Phase B', 'Phase C', 'Result']
     lines = ['| ' + ' | '.join(header) + ' |',
              '|' + '---|' * len(header)]
+    value_columns = len(header) - 2
     for name, cells, off in sorted(rows, key=lambda r: r[0]):
-        cells = (cells + ['n/a'] * 5)[:5]
+        cells = (cells + ['n/a'] * value_columns)[:value_columns]
         lines.append(u'| {0} | {1} | {2} |'.format(
             name, ' | '.join(cells), '**DIFF**' if off else 'OK'))
     output.print_md('\n'.join(lines))
@@ -1750,6 +1778,9 @@ def _make_row(link_inst, transform, linked_dp, loads, panel_notes, link_name,
         diversity=diversity,
         source=source,
     )
+    if existing_elem is not None:
+        # Show the stand-in's current name: an update never renames it.
+        row.PanelName = _panel_name(existing_elem)
     row.host_point = host_pt
     return row
 
@@ -1766,8 +1797,18 @@ def family_path(classification):
     return os.path.join(FAMILY_DIR, family_name(classification) + '.rfa')
 
 
+# Classification -> bool, kept for one run: asked for every mixed circuit.
+_HAS_CARRIER = {}
+
+
 def has_carrier_family(classification):
-    return os.path.isfile(family_path(classification))
+    """True when the .rfa ships with the tool or the model has the family,
+    under its own or a renamed name."""
+    if classification not in _HAS_CARRIER:
+        _HAS_CARRIER[classification] = (
+            os.path.isfile(family_path(classification)) or
+            _model_carrier_family(classification) is not None)
+    return _HAS_CARRIER[classification]
 
 
 def validate_rows(rows, target_choice=None):
@@ -1903,8 +1944,15 @@ def _ensure_carriers_placed(dp_elem, row, workset_id, existing_carriers=None):
     return (carriers, new_ordered, skipped, voltage_problem)
 
 
-def build_one(row, target_smdb, workset_id):
+def build_one(row, target_smdb, workset_id, allow_move=True):
     """Create or update one stand-in DP. Assumes an open transaction.
+
+    An update writes only the carriers' load and power factor and adds
+    carriers for a classification that is new in the source: the team works
+    on a stand-in after it is copied (name, circuits, position, workset), so
+    nothing else is touched. A failed load or diversity write raises, so the
+    row's transaction rolls back and the old values stay. allow_move=False
+    leaves a stand-in fed by another board where it is.
 
     Returns (created_bool, message, panel_element). Raises on a failure
     worth aborting for.
@@ -1912,36 +1960,45 @@ def build_one(row, target_smdb, workset_id):
     if row.existing_id is not None:
         existing = doc.GetElement(make_id(row.existing_id))
         if existing is not None:
-            tag_err = _tag(existing, row)
-            if tag_err:
-                raise Exception(tag_err)
+            if _comments(existing) != _tag_value(row):
+                tag_err = _tag(existing, row)
+                if tag_err:
+                    raise Exception(tag_err)
             ws_param = existing.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
             panel_workset_id = (ws_param.AsInteger()
                                 if (ws_param and not ws_param.IsReadOnly)
                                 else workset_id)
+            # New carriers go beside the stand-in where it stands now.
+            point = _location_point(existing)
+            if point is not None:
+                row.host_point = point
             existing_carriers = _carriers_of(existing)
             carriers, new_ordered, skipped, voltage_problem = (
                 _ensure_carriers_placed(
                     existing, row, panel_workset_id,
                     existing_carriers=existing_carriers))
-            problems = _write_loads(existing, row, carriers)
-            problems.extend(_write_diversity(existing, row, carriers))
-            name_problem = _write_name(existing, row)
-            if name_problem:
-                problems.append(name_problem)
+            notes = []
+            problems = _write_loads(
+                existing, row, carriers, notes=notes,
+                movable_ids=set(id_int(c.Id) for c in new_ordered))
+            problems.extend(_write_diversity(existing, row, carriers,
+                                             notes=notes))
+            if problems:
+                raise Exception('; '.join(problems))
+            messages = list(notes)
             if voltage_problem:
-                problems.append(voltage_problem)
+                messages.append(voltage_problem)
             for item in skipped:
-                problems.append(
+                messages.append(
                     'load dropped, no carrier family for {0}'.format(item))
             # Only a ticked row reaches here, so a stand-in fed by another
             # board was deliberately chosen to move (validate_rows left it
-            # unticked). After the carrier update, like Connect mode.
+            # unticked). A child DP of a linked SMDP passes allow_move=False.
             feeder_result = _circuit_to_panel(existing, target_smdb,
-                                              allow_move=True)
+                                              allow_move=allow_move)
             if feeder_result != 'already connected':
-                problems.append(feeder_result)
-            return (False, '; '.join(problems) if problems else 'updated',
+                messages.append(feeder_result)
+            return (False, '; '.join(messages) if messages else 'updated',
                     existing)
 
     link_inst = doc.GetElement(make_id(row.link_instance_id))
@@ -1978,8 +2035,10 @@ def build_one(row, target_smdb, workset_id):
         raise Exception('no carrier families could be placed: {0}'.format(
             '; '.join(skipped) if skipped else 'this DP carries no load'))
 
-    problems = _write_loads(new_dp, row, carriers)
-    problems.extend(_write_diversity(new_dp, row, carriers))
+    notes = []
+    problems = _write_loads(new_dp, row, carriers, notes=notes)
+    problems.extend(_write_diversity(new_dp, row, carriers, notes=notes))
+    problems.extend(notes)
     if name_problem:
         problems.append(name_problem)
     if voltage_problem:
@@ -2019,11 +2078,11 @@ def build_linked_smdp(row, target_mdp, workset_id):
             raise Exception('could not set copied SMDP distribution system: '
                             '{0}'.format(ds_problem))
         _regen()
-
-    name_problem = _write_name(panel, row)
-    if name_problem:
-        raise Exception('could not preserve linked SMDP panel name: {0}'.format(
-            name_problem))
+        # Only a new copy is named; an existing one keeps the team's name.
+        name_problem = _write_name(panel, row)
+        if name_problem:
+            raise Exception('could not preserve linked SMDP panel name: '
+                            '{0}'.format(name_problem))
 
     # Carriers are placed beside the host copy (new or updated), as build_one
     # places them beside the stand-in DP.
@@ -2031,11 +2090,23 @@ def build_linked_smdp(row, target_mdp, workset_id):
     if row.host_point is None:
         raise Exception('the host SMDP copy has no location point to place '
                         'carriers at')
+    carrier_workset_id = workset_id
+    if not created:
+        # New carriers join the copy on the workset the team keeps it on.
+        ws_param = panel.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM)
+        if ws_param and not ws_param.IsReadOnly:
+            carrier_workset_id = ws_param.AsInteger()
     carriers, ordered, skipped, voltage_problem = _ensure_carriers_placed(
-        panel, row, workset_id, existing_carriers=_carriers_of(panel))
-    problems = _write_loads(panel, row, carriers) if carriers else []
+        panel, row, carrier_workset_id, existing_carriers=_carriers_of(panel))
+    # On an update only the carriers added now may have their circuits moved.
+    movable_ids = (None if created
+                   else set(id_int(c.Id) for c in ordered))
+    notes = []
+    problems = (_write_loads(panel, row, carriers, notes=notes,
+                             movable_ids=movable_ids)
+                if carriers else [])
     if carriers:
-        problems.extend(_write_diversity(panel, row, carriers))
+        problems.extend(_write_diversity(panel, row, carriers, notes=notes))
     if voltage_problem:
         problems.append(voltage_problem)
     for item in skipped:
@@ -2044,7 +2115,7 @@ def build_linked_smdp(row, target_mdp, workset_id):
                                       allow_move=bool(row.IsSelected))
     if problems:
         raise Exception('; '.join(problems))
-    return (created, feeder_result, panel)
+    return (created, '; '.join([feeder_result] + notes), panel)
 
 
 def _connect_ds(ds, target):
@@ -2626,6 +2697,17 @@ def _circuit_to_panel(child, parent, allow_move=True):
             except Exception as ex:
                 raise Exception('could not move feeder from {0}: {1}'.format(
                     current_name, ex))
+        # The feeder circuit has no panel (disconnected, or made without
+        # picking one). It holds the board's only power connector, so it is
+        # given the parent instead of creating a second circuit. Only an
+        # existing copy gets here; its loads must still update if Revit
+        # refuses.
+        try:
+            feeder.SelectPanel(parent)
+            return 'connected'
+        except Exception as ex:
+            return ('WARN its feeder circuit has no panel and could not be '
+                    'connected to {0}: {1}'.format(_panel_name(parent), ex))
     mep = elec.get_mep_model(child)
     if mep is None:
         raise Exception('child panel has no MEP model')
@@ -2763,7 +2845,16 @@ def _write_name(new_dp, row):
     return 'panel name could not be set (no writable "Panel Name")'
 
 
-def _write_loads(dp_elem, row, carriers=None):
+def _param_double(elem, name):
+    """A Double instance parameter's value, or None when unreadable."""
+    try:
+        p = elem.LookupParameter(name)
+        return float(p.AsDouble()) if p is not None else None
+    except Exception:
+        return None
+
+
+def _write_loads(dp_elem, row, carriers=None, notes=None, movable_ids=None):
     """Write each classification's connected load onto its carriers.
 
     Values stay in Revit internal units end to end -- read internal from the
@@ -2779,25 +2870,43 @@ def _write_loads(dp_elem, row, carriers=None):
     when the source panel reports a phase balance worth reproducing, one
     otherwise.
 
+    `notes` (optional list) receives harmless information: carriers zeroed
+    for a classification that left the source, and a classification with no
+    carrier (the caller already reports that load as dropped). Without it
+    those lines are returned with the problems, as before.
+
+    `movable_ids` (set of carrier id ints) limits which carriers' circuits
+    the phase split may re-make or switch: on an update only the carriers
+    added in this run. None = all (a new board).
+
     Returns a list of human-readable problems, empty on full success.
     """
     problems = []
+    if notes is None:
+        notes = problems
     if carriers is None:
         carriers = _carriers_of(dp_elem)
 
-    # PLB-1 (L1): On a re-run, zero out carriers for any classification no longer
-    # in the source DP (or whose load dropped to <= 0) and report on this panel.
+    # PLB-1 (L1): On a re-run, zero out carriers for any classification no
+    # longer in the source DP (or whose load dropped to <= 0). They stay in
+    # place, to be reused if the classification comes back. Noted only when
+    # one still held a load, so later re-runs stay quiet.
     for classification in sorted(carriers.keys()):
         if classification not in row.loads_internal or row.loads_internal[classification] <= 0:
+            held_load = False
             for carrier in carriers[classification]:
+                before = _param_double(carrier, CARRIER_LOAD_PARAM)
+                if before is not None and abs(before) > 1e-9:
+                    held_load = True
                 ok, reason = _raw_set(carrier, CARRIER_LOAD_PARAM, 0.0)
                 if not ok:
                     problems.append(
                         '{0}: could not zero carrier load ({1})'.format(
                             classification, reason))
-            problems.append(
-                '{0}: classification no longer in source, carriers zeroed'.format(
-                    classification))
+            if held_load:
+                notes.append(
+                    '{0}: classification no longer in source, carriers '
+                    'zeroed'.format(classification))
 
     # Prove once per family that its load parameter really moves the panel.
     resolved = set()
@@ -2817,9 +2926,10 @@ def _write_loads(dp_elem, row, carriers=None):
     # reading.
     for classification, value in row.loads_internal.items():
         if value > 0 and not carriers.get(classification):
-            problems.append('no carrier for {0}'.format(classification))
+            notes.append('no carrier for {0}'.format(classification))
 
-    targets, phase_problem = _phase_targets(dp_elem, row, carriers, resolved)
+    targets, phase_problem = _phase_targets(dp_elem, row, carriers, resolved,
+                                            movable_ids)
     if phase_problem:
         problems.append(phase_problem)
 
@@ -2851,7 +2961,7 @@ def _write_loads(dp_elem, row, carriers=None):
     return problems
 
 
-def _phase_targets(dp_elem, row, carriers, resolved):
+def _phase_targets(dp_elem, row, carriers, resolved, movable_ids=None):
     """How much of each classification each of its carriers must take.
 
     Returns ({classification: [value_for_carrier_0, ...]}, problem).
@@ -2900,12 +3010,34 @@ def _phase_targets(dp_elem, row, carriers, resolved):
     # Reported, not returned: a returned problem fails a linked SMDP row, and
     # a phase split that could not be reached still leaves correct totals.
     # The compare-with-source table at the end of the run shows the phases.
-    if _needs_rephase(ordered, phase_of, wanted):
-        note = _rephase_carriers(dp_elem, ordered, phase_of, wanted)
+    # On an update only the carriers added in this run may be moved: the
+    # team's existing circuits (numbers, slots, phases) are left alone.
+    if movable_ids is None:
+        movable = list(range(len(ordered)))
+    else:
+        movable = [slot for slot, (_cls, _index, carrier) in enumerate(ordered)
+                   if id_int(carrier.Id) in movable_ids]
+        fixed = [slot for slot in range(len(ordered)) if slot not in movable]
+        fixed_ordered = [ordered[slot] for slot in fixed]
+        fixed_phase_of = dict((k, phase_of.get(slot))
+                              for k, slot in enumerate(fixed))
+        if _needs_rephase(fixed_ordered, fixed_phase_of, wanted):
+            output.print_md(
+                '&nbsp;&nbsp;&nbsp;WARN {0}: existing carriers do not cover '
+                'every loaded phase, so its phase split will differ from the '
+                'source; existing circuits were left alone'.format(
+                    _panel_name(dp_elem)))
+    sub_ordered = [ordered[slot] for slot in movable]
+    sub_phase_of = dict((k, phase_of.get(slot))
+                        for k, slot in enumerate(movable))
+    if _needs_rephase(sub_ordered, sub_phase_of, wanted):
+        note = _rephase_carriers(dp_elem, sub_ordered, sub_phase_of, wanted)
         phase_of, problem = _probe_phases(dp_elem, ordered)
         if problem:
             return ({}, problem)
-        still = _needs_rephase(ordered, phase_of, wanted)
+        sub_phase_of = dict((k, phase_of.get(slot))
+                            for k, slot in enumerate(movable))
+        still = _needs_rephase(sub_ordered, sub_phase_of, wanted)
         output.print_md('&nbsp;&nbsp;&nbsp;{0}{1}: {2}{3}'.format(
             'WARN ' if still else '', _panel_name(dp_elem), note or 'phase split',
             '; carriers still do not cover every loaded phase, so its phase '
@@ -3082,6 +3214,9 @@ def _rephase_carriers(dp_elem, ordered, phase_of, wanted):
             if switched is not None:
                 return switched
         return _reslot_carriers(dp_elem, ordered, phase_of, target)
+    except _ReslotFailed:
+        # Circuits are already gone: committing would lose their loads.
+        raise
     except Exception as ex:
         return 'phase split: could not move carriers to their phases ({0}{1})'.format(
             ex, '; no panel schedule: {0}'.format(view_error) if view_error else '')
@@ -3146,12 +3281,23 @@ def _reslot_carriers(dp_elem, ordered, phase_of, target):
         fullest = max(buckets.keys(), key=lambda k: len(buckets[k]))
         assigned[slot] = buckets[fullest].pop(0)
     doc.Delete(List[ElementId]([c.Id for _s, _p, c in slots]))
-    _regen()
-    order = sorted(range(len(ordered)), key=lambda s: assigned[s])
-    _circuit_carriers(dp_elem, [ordered[s][2] for s in order])
-    _regen()
+    # From here on a failure leaves carriers with no circuit; it must roll
+    # the row back, never come back as a note.
+    try:
+        _regen()
+        order = sorted(range(len(ordered)), key=lambda s: assigned[s])
+        _circuit_carriers(dp_elem, [ordered[s][2] for s in order])
+        _regen()
+    except Exception as ex:
+        raise _ReslotFailed(
+            'phase split: carrier circuits were deleted but could not be '
+            're-made ({0})'.format(ex))
     return 'phase split: re-made {0} carrier circuit(s) in phase order'.format(
         len(ordered))
+
+
+class _ReslotFailed(Exception):
+    """Re-making carrier circuits failed after the old ones were deleted."""
 
 
 def _wanted_power_factor(row):
@@ -3171,7 +3317,7 @@ def _wanted_power_factor(row):
     return (row.diversity, None)
 
 
-def _write_diversity(dp_elem, row, carriers=None):
+def _write_diversity(dp_elem, row, carriers=None, notes=None):
     """Carry the source DP's overall diversity in its carriers' power factor.
 
     Every carrier of a stand-in gets the same value. A circuit's True Load is
@@ -3186,16 +3332,25 @@ def _write_diversity(dp_elem, row, carriers=None):
     The family is reloaded once and the write retried; reloading with
     overwrite keeps its instances, circuits and loads.
 
+    `notes` (optional list) receives the "diversity above 1, left at 1.0"
+    note; without it the note is returned with the problems, as before.
+
     Returns a list of human-readable problems, empty on full success.
     """
     problems = []
+    if notes is None:
+        notes = problems
     wanted, note = _wanted_power_factor(row)
     if note:
-        problems.append(note)
+        notes.append(note)
     if carriers is None:
         carriers = _carriers_of(dp_elem)
 
     for classification in sorted(carriers.keys()):
+        if (row.loads_internal.get(classification) or 0.0) <= 0.0:
+            # Zeroed: a power factor on no load changes nothing, and a family
+            # without the parameter must not fail the board over it.
+            continue
         group = list(carriers[classification])
         reloaded = False
         for index in range(len(group)):
@@ -3332,6 +3487,10 @@ def _carriers_of(dp_elem):
 
     Order follows the panel's own circuit order, which is the order they were
     created in, so a re-run lines the same carriers up with the same phases.
+
+    Only an element with the BEC Bridge Load parameter is a carrier: a real
+    device or fixture somebody wired to the board must never be zeroed,
+    written or counted.
     """
     found = {}
     for circuit in elec.get_branch_circuits(dp_elem):
@@ -3343,11 +3502,17 @@ def _carriers_of(dp_elem):
         except Exception:
             continue
         for elem in elements:
-            if elec.is_electrical_equipment(elem):
+            if elec.is_electrical_equipment(elem) or not _is_carrier(elem):
                 continue
             found.setdefault(names[0], []).append(elem)
-            break
     return found
+
+
+def _is_carrier(elem):
+    try:
+        return elem.LookupParameter(CARRIER_LOAD_PARAM) is not None
+    except Exception:
+        return False
 
 
 # =============================================================================
@@ -3401,6 +3566,79 @@ def _first_symbol(family):
     return None
 
 
+# Classification -> family id int of the carriers already in the model, from
+# one scan per run (see _carrier_families_in_use). Re-checked on use.
+_CARRIER_FAMILY_IDS = {}
+_CARRIER_SCAN_DONE = []
+
+
+def _carrier_families_in_use():
+    """Fill _CARRIER_FAMILY_IDS once per run from the placed carriers.
+
+    The team renamed the shipped families (PLB_Load_<CLS> -> BEC_Load_<CLS>,
+    LIGTHING -> LIGHTING), so a carrier family is found by what its
+    instances are: Electrical Fixtures with BEC Bridge Load, whose own
+    circuit reports one classification. The parameter is checked once per
+    family, and a family is read once, because the model has thousands of
+    fixtures.
+    """
+    if _CARRIER_SCAN_DONE:
+        return
+    _CARRIER_SCAN_DONE.append(True)
+    is_carrier_family = {}
+    done_families = set()
+    try:
+        instances = (FilteredElementCollector(doc)
+                     .OfCategory(BuiltInCategory.OST_ElectricalFixtures)
+                     .OfClass(FamilyInstance)
+                     .WhereElementIsNotElementType())
+    except Exception:
+        return
+    for inst in instances:
+        try:
+            family = inst.Symbol.Family
+            family_id = id_int(family.Id)
+        except Exception:
+            continue
+        if family_id in done_families:
+            continue
+        if family_id not in is_carrier_family:
+            is_carrier_family[family_id] = _is_carrier(inst)
+        if not is_carrier_family[family_id]:
+            done_families.add(family_id)
+            continue
+        mep = elec.get_mep_model(inst)
+        try:
+            circuits = list(mep.GetElectricalSystems() or []) if mep else []
+        except Exception:
+            circuits = []
+        for circuit in circuits:
+            names = elec.circuit_classifications(circuit)
+            if len(names) == 1:
+                _CARRIER_FAMILY_IDS.setdefault(names[0], family_id)
+                done_families.add(family_id)
+                break
+
+
+def _model_carrier_family(classification):
+    """The carrier Family the model already has for a classification, or None.
+
+    Looked up as PLB_Load_<cls>, then BEC_Load_<cls>, then the family of the
+    carriers already placed for that classification.
+    """
+    for name in (family_name(classification),
+                 'BEC_Load_' + classification):
+        family = _find_family(name)
+        if family is not None:
+            return family
+    _carrier_families_in_use()
+    family_id = _CARRIER_FAMILY_IDS.get(classification)
+    if family_id is None:
+        return None
+    family = doc.GetElement(make_id(family_id))
+    return family if isinstance(family, Family) else None
+
+
 def ensure_carrier_family(classification):
     """The carrier FamilySymbol for a load classification, loaded if needed.
 
@@ -3408,20 +3646,26 @@ def ensure_carrier_family(classification):
     `why` says so. Needs an open transaction, because loading and activating
     a family are both writes.
 
-    A family already in the project is reused as it is. It is reloaded only
-    by reload_carrier_family, when a carrier turns out to lack BEC Bridge PF
+    A family already in the project is reused as it is, even renamed (see
+    _model_carrier_family); the .rfa is loaded only when the model has none,
+    so a second family set is never added. It is reloaded only by
+    reload_carrier_family, when a carrier turns out to lack BEC Bridge PF
     (a family loaded by an earlier version of the tool).
     """
     symbol = None
-    cached = _SYMBOL_IDS.get(classification)
+    cached, cached_name = _SYMBOL_IDS.get(classification, (None, None))
     if cached is not None:
         found = doc.GetElement(make_id(cached))
-        if isinstance(found, FamilySymbol):
+        # A family loaded in a transaction that rolled back is gone, and its
+        # id may belong to another carrier family by now: check the name too.
+        if (isinstance(found, FamilySymbol) and
+                _elem_name(found.Family) == cached_name):
             symbol = found
 
     if symbol is None:
-        name = family_name(classification)
-        family = _find_family(name)
+        family = _model_carrier_family(classification)
+        name = (_elem_name(family) if family is not None
+                else family_name(classification))
         if family is None:
             path = family_path(classification)
             if not os.path.isfile(path):
@@ -3445,7 +3689,8 @@ def ensure_carrier_family(classification):
         return (None, 'could not activate {0}: {1}'.format(
             family_name(classification), ex))
 
-    _SYMBOL_IDS[classification] = id_int(symbol.Id)
+    _SYMBOL_IDS[classification] = (id_int(symbol.Id),
+                                   _elem_name(symbol.Family))
     return (symbol, '')
 
 
@@ -3456,8 +3701,17 @@ def reload_carrier_family(classification):
     BEC Bridge PF). The overwrite keeps every instance, its circuit and its
     BEC Bridge Load / Voltage values; the new parameter arrives at 1.0.
     Needs an open transaction. Returns a problem string, or None on success.
+
+    A model whose carrier family for this classification was renamed is not
+    reloaded: the .rfa would arrive as a second family beside it.
     """
     name = family_name(classification)
+    current = _model_carrier_family(classification)
+    if current is not None and _elem_name(current) != name:
+        return ('the model uses the renamed carrier family "{0}"; '
+                'families/{1}.rfa was not loaded, as it would add a second '
+                'family -- add {2} to "{0}" by hand'.format(
+                    _elem_name(current), name, PF_PARAM))
     path = family_path(classification)
     if not os.path.isfile(path):
         return 'families/{0}.rfa is missing'.format(name)
@@ -3507,23 +3761,26 @@ def _tag(new_dp, row):
     if p.IsReadOnly:
         return 'Comments parameter is read-only'
     try:
-        route = getattr(row, 'route', '')
-        marker = None
-        if route == 'linked_panel':
-            marker = 'BUSBAR' if row.Kind == 'Busbar' else 'SMDP'
-        elif route == 'linked_ds':
-            marker = 'DS'
-        if marker is not None:
-            tag_val = '{0}|{1}|{2}|{3}'.format(
-                COMMENTS_TAG, marker, row.link_instance_id, row.linked_dp_id)
-        else:
-            tag_val = '{0}|{1}|{2}'.format(
-                COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
-        if not p.Set(tag_val):
+        if not p.Set(_tag_value(row)):
             return 'failed to write Comments parameter'
     except Exception as ex:
         return 'could not set identity tag: {0}'.format(ex)
     return None
+
+
+def _tag_value(row):
+    """The Comments tag a row's copy carries (an update compares against it)."""
+    route = getattr(row, 'route', '')
+    marker = None
+    if route == 'linked_panel':
+        marker = 'BUSBAR' if row.Kind == 'Busbar' else 'SMDP'
+    elif route == 'linked_ds':
+        marker = 'DS'
+    if marker is not None:
+        return '{0}|{1}|{2}|{3}'.format(
+            COMMENTS_TAG, marker, row.link_instance_id, row.linked_dp_id)
+    return '{0}|{1}|{2}'.format(
+        COMMENTS_TAG, row.link_instance_id, row.linked_dp_id)
 
 
 # =============================================================================
@@ -3723,11 +3980,11 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
     processed_rows = []
     compare_panels = []
     try:
-        # The first linked SMDP / busbar is committed and verified before any
-        # later row.
-        pilot = next((r for r in selected if r.route == 'linked_panel'), None)
-        order = ([pilot] if pilot is not None else []) + [
-            r for r in selected if r is not pilot]
+        # The first NEW linked SMDP / busbar copy is the pilot: committed and
+        # verified before any later row, and its failure stops the run.
+        # Updates of existing copies go first; one that fails rolls back
+        # alone and the run carries on.
+        order, pilot = connect_run_order(selected)
         for index, row in enumerate(order):
             tx = Transaction(doc, 'Panel Load Bridge -- {0}'.format(row.PanelName))
             _quiet(tx)
@@ -3781,6 +4038,11 @@ def run_connect_mode(rows, mdp_choice, workset_choice):
                         row.Kind, '; '.join(mismatches))
                     log.append('{0}: {1}'.format(row.PanelName, stopped))
                     break
+            elif row.route == 'linked_panel' and row.existing_id is not None:
+                for mismatch in _verify_linked_smdp_copy(row, panel,
+                                                         target_mdp):
+                    log.append('WARN {0}: {1}'.format(row.PanelName,
+                                                      mismatch))
         assimilate(group)
     except Exception as ex:
         safe_rollback(group)
@@ -3969,7 +4231,15 @@ def main():
         output.print_md('**[SKIP] {0} linked DP(s) not built: the run above '
                         'was cancelled or stopped.**'.format(len(fill_rows)))
     compare_with_source(built)
-    merge_duplicate_distribution_systems()
+    # Only a new copy brings a renamed distribution system; a run that only
+    # updated existing copies must not re-point the team's boards.
+    linked_routes = ('linked_panel', 'linked_dp', 'linked_ds')
+    new_copy = any(
+        (r.route in linked_routes and r.existing_id is None) or
+        any(c.existing_id is None for c in getattr(r, 'child_rows', None) or [])
+        for r in selected)
+    if new_copy:
+        merge_duplicate_distribution_systems()
     output.print_md('**[4] Done.**')
 
 
