@@ -125,7 +125,8 @@ def sync(doc, payload):
     try:
         applied = []
         if data['edits']:
-            done = apply_edits(doc, [(edit['id'], edit['field'], edit['value']) for edit in data['edits']])
+            done = apply_edits(doc, [(edit['id'], edit['field'], edit['value'], edit.get('old'))
+                                     for edit in data['edits']])
             applied = done['applied']
             details.extend(done['details'])
             problems.extend(done['details'])

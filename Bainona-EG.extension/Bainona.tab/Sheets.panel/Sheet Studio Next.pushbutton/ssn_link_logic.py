@@ -632,7 +632,8 @@ def build_plan(items, link):
                            'record': make_record(u'', row, link)})
             continue
         for change in item['changes']:
-            edits.append({'id': sheet['id'], 'field': change['key'], 'value': change['new']})
+            # 'old': the value compare_info read; ssn_apply refuses the cell if Revit has changed since.
+            edits.append({'id': sheet['id'], 'field': change['key'], 'value': change['new'], 'old': change['old']})
         records.append({'id': sheet['id'], 'unique_id': sheet['unique_id'],
                         'fields': [change['key'] for change in item['changes']],
                         'record': make_record(sheet['unique_id'], row, link)})

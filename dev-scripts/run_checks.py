@@ -92,6 +92,7 @@ CHECKS = (
     ('test_revisions_engine.py', os.path.join('dev-scripts', 'test_revisions_engine.py')),
     ('test_revision_clouds.py', os.path.join('dev-scripts', 'test_revision_clouds.py')),
     ('test_ssn_revisions_plan.py', os.path.join('dev-scripts', 'test_ssn_revisions_plan.py')),
+    ('test_ssn_stale.py', os.path.join('dev-scripts', 'test_ssn_stale.py')),
     ('test_sheet_sets.py', os.path.join('dev-scripts', 'test_sheet_sets.py')),
     ('test_sheet_studio_p5_p7.py', os.path.join('dev-scripts', 'test_sheet_studio_p5_p7.py')),
     ('test_sheet_studio_phase_wires.py', os.path.join('dev-scripts', 'test_sheet_studio_phase_wires.py')),

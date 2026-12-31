@@ -2,6 +2,14 @@
 
 Use a **copy** of a model. Changes under `lib/` need a full Revit restart.
 
+## Changed in Revit since the list was read (1.14.1.0)
+
+| # | Do | Expect |
+|---|---|---|
+| F1 | Type a new name in the grid, change the same sheet's name in Properties, Apply | The cell is not written, stays waiting in red and shows the name it has now; other edits are applied |
+| F2 | Apply again | The typed name is written |
+| F3 | The same with one of three renumbered sheets | No sheet is renumbered, each says why |
+
 ## Last gaps against the old tool (1.14.0.0)
 
 Tested by Claude on 31.12.2026 in Revit 2024, on a copy of Revit's sample project (65 sheets): 89 checks, among them a real PDF
