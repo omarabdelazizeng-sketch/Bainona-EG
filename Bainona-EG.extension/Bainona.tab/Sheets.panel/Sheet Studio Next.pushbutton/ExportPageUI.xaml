@@ -89,7 +89,7 @@
                         <DataGridTemplateColumn Header="Name" SortMemberPath="Name" Width="*" MinWidth="110" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Name}"><TextBlock Text="{Binding Name}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Format" SortMemberPath="Format" Width="66" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Format" SortMemberPath="Format" Width="80" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="3" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Format}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                             </Border>
@@ -108,7 +108,7 @@
                         <DataGridTemplateColumn Header="Paper" CanUserSort="False" Width="70" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}" ToolTip="{Binding Paper}"><TextBlock Text="{Binding Paper}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Orientation" CanUserSort="False" Width="86" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <DataGridTemplateColumn Header="Orientation" CanUserSort="False" Width="104" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <Border Style="{StaticResource SSE_Cell}"><TextBlock Text="{Binding Orientation}" Style="{StaticResource SSE_Text}"/></Border>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="118" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>

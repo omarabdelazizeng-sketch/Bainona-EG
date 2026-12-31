@@ -766,12 +766,26 @@ class ExportPage(UserControl):
             rows = [rows[index] for index in view.sorted_positions([getattr(row, key, u'') for row in rows], descending)]
         self._shown = rows
         current = list(self._collection)
-        if len(current) == len(rows) and all(old is new for old, new in zip(current, rows)):
-            self.UI_files_grid.Items.Refresh()  # Keeps selection and scroll position.
-        else:
-            self._collection.Clear()
-            for row in rows:
-                self._collection.Add(row)
+        gone = view.removed_positions([id(row) for row in current], [id(row) for row in rows])
+        if gone is not None:  # Same rows, or some left out: remove only those (keeps selection and scroll).
+            for index in reversed(gone):
+                self._collection.RemoveAt(index)
+            self.UI_files_grid.Items.Refresh()
+            return
+        grid = self.UI_files_grid
+        scroller = grid.Template.FindName('DG_ScrollViewer', grid) if grid.Template is not None else None
+        top = int(scroller.VerticalOffset) if scroller is not None and scroller.CanContentScroll else 0
+        selected = [id(row) for row in grid.SelectedItems]
+        self._collection.Clear()
+        for row in rows:
+            self._collection.Add(row)
+        keep, first = view.kept_view([id(row) for row in current], [id(row) for row in rows], selected, top)
+        by_id = dict((id(row), row) for row in rows)
+        for key in keep:
+            grid.SelectedItems.Add(by_id[key])
+        if first is not None and scroller is not None:
+            scroller.UpdateLayout()
+            scroller.ScrollToVerticalOffset(first)  # Rows scroll one item per unit.
 
     def _view_changed(self):
         self._commit_cell()
@@ -814,7 +828,8 @@ class ExportPage(UserControl):
         self._sort = view.next_sort(self._sort[0], self._sort[1], key)
         for column in self.UI_files_grid.Columns:
             column.SortDirection = None
-        args.Column.SortDirection = ListSortDirection.Descending if self._sort[1] else ListSortDirection.Ascending
+        if self._sort[0]:  # A third click: the export order again, no arrow.
+            args.Column.SortDirection = ListSortDirection.Descending if self._sort[1] else ListSortDirection.Ascending
         self._view_changed()
 
     def _empty_text(self, sources, chosen):

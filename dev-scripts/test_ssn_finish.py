@@ -45,8 +45,35 @@ class GeometryTests(unittest.TestCase):
     def test_small_screen_shrinks_window_and_minimum(self):
         placed = logic.place_window(None, [SMALL], SMALL, (1400, 820), (1140, 620))
         self.assertEqual((placed['width'], placed['height']), (1000, 704))
-        self.assertEqual((placed['min_width'], placed['min_height']), (1000, 620))
+        values = logic.window_values(placed, 1.0)
+        self.assertEqual((values['MinWidth'], values['MinHeight']), (1000, 620))
         self.assertEqual((placed['left'], placed['top']), (12, 12))
+
+    def test_old_records_are_not_read(self):
+        self.assertIsNone(self.record(version=1))
+        self.assertIsNotNone(self.record(version=2))
+
+    def test_each_screen_uses_its_own_scale(self):
+        # Device pixels: a 100 % screen on the left, a 150 % laptop (2880 x 1800) on the right.
+        left, laptop = (0, 0, 1920, 1040, 1.0), (1920, 0, 4800, 1740, 1.5)
+        placed = logic.place_window(None, [left, laptop], laptop, (1400, 820), (1140, 620))
+        self.assertEqual((placed['width'], placed['height'], placed['scale']), (2100, 1230, 1.5))
+        self.assertEqual((placed['left'], placed['top']), (1920 + 390, 255))
+        # Saved on the laptop in device pixels: it comes back there, not centred on another screen.
+        record = self.record(left=2900, top=200, width=1800, height=1200)
+        placed = logic.place_window(record, [left, laptop], left, (1400, 820), (1140, 620))
+        self.assertEqual((placed['left'], placed['top'], placed['width'], placed['height']), (2900, 200, 1800, 1200))
+        # The margin is 12 DIPs at that screen's scale (18 px).
+        placed = logic.place_window(self.record(left=4000, top=600, width=1800, height=1200), [left, laptop], left,
+                                    (1400, 820), (1140, 620))
+        self.assertEqual((placed['left'], placed['top']), (4800 - 18 - 1800, 1740 - 18 - 1200))
+
+    def test_window_values_use_the_window_scale(self):
+        placed = {'left': 3000, 'top': 300, 'width': 1800, 'height': 1200, 'min_size': (1140, 620)}
+        values = logic.window_values(placed, 1.5)
+        self.assertEqual((values['Left'], values['Top'], values['Width'], values['Height']), (2000, 200, 1200, 800))
+        self.assertEqual((values['MinWidth'], values['MinHeight']), (1140, 620))
+        self.assertEqual(logic.window_values(dict(placed, width=900), 1.5)['MinWidth'], 600)
 
     def test_saved_place_comes_back(self):
         placed = logic.place_window(self.record(left=2000, top=100), [MAIN, RIGHT], MAIN, (1400, 820), (1140, 620))
@@ -72,7 +99,7 @@ class GeometryTests(unittest.TestCase):
     def test_record_saves_normal_size(self):
         record = logic.geometry_record(10, 20, 1200.5, 700, True)
         self.assertEqual(record, {'left': 10, 'top': 20, 'width': 1200.5, 'height': 700, 'maximized': True,
-                                  'version': 1})
+                                  'version': 2})
         self.assertIsNone(logic.geometry_record(None, None, None, None, False))
         self.assertIsNone(logic.geometry_record(0, 0, float('-inf'), 700, False))
 
@@ -124,11 +151,52 @@ class SortTests(unittest.TestCase):
         self.assertEqual(logic.sorted_positions(values, True), [4, 0, 1, 3, 2])
         self.assertEqual(logic.sorted_positions([]), [])
 
-    def test_second_click_reverses(self):
+    def test_second_click_reverses_third_goes_back(self):
         self.assertEqual(logic.next_sort(None, False, 'Number'), ('Number', False))
         self.assertEqual(logic.next_sort('Number', False, 'Number'), ('Number', True))
-        self.assertEqual(logic.next_sort('Number', True, 'Number'), ('Number', False))
+        self.assertEqual(logic.next_sort('Number', True, 'Number'), (None, False))
         self.assertEqual(logic.next_sort('Number', True, 'Name'), ('Name', False))
+
+
+class RefillTests(unittest.TestCase):
+    def test_removed_positions(self):
+        self.assertEqual(logic.removed_positions([1, 2, 3, 4], [1, 2, 3, 4]), [])
+        self.assertEqual(logic.removed_positions([1, 2, 3, 4], [1, 3]), [1, 3])
+        self.assertEqual(logic.removed_positions([1, 2, 3], []), [0, 1, 2])
+        self.assertIsNone(logic.removed_positions([1, 2, 3], [3, 1]))     # Another order.
+        self.assertIsNone(logic.removed_positions([1, 2], [1, 2, 5]))     # A row comes in.
+        self.assertIsNone(logic.removed_positions([], [1]))
+
+    def test_kept_view(self):
+        old, new = [1, 2, 3, 4, 5, 6], [6, 5, 4, 2]
+        self.assertEqual(logic.kept_view(old, new, [3, 2, 6], 2), ([6, 2], 2))  # Row 3 is gone: row 4 is the top.
+        self.assertEqual(logic.kept_view(old, new, [], 0), ([], 3))
+        self.assertEqual(logic.kept_view(old, [1], [], 4), ([], None))
+
+
+class MenuTypingTests(unittest.TestCase):
+    def test_typed_text(self):
+        self.assertEqual(logic.typed_text(u'd', False, u'issue '), u'issue d')
+        self.assertEqual(logic.typed_text(u'd', False, u''), u'd')
+        self.assertIsNone(logic.typed_text(u'd', True, u'issue'))          # The box has it already.
+        self.assertIsNone(logic.typed_text(u' ', False, u'issue'))         # Space goes by its key.
+        for control in (u'\x1b', u'\r', u'\b', u'\t', u'', None):
+            self.assertIsNone(logic.typed_text(control, False, u'x'), repr(control))
+
+    def test_typed_key(self):
+        self.assertEqual(logic.typed_key('Back', False, u'date'), u'dat')
+        self.assertEqual(logic.typed_key('Space', False, u'date'), u'date ')
+        self.assertIsNone(logic.typed_key('Space', False, u''))            # Ticks the highlighted entry.
+        self.assertIsNone(logic.typed_key('Back', False, u''))
+        self.assertIsNone(logic.typed_key('Space', True, u'date'))         # The box types it itself.
+        self.assertIsNone(logic.typed_key('Enter', False, u'date'))
+
+    def test_space_ticks_the_highlighted_entry_only_with_an_empty_box(self):
+        self.assertTrue(logic.space_ticks(False, u''))
+        self.assertFalse(logic.space_ticks(False, u'date'))   # Typed into the box instead.
+        self.assertFalse(logic.space_ticks(True, u''))        # The box has the keyboard.
+        menus = _read('ssn_menus.py')
+        self.assertIn('entry.RaiseEvent(RoutedEventArgs(MenuItem.ClickEvent, entry))', menus)
 
 
 class PaperTests(unittest.TestCase):
@@ -162,6 +230,11 @@ class WiringTests(unittest.TestCase):
             self.assertIn('SortMemberPath="{0}"'.format(member), xaml)
         for header in ('Paper', 'Orientation'):
             self.assertIn('Header="{0}"'.format(header), xaml)
+        widths = dict((m.group(1), int(m.group(2))) for m in re.finditer(r'Header="(\w+)"[^>]*?Width="(\d+)"', xaml))
+        self.assertGreaterEqual(widths['Format'], 80)        # Header text and sort arrow not cut off.
+        self.assertGreaterEqual(widths['Orientation'], 104)
+        self.assertIn('self._collection.RemoveAt(index)', code)  # A row that leaves is removed alone.
+        self.assertIn('if self._sort[0]:', code)                 # Third click: no arrow.
         for handler in ('UIe_show_changed', 'UIe_files_search', 'UIe_show_all', 'UIe_files_sorting'):
             self.assertIn('def {0}(self, sender, args)'.format(handler), code)
         # The export takes every planned row, not only the shown ones.
@@ -173,12 +246,25 @@ class WiringTests(unittest.TestCase):
         for line in ('self._fit = WindowFit(self)', 'add_tick_items(self, menu)', 'ColumnSearch(self, menu)'):
             self.assertEqual(source.count(line), 1, line)
 
+    def test_column_menu_search_stays_above_the_entries(self):
+        xaml, menus = _read('SheetStudioNextUI.xaml'), _read('ssn_menus.py')
+        style = re.search(r'<Style x:Key="SSN_ColumnMenu".*?</Style>', xaml, re.S).group(0)
+        self.assertLess(style.index('Content="{TemplateBinding Tag}"'), style.index('<ScrollViewer'))
+        for line in ("menu.Style = window.Resources['SSN_ColumnMenu']", 'menu.Tag = box',
+                     'menu.PreviewTextInput += self.UIe_menu_text', 'menu.PreviewKeyDown += self.UIe_menu_key',
+                     'menu.PreviewTextInput -= self.UIe_menu_text', 'menu.PreviewKeyDown -= self.UIe_menu_key'):
+            self.assertIn(line, menus)
+        self.assertNotIn('menu.Items.Insert(0', menus)  # The box is no longer an entry that scrolls away.
+
     def test_menus_and_fit_use_no_revit(self):
         for name in ('ssn_menus.py', 'ssn_window_fit.py', 'ssn_finish_logic.py'):
             self.assertNotIn('Autodesk', _read(name))
         fit = _read('ssn_window_fit.py')
         self.assertIn('logic.place_window(', fit)
         self.assertNotRegex(fit, r'(?m)^\s*except\s*:')
+        # Each screen's own scale, and today's way when it cannot be read.
+        self.assertIn('GetDpiForMonitor', fit)
+        self.assertIn('scales = [now] * len(Screen.AllScreens)', fit)
 
 
 if __name__ == '__main__':

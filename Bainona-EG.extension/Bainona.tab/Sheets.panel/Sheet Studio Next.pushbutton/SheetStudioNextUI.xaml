@@ -21,6 +21,17 @@
                 </Border>
             </ControlTemplate></Setter.Value></Setter>
         </Style>
+        <!-- Column menu only: its search box (Tag, set in ssn_menus) stays above the scrolling entries. -->
+        <Style x:Key="SSN_ColumnMenu" TargetType="ContextMenu" BasedOn="{StaticResource SSN_Menu}">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="4">
+                    <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Top" Content="{TemplateBinding Tag}" Margin="0,0,0,4"/>
+                        <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="SSN_MenuItem" TargetType="MenuItem">
             <Setter Property="Background" Value="{DynamicResource BgCard}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>

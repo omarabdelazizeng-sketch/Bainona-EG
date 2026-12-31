@@ -26,9 +26,12 @@ def _finite(value, low, high):
     return value
 
 
+GEOMETRY_VERSION = 2  # Device pixels: each screen may have its own scaling.
+
+
 def read_geometry(data):
     """The saved record, or None when anything in it is missing or wrong."""
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or data.get('version', GEOMETRY_VERSION) != GEOMETRY_VERSION:
         return None
     out = {}
     for key, low, high in LIMITS:
@@ -40,16 +43,21 @@ def read_geometry(data):
 
 
 def geometry_record(left, top, width, height, maximized):
-    """What is saved on close (the normal-state size); None when the numbers are not usable."""
+    """What is saved on close (the normal-state size, device pixels); None when the numbers are not usable."""
     record = read_geometry({'left': left, 'top': top, 'width': width, 'height': height,
                             'maximized': bool(maximized)})
     if record is not None:
-        record['version'] = 1
+        record['version'] = GEOMETRY_VERSION
     return record
 
 
+def _scale(area):
+    """Device pixels per DIP of a work area (left, top, right, bottom[, scale]) in device pixels."""
+    return float(area[4]) if len(area) > 4 and area[4] else 1.0
+
+
 def _overlap(rect, area):
-    left, top, right, bottom = area
+    left, top, right, bottom = area[:4]
     width = min(rect[2], right) - max(rect[0], left)
     height = min(rect[3], bottom) - max(rect[1], top)
     return width * height if width > 0 and height > 0 else 0
@@ -69,25 +77,37 @@ def pick_area(record, areas):
 
 
 def place_window(record, areas, home, size, min_size, margin=12):
-    """Size, place and minimum size of the window, all in DIPs.
+    """Place of the window in device pixels, worked out on one screen at its own scale.
 
-    record: read_geometry() of the saved file or None. areas: work areas of the screens now.
-    home: the work area to centre on (the screen Revit is on). size / min_size: the XAML values.
+    record: read_geometry() of the saved file or None. areas: work areas of the screens now,
+    (left, top, right, bottom, scale) in device pixels. home: the work area to centre on (Revit's screen).
+    The saved record is in device pixels too. size / min_size / margin: DIPs, turned with the scale of
+    the chosen screen. window_values() turns the result into the window's numbers.
     """
     area = pick_area(record, areas)
     positioned = area is not None
     area = area or home
-    width, height = (record['width'], record['height']) if record else size
+    scale = _scale(area)
+    width, height = (record['width'], record['height']) if record else (size[0] * scale, size[1] * scale)
     # fit_geometry keeps 'top' at 0 or more; shift so a screen above the main one works too.
     shift = area[1]
     geometry = {'width': width, 'height': height, 'left': record['left'] if positioned else 0,
                 'top': (record['top'] if positioned else 0) - shift}
-    fitted = fit_geometry(geometry, (area[0], 0, area[2], area[3] - shift), positioned, margin)
+    fitted = fit_geometry(geometry, (area[0], 0, area[2], area[3] - shift), positioned, margin * scale)
     fitted['top'] += shift
-    fitted['min_width'] = min(min_size[0], fitted['width'])
-    fitted['min_height'] = min(min_size[1], fitted['height'])
+    fitted['scale'] = scale
+    fitted['min_size'] = tuple(min_size)
     fitted['maximized'] = bool(record and record['maximized'])
     return fitted
+
+
+def window_values(placed, now):
+    """Left, Top, Width, Height, MinWidth, MinHeight in DIPs for a window whose own scale is now
+    (device pixels per DIP). Each number is turned with the scale WPF itself uses for it."""
+    now = float(now) or 1.0
+    width, height = placed['width'] / now, placed['height'] / now
+    return {'Left': placed['left'] / now, 'Top': placed['top'] / now, 'Width': width, 'Height': height,
+            'MinWidth': min(placed['min_size'][0], width), 'MinHeight': min(placed['min_size'][1], height)}
 
 
 # ================================================================ export file list: Show, search, sort
@@ -125,6 +145,30 @@ def words_match(text, query):
     return all(word in text for word in text_type(query or u'').lower().split())
 
 
+def typed_text(text, box_focused, box_text):
+    """Column menu: the search text after a character typed while another entry has the keyboard;
+    None leaves the event alone. A space is handled as a key (typed_key)."""
+    if box_focused or not text or text == u' ' or any(ord(char) < 32 or ord(char) == 127 for char in text):
+        return None
+    return (box_text or u'') + text
+
+
+def typed_key(key, box_focused, box_text):
+    """Column menu: the search text after Back or Space pressed while another entry has the keyboard;
+    None leaves the key alone (Space then ticks the highlighted entry)."""
+    if box_focused or not box_text:
+        return None
+    if key == 'Back':
+        return box_text[:-1]
+    return box_text + u' ' if key == 'Space' else None
+
+
+def space_ticks(box_focused, box_text):
+    """Column menu: Space ticks the highlighted entry (WPF menus only do that on Enter) when the box
+    neither has the keyboard nor any text."""
+    return not box_focused and not box_text
+
+
 def search_hit(item, query):
     return words_match(u' '.join(text_type(item.get(key) or u'') for key in ('number', 'name', 'filename')), query)
 
@@ -152,8 +196,33 @@ def sorted_positions(values, descending=False):
 
 
 def next_sort(current, descending, clicked):
-    """(key, descending) after a click on a column header: a second click reverses."""
-    return (clicked, not descending) if clicked == current else (clicked, False)
+    """(key, descending) after a click on a column header: a second click reverses, a third goes back
+    to the export order (None, False)."""
+    if clicked != current:
+        return clicked, False
+    return (clicked, True) if not descending else (None, False)
+
+
+def removed_positions(old, new):
+    """Indexes to remove from old so that it becomes new; None when new is not old with some left out
+    (same order). [] when they are the same."""
+    gone, at = [], 0
+    for index, value in enumerate(old):
+        if at < len(new) and new[at] == value:
+            at += 1
+        else:
+            gone.append(index)
+    return gone if at == len(new) else None
+
+
+def kept_view(old, new, selected, top):
+    """After a refill: the selected items still shown (new order) and the index in new of the first
+    old row from top on that is still shown (None when there is none)."""
+    where = dict((value, index) for index, value in enumerate(new))
+    chosen = set(selected)
+    keep = [value for value in new if value in chosen]
+    first = next((where[value] for value in old[max(0, top):] if value in where), None)
+    return keep, first
 
 
 def empty_note(choice, query):
