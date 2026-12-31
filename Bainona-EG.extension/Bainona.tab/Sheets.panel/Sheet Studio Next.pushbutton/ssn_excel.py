@@ -233,7 +233,7 @@ class ExcelMenu(object):
 
     def stage(self, items):
         window = self.window
-        window._staged.update(dict(((item['id'], item['field']), item['value']) for item in items))
+        window._stage_all([(item['id'], item['field'], item['value']) for item in items])
         window._revalidate()
         window._refresh_view()
         window._update_status()

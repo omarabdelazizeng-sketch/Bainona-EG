@@ -210,6 +210,7 @@ class SheetStudioWindow(OABaseWindow):
         self._edit_keys = {}
         self._tb_types, self._revisions, self._rev_by_id = [], [], {}
         self._staged = {}  # (sheet id, field) -> staged value
+        self._staged_from = {}  # same key -> value the list had when staged, kept across a Refresh
         self._problems = {}  # (sheet id, field) -> validation reason (blocks Apply)
         self._failed = {}  # (sheet id, field) -> reason from the last Apply (stays staged)
         self._sent = set()  # keys of an Apply request still in flight
@@ -430,6 +431,9 @@ class SheetStudioWindow(OABaseWindow):
         new_ids = set(data.get('new_ids') or ())
         # After New sheet / Duplicate only the new sheets are ticked, ready for the next action.
         ticked = new_ids or set(row.Id for row in self._rows if row.IsSelected)
+        for key in self._staged:
+            # A Refresh must not hide that the value under a waiting edit has changed.
+            self._staged_from.setdefault(key, self._read_value(*key))
         self._all_data = list(data['rows'])
         self._rows = [SheetRow(r, r['id'] in ticked) for r in self._all_data]
         self._row_by_id = dict((row.Id, row) for row in self._rows)
@@ -502,6 +506,8 @@ class SheetStudioWindow(OABaseWindow):
             for sid, field, reason in report.get('failed', ()):
                 if (sid, field) in self._staged:
                     self._failed[(sid, field)] = reason
+            for key in report.get('stale', ()):
+                self._staged_from.pop(tuple(key), None)  # The user is told: the new list value counts from here.
             self._sent = set()
         # Sheets that vanished take their edits with them; values now equal to
         # the model (e.g. someone else made the same change) are no longer edits.
@@ -510,6 +516,9 @@ class SheetStudioWindow(OABaseWindow):
             if row is None or self._same(row, key[1], self._staged[key]):
                 self._staged.pop(key, None)
                 self._failed.pop(key, None)
+        for key in list(self._staged_from):
+            if key not in self._staged:
+                self._staged_from.pop(key)
 
     def _build_param_columns(self):
         grid = self.UI_sheets_grid
@@ -717,6 +726,7 @@ class SheetStudioWindow(OABaseWindow):
                 continue
             key = (row.Id, field)
             self._failed.pop(key, None)
+            self._staged_from.pop(key, None)
             if self._same(row, field, value):
                 self._staged.pop(key, None)
             else:
@@ -728,6 +738,12 @@ class SheetStudioWindow(OABaseWindow):
         if skipped:
             message += u' · {0} read-only skipped'.format(counted(skipped, 'cell'))
         self._set_message(message + note)
+
+    def _stage_all(self, edits):
+        """Stage ready (sheet id, field, value) edits: Rename and Excel import."""
+        for sid, field, value in edits:
+            self._staged_from.pop((sid, field), None)
+            self._staged[(sid, field)] = value
 
     def _revalidate(self):
         """Duplicate numbers, empty numbers, forbidden and hidden characters block Apply."""
@@ -1600,7 +1616,7 @@ class SheetStudioWindow(OABaseWindow):
                                              self._has_collections, specs)
             if edits:
                 # Same path as typed edits: one renumber method, and a refused one stays red.
-                self._staged.update(dict(((sid, field), value) for sid, field, value in edits))
+                self._stage_all(edits)
                 self._revalidate()
                 self._refresh_view()
                 self._send_staged([(sid, field) for sid, field, unused in edits])
@@ -1624,7 +1640,7 @@ class SheetStudioWindow(OABaseWindow):
         self._commit_active()
         if self._staged and not self._sent and self._confirm(
                 u'Discard {0}? The model is not touched.'.format(counted(len(self._staged), 'staged change'))):
-            self._staged, self._problems, self._failed = {}, {}, {}
+            self._staged, self._staged_from, self._problems, self._failed = {}, {}, {}, {}
             self._revalidate()
             self._refresh_view()
             self._set_message(u'Edits discarded')
@@ -1685,8 +1701,29 @@ class SheetStudioWindow(OABaseWindow):
             self._set_message(u'Revit is busy — try Apply again in a moment')
             return
         self._sent = set(keys)
-        self._submit_write(('apply', tuple((sid, field, self._staged[(sid, field)]) for sid, field in keys)))
+        # Each edit carries the value the grid had: ssn_apply refuses a cell changed in Revit since.
+        self._submit_write(('apply', tuple((sid, field, self._staged[(sid, field)], self._value_staged_from(sid, field))
+                                           for sid, field in keys)))
         self._update_buttons()
+
+    def _value_staged_from(self, sid, field):
+        value = self._staged_from.get((sid, field))
+        return self._read_value(sid, field) if value is None else value
+
+    def _read_value(self, sid, field):
+        """The value as the last snapshot read it, in the snapshot's own form; None when it has none."""
+        row = self._row_by_id.get(sid)
+        if row is None:
+            return None
+        data = row.data
+        if field in ('number', 'name'):
+            return data.get(field)
+        if field == 'title_block':
+            return tuple(sorted(set(block['type_id'] for block in data.get('title_blocks') or [])))
+        if field == 'revisions':
+            return tuple(sorted(data.get('additional_revisions', [])))
+        params = data.get('params', {})
+        return params[field] if field in params else None
 
     # ================================================================ sets
     @_ui_guard('Sets')
