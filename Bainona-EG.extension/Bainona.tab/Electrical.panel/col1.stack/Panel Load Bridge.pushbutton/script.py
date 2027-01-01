@@ -2747,8 +2747,8 @@ def offer_leftover_cleanup():
 def delete_leftover_loads(loose):
     """Delete the loose carriers and their empty circuits in one undo step.
 
-    Rolled back whole if Revit would take a board, another fixture or another
-    circuit with them.
+    Rolled back whole if Revit would take any other family instance (a board,
+    a device) or another circuit with them.
     """
     skipped = {}
     doomed = {}
@@ -2771,11 +2771,9 @@ def delete_leftover_loads(loose):
                         if key not in doomed for c in ids)
     circuits -= kept_circuits
     keep = set()
-    for category in (BuiltInCategory.OST_ElectricalEquipment,
-                     BuiltInCategory.OST_ElectricalFixtures,
-                     BuiltInCategory.OST_ElectricalCircuit):
-        for elem_id in (FilteredElementCollector(doc).OfCategory(category)
-                        .WhereElementIsNotElementType().ToElementIds()):
+    for kind in (FamilyInstance, ElectricalSystem):
+        for elem_id in (FilteredElementCollector(doc).OfClass(kind)
+                        .ToElementIds()):
             keep.add(id_int(elem_id))
     keep -= set(doomed)
     keep -= circuits
@@ -2792,7 +2790,7 @@ def delete_leftover_loads(loose):
         deleted = set(id_int(e) for e in doc.Delete(ids))
         lost = deleted & keep
         if lost:
-            raise Exception('{0} other electrical element(s) would be deleted '
+            raise Exception('{0} other element(s) would be deleted '
                             'too'.format(len(lost)))
         commit(t)
     except Exception:
