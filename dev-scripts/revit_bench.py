@@ -75,8 +75,10 @@ def _is_ancestor(bench, older, newer):
 def fetch(bench, branch):
     """Fetch origin/<branch>; '' if it worked, else git's error."""
     # Without --no-write-fetch-head a failed fetch empties FETCH_HEAD, which recent_sync() reads.
+    # LC_ALL=C: recent_sync() looks for git's English message, and git may be translated.
     result = subprocess.run(['git', 'fetch', '--quiet', '--no-write-fetch-head', 'origin', branch], cwd=bench,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
+                            env=dict(os.environ, LC_ALL='C'))
     return '' if result.returncode == 0 else result.stderr.strip() or 'git fetch failed'
 
 

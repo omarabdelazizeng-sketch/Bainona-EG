@@ -119,6 +119,19 @@ def check_offline(root, bench, worktree, good_url):
     run(['git', 'remote', 'set-url', 'origin', good_url], bench)
     run(['git', 'push', '--quiet', 'origin', '--delete', 'remote/only'], other)
     assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
+    # The same on a PC whose git speaks another language, unless it is asked for English.
+    real_run = subprocess.run
+
+    def french_run(args, **kwargs):
+        result = real_run(args, **kwargs)
+        if (kwargs.get('env') or {}).get('LC_ALL') != 'C' and result.stderr and 'fetch' in args:
+            result.stderr = result.stderr.replace("couldn't find remote ref", 'impossible de trouver la reference distante')
+        return result
+    subprocess.run = french_run
+    try:
+        assert 'stale' in refused(rb.cmd_branch, worktree, 'remote/only')
+    finally:
+        subprocess.run = real_run
 
 
 def main():
