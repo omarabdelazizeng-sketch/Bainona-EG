@@ -160,3 +160,14 @@ classification that is new in the source. Work on a copy of the model; full Revi
 | PLB-T11-10 (U6) | Any run with copies. | Compare with source has the column Load after diversity (copy feeder apparent x power factor / source estimated demand), aligned under its header, n/a for a copy with no feeder, bold + DIFF outside the tolerance. |
 | PLB-T11-11 | A source circuit that feeds a device and an empty control panel family (podium ESMDB-B2 circuit 12, SEF-B02-02, 45 kW). Rerun its copy. | The 45 kW is on the copy's HVAC carriers: connected 265.13 / 265.13 kW, demand 206.39 / 206.39 kW, result OK. (Before: 220.13 / 265.13, DIFF.) |
 | PLB-T11-12 | Disconnect the panel of an existing stand-in's feeder circuit, then rerun. | The same circuit is given the board again (same id); no second circuit and no "no unused electrical power connector" failure. |
+
+## T12 -- Leftover loads (pending test)
+
+| ID | Case | Expected result |
+|---|---|---|
+| PLB-T12-01 | Delete a copied board in Revit, then start the tool and answer Yes. | The dialog counts its loads. They and their empty circuits are deleted in one undo step; every other board keeps its loads, circuits and totals. |
+| PLB-T12-02 | Same, answer No. | Nothing is deleted, one line in the report, the tool goes on. |
+| PLB-T12-03 | Paste copied loads without their board, start the tool. | They are counted (no circuit) and deleted on Yes. |
+| PLB-T12-04 | Another user has borrowed some leftover loads. | Those are skipped with the user's name; the rest are deleted. |
+| PLB-T12-05 | A real device sits on a circuit with no panel, together with a leftover load. | Neither is counted nor deleted. |
+| PLB-T12-06 | No leftover loads. | No dialog, no extra line. |

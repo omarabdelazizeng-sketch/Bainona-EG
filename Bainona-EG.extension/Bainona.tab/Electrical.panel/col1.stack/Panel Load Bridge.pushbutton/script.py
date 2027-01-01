@@ -72,6 +72,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
+- [01.01.2027] pending test -- Leftover loads: deleting a copied board in Revit leaves its small load families behind, on a circuit with no panel, and pasting a board or its loads brings in loads with no circuit; copying the board again then doubled them. The tool now counts them when it starts and offers to delete them with their empty circuits. Loads on a panel are never touched.
 - [31.12.2026] 1.6.3.0 -- Running it again on boards already copied changes only their loads: the carriers' load and power factor are written and carriers are added for a load type that is new in the source; the name, feeder, position, workset and circuits the team set are left alone. A load type that left the source no longer stops the run. A linked SMDP's direct load gets its own diversity (without the DPs it feeds), so the copy matches the source's demand. A circuit that ends at an empty control panel is counted (45 kW was missing on ESMDB-B2). A failed update rolls back that board only and the run goes on. Carrier families renamed in the model (BEC_Load_...) are reused instead of loading a second set, and a real device wired to a board is never treated as a carrier. Compare with source gets a Load after diversity column. Tested in Revit 2024.2 on a copy of the FDM model. Shared lib files changed, full Revit restart required.
 - [02.12.2026] 1.6.2.0 -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [09.12.2026] 1.6.1.0 -- Duplicate distribution systems merged: every Build ends by pointing each board that uses a renamed copy ("230/400V-3PH 37", one was made per copied DP; 242 in the FDM model) at the model's own system of that name, then deleting the copies. Only exact copies (same phase, wires and voltages) are merged; the whole step rolls back if a board would lose a circuit. The filter chips use the shared OAFilterChip style. Confirmed live on the FDM model: 232 boards moved, 242 copies deleted, 3827 circuits before and after, 7 systems left.
@@ -148,6 +149,7 @@ from System.Collections.Generic import List
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
+    CheckoutStatus,
     CopyPasteOptions,
     DuplicateTypeAction,
     Element,
@@ -164,6 +166,7 @@ from Autodesk.Revit.DB import (
     IDuplicateTypeNamesHandler,
     IFailuresPreprocessor,
     IFamilyLoadOptions,
+    ModelUpdatesStatus,
     StorageType,
     SubTransaction,
     Transaction,
@@ -172,6 +175,7 @@ from Autodesk.Revit.DB import (
     UnitTypeId,
     UnitUtils,
     Workset,
+    WorksharingUtils,
     XYZ,
 )
 from Autodesk.Revit.DB.Electrical import (
@@ -2621,6 +2625,157 @@ def merge_duplicate_distribution_systems():
                         'were: {0}**'.format(ex))
 
 
+# =============================================================================
+# LEFTOVER LOADS
+# =============================================================================
+#
+# Revit keeps a board's carriers when somebody deletes the board: they stay on
+# a circuit with no panel. Pasting a board or its carriers brings in carriers
+# with no circuit at all. Either way no panel uses them, and the next run
+# places new ones.
+
+def _panel_less_circuits(carrier):
+    """The carrier's circuits when none has a panel; None when one has, or
+    when they cannot be read (a load is never deleted on doubt)."""
+    try:
+        circuits = list(carrier.MEPModel.GetElectricalSystems() or [])
+        if any(c.BaseEquipment is not None for c in circuits):
+            return None
+        return circuits
+    except Exception:
+        return None
+
+
+def _loose_carriers():
+    """{carrier id int: (carrier, [circuit id ints])} for loads no panel uses.
+
+    Left out: pinned or grouped carriers, and any whose circuit also holds
+    something that is not a loose carrier (a real device waiting for a panel).
+    """
+    is_carrier_family = {}
+    found = {}
+    members = {}
+    for inst in (FilteredElementCollector(doc)
+                 .OfCategory(BuiltInCategory.OST_ElectricalFixtures)
+                 .OfClass(FamilyInstance)
+                 .WhereElementIsNotElementType()):
+        family_id = id_int(inst.Symbol.Family.Id)
+        if family_id not in is_carrier_family:
+            is_carrier_family[family_id] = _is_carrier(inst)
+        if not is_carrier_family[family_id]:
+            continue
+        if inst.Pinned or id_int(inst.GroupId) != INVALID_INT:
+            continue
+        circuits = _panel_less_circuits(inst)
+        if circuits is None:
+            continue
+        for circuit in circuits:
+            members[id_int(circuit.Id)] = [id_int(e.Id) for e in circuit.Elements]
+        found[id_int(inst.Id)] = (inst, [id_int(c.Id) for c in circuits])
+    shared = set(c for c, elems in members.items()
+                 if any(e not in found for e in elems))
+    return dict((k, v) for k, v in found.items()
+                if not any(c in shared for c in v[1]))
+
+
+def _not_editable(carrier):
+    """Why this user cannot delete the carrier, or None.
+
+    A detached copy has no other users, and asking Revit there took minutes.
+    """
+    if not doc.IsWorkshared or doc.IsDetached:
+        return None
+    if (WorksharingUtils.GetCheckoutStatus(doc, carrier.Id) ==
+            CheckoutStatus.OwnedByOtherUser):
+        info = WorksharingUtils.GetWorksharingTooltipInfo(doc, carrier.Id)
+        return 'borrowed by {0}'.format(info.Owner or 'another user')
+    if (WorksharingUtils.GetModelUpdatesStatus(doc, carrier.Id) in
+            (ModelUpdatesStatus.UpdatedInCentral,
+             ModelUpdatesStatus.DeletedInCentral)):
+        return 'changed in the central file (reload latest first)'
+    return None
+
+
+def offer_leftover_cleanup():
+    """Ask to delete the loads no panel uses. Silent when there are none."""
+    loose = _loose_carriers()
+    if not loose:
+        return
+    answer = TaskDialog.Show(
+        __title__,
+        '{0} load(s) in this model are not connected to any panel. They were '
+        'left behind when copied boards were deleted or pasted.\n\n'
+        'No panel uses them, so no total changes.\n\n'
+        'Delete them?'.format(len(loose)),
+        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
+        TaskDialogResult.No)
+    if answer != TaskDialogResult.Yes:
+        output.print_md('{0} leftover load(s) kept: no panel uses '
+                        'them.'.format(len(loose)))
+        return
+    try:
+        delete_leftover_loads(loose)
+    except Exception as ex:
+        output.print_md('**[ERROR] Leftover loads were not deleted: '
+                        '{0}**'.format(ex))
+
+
+def delete_leftover_loads(loose):
+    """Delete the loose carriers and their empty circuits in one undo step.
+
+    Rolled back whole if Revit would take a board, another fixture or another
+    circuit with them.
+    """
+    skipped = {}
+    doomed = {}
+    for key, (carrier, circuit_ids) in loose.items():
+        why = _not_editable(carrier)
+        if why:
+            skipped[why] = skipped.get(why, 0) + 1
+        else:
+            doomed[key] = circuit_ids
+    for why in sorted(skipped):
+        output.print_md('**[SKIP] {0} leftover load(s) {1}.**'.format(
+            skipped[why], why))
+    if not doomed:
+        return
+    circuits = set(c for ids in doomed.values() for c in ids)
+    # A skipped load may share its circuit with a deleted one: keep that one.
+    kept_circuits = set(c for key, (_e, ids) in loose.items()
+                        if key not in doomed for c in ids)
+    circuits -= kept_circuits
+    keep = set()
+    for category in (BuiltInCategory.OST_ElectricalEquipment,
+                     BuiltInCategory.OST_ElectricalFixtures,
+                     BuiltInCategory.OST_ElectricalCircuit):
+        for elem_id in (FilteredElementCollector(doc).OfCategory(category)
+                        .WhereElementIsNotElementType().ToElementIds()):
+            keep.add(id_int(elem_id))
+    keep -= set(doomed)
+    keep -= circuits
+
+    t = Transaction(doc, 'Panel Load Bridge -- remove leftover loads')
+    _quiet(t)
+    try:
+        t.Start()
+        # Circuits go in the same call: on their own, each emptied one
+        # raises a warning.
+        ids = List[ElementId]()
+        for key in list(doomed) + list(circuits):
+            ids.Add(make_id(key))
+        deleted = set(id_int(e) for e in doc.Delete(ids))
+        lost = deleted & keep
+        if lost:
+            raise Exception('{0} other electrical element(s) would be deleted '
+                            'too'.format(len(lost)))
+        commit(t)
+    except Exception:
+        safe_rollback(t)
+        raise
+    output.print_md('**[OK] {0} leftover load(s) deleted, with {1} empty '
+                    'circuit(s).**'.format(len(doomed), len(deleted & circuits)))
+
+
 def _circuit_carriers(new_dp, carriers):
     """Circuit each carrier to the stand-in DP, once.
 
@@ -4115,6 +4270,8 @@ def main():
             'contain SMDP (or SMDB) or MDP (or MDB, MSMDB, EMDB).\n\n'
             'Place or rename the SMDP or MDP board, then run the tool again.')
         return
+
+    offer_leftover_cleanup()
 
     workset_choices = collect_workset_choices()
 
