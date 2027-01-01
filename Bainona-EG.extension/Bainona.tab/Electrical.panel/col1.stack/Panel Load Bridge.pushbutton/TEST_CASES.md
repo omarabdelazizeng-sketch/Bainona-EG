@@ -161,7 +161,7 @@ classification that is new in the source. Work on a copy of the model; full Revi
 | PLB-T11-11 | A source circuit that feeds a device and an empty control panel family (podium ESMDB-B2 circuit 12, SEF-B02-02, 45 kW). Rerun its copy. | The 45 kW is on the copy's HVAC carriers: connected 265.13 / 265.13 kW, demand 206.39 / 206.39 kW, result OK. (Before: 220.13 / 265.13, DIFF.) |
 | PLB-T11-12 | Disconnect the panel of an existing stand-in's feeder circuit, then rerun. | The same circuit is given the board again (same id); no second circuit and no "no unused electrical power connector" failure. |
 
-## T12 -- Leftover loads (pending test)
+## T12 -- Leftover loads (1.7.0.0: 01, 03, 05, 06, 07 and 08 pass in Revit 2024.2; 02 and 04 not run)
 
 | ID | Case | Expected result |
 |---|---|---|
@@ -171,3 +171,5 @@ classification that is new in the source. Work on a copy of the model; full Revi
 | PLB-T12-04 | Another user has borrowed some leftover loads. | Those are skipped with the user's name; the rest are deleted. |
 | PLB-T12-05 | A real device sits on a circuit with no panel, together with a leftover load. | Neither is counted nor deleted. |
 | PLB-T12-06 | No leftover loads. | No dialog, no extra line. |
+| PLB-T12-07 | A real fixture that is not wired has a project parameter called BEC Bridge Load. | It is not counted: only PLB_Load_* and BEC_Load_* families are. |
+| PLB-T12-08 | The delete fails (forced). | Everything is rolled back, an [ERROR] line, the tool goes on. |

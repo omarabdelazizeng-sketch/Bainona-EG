@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Version = 1.6.3.0
-Date    = 09.12.2026
+"""Version = 1.7.0.0
+Date    = 01.01.2027
 
 Panel Load Bridge -- feed one board (an MDP or an SMDP) with the SMDPs, DPs,
 D.S and busbars of this model and of its links.
@@ -72,7 +72,7 @@ All Revit writes live in this file. plb_window.py is pure UI.
 
 _____________________________________________________________________
 Last Updates:
-- [01.01.2027] pending test -- Leftover loads: deleting a copied board in Revit leaves its small load families behind, on a circuit with no panel, and pasting a board or its loads brings in loads with no circuit; copying the board again then doubled them. The tool now counts them when it starts and offers to delete them with their empty circuits. Loads on a panel are never touched.
+- [01.01.2027] 1.7.0.0 -- Leftover loads: deleting a copied board in Revit leaves its small load families behind, on a circuit with no panel, and pasting a board or its loads brings in loads with no circuit; copying the board again then doubled them. The tool now counts them when it starts and offers to delete them with their empty circuits. Loads on a panel are never touched. Confirmed in Revit 2024.2 on the live FDM model: 866 loads deleted, 289 copied boards unchanged.
 - [31.12.2026] 1.6.3.0 -- Running it again on boards already copied changes only their loads: the carriers' load and power factor are written and carriers are added for a load type that is new in the source; the name, feeder, position, workset and circuits the team set are left alone. A load type that left the source no longer stops the run. A linked SMDP's direct load gets its own diversity (without the DPs it feeds), so the copy matches the source's demand. A circuit that ends at an empty control panel is counted (45 kW was missing on ESMDB-B2). A failed update rolls back that board only and the run goes on. Carrier families renamed in the model (BEC_Load_...) are reused instead of loading a second set, and a real device wired to a board is never treated as a carrier. Compare with source gets a Load after diversity column. Tested in Revit 2024.2 on a copy of the FDM model. Shared lib files changed, full Revit restart required.
 - [02.12.2026] 1.6.2.0 -- Theme: thin divider under the grid toolbar; the workset box matches the board box (Field Atlas Blue, Light and Dark).
 - [09.12.2026] 1.6.1.0 -- Duplicate distribution systems merged: every Build ends by pointing each board that uses a renamed copy ("230/400V-3PH 37", one was made per copied DP; 242 in the FDM model) at the model's own system of that name, then deleting the copies. Only exact copies (same phase, wires and voltages) are merged; the whole step rolls back if a board would lose a circuit. The filter chips use the shared OAFilterChip style. Confirmed live on the FDM model: 232 boards moved, 242 copies deleted, 3827 circuits before and after, 7 systems left.
@@ -243,6 +243,7 @@ FAMILY_PREFIX = 'PLB_Load_'
 # The instance parameters on each carrier that drive its connector's load and
 # voltage. Both are on every carrier family, so no parameter has to be guessed.
 CARRIER_LOAD_PARAM = 'BEC Bridge Load'
+LOAD_FAMILY_NAME = re.compile(r'^(PLB|BEC)_Load_', re.I)
 VOLTAGE_PARAM = 'BEC Bridge Voltage'
 
 # Drives the connector's Power Factor. Holds the source DP's overall
@@ -2646,11 +2647,22 @@ def _panel_less_circuits(carrier):
         return None
 
 
+def _is_shipped_load(inst):
+    """True only for the tool's own load families (PLB_Load_* / BEC_Load_*).
+
+    Stricter than _is_carrier, because these get deleted: a project parameter
+    called BEC Bridge Load would make every real fixture look like a carrier.
+    """
+    return (_is_carrier(inst) and
+            inst.LookupParameter(VOLTAGE_PARAM) is not None and
+            LOAD_FAMILY_NAME.match(_elem_name(inst.Symbol.Family)) is not None)
+
+
 def _loose_carriers():
     """{carrier id int: (carrier, [circuit id ints])} for loads no panel uses.
 
-    Left out: pinned or grouped carriers, and any whose circuit also holds
-    something that is not a loose carrier (a real device waiting for a panel).
+    Left out: pinned, grouped or nested carriers, and any whose circuit also
+    holds something that stays (a real device waiting for a panel).
     """
     is_carrier_family = {}
     found = {}
@@ -2661,10 +2673,11 @@ def _loose_carriers():
                  .WhereElementIsNotElementType()):
         family_id = id_int(inst.Symbol.Family.Id)
         if family_id not in is_carrier_family:
-            is_carrier_family[family_id] = _is_carrier(inst)
+            is_carrier_family[family_id] = _is_shipped_load(inst)
         if not is_carrier_family[family_id]:
             continue
-        if inst.Pinned or id_int(inst.GroupId) != INVALID_INT:
+        if (inst.Pinned or id_int(inst.GroupId) != INVALID_INT or
+                inst.SuperComponent is not None):
             continue
         circuits = _panel_less_circuits(inst)
         if circuits is None:
@@ -2672,24 +2685,29 @@ def _loose_carriers():
         for circuit in circuits:
             members[id_int(circuit.Id)] = [id_int(e.Id) for e in circuit.Elements]
         found[id_int(inst.Id)] = (inst, [id_int(c.Id) for c in circuits])
-    shared = set(c for c, elems in members.items()
-                 if any(e not in found for e in elems))
-    return dict((k, v) for k, v in found.items()
-                if not any(c in shared for c in v[1]))
+    # A load left out keeps its circuit, which keeps the other loads on it.
+    while True:
+        shared = set(c for c, elems in members.items()
+                     if any(e not in found for e in elems))
+        out = [k for k, v in found.items() if any(c in shared for c in v[1])]
+        if not out:
+            return found
+        for k in out:
+            del found[k]
 
 
-def _not_editable(carrier):
-    """Why this user cannot delete the carrier, or None.
+def _not_editable(elem_id):
+    """Why this user cannot delete the element, or None.
 
     A detached copy has no other users, and asking Revit there took minutes.
     """
     if not doc.IsWorkshared or doc.IsDetached:
         return None
-    if (WorksharingUtils.GetCheckoutStatus(doc, carrier.Id) ==
+    if (WorksharingUtils.GetCheckoutStatus(doc, elem_id) ==
             CheckoutStatus.OwnedByOtherUser):
-        info = WorksharingUtils.GetWorksharingTooltipInfo(doc, carrier.Id)
+        info = WorksharingUtils.GetWorksharingTooltipInfo(doc, elem_id)
         return 'borrowed by {0}'.format(info.Owner or 'another user')
-    if (WorksharingUtils.GetModelUpdatesStatus(doc, carrier.Id) in
+    if (WorksharingUtils.GetModelUpdatesStatus(doc, elem_id) in
             (ModelUpdatesStatus.UpdatedInCentral,
              ModelUpdatesStatus.DeletedInCentral)):
         return 'changed in the central file (reload latest first)'
@@ -2698,14 +2716,20 @@ def _not_editable(carrier):
 
 def offer_leftover_cleanup():
     """Ask to delete the loads no panel uses. Silent when there are none."""
-    loose = _loose_carriers()
+    try:
+        loose = _loose_carriers()
+    except Exception as ex:
+        output.print_md('**[WARN] Leftover loads were not checked: '
+                        '{0}**'.format(ex))
+        return
     if not loose:
         return
     answer = TaskDialog.Show(
         __title__,
-        '{0} load(s) in this model are not connected to any panel. They were '
-        'left behind when copied boards were deleted or pasted.\n\n'
-        'No panel uses them, so no total changes.\n\n'
+        '{0} Panel Load Bridge load(s) in this model are not connected to any '
+        'panel. This happens when a copied board is deleted or pasted.\n\n'
+        'No panel uses them, so no total changes. Press No if you '
+        'disconnected a board on purpose and will connect it again.\n\n'
         'Delete them?'.format(len(loose)),
         TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
         TaskDialogResult.No)
@@ -2729,7 +2753,9 @@ def delete_leftover_loads(loose):
     skipped = {}
     doomed = {}
     for key, (carrier, circuit_ids) in loose.items():
-        why = _not_editable(carrier)
+        why = _not_editable(carrier.Id)
+        for circuit_id in circuit_ids:
+            why = why or _not_editable(make_id(circuit_id))
         if why:
             skipped[why] = skipped.get(why, 0) + 1
         else:
