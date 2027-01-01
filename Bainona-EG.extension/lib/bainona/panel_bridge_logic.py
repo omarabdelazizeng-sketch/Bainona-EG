@@ -85,6 +85,97 @@ def slot_fit(max_slots, occupied, demands):
             'unplaced': unplaced}
 
 
+def _positive(value):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0.0 else None
+
+
+def direct_diversity(connected, demand, fed):
+    """Diversity of the load wired straight to a board, without its fed panels.
+
+    ``connected`` / ``demand`` are the board's own totals, ``fed`` a list of
+    ``(connected, demand)`` pairs, one per panel the board feeds. The board's
+    carriers hold only the direct load while each fed panel is copied with
+    its own factor, so the direct part must take the demand the fed panels do
+    not: (demand - fed demand) / (connected - fed connected).
+
+    Falls back to the overall demand / connected when the totals are missing
+    or not positive, when nothing is left as direct connected load, or when
+    the result is not positive; None when that cannot be computed either. A
+    result above 1 is returned as it is (the caller clamps it and says so).
+    """
+    connected = _positive(connected)
+    demand = _positive(demand)
+    if connected is None or demand is None:
+        return None
+    overall = demand / connected
+    fed_connected = 0.0
+    fed_demand = 0.0
+    for pair in fed or []:
+        try:
+            fed_connected += float(pair[0] or 0.0)
+            fed_demand += float(pair[1] or 0.0)
+        except (TypeError, ValueError, IndexError):
+            continue
+    direct_connected = connected - fed_connected
+    if direct_connected <= connected * 1e-9:
+        return overall
+    result = (demand - fed_demand) / direct_connected
+    if result <= 0.0:
+        return overall
+    return result
+
+
+def keep_existing_names(generated, current, fixed):
+    """Pattern names for new rows; a row with a copy keeps its current name.
+
+    Every row still uses up its own generated name (and so one counter
+    value), so a new row gets the same number as when all rows were named.
+    """
+    return [cur if fix else gen
+            for gen, cur, fix in zip(generated, current, fixed)]
+
+
+def name_problems(new_names, kept_names):
+    """Names among NEW rows that are blank, repeated, or equal to a kept name.
+
+    ``kept_names`` are the current names of ticked rows that update an
+    existing copy; those rows are never blocked by their own names.
+    """
+    kept = set((n or u'').strip() for n in kept_names or [])
+    seen = set()
+    out = set()
+    for name in new_names or []:
+        name = (name or u'').strip()
+        if not name:
+            out.add(u'(blank)')
+            continue
+        if name in seen or name in kept:
+            out.add(name)
+        seen.add(name)
+    return out
+
+
+def connect_run_order(rows):
+    """(order, pilot) for the boards part of a run.
+
+    The pilot (whose failure stops the run) is the first linked board that
+    is a NEW copy. Updates of existing linked board copies run first, then
+    the pilot, then everything else in the order given.
+    """
+    rows = list(rows or [])
+    updates = [r for r in rows if getattr(r, 'route', '') == 'linked_panel'
+               and getattr(r, 'existing_id', None) is not None]
+    pilot = next((r for r in rows if getattr(r, 'route', '') == 'linked_panel'
+                  and getattr(r, 'existing_id', None) is None), None)
+    rest = [r for r in rows if r is not pilot and
+            not any(r is u for u in updates)]
+    return (updates + ([pilot] if pilot is not None else []) + rest, pilot)
+
+
 def distribute_classification_load(total, source_phase_totals, carrier_phases):
     """Return one load per carrier, preserving total over available phases.
 
