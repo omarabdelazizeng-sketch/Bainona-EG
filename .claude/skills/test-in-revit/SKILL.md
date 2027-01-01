@@ -57,6 +57,11 @@ about uncommitted worktree edits and about pyRevit not loading that folder, and 
 
 Only committed work is on the bench. Re-run it after every new commit.
 
+**A PC that cannot reach GitHub:** first have the repository synced (another machine fetches
+into this folder), then run the same commands. A branch synced in the last 12 hours is trusted
+and the script prints its age; an older copy is refused. The local branch still wins, so to
+test what is on GitHub (a PR's later review fixes) use `revit_bench.py origin/<branch>`.
+
 ## 3. Test
 
 Tell the user, short and visual:
