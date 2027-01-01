@@ -5,13 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.76.2]
+## [1.77.1]
 ### Fixed (developer script, nothing to test in Revit)
 - **`dev-scripts/revit_bench.py`** works on a PC that cannot reach GitHub: a branch that another machine fetched
   into the repository in the last 12 hours is tested, and its age is printed. Older or unconfirmed copies are
   still refused, and so is a branch that GitHub says is gone.
 - `revit_bench.py origin/<branch>` tests GitHub's copy when the local branch is behind it; the warning about a
   newer copy on GitHub now shows that command.
+
+## [1.77.0]
+### Added (Panel Load Bridge 1.7.0.0, confirmed in Revit 2024; Reload is enough after 1.76.2)
+- **Leftover loads.** Deleting a copied board in Revit leaves its small load families behind, and pasting a board or its
+  loads brings in loads with no circuit; copying the board again then doubled them. The tool now counts the loads no panel
+  uses when it starts and offers to delete them with their empty circuits, in one undo step. Loads on a panel, pinned or
+  grouped loads, loads borrowed by someone else and circuits that hold a real device are left alone.
+
+## [1.76.2]
+### Fixed (Panel Load Bridge 1.6.3.0, tested in Revit 2024 by Claude; `lib/` changed, full Revit restart needed)
+- **Running it again updates boards in place.** Only the load and power factor of a copied board change; its name, feeder,
+  position, workset and circuits stay as the team left them. New carriers are added only for a new load type.
+- A load type removed from the link no longer stops the run: its carriers go to zero and the log says so.
+- A linked SMDP's own load uses its own diversity, so the load after diversity matches the link (ESMDB-B1: 216.86 kW, was 214.72).
+- A circuit that ends at an empty control panel is counted. ESMDB-B2 was 45 kW short.
+- Carrier families renamed in the model (`BEC_Load_...`) are reused, so no second set of load families is loaded.
+- A board that fails to update keeps its old values and the run goes on with the others.
+- "Compare with source" shows the load after diversity.
 
 ## [1.76.1]
 ### Fixed (Sheet Studio 1.14.1.0, tested in Revit 2024 by Claude; no `lib/` change, Reload is enough after 1.75.0)

@@ -37,6 +37,7 @@ Verified API behaviour this module depends on
 
 from bainona.ids import id_int, cat_id_equals
 from bainona.panel_bridge_logic import feeds_panel_decision as _feeds_panel_decision
+from bainona.panel_bridge_logic import direct_diversity
 from Autodesk.Revit.DB import (
     BuiltInCategory,
     BuiltInParameter,
@@ -367,6 +368,58 @@ def panel_diversity(family_instance):
     return None
 
 
+def direct_panel_diversity(family_instance):
+    """Diversity of the load wired straight to a board, without its fed panels.
+
+    A copied SMDP's carriers hold only its direct load, while every DP it
+    feeds is copied with its own diversity, so the board's overall factor
+    applied to the direct load gets the total wrong (ESMDB-B1: 214.72 against
+    216.861). Each fed panel's demand is taken as its connected load times
+    its own diversity capped at 1 (what its copy carries), or times its
+    feeder's power factor when it reports no diversity.
+
+    Same as panel_diversity() when the board feeds no panel or its totals
+    cannot be read.
+    """
+    connected = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALLOAD_PARAM',),
+        StorageType.Double)
+    demand = _read_param(
+        family_instance, ('RBS_ELEC_PANEL_TOTALESTLOAD_PARAM',),
+        StorageType.Double)
+    if connected is None or demand is None:
+        return panel_diversity(family_instance)
+    fed = []
+    seen = set()
+    for circuit in get_branch_circuits(family_instance):
+        for element in _safe_circuit_elements(circuit):
+            try:
+                if not passes_load_on(element):
+                    continue
+            except Exception:
+                continue
+            key = id_int(element.Id)
+            if key in seen:
+                continue
+            seen.add(key)
+            fed_connected = _read_param(
+                element, ('RBS_ELEC_PANEL_TOTALLOAD_PARAM',),
+                StorageType.Double)
+            if fed_connected is None:
+                fed_connected = circuit_apparent_load(circuit)
+            diversity = panel_diversity(element)
+            if diversity is not None:
+                fed_demand = fed_connected * min(1.0, diversity)
+            else:
+                pf = circuit_power_factor(circuit)
+                fed_demand = fed_connected * (pf if pf is not None else 1.0)
+            fed.append((fed_connected, fed_demand))
+    if not fed:
+        return panel_diversity(family_instance)
+    result = direct_diversity(connected, demand, fed)
+    return result if result is not None else panel_diversity(family_instance)
+
+
 def _lookup_double(element, name):
     """A Double parameter read by display name, or None."""
     try:
@@ -576,7 +629,7 @@ def loads_by_classification_direct(family_instance):
         names = circuit_classifications(circuit)
         total = circuit_apparent_load(circuit)
         elements = _safe_circuit_elements(circuit)
-        panels = [e for e in elements if _element_feeds_panel(e)]
+        panels = [e for e in elements if passes_load_on(e)]
         devices = [e for e in elements if e not in panels]
         if panels:
             panel_names = [_panel_element_name(e) for e in panels]
@@ -630,6 +683,17 @@ def _safe_circuit_elements(circuit):
 def _element_feeds_panel(element):
     return feeds_panel_decision(_family_part_type(element),
                                 is_panel(element))
+
+
+def passes_load_on(element):
+    """True for a fed panel or transformer that has circuits of its own.
+
+    A control panel family with nothing wired to it feeds no other board, so
+    its circuit's load belongs to the board that feeds it. Counting it as a
+    fed panel dropped a 45 kW fan sharing its circuit (podium ESMDB-B2,
+    circuit 12).
+    """
+    return _element_feeds_panel(element) and is_panel(element)
 
 
 def feeds_panel_decision(part_type_name, panel_by_circuits=False):
